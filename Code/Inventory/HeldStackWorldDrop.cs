@@ -196,18 +196,19 @@ public static class HeldStackWorldDrop
 		if ( inventoryDrop )
 			drop.MarkInventoryDrop();
 
-		ApplyResourceVisual( instance, resourceId, sourceModelPath, sourceScale );
-		EnsurePhysics( instance );
+		var hasItemModel = ApplyResourceVisual( instance, resourceId, sourceModelPath, sourceScale );
+		EnsurePhysics( instance, hasItemModel );
 		instance.Tags.Add( "worlddrop" );
 		if ( !inventoryDrop )
 			WorldDroppedResourceMerge.TryMergeCluster( drop );
 	}
 
-	static void ApplyResourceVisual( GameObject instance, string resourceId, string sourceModelPath = null, float sourceScale = 1f )
+	/// <summary>True when the drop draws an item / plant model; false when it stays the tinted fallback rock.</summary>
+	static bool ApplyResourceVisual( GameObject instance, string resourceId, string sourceModelPath = null, float sourceScale = 1f )
 	{
 		var renderer = instance.Components.Get<ModelRenderer>();
 		if ( renderer is null )
-			return;
+			return false;
 
 		// A plant picked by hand drops as the plant that stood there (Mark 2026-11-18: "a 1:1 placed model vs physics model
 		// after you harvest it"): the same model at the same size, when that model is one of the item's listed world models
@@ -218,24 +219,26 @@ public static class HeldStackWorldDrop
 			renderer.MaterialOverride = null;
 			renderer.Tint = Color.White;
 			instance.LocalScale = Vector3.One * Math.Clamp( sourceScale, 0.25f, 4f );
-			return;
+			return true;
 		}
 
-		// The item's own model when it has one (40 u/m: drawn at scale 1, untinted; an id with variants picks one per drop); else the tinted dev rock
+		// The item's own model when it has one (40 u/m, untinted; an id with variants picks one per drop), at the id's listed
+		// drop scale: 1 for most, the standing size for forage that grows over life size. Else the tinted dev rock.
 		if ( ItemWorldModelCatalog.TryGetModelPath( resourceId, out var modelPath, Sandbox.Game.Random.Int( 0, 1 << 20 ) ) && Model.Load( modelPath ) is { IsError: false } model )
 		{
 			renderer.Model = model;
 			renderer.MaterialOverride = null;
 			renderer.Tint = Color.White;
-			instance.LocalScale = Vector3.One;
-			return;
+			instance.LocalScale = Vector3.One * Math.Clamp( ItemWorldModelCatalog.GetDropScale( resourceId ), 0.25f, 4f );
+			return true;
 		}
 
 		var def = ResourceCatalog.Resolve( resourceId );
 		renderer.Tint = def.FallbackColor.WithAlpha( 1f );
+		return false;
 	}
 
-	static void EnsurePhysics( GameObject root )
+	static void EnsurePhysics( GameObject root, bool hasItemModel )
 	{
 		foreach ( var collider in root.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
 		{
@@ -256,7 +259,9 @@ public static class HeldStackWorldDrop
 
 		// An item model collides with its own convex hull (every item vmdl carries PhysicsHullFromRender), so a sword lies
 		// flat and a pouch sits on its base - the old sphere off the biggest dimension held thin items up in the air
-		// (Mark 2026-11-05: "they just kinda float"). Only the tinted fallback rock keeps a sphere.
+		// (Mark 2026-11-05: "they just kinda float"). A plant model has no hull (mushroom, daisy, fiddlehead): it gets a box
+		// of its own bounds, in local units so the object's scale sizes it once - the sphere, sized in world units and then
+		// scaled again by the object, held a 3.5x mushroom 0.7 m off the ground. Only the tinted fallback rock keeps a sphere.
 		var model = root.Components.Get<ModelRenderer>()?.Model;
 		Collider solid;
 		if ( model is { IsError: false, Physics.Parts.Count: > 0 } )
@@ -264,6 +269,13 @@ public static class HeldStackWorldDrop
 			var hull = root.Components.Create<ModelCollider>();
 			hull.Model = model;
 			solid = hull;
+		}
+		else if ( hasItemModel && model is { IsError: false } )
+		{
+			var box = root.Components.Create<BoxCollider>();
+			box.Center = model.Bounds.Center;
+			box.Scale = model.Bounds.Size;
+			solid = box;
 		}
 		else
 		{

@@ -2,13 +2,21 @@
   // Item id -> the model its world pickup (and other item displays) draws. Models from Tools/item_models (generate_item_models.py,
   // Assets/models/<category>/<name>/) and the shield. An id not listed drops as the tinted dev rock. A list = variants, one
   // picked per drop (resource_stone: Blender/scripts/create_mineable_rocks.py).
+  // "scales": the size a drop of that id is drawn at when it comes out of an inventory (default 1). The forage that stands in
+  // the world well over life size is listed here at the middle of its scatter range (TerrainWorldManager.Forage.cs /
+  // .Redwood.cs), so a dropped mushroom is the size of a standing one. A plant picked by hand keeps its own exact size.
+  "scales": {
+    "food_mushroom": 1.1,
+    "resource_daisy": 2.2,
+    "food_fiddlehead": 2.5
+  },
   "models": {
     "resource_woodBasic": "models/resources/wood_log/wood_log.vmdl",
     "vehicle_pod_scooter_folded": "models/vehicles/pod_scooter/pod_scooter_folded.vmdl",
     "resource_beehive": "models/environment/cloverHills/resources/beehive1.vmdl",
     "food_egg": "models/food/egg/egg.vmdl",
     "resource_hardwood": "models/resources/wood_log/wood_log.vmdl",
-    "resource_stone": [ "models/resources/stone/stone_drop1_v1.vmdl", "models/resources/stone/stone_drop2_v1.vmdl", "models/resources/stone/stone_drop3_v1.vmdl", "models/resources/stone/stone_drop4_v1.vmdl" ],
+    "resource_stone": [ "models/resources/stone/stone_drop1_v2.vmdl", "models/resources/stone/stone_drop2_v2.vmdl", "models/resources/stone/stone_drop3_v2.vmdl", "models/resources/stone/stone_drop4_v2.vmdl" ],
     "resource_dirt": "models/resources/dirt/dirt.vmdl",
     "resource_resin": "models/resources/resin/resin.vmdl",
     "resource_plantFiber": "models/resources/plant_fiber/plant_fiber.vmdl",
@@ -131,7 +139,7 @@
     "food_mushroom": [ "models/environment/cloverHills/groundFoliage/mushroom_red1.vmdl", "models/environment/cloverHills/groundFoliage/mushroom_red2.vmdl", "models/environment/cloverHills/groundFoliage/mushroom_red3.vmdl" ],
     "food_radish": "models/food/radish/radish.vmdl",
     "food_raspberry": "models/food/raspberry/raspberry.vmdl",
-    "food_fiddlehead": "models/food/fiddlehead/fiddlehead.vmdl",
+    "food_fiddlehead": [ "models/environment/redwoodForest/groundFoliage/fiddlehead1_v1.vmdl", "models/environment/redwoodForest/groundFoliage/fiddlehead2_v1.vmdl", "models/environment/redwoodForest/groundFoliage/fiddlehead3_v1.vmdl" ],
     "food_roasted_bird": "models/food/roasted_bird/roasted_bird.vmdl",
     "food_roasted_fox": "models/food/roasted_fox/roasted_fox.vmdl",
     "food_roasted_lynx": "models/food/roasted_lynx/roasted_lynx.vmdl",

@@ -1,5 +1,5 @@
 <!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
-// (a) resource_stone world drop - Blender/scripts/create_mineable_rocks.py
+// (a) resource_stone pickup and world drop - Blender/scripts/create_mineable_rocks.py
 {
 	rootNode =
 	{
@@ -39,8 +39,8 @@
 				[
 					{
 						_class = "RenderMeshFile"
-						name = "stone_drop1_v1"
-						filename = "models/resources/stone/stone_drop1_v1.fbx"
+						name = "stone_drop3_v2"
+						filename = "models/resources/stone/stone_drop3_v2.fbx"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
 						import_scale = 0.4
@@ -51,7 +51,7 @@
 						import_filter =
 						{
 							exclude_by_default = true
-							exception_list = [ "stone_drop1_v1" ]
+							exception_list = [ "stone_drop3_v2" ]
 						}
 					},
 				]

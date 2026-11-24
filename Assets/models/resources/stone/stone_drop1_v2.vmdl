@@ -1,4 +1,5 @@
 <!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+// (a) resource_stone pickup and world drop - Blender/scripts/create_mineable_rocks.py
 {
 	rootNode =
 	{
@@ -11,19 +12,9 @@
 				[
 					{
 						_class = "DefaultMaterialGroup"
-						remaps =
-						[
-							{
-								from = "fiddlehead"
-								to = "models/food/fiddlehead/fiddlehead.vmat"
-							},
-							{
-								from = "fiddlehead.vmat"
-								to = "models/food/fiddlehead/fiddlehead.vmat"
-							},
-						]
-						use_global_default = false
-						global_default_material = "models/food/fiddlehead/fiddlehead.vmat"
+						remaps = [  ]
+						use_global_default = true
+						global_default_material = "materials/environment/cloverHills/rocks/rock_gunmetal.vmat"
 					},
 				]
 			},
@@ -34,9 +25,9 @@
 					{
 						_class = "PhysicsHullFromRender"
 						parent_bone = ""
-						surface_prop = "default"
+						surface_prop = "rock"
 						collision_tags = "solid"
-						faceMergeAngle = 20.0
+						faceMergeAngle = 10.0
 						maxHullVertices = 32
 						hull_mode = "SingleHull"
 					},
@@ -48,19 +39,19 @@
 				[
 					{
 						_class = "RenderMeshFile"
-						name = "fiddlehead_lod0"
-						filename = "models/food/fiddlehead/fiddlehead.obj"
+						name = "stone_drop1_v2"
+						filename = "models/resources/stone/stone_drop1_v2.fbx"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
-						import_scale = 40.0
+						import_scale = 0.4
 						align_origin_x_type = "None"
 						align_origin_y_type = "None"
 						align_origin_z_type = "None"
 						parent_bone = ""
 						import_filter =
 						{
-							exclude_by_default = false
-							exception_list = [  ]
+							exclude_by_default = true
+							exception_list = [ "stone_drop1_v2" ]
 						}
 					},
 				]
