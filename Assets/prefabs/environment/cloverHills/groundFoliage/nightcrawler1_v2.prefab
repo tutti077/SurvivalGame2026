@@ -75,7 +75,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_nightcrawler",
-        "RespawnRateSeconds": 240,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

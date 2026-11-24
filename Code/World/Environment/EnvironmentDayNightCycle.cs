@@ -302,6 +302,19 @@ public sealed class EnvironmentDayNightCycle : Component
 		return $"fastForward={cycle.SleepFastForward} x{cycle.SleepTimeScale:0.#} hour={hour:0.00} day={cycle.DayNumber} paused={cycle.Paused} dayLocked={DevToolsSettings.DayLocked}";
 	}
 
+	static Vector3 _liveSunDirection = Vector3.Up;
+	static float _liveSunAt = -100f;
+
+	/// <summary>
+	/// Toward the sun (below the horizon by night) as the running cycle last placed it; false when no cycle has run in the
+	/// last second. No scene search: what the far cards read every frame (TerrainWorldManager.TickFarCardLight).
+	/// </summary>
+	public static bool TryGetSunDirection( out Vector3 toSun )
+	{
+		toSun = _liveSunDirection;
+		return Time.Now - _liveSunAt < 1f;
+	}
+
 	/// <summary>Snap to the top of the sun's arc (cycle 0.25). Local to this peer — the cycle is not synced.</summary>
 	public void JumpToNoon()
 	{
@@ -462,6 +475,8 @@ public sealed class EnvironmentDayNightCycle : Component
 
 		var look = SampleSkyLook( phase, dayWeight, sunElev01 );
 		var sunDir = UpdateCelestial( SunLight, SunDisk, sunElev01, isSun: true, dayWeight, look.SunLight );
+		_liveSunDirection = sunDir.Normal;
+		_liveSunAt = Time.Now;
 		UpdateCelestial( MoonLight, MoonDisk, moonElev01, isSun: false, dayWeight, 1f );
 		UpdateSky( look, sunDir, StarVisibility( dayWeight ), dayWeight );
 	}

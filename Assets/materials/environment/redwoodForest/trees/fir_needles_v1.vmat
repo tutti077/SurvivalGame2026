@@ -6,6 +6,8 @@ Layer0
 	F_WIND 1
 
 	PixelRoughness "0.900"
+	PixelSpecular "0.000"
+	PixelReflection "0.000"
 	PixelAlphaCutoff "0.500"
 	PixelNormalUp "0.000"
 	PixelDirectMax "0.550"

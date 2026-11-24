@@ -430,7 +430,7 @@ public static class WorldSaveIO
 	}
 
 	/// <summary>
-	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, every
+	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, mined spires, every
 	/// player's map markup and saved position for this world — and put the calendar back to day 1. The recipe (world.json settings),
 	/// seed and biome map stay, so the terrain itself is unchanged.
 	/// </summary>
@@ -439,6 +439,7 @@ public static class WorldSaveIO
 		var folder = GetWorldFolder( worldName );
 		DeleteFileIfExists( $"{folder}/{VoxelEditLog.FileName}" );
 		DeleteFileIfExists( $"{folder}/{StasisPodSerials.FileName}" );
+		DeleteFileIfExists( $"{folder}/{MinedRockSave.FileName}" );
 		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
 		MapMarkupSaveStore.DeleteForAllPlayers( recipe?.WorldId, MapMarkupSaveStore.LegacyWorldKey( worldName, worldSeed ) );
 		PlayerWorldSave.DeleteForAllPlayers( recipe?.WorldId );

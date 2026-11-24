@@ -312,7 +312,7 @@ def wind_params(w):
 
 def vmat_needles(name, w):
 	return ("Layer0\n{\n\tshader \"shaders/pixel_lit.shader\"\n\tF_ALPHA_TEST 1\n\tF_RENDER_BACKFACES 1\n\tF_WIND 1\n\n"
-			'\tPixelRoughness "0.900"\n\tPixelAlphaCutoff "0.500"\n\tPixelNormalUp "0.000"\n\tPixelDirectMax "0.550"\n'
+			'\tPixelRoughness "0.900"\n\tPixelSpecular "0.000"\n\tPixelReflection "0.000"\n\tPixelAlphaCutoff "0.500"\n\tPixelNormalUp "0.000"\n\tPixelDirectMax "0.550"\n'
 			f'\tTextureColor "{MAT_REL}/{name}.png"\n\tTextureTranslucency "{MAT_REL}/{name}_mask.png"\n'
 			+ wind_params(w) + '\tWindLeafFlutterMeters "0.060"\n\tWindLeafHz "2.200"\n\tWindLeafGustMeters "0.300"\n}\n')
 

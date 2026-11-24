@@ -75,7 +75,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_rock",
-        "RespawnRateSeconds": 1,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

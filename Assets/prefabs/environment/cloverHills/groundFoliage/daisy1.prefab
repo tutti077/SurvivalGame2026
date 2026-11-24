@@ -81,7 +81,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_daisy",
-        "RespawnRateSeconds": 300,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

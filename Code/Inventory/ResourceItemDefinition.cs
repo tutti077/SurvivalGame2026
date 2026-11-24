@@ -51,8 +51,14 @@ public sealed class ResourceItemDefinition : Component
 	[Property, Group( "Harvest" ), Title( "Harvest Ticks Until Gone" )]
 	public int HarvestTicksUntilGone { get; set; } = 10;
 
-	[Property, Group( "Harvest" ), Title( "Respawn Rate (seconds)" )]
-	public float RespawnRateSeconds { get; set; } = 60f;
+	/// <summary>
+	/// In-game days (the day / night cycle's clock, sleep included) after the pick before the node grows back. It never
+	/// grows back in front of anyone: a scatter node comes back full only when it is planted again (its chunk / prop range
+	/// was left and re-entered, <see cref="WorldScatterIdentity.ReapplyRemembered"/>) - Mark 2026-11-24: "1 ingame day
+	/// from when theyre picked, and they cannot respawn while a player has the chunk loaded". 0 = never grows back.
+	/// </summary>
+	[Property, Group( "Harvest" ), Title( "Regrow After (in-game days)" ), Range( 0f, 30f ), Step( 0.25f )]
+	public float RegrowAfterDays { get; set; } = 1f;
 
 	[Property, Group( "Harvest" ), Title( "Auto Ensure Trace Collider" )]
 	public bool AutoEnsureTraceCollider { get; set; } = true;
@@ -70,7 +76,6 @@ public sealed class ResourceItemDefinition : Component
 	string _resolvedIconPath;
 	bool _isDepleted;
 	int _remainingHarvestTicks;
-	double _respawnAt;
 	readonly Random _rng = new();
 
 	bool IsHostAuthority =>
@@ -110,26 +115,9 @@ public sealed class ResourceItemDefinition : Component
 		EnsureTraceCollider();
 		if ( !AutoEnsureTraceCollider )
 			DisableSolidColliders( GameObject );
-		ResetToFull();
-	}
-
-	protected override void OnUpdate()
-	{
-		if ( !Harvestable || !_isDepleted || !IsHostAuthority )
-			return;
-
-		if ( RespawnRateSeconds <= 0f )
-			return;
-
-		if ( Time.NowDouble < _respawnAt )
-			return;
-
-		ResetToFull();
-		if ( LogHarvest )
-			Log.Info( $"[ResourceItemDefinition] {GameObject.Name}: respawned ({DisplayName}, id={ResourceId})." );
-
-		if ( GameObject.Network is { Active: true } )
-			RpcSyncHarvestState( false, _remainingHarvestTicks );
+		// A scatter node planted as already picked (WorldScatterIdentity.ReapplyRemembered runs before Start) stays picked.
+		if ( !_isDepleted )
+			ResetToFull();
 	}
 
 	public Texture ResolveIcon()
@@ -183,7 +171,6 @@ public sealed class ResourceItemDefinition : Component
 
 		_isDepleted = false;
 		_remainingHarvestTicks = Math.Max( 0, HarvestTicksUntilGone );
-		_respawnAt = 0;
 		ApplyDepletedVisual( false );
 	}
 
@@ -259,9 +246,6 @@ public sealed class ResourceItemDefinition : Component
 	{
 		_isDepleted = true;
 		_remainingHarvestTicks = 0;
-		if ( RespawnRateSeconds > 0f )
-			_respawnAt = Time.NowDouble + Math.Max( 0.05, RespawnRateSeconds );
-
 		ApplyDepletedVisual( true );
 
 		var identity = Components.Get<WorldScatterIdentity>( FindMode.EverythingInSelfAndAncestors );

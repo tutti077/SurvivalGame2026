@@ -44,10 +44,10 @@
           "models/environment/redwoodForest/rocks/redwood_rock_bit5_v1.vmdl"
         ],
         "ChipModels": [
-          "models/resources/stone/stone_drop1_v1.vmdl",
-          "models/resources/stone/stone_drop2_v1.vmdl",
-          "models/resources/stone/stone_drop3_v1.vmdl",
-          "models/resources/stone/stone_drop4_v1.vmdl"
+          "models/resources/stone/stone_drop1_v2.vmdl",
+          "models/resources/stone/stone_drop2_v2.vmdl",
+          "models/resources/stone/stone_drop3_v2.vmdl",
+          "models/resources/stone/stone_drop4_v2.vmdl"
         ],
         "BitsPerSection": 8,
         "BitScale": 1.4,

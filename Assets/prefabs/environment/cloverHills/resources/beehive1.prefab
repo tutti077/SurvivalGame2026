@@ -81,7 +81,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_beehive",
-        "RespawnRateSeconds": 900,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

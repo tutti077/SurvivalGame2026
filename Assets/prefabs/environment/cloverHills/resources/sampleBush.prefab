@@ -81,7 +81,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_bush",
-        "RespawnRateSeconds": 3,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

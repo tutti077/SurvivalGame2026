@@ -75,7 +75,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_stick",
-        "RespawnRateSeconds": 3,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

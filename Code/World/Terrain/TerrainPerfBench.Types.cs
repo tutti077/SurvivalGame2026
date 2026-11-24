@@ -14,7 +14,7 @@ public sealed partial class TerrainPerfBench
 	static readonly Type[] TypesKeptOn =
 	{
 		typeof( TerrainPerfBench ), typeof( CameraComponent ), typeof( TerrainTestFlyCamera ), typeof( TerrainWorldManager ),
-		typeof( TerrainFarCardCalibrator ), typeof( TerrainFlashProbe ),
+		typeof( TerrainFarTreeMatch ), typeof( TerrainFlashProbe ),
 	};
 
 	[ConCmd( "perf_types" )]

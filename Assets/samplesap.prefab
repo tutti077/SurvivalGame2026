@@ -75,7 +75,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "resource_resin",
-        "RespawnRateSeconds": 60,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

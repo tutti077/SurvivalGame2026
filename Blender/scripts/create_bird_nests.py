@@ -470,7 +470,7 @@ def write_nest_prefab(name, model, tree_nest):
 				],
 				"DisplayName": "Bird Nest", "FallbackColor": "0.6,0.5,0.32,1", "HandHarvestRange": 150, "Harvestable": True,
 				"HarvestTicksUntilGone": 1, "HideModelWhenDepleted": True, "Icon": "ui/items/food_egg.png", "LogHarvest": False,
-				"MaxStack": 10, "MinimumToolTier": 0, "ResourceId": "world_bird_nest", "RespawnRateSeconds": 900,
+				"MaxStack": 10, "MinimumToolTier": 0, "ResourceId": "world_bird_nest", "RegrowAfterDays": 1,
 				"ToolTypeRequired": "Hand"}
 	components = [renderer, resource]
 	if tree_nest:

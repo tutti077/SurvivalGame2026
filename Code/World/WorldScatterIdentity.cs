@@ -19,16 +19,52 @@ public sealed class WorldScatterIdentity : Component
 	/// that state instead of regrowing (2026-10-20). Cleared with the world.
 	/// </summary>
 	static readonly Dictionary<string, int> BrokenStages = new( StringComparer.Ordinal );
-	static readonly HashSet<string> DepletedKeys = new( StringComparer.Ordinal );
+
+	/// <summary>
+	/// Harvested node keys -> the game hour (<see cref="EnvironmentDayNightCycle.TryGetGameHours"/>) of the pick on this
+	/// peer. A node only grows back when it is planted again (<see cref="ReapplyRemembered"/> with <c>replanted</c>) at
+	/// least <see cref="ResourceItemDefinition.RegrowAfterDays"/> later - never while it stands loaded in front of a
+	/// player (Mark 2026-11-24). NaN = picked with no running clock: never grows back this session.
+	/// </summary>
+	static readonly Dictionary<string, double> DepletedAtHour = new( StringComparer.Ordinal );
+
+	/// <summary>Rocks with every section mined (a spire brought down): the far ring stops drawing them (<see cref="IsGone"/>).</summary>
+	static readonly HashSet<string> GoneKeys = new( StringComparer.Ordinal );
+
+	/// <summary>Raised on this peer when a rock's last section goes: the terrain manager drops it from its far batches.</summary>
+	public static event Action<string> RockGone;
 
 	public static void ClearRemembered()
 	{
 		BrokenStages.Clear();
-		DepletedKeys.Clear();
+		DepletedAtHour.Clear();
+		GoneKeys.Clear();
 	}
 
-	/// <summary>Re-apply a remembered felled / harvested state to a freshly planted object (called right after Configure).</summary>
-	public static void ReapplyRemembered( WorldScatterIdentity identity )
+	/// <summary>World load (<see cref="MinedRockSave"/>): a rock mined in an earlier session.</summary>
+	public static void RememberBroken( string stableKey, int mask )
+	{
+		if ( !string.IsNullOrWhiteSpace( stableKey ) )
+			BrokenStages[stableKey] = mask;
+	}
+
+	/// <summary>World load (<see cref="MinedRockSave"/>): a rock brought down in an earlier session.</summary>
+	public static void RememberGone( string stableKey )
+	{
+		if ( !string.IsNullOrWhiteSpace( stableKey ) )
+			GoneKeys.Add( stableKey );
+	}
+
+	/// <summary>Main thread: is the rock with this scatter key mined away completely?</summary>
+	public static bool IsGone( string stableKey ) => !string.IsNullOrEmpty( stableKey ) && GoneKeys.Contains( stableKey );
+
+	/// <summary>
+	/// Re-apply a remembered felled / harvested state to an object (called right after Configure). <paramref name="replanted"/>:
+	/// the object was just planted (its chunk / prop range was entered again), so a harvested node whose regrow time has
+	/// passed comes back full and is forgotten; false = it was only re-enabled inside a loaded chunk (a fade), which never
+	/// regrows it.
+	/// </summary>
+	public static void ReapplyRemembered( WorldScatterIdentity identity, bool replanted )
 	{
 		if ( identity is null || !identity.IsValid() || string.IsNullOrWhiteSpace( identity.StableKey ) )
 			return;
@@ -43,8 +79,28 @@ public sealed class WorldScatterIdentity : Component
 				rock.ApplyBrokenMask( stage, animate: false );   // already broken: no burst, no stone
 		}
 
-		if ( DepletedKeys.Contains( identity.StableKey ) && TryFindHarvestNode( identity.StableKey, out var node ) )
-			node.ApplyRemoteDepletedPresentation();
+		if ( !DepletedAtHour.TryGetValue( identity.StableKey, out var pickedAt ) || !TryFindHarvestNode( identity.StableKey, out var node ) )
+			return;
+
+		if ( replanted && HasRegrown( node, pickedAt ) )
+		{
+			DepletedAtHour.Remove( identity.StableKey );   // planted full (Start / ResetToFull), nothing to apply
+			if ( node.LogHarvest )
+				Log.Info( $"[WorldScatterIdentity] {identity.StableKey}: regrown ({node.DisplayName}, picked at hour {pickedAt:0.0})." );
+			return;
+		}
+
+		node.ApplyRemoteDepletedPresentation();
+	}
+
+	/// <summary>True once <see cref="ResourceItemDefinition.RegrowAfterDays"/> game days passed since <paramref name="pickedAtHour"/>.</summary>
+	static bool HasRegrown( ResourceItemDefinition node, double pickedAtHour )
+	{
+		if ( node.RegrowAfterDays <= 0f || double.IsNaN( pickedAtHour ) )
+			return false;
+		if ( !EnvironmentDayNightCycle.TryGetGameHours( out var now ) )
+			return false;
+		return now - pickedAtHour >= node.RegrowAfterDays * 24.0;
 	}
 
 	[Property] public string StableKey { get; set; } = string.Empty;
@@ -151,13 +207,17 @@ public sealed class WorldScatterIdentity : Component
 			tree.ApplyStagePresentation( stage );
 		var rock = identity.Components.Get<MineableRock>( FindMode.EverythingInSelfAndDescendants );
 		if ( rock is not null && rock.IsValid() )
+		{
 			rock.ApplyBrokenMask( stage, animate: true );
+			if ( rock.IsFullyBroken && GoneKeys.Add( stableKey ) )
+				RockGone?.Invoke( stableKey );
+		}
 	}
 
 	internal static void ApplyHarvestDepletedLocal( string stableKey )
 	{
 		if ( !string.IsNullOrWhiteSpace( stableKey ) )
-			DepletedKeys.Add( stableKey );
+			DepletedAtHour[stableKey] = EnvironmentDayNightCycle.TryGetGameHours( out var hour ) ? hour : double.NaN;
 		if ( !TryFindHarvestNode( stableKey, out var node ) )
 			return;
 

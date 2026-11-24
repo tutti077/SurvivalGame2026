@@ -11,9 +11,9 @@ materials/environment/cloverHills/rocks/rock_gunmetal.vmat, the 256 px gunmetal 
 
 | family        | files (Assets/models/...)                                   | size          | what it is                                  |
 |---------------|-------------------------------------------------------------|---------------|---------------------------------------------|
-| stone_drop    | resources/stone/stone_drop{1-4}_v1                          | 0.12-0.18 m   | (a) the resource_stone world drop           |
+| stone_drop    | resources/stone/stone_drop{1-4}_v2                          | 0.36-0.50 m   | (a) the resource_stone pickup and world drop: a plain grey oval, ~3x life size |
 | rock_break    | environment/cloverHills/rocks/rock_break{1-4}_v1 (+ _p0..)  | 0.9-1.5 m     | (c) bursts into raw stone; 7 Voronoi pieces |
-| rock_spire    | environment/cloverHills/rocks/rock_spire{1-3}_v1_s0..s5     | ~33 m tall    | (d) six stacked sections                    |
+| rock_spire    | environment/cloverHills/rocks/rock_spire{1-3}_v3_s0..s9     | ~33 m tall    | (d) ~10 triangular wedge chunks (Voronoi)   |
 | rock_boulder  | environment/cloverHills/rocks/rock_boulder{1-3}_v1_s0..     | ~3 m across   | (e) 4-6 interlocking Voronoi sections       |
 | rock_bit      | environment/cloverHills/rocks/rock_bit{1-5}_v1              | 0.3-0.7 m     | the stone bits a section bursts into        |
 
@@ -28,7 +28,11 @@ graph (which sections touch the ground, which touch each other) and writes it in
 uuid5 of the path, so a re-run rewrites the same prefab instead of breaking scene references.
 
 LODs: whole rocks and sections get lod0-3 switching at 100 / 200 / 300 m (switch_threshold 400 / 800 / 1200). Debris
-(break pieces, bits) and the drop stones are single-mesh: they live a few seconds or are a fist-sized pickup.
+(break pieces, bits) and the drop stones are single-mesh: they live a few seconds or are a small pickup.
+
+The drop stones (v2, Mark 2026-11-24: "rocks are microscopic ... make it so rocks are just like grey oval things") are the
+one stone model of the game: the hand-harvest stones in the world (environment_cloverhills_pebble1-3 / environment_rockpickup1
+prefabs) draw them, and so does a resource_stone lying on the ground, so what is picked up is what drops.
 
 Renders of every variant go to RENDER_DIR.
 """
@@ -50,6 +54,8 @@ UV_METERS = 2.0  # one 256 px tile per 2 m = 128 texels / m
 RENDER_DIR = os.environ.get("ROCK_RENDER_DIR", os.path.join(ROOT, "Blender", "renders", "mineable_rocks"))
 PREFAB_DIR = "prefabs/environment/cloverHills/rocks"
 VERSION = "v1"
+DROP_VERSION = "v2"  # the drop stones iterate on their own (v2: grey ovals at ~3x life size)
+SPIRE_VERSION = "v3"  # v3: ~10 triangular wedge chunks (Voronoi seeds zig-zagging up the needle) instead of 6 stacked slabs
 
 DROP_DIR = ("models/resources/stone", "stone_drop")
 ROCK_DIR = "models/environment/cloverHills/rocks"
@@ -252,6 +258,8 @@ def intersect(source, cell_bm, name):
 	bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
 	bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(0.5), verts=bm.verts[:], edges=bm.edges[:])
 	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+	if bm.calc_volume(signed=True) < 0.0:  # recalc can turn a whole closed piece inside out (a v3 spire chunk): face it outward
+		bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
 	bm.to_mesh(piece.data)
 	bm.free()
 	return piece if len(piece.data.polygons) >= 4 else None
@@ -270,10 +278,10 @@ def voronoi_pieces(source, seeds, name):
 	return pieces
 
 
-def face_area_on_plane(obj, co, no):
+def face_area_on_plane(obj, co, no, min_dot=0.999, max_dist=2e-3):
 	area = 0.0
 	for f in obj.data.polygons:
-		if f.normal.dot(no) > 0.999 and abs((f.center - co).dot(no)) < 2e-3:
+		if f.normal.dot(no) > min_dot and abs((f.center - co).dot(no)) < max_dist:
 			area += f.area
 	return area
 
@@ -596,7 +604,8 @@ BITS_MODELS = [f"{ROCK_DIR}/rock_bit{i}_{VERSION}.vmdl" for i in range(1, 6)]
 FAMILY_TUNING = {
 	"break": dict(HitsPerSection=4, StoneMin=3, StoneMax=5, CollapseStoneMin=0, CollapseStoneMax=0, BitsPerSection=0, BitScale=1.0,
 				  DebrisLifetimeSeconds=2.0, DebrisScatterMeters=2.5, tags=""),
-	"spire": dict(HitsPerSection=8, StoneMin=6, StoneMax=9, CollapseStoneMin=4, CollapseStoneMax=6, BitsPerSection=18, BitScale=2.0,
+	# v3 spire: 10 chunks x 5 hits = about the 48 hits the 6 x 8 v1 took, the stone split the same way (Mark 2026-11-24)
+	"spire": dict(HitsPerSection=5, StoneMin=4, StoneMax=6, CollapseStoneMin=3, CollapseStoneMax=4, BitsPerSection=12, BitScale=1.8,
 				  DebrisLifetimeSeconds=5.0, DebrisScatterMeters=2.0, tags="grapple"),
 	"boulder": dict(HitsPerSection=5, StoneMin=3, StoneMax=5, CollapseStoneMin=2, CollapseStoneMax=4, BitsPerSection=7, BitScale=0.9,
 					DebrisLifetimeSeconds=3.5, DebrisScatterMeters=1.5, tags=""),
@@ -631,12 +640,12 @@ def write_prefab(name, family, section_models, grounded, links, piece_models):
 	rel = f"{PREFAB_DIR}/{name}.prefab"
 	mine = {
 		"__type": "Survival.MineableRock", "__guid": guid(rel, "mineable"), "__enabled": True, "Flags": 0,
-		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True,
+		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True, "PersistBreaks": family == "spire",
 		"GroundedSections": grounded, "SectionLinks": links,
 		"StoneResourceId": "resource_stone", "StoneMin": t["StoneMin"], "StoneMax": t["StoneMax"],
 		"CollapseStoneMin": t["CollapseStoneMin"], "CollapseStoneMax": t["CollapseStoneMax"],
 		"PieceModels": piece_models, "BitModels": [] if family == "break" else BITS_MODELS,
-		"ChipModels": [f"{DROP_DIR[0]}/{DROP_DIR[1]}{i}_{VERSION}.vmdl" for i in range(1, len(DROPS) + 1)],
+		"ChipModels": [f"{DROP_DIR[0]}/{DROP_DIR[1]}{i}_{DROP_VERSION}.vmdl" for i in range(1, len(DROPS) + 1)],
 		"BitsPerSection": t["BitsPerSection"], "BitScale": t["BitScale"], "DebrisLifetimeSeconds": t["DebrisLifetimeSeconds"],
 		"DebrisScatterMeters": t["DebrisScatterMeters"], "LogMining": False,
 	}
@@ -683,11 +692,11 @@ def make_material():
 	return mat
 
 
-DROPS = [  # (a) world-drop stones, full extents in metres
-	(101, (0.16, 0.12, 0.09)),
-	(102, (0.13, 0.115, 0.10)),
-	(103, (0.18, 0.10, 0.08)),
-	(104, (0.125, 0.12, 0.07)),
+DROPS = [  # (a) the stone pickup / world drop: grey ovals, full extents in metres (~3x life size so they read in the grass)
+	(101, (0.44, 0.33, 0.22)),
+	(102, (0.38, 0.31, 0.24)),
+	(103, (0.50, 0.30, 0.21)),
+	(104, (0.36, 0.33, 0.20)),
 ]
 
 BREAKS = [  # (c) breakable rocks
@@ -697,7 +706,8 @@ BREAKS = [  # (c) breakable rocks
 	(204, (0.95, 0.8, 0.75)),
 ]
 
-SPIRES = [301, 302, 303]  # (d) 33 m, six sections
+SPIRES = [301, 302, 303]  # (d) 33 m, ~10 wedge chunks
+SPIRE_CHUNKS = 10
 
 BOULDERS = [  # (e) ~3 m, sectioned
 	(401, (3.2, 2.8, 2.3), 5),
@@ -717,15 +727,16 @@ BITS = [  # the bits a section bursts into
 def build_drops(mat, cam, ground, report):
 	folder, stem = DROP_DIR
 	for i, (seed, size) in enumerate(DROPS, 1):
-		name = f"{stem}{i}_{VERSION}"
-		obj = blob(name, seed, size, subdiv=3, warp=1.0, rough=0.3, taper=0.12, faces=70, cleave=3, dissolve=9.0)
+		name = f"{stem}{i}_{DROP_VERSION}"
+		# an oval river stone: barely warped, no cleavage planes, a light facet pass so it stays low-poly but reads round
+		obj = blob(name, seed, size, subdiv=2, warp=0.3, rough=0.07, taper=0.06, shear=0.04, faces=64, cleave=0, dissolve=3.0)
 		lo, hi = bounds(obj)
 		c = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2))
 		obj.data.transform(Matrix.Translation(-c))  # centred: the drop's sphere collider sits at its origin
 		finish(obj, mat)
 		fbx = f"{folder}/{name}.fbx"
 		export_fbx([obj], fbx)
-		write_vmdl(f"{folder}/{name}.vmdl", fbx, [name], True, "(a) resource_stone world drop")
+		write_vmdl(f"{folder}/{name}.vmdl", fbx, [name], True, "(a) resource_stone pickup and world drop")
 		lo, hi = bounds(obj)
 		report.append(f"{name}: {tris(obj)} tris, {hi[0]-lo[0]:.2f} x {hi[1]-lo[1]:.2f} x {hi[2]-lo[2]:.2f} m")
 		render([obj], os.path.join(RENDER_DIR, f"{name}.png"), cam, ground, ground_z=lo[2])
@@ -777,7 +788,7 @@ def explode(objs, centre, amount):
 		o.location = d.normalized() * amount * max(1.0, d.length) if d.length > 1e-4 else Vector()
 
 
-def section_graph(sections, cuts):
+def section_graph(sections, cuts, min_dot=0.999, max_dist=2e-3):
 	"""Grounded = reaches below 0.15 m. "a-b" = a RESTS ON b: they share at least 0.05 m^2 of a cut plane whose normal
 	from a toward b points down (b is under a; side-by-side contact is not support - Mark: nothing under it). A section
 	left with no support at all (only side contacts) keeps its side contacts as support, so nothing falls on the first hit."""
@@ -788,7 +799,7 @@ def section_graph(sections, cuts):
 	for (a, b), (co, no) in cuts.items():
 		if a >= n or b >= n or sections[a] is None or sections[b] is None:
 			continue
-		if face_area_on_plane(sections[a], co, no) <= 0.05:
+		if face_area_on_plane(sections[a], co, no, min_dot, max_dist) <= 0.05:
 			continue
 		(rests if no.z < -0.2 else sides)[a].append(b)
 	for k in range(n):
@@ -800,35 +811,63 @@ def section_graph(sections, cuts):
 
 
 def build_spires(mat, cam, ground, report):
+	"""v3 (Mark 2026-11-24: "theyre like bands around the inside, they need to be like triangular in shape ... if i hit a
+	certain face it should take away that face ... 10 per spire give or take"): SPIRE_CHUNKS Voronoi cells whose seeds
+	zig-zag up the needle, each a third of a turn round the axis from the one under it (120 +- 15 degrees) out near the skin. The
+	cell walls between neighbours run diagonally through the stone, so every chunk is a wedge that owns a patch of the
+	outer faces; a chunk rests on the ones its down-facing walls touch (section_graph), the bottom ones on the ground."""
 	for i, seed in enumerate(SPIRES, 1):
-		name = f"rock_spire{i}_{VERSION}"
+		name = f"rock_spire{i}_{SPIRE_VERSION}"
 		whole = spire(name + "_whole", seed)
 		rnd = random.Random(seed + 11)
-		# five cut planes between six sections: ~5.5 m apart, tilted up to ~9 degrees
-		heights = []
-		z = 0.0
-		for k in range(5):
-			z += rnd.uniform(4.6, 6.2) if k else rnd.uniform(4.8, 6.0)
-			heights.append(z)
-		planes = []
-		for h in heights:
-			tilt = Vector((rnd.uniform(-0.15, 0.15), rnd.uniform(-0.15, 0.15), 1.0)).normalized()
-			planes.append((Vector((0, 0, h)), tilt))
+		verts = [whole.matrix_world @ v.co for v in whole.data.vertices]
+		top = max(v.z for v in verts)
+
+		def ring_at(z):
+			"""Middle and mean radius of the needle around height z (its own vertices within 2.5 m)."""
+			near = [v for v in verts if abs(v.z - z) < 2.5] or verts
+			c = sum((Vector((v.x, v.y, 0.0)) for v in near), Vector()) / len(near)
+			r = sum((Vector((v.x, v.y, 0.0)) - c).length for v in near) / len(near)
+			return c, r
+
+		seeds = []
+		yaw = rnd.uniform(0.0, math.tau)
+		for k in range(SPIRE_CHUNKS):
+			z = (k + 0.5) / SPIRE_CHUNKS * (top - 1.0) + rnd.uniform(-0.6, 0.6)
+			c, r = ring_at(z)
+			yaw += math.radians(120.0 + rnd.uniform(-15.0, 15.0))  # a third of a turn on: the walls run diagonal from every side, chunks are wedges
+			out = r * rnd.uniform(0.85, 0.95)
+			seeds.append(Vector((c.x + math.cos(yaw) * out, c.y + math.sin(yaw) * out, z)))
 		sections = []
 		cuts = {}
-		for k in range(6):
+		for a, sa in enumerate(seeds):
 			clip = []
-			if k > 0:
-				co, no = planes[k - 1]
-				clip.append((co, -no))
-				cuts[(k, k - 1)] = (co, -no)
-			if k < 5:
-				co, no = planes[k]
-				clip.append((co, no))
-				cuts[(k, k + 1)] = (co, no)
-			s = intersect(whole, convex_cell(clip), f"{name}_s{k}")
-			sections.append(s)
-		grounded, links = section_graph(sections, cuts)
+			for b, sb in enumerate(seeds):
+				if a != b:
+					n = (sb - sa).normalized()
+					co = (sa + sb) * 0.5
+					clip.append((co, n))
+					cuts[(a, b)] = (co, n)
+			sections.append(intersect(whole, convex_cell(clip), f"{name}_s{a}"))
+		if any(s is None for s in sections):
+			raise RuntimeError(f"{name}: an empty chunk - move the seeds")
+		# the long diagonal walls come out of the boolean a hair off their plane: match them a little looser
+		grounded, links = section_graph(sections, cuts, min_dot=0.995, max_dist=0.02)
+		lonely = [k for k in range(len(sections)) if k not in grounded and not any(l.startswith(f"{k}-") for l in links)]
+		if lonely:
+			raise RuntimeError(f"{name}: chunks {lonely} rest on nothing")
+		# One keystone (Mark 2026-11-24: "some of them should make the whole thing topple down, others can just remove that
+		# chunk and it should still remain standing"): the biggest ground chunk is the only foundation, the other ground
+		# chunks lean on it. Break the keystone and the whole spire comes down; any other chunk takes only itself and
+		# whatever rested on it alone (a few mid chunks still drop the top).
+		def footprint(k):
+			lo, hi = bounds(sections[k])
+			return (hi[0] - lo[0]) * (hi[1] - lo[1])
+		keystone = max(grounded, key=footprint)
+		for k in grounded:
+			if k != keystone and f"{k}-{keystone}" not in links:
+				links.append(f"{k}-{keystone}")
+		grounded = [keystone]
 		write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, 1.6)
 
 

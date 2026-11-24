@@ -210,7 +210,7 @@ public sealed partial class TerrainWorldManager
 						var reason = task.IsFaulted ? task.Exception?.GetBaseException().Message : "empty samples";
 						Log.Warning( $"[TerrainWorldManager] async far chunk sampling failed ({reason}) — building far chunk {coord} synchronously (logged once)." );
 					}
-					sampled = SampleFarChunk( coord, settings, size, _backend ?? TerrainPreviewBackendRegistry.Active, BuildVegetationOptions(), FarCanopyTint01, Math.Clamp( FarVerticesPerSide, 9, 65 ), FarImpostorsEnabled, FarImpostorHeightMeters, Math.Max( 32f, ChunkSizeMeters ) );
+					sampled = SampleFarChunk( coord, settings, size, _backend ?? TerrainPreviewBackendRegistry.Active, BuildVegetationOptions(), FarCanopyTint01, Math.Clamp( FarVerticesPerSide, 9, 65 ), FarImpostorsEnabled, Math.Max( 32f, ChunkSizeMeters ) );
 					if ( sampled?.Geometry is null )
 						continue;
 				}
@@ -233,9 +233,8 @@ public sealed partial class TerrainWorldManager
 			var tint = FarCanopyTint01;
 			var verts = Math.Clamp( FarVerticesPerSide, 9, 65 );
 			var impostors = FarImpostorsEnabled;
-			var impostorHeight = FarImpostorHeightMeters;
 			var nearChunkSize = Math.Max( 32f, ChunkSizeMeters );
-			_farPending[coord] = GameTask.RunInThreadAsync( () => SampleFarChunk( coord, settings, size, backend, options, tint, verts, impostors, impostorHeight, nearChunkSize ) );
+			_farPending[coord] = GameTask.RunInThreadAsync( () => SampleFarChunk( coord, settings, size, backend, options, tint, verts, impostors, nearChunkSize ) );
 		}
 	}
 
@@ -269,7 +268,6 @@ public sealed partial class TerrainWorldManager
 		float tint,
 		int verts,
 		bool impostors,
-		float impostorHeightMeters,
 		float nearChunkSize )
 	{
 		var g = TerrainMeshBuilder.BuildChunkGeometry( settings, backend, coord, size, verts, 0, 0f, 0 );
@@ -279,7 +277,7 @@ public sealed partial class TerrainWorldManager
 		LowerFarRiverVertices( g, settings );
 		ApplyFarCanopyTint( g, settings, options, tint );
 		var cards = impostors
-			? PlanFarCards( settings, backend, coord, size, nearChunkSize, options, impostorHeightMeters )
+			? PlanFarCards( settings, backend, coord, size, nearChunkSize, options )
 			: Array.Empty<FarCard>();
 		BuildFarCardGeometry( cards, out var cardVertices, out var cardIndices );
 		return new FarSample { Geometry = g, CardVertices = cardVertices, CardIndices = cardIndices, CardCount = cards.Length };

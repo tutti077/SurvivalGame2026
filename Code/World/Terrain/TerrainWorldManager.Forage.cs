@@ -133,8 +133,10 @@ public sealed partial class TerrainWorldManager
 		[
 			Make( "wheat", ["wheat_wild1_v2", "wheat_wild2_v2", "wheat_wild3_v2"], 9300, 90f, 0.025f, 3, 6, 1.5f ),
 			Make( "nightcrawler", ["nightcrawler1_v2", "nightcrawler2_v2"], 9400, 110f, 0.4f, 2, 4, 1.2f ),
-			// Daisies and mushrooms stand about 5x life size (0.7 - 0.95 m and 0.45 - 0.65 m) so they read from a distance
-			// (Mark 2026-11-19: "so small i could step on them and not know it").
+			// Daisies stand about 5x life size (0.7 - 0.95 m) so they read from a distance (Mark 2026-11-19: "so small i could
+			// step on them and not know it"). The mushrooms went to 0.7 - 1.1 m (Mark 2026-11-24: "too small"), then back down the
+			// same day to the hand-harvest stone's size, 0.38 - 0.48 m across and 0.27 - 0.34 m tall (Mark: "enormous ... scale
+			// them down to be like the little harvestable rock size"; the stone is 0.36 - 0.5 m long). data/item_world_models.json "scales" holds the middle of each range: an inventory drop's size.
 			Make( "daisy", ["daisy1", "daisy2", "daisy3"], 9500, 35f, 0.6f, 1, 3, 1.6f, scaleMin: 2f, scaleMax: 2.4f ),
 			Make( "blueberry", ["blueberry_bush1", "blueberry_bush2"], 9700, 150f, 0.4f, 1, 2, 2f ),
 			// Leafy bushes (Mark 2026-11-19): plain green shrubs, waist to shoulder high; hand harvest gives plant fiber.
@@ -143,7 +145,7 @@ public sealed partial class TerrainWorldManager
 			// so a small group every ~40 m. Scale kept near 1 so the 128 texels / m leaf cards stay at that density.
 			Make( "bush", ["leafy_bush1_v1", "leafy_bush2_v1", "leafy_bush3_v1", "leafy_bush4_v1", "leafy_bush5_v1"], 9650, 32f, 0.6f, 1, 3, 3f, scaleMin: 0.95f, scaleMax: 1.05f )
 				with { TrunkClearanceMeters = 1.5f },
-			Make( "mushroom", ["mushroom_red1", "mushroom_red2", "mushroom_red3"], 9800, 60f, 0.5f, 1, 3, 1.6f, scaleMin: 2f, scaleMax: 2.4f ),
+			Make( "mushroom", ["mushroom_red1", "mushroom_red2", "mushroom_red3"], 9800, 60f, 0.5f, 1, 3, 1.6f, scaleMin: 1.0f, scaleMax: 1.25f ),
 			// Ground bird nests (prompt 28): one per cell.
 			Make( "nest", ["nest_ground"], 9900, Math.Clamp( VegetationCloverGroundNestSpacingMeters, 30f, 400f ), Math.Clamp( VegetationCloverGroundNestChance01, 0f, 1f ), 1, 1, 0.5f, NestPrefabFolder ),
 		];

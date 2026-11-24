@@ -1,0 +1,41 @@
+{
+  // The far impostor cards' colour, per species, against the sun's elevation (Mark 2026-11-24: "the LOD models for the
+  // different kinds of trees are drastically different colors so the popping is so obvious ... I want it to be missed by
+  // players"). Code/World/Terrain/FarCardLightCatalog.cs; pixel_lit FarCardTint / FarCardTintConifer.
+  //
+  // A far card (Code/World/Terrain/TerrainWorldManager.FarImpostors.cs) stands where a tree of the LOD3 ring will stand
+  // when the camera comes within 1.2 km, and must read the same colour there. A flat card and a crown of leaf cards split
+  // their light between the sun and the sky in other proportions, and the split moves with the sun, so the cards'
+  // albedo takes a linear RGB scale that the game blends between these keys by the live sun elevation.
+  //
+  //   elm        the elm card (Clover Hills: the left half of far_tree_cards_atlas_*.png)
+  //   conifer    the conifer card (Redwood Forest: redwoods and firs, the right half)
+  //   sunElevation  degrees above the horizon (negative = night; the day cycle's noon is 60, 08:00 / 16:00 are 25.7,
+  //                 17:30 is 6.5, 18:30 is -6.5). Held flat past the first and last key.
+  //   rgb        linear scale on the card's albedo at that elevation
+  //
+  // Measured, never guessed: in terrainTest with the cycle paused at the key's hour, look at a forest of ONE species from
+  // 100-250 m up (the views below), run "far_tree_match cards apply elm" (or conifer) 3-4 times until cards/ring reads
+  // 1.00 per channel, then copy the printed rows here. far_tree_match draws the ring and the cards at the SAME tree spots
+  // beyond 600 m, one at a time, and compares the two. Views used 2026-11-24 (seed 1337):
+  //   elm      terrain_cam 0 -40 140 9 90
+  //   conifer  terrain_cam 2802 3 380 7 -63
+  // Calibrated 2026-11-24 (build 0.8.3341): every key reads cards/ring 1.00 +-0.01 per channel on its own view; unseen
+  // hours (08:00, 14:00, 17:00, 21:00) hold within +-3.5 % on the calibration views, other view directions drift 3-8 %.
+  // Elm rows re-measured 2026-11-24 (build 0.8.3343) for the baked elm card (create_elm_far_views.py): four applies per
+  // key on the elm view, the last reading 1.00 +-0.02 per channel except noon (R 1.06 before its last step, not re-read).
+  "elm": [
+    { "sunElevation": -60.0, "rgb": [ 0.726, 0.708, 0.762 ] },
+    { "sunElevation": -6.5, "rgb": [ 1.125, 0.984, 1.050 ] },
+    { "sunElevation": 6.5, "rgb": [ 1.283, 1.042, 1.102 ] },
+    { "sunElevation": 25.7, "rgb": [ 1.074, 1.142, 1.223 ] },
+    { "sunElevation": 60.0, "rgb": [ 0.576, 0.712, 0.833 ] }
+  ],
+  "conifer": [
+    { "sunElevation": -60.0, "rgb": [ 1.911, 1.299, 1.407 ] },
+    { "sunElevation": -6.5, "rgb": [ 1.465, 0.932, 0.936 ] },
+    { "sunElevation": 6.5, "rgb": [ 1.662, 0.954, 0.936 ] },
+    { "sunElevation": 25.7, "rgb": [ 1.890, 1.005, 0.962 ] },
+    { "sunElevation": 60.0, "rgb": [ 2.418, 1.500, 1.684 ] }
+  ]
+}

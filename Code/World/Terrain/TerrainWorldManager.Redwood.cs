@@ -12,7 +12,7 @@ namespace Survival;
 /// |-------------|--------------------------------------|------|--------|-------------|-----------------------------------------------|
 /// | boulders    | redwood_slab1–5_v1 (4–8.5 m, mineable) | 64 m | 0.30   | 1–2         | flat, half buried, 0.5–1 m skirt under ground |
 /// | sword ferns | fern_sword1–4_v1 (0.45–0.9 m)        | 16 m | 0.70   | 2–5         | decorative carpet                             |
-/// | fiddleheads | fiddlehead1–3_v1 (~0.4 m)            | 40 m | 0.45   | 1–3         | hand harvest: 2–3 food_fiddlehead, 300 s      |
+/// | fiddleheads | fiddlehead1–3_v1 (~0.4 m, ×2.2–2.8 → 0.6–1.0 m) | 40 m | 0.45 | 1–3 | hand harvest: 2–3 food_fiddlehead, 300 s; each drops as the plant that stood there |
 /// | raspberry   | raspberry_bush1–3_v1 (1.1–1.4 m)     | 90 m | 0.35   | 1–2         | hand harvest: 2–4 food_raspberry, 600 s       |
 ///
 /// The plants ride the forage switch and density (**Vegetation - Forage**); the boulders have their own switch.
@@ -59,7 +59,7 @@ public sealed partial class TerrainWorldManager
 		var density = Math.Clamp( VegetationForageDensity01, 0f, 2f );
 		var plants = VegetationForageEnabled && density > 1e-3f;
 
-		TerrainVegetationScatter.PropClusterOptions Plant( string kind, string[] names, int salt, float spacing, float chance, int sizeMin, int sizeMax, float radius, int maxPerChunk )
+		TerrainVegetationScatter.PropClusterOptions Plant( string kind, string[] names, int salt, float spacing, float chance, int sizeMin, int sizeMax, float radius, int maxPerChunk, float scaleMin = 0.85f, float scaleMax = 1.2f )
 		{
 			var prefabs = new string[names.Length];
 			for ( var i = 0; i < names.Length; i++ )
@@ -79,8 +79,8 @@ public sealed partial class TerrainWorldManager
 				ClusterSizeMin = sizeMin,
 				ClusterSizeMax = sizeMax,
 				ClusterRadiusMeters = radius,
-				ScaleMin = 0.85f,
-				ScaleMax = 1.2f,
+				ScaleMin = scaleMin,
+				ScaleMax = scaleMax,
 				MaxPerChunk = maxPerChunk,
 			};
 		}
@@ -88,7 +88,7 @@ public sealed partial class TerrainWorldManager
 		return
 		[
 			Plant( "swordfern", ["fern_sword1_v1", "fern_sword2_v1", "fern_sword3_v1", "fern_sword4_v1"], 9310, 16f, 0.7f, 2, 5, 3f, 60 ),
-			Plant( "fiddlehead", ["fiddlehead1_v1", "fiddlehead2_v1", "fiddlehead3_v1"], 9320, 40f, 0.45f, 1, 3, 1.5f, 12 ),
+			Plant( "fiddlehead", ["fiddlehead1_v1", "fiddlehead2_v1", "fiddlehead3_v1"], 9320, 40f, 0.45f, 1, 3, 1.5f, 12, scaleMin: 2.2f, scaleMax: 2.8f ),   // Mark 2026-11-24: "fiddleheads too small"
 			Plant( "raspberry", ["raspberry_bush1_v1", "raspberry_bush2_v1", "raspberry_bush3_v1"], 9330, 90f, 0.35f, 1, 2, 2.5f, 6 ),
 			new TerrainVegetationScatter.PropClusterOptions
 			{

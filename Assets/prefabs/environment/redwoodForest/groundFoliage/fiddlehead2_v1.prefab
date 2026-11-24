@@ -75,7 +75,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_fiddlehead",
-        "RespawnRateSeconds": 300,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

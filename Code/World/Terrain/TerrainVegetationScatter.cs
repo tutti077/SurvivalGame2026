@@ -67,7 +67,7 @@ public static class TerrainVegetationScatter
 		var identity = instance.Components.Get<WorldScatterIdentity>()
 			?? instance.Components.Create<WorldScatterIdentity>();
 		identity.Configure( plan.StableKey );
-		WorldScatterIdentity.ReapplyRemembered( identity );   // a felled tree comes back as its stump, a harvested node empty
+		WorldScatterIdentity.ReapplyRemembered( identity, replanted: true );   // a felled tree comes back as its stump, a harvested node empty until a game day has passed
 		return instance;
 	}
 
@@ -807,6 +807,8 @@ public static class TerrainVegetationScatter
 		public Rotation? Rotation { get; init; }
 		/// <summary>Non-uniform scale (a widened spire); null = <see cref="ScaleMul"/> on every axis.</summary>
 		public Vector3? Scale { get; init; }
+		/// <summary>Far-ring landmarks: the real object's scatter key (a spire mined away is not drawn, <see cref="WorldScatterIdentity.IsGone"/>).</summary>
+		public string StableKey { get; init; }
 	}
 
 	/// <summary>
@@ -932,6 +934,7 @@ public static class TerrainVegetationScatter
 				Scale = plan.LocalScale,
 				PrefabPath = plan.Path,
 				Rotation = plan.LocalRotation,
+				StableKey = plan.StableKey,
 			} );
 		}
 	}
@@ -1008,7 +1011,7 @@ public static class TerrainVegetationScatter
 		var rocks = options.NearLargeTreeRockPrefabs;
 		if ( rocks is { Length: > 0 } )
 			DropRoundTree( 40, Math.Clamp( options.NearLargeTreeRockChance01, 0f, 1f ), Math.Clamp( options.NearLargeTreeRockMax, 1, 4 ),
-				h => NormalizePrefabPath( rocks[Math.Min( rocks.Length - 1, (int)(h * rocks.Length) )] ), "veg_rock_near", "rock", 1.2f, 2.4f );
+				h => NormalizePrefabPath( rocks[Math.Min( rocks.Length - 1, (int)(h * rocks.Length) )] ), "veg_rock_near", "rock", 0.8f, 1.3f );
 
 		void DropRoundTree( int salt, float chance, int max, Func<float, string> pick, string prefix, string kind, float scaleMin, float scaleMax )
 		{

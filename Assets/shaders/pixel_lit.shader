@@ -599,19 +599,17 @@ PS
 	// Set per renderer / per draw through RenderAttributes; the default leaves every other material untouched.
 	// TreeFade 1 = fully drawn, 0 = gone (the far ring's bands; rocks / sticks / saplings fading in and out).
 	float TreeFade < Attribute( "TreeFade" ); Default( 1.0 ); >;
-	// Far impostor cards baked into the far terrain chunks (materials with PixelFarCard 1 only): their own fade and a
-	// gamma tint (far_card_calibrate), both per renderer, so the ground mesh sharing that renderer is untouched.
+	// Far impostor cards baked into the far terrain chunks (materials with PixelFarCard 1 only): their own fade and their
+	// light (below), both per renderer, so the ground mesh sharing that renderer is untouched.
 	float FarCardFade < Attribute( "FarCardFade" ); Default( 1.0 ); >;
+	// The far cards' colour, per species: a linear RGB scale on the albedo that TerrainWorldManager blends by the sun's
+	// elevation from data/far_card_light.json (measured with far_tree_match cards). A flat card and a LOD3 crown of leaf
+	// cards split their light between the sun and the sky in other proportions, and the split moves with the sun: a
+	// fixed direct / ambient scale matched noon and left the elm cards 10 % dark at 16:00 (2026-11-24). The conifer card
+	// (Redwood Forest: redwoods, firs; the right half of the atlas, u > 0.5) has its own (Mark 2026-11-24: "the LOD models
+	// for the different kinds of trees are drastically different colors").
 	float3 FarCardTint < Attribute( "FarCardTint" ); Default3( 1.0, 1.0, 1.0 ); >;
-	// Scales only the card's DIRECT (sun / moon) diffuse. A flat random-leaf card takes about 4x the sun a sparse LOD3
-	// crown does per unit of albedo, while both take ambient 1:1 — one albedo tint could match the day or the night,
-	// never both (cards 2x too dark at night when the tint matched noon, 2026-10-20). far_card_calibrate apply direct
-	// sets this by day, apply tint sets the tint by night.
-	float FarCardDirect < Attribute( "FarCardDirect" ); Default( 1.0 ); >;
-	// Scales only the card's ambient (indirect diffuse). A card's face normal is horizontal; a crown's visible leaves
-	// point every way, down included, and take less sky ambient per unit of albedo. far_card_calibrate apply ambient
-	// sets this by night (ambient-led), apply direct by day.
-	float FarCardAmbient < Attribute( "FarCardAmbient" ); Default( 1.0 ); >;
+	float3 FarCardTintConifer < Attribute( "FarCardTintConifer" ); Default3( 1.0, 1.0, 1.0 ); >;
 	float PixelFarCard < Default( 0.0 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/90" ); >;
 
 	// Ring fog: the same fog as shaders/environment/aerial_perspective.shader, applied here for draws that come AFTER
@@ -688,6 +686,11 @@ PS
 	// 0 = no specular at all: no highlight from any light and no reflected sky / probe (the surface is pure diffuse —
 	// the terrain, Mark 2026-10-20: "remove the light bouncing off the terrain material 100%"). 1 = as before.
 	float PixelSpecular < Default( 1.0 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/32" ); >;
+	// Scales the reflected sky / probe (the engine's indirect specular) on its own: 0 = none. PixelSpecular 0 only drops the
+	// highlight and flattens the reflection to full roughness, which still adds a pale sky sheen at grazing angles. Leaves
+	// and needles set 0 (Mark 2026-11-24: "the leaf textures, theyre very reflective and it catches our attention. Can you
+	// make them not reflective at all?").
+	float PixelReflection < Default( 1.0 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/33" ); >;
 	float PixelAlphaCutoff < Default( 0.5 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/40" ); >;
 	// Leaf cards: blend the card normal toward world up so a crown shades as a soft mass, not flickering planes.
 	float PixelNormalUp < Default( 0.0 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/50" ); >;
@@ -773,6 +776,14 @@ PS
 		// Screen-door fade: a 4x4 Bayer threshold per screen pixel, applied in every pass (shadows and the
 		// depth prepass fade with the colour), no blending and no sorting.
 		float flFade = PixelFarCard > 0.5 ? FarCardFade : TreeFade;
+		// The elm card's flat cap (the one horizontal quad) seen within a few degrees of edge-on is a one-texel line that
+		// takes the full sun: a bright streak through every far elm from a low camera (2026-11-24). Dithered out between
+		// 10 and 25 degrees (narrower left a dotted line at 10-12); from higher up it stays and the crown reads round.
+		if ( PixelFarCard > 0.5 && abs( i.vNormalWs.z ) > 0.9 )
+		{
+			float3 vView = normalize( g_vCameraPositionWs - vPositionWs );
+			flFade *= saturate( ( abs( vView.z ) - 0.17 ) / 0.25 );
+		}
 		if ( flFade < 0.999 )
 		{
 			static const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
@@ -830,7 +841,7 @@ PS
 			m.Albedo = vSplatAlbedo;
 		#endif
 		if ( PixelFarCard > 0.5 )
-			m.Albedo *= pow( max( FarCardTint, 0.0 ), 2.2 );   // far impostor cards: gamma tint from far_card_calibrate
+			m.Albedo *= i.vTextureCoords.x > 0.5 ? FarCardTintConifer : FarCardTint;   // far cards: the atlas's right half is the conifer
 		m.Metalness = 0.0;
 		m.Roughness = saturate( PixelRoughness * g_tRough.Sample( g_sPointSampler, vUv ).r );
 		if ( PixelSpecular <= 0.0 )
@@ -940,14 +951,9 @@ PS
 			vSpecularAO = float3( 1.0, 1.0, 1.0 );
 		}
 		lt.vIndirectDiffuse.rgb *= vDiffuseAO;
-		lt.vIndirectSpecular.rgb *= vSpecularAO;
+		lt.vIndirectSpecular.rgb *= vSpecularAO * saturate( PixelReflection );
 		vDirectDiffuse *= lerp( float3( 1.0, 1.0, 1.0 ), vDiffuseAO, ci.flAmbientOcclusionDirectDiffuse );
 
-		if ( PixelFarCard > 0.5 )
-		{
-			vDirectDiffuse *= FarCardDirect;
-			lt.vIndirectDiffuse.rgb *= FarCardAmbient;
-		}
 		float3 vColor = ( vDirectDiffuse + lt.vIndirectDiffuse.rgb ) * ci.vDiffuseColor.rgb
 		              + vDirectSpecular + lt.vIndirectSpecular.rgb + ci.vEmissive.rgb;
 

@@ -609,7 +609,6 @@
           "FarChunkSizeMeters": 512,
           "FarImpostorAmbient": 0.78,
           "FarImpostorDirect": 0.15,
-          "FarImpostorHeightMeters": 22,
           "FarImpostorsEnabled": true,
           "FarImpostorTint": "1,1,1,1",
           "FarSinkMeters": 12,

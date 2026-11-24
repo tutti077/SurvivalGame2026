@@ -81,7 +81,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_blueberrybush",
-        "RespawnRateSeconds": 600,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

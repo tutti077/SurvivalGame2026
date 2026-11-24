@@ -156,7 +156,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "resource_femur",
-        "RespawnRateSeconds": 60,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

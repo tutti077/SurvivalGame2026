@@ -63,7 +63,7 @@ MAT_MOSS = "redwood_stone_moss"
 MATERIALS = [MAT_STONE, MAT_EDGE, MAT_MOSS]
 
 # the resource_stone pickups the hit chips use (clover set, same item everywhere)
-CHIP_MODELS = [f"models/resources/stone/stone_drop{i}_v1.vmdl" for i in range(1, 5)]
+CHIP_MODELS = [f"models/resources/stone/stone_drop{i}_v2.vmdl" for i in range(1, 5)]
 
 # Mined-section tuning: the sections are 2-3 m slabs of rock, not the clover boulder's ~1.5 m chunks.
 TUNING = dict(HitsPerSection=6, StoneMin=4, StoneMax=7, CollapseStoneMin=2, CollapseStoneMax=4, BitsPerSection=8,

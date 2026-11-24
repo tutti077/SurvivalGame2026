@@ -32,7 +32,7 @@ public sealed partial class TerrainWorldManager
 			for ( var k = 0; k < 4; k++ )
 			{
 				var coord = new TerrainChunkCoord( k % 2, k / 2 );
-				_horizonPending[k] = GameTask.RunInThreadAsync( () => SampleFarChunk( coord, settings, size, backend, options, tint, HorizonVerticesPerSide, false, 0f, Math.Max( 32f, ChunkSizeMeters ) ) );
+				_horizonPending[k] = GameTask.RunInThreadAsync( () => SampleFarChunk( coord, settings, size, backend, options, tint, HorizonVerticesPerSide, false, Math.Max( 32f, ChunkSizeMeters ) ) );
 			}
 		}
 

@@ -5,6 +5,8 @@ Layer0
 	F_RENDER_BACKFACES 1
 
 	PixelRoughness "0.900"
+	PixelSpecular "0.000"
+	PixelReflection "0.000"
 	PixelAlphaCutoff "0.500"
 	PixelNormalUp "0.000"
 	TextureColor "models/environment/cloverHills/trees/elm/elm_sapling_leaves_v15.png"

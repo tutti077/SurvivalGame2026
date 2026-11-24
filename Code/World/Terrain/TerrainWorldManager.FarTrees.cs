@@ -50,6 +50,17 @@ public sealed partial class TerrainWorldManager
 		set { _farRingHidden = value; _farDirty = true; }
 	}
 	bool _farRingHidden;
+	/// <summary>Dev (<c>far_tree_match</c>): the ring also draws over chunks whose real trees stand, plans included, so the two can be compared pixel for pixel.</summary>
+	public bool FarRingOverReal
+	{
+		get => _farRingOverReal;
+		set { _farRingOverReal = value; _farDirty = true; _sinceFarPlanScan = 999f; }
+	}
+	bool _farRingOverReal;
+	/// <summary>Dev (<c>far_tree_match</c>): while measuring, the ring and the cards draw only beyond this distance (m), the hand-over distances.</summary>
+	internal float FarMatchMinMeters { get; set; }
+	/// <summary>Plans still wanted or in flight (dev: <c>far_tree_match</c> waits for them).</summary>
+	internal bool FarPlansPending => _farPlanWanted.Count > 0 || _farPlanInFlight.Count > 0;
 
 	/// <summary>
 	/// The command list is rebuilt only when something it draws changed (<see cref="_farDirty"/>: a plan cached or
@@ -165,6 +176,7 @@ public sealed partial class TerrainWorldManager
 		EnsureFarTreeHook();
 		TickFarTreePlanning();
 		TickFarCardFades( _farCameraMeters );
+		TickFarCardLight();
 		Stats.FarImpostorInstances = _farCardCount;
 		if ( !haveCamera )
 			return;
@@ -271,7 +283,7 @@ public sealed partial class TerrainWorldManager
 			// Most cached plans sit beyond the range (plan-ahead): arithmetic only for those, no dictionary work.
 			if ( dSq > outerSq && !_farLeavingSince.ContainsKey( coord ) && !_farShownSince.ContainsKey( coord ) )
 				continue;
-			if ( ChunkHasRealTrees( coord ) )
+			if ( ChunkHasRealTrees( coord ) && !_farRingOverReal )
 			{
 				// The real trees stand here (same mesh at this distance): no fade, the far ones simply stop.
 				_farShownSince.Remove( coord );
@@ -280,6 +292,8 @@ public sealed partial class TerrainWorldManager
 			}
 			if ( dSq <= rangeSq )
 				WantFarSmoke( coord );
+			if ( FarMatchMinMeters > 0f && dSq < FarMatchMinMeters * FarMatchMinMeters )
+				continue;
 
 			float fade;
 			if ( dSq <= rangeSq )
@@ -321,6 +335,9 @@ public sealed partial class TerrainWorldManager
 
 			foreach ( var batch in pair.Value )
 			{
+				// Measuring against the cards (far_tree_match): trees only — the landmarks (spires) have no card
+				if ( FarMatchMinMeters > 0f && batch.Model.ResourcePath?.Contains( "/trees/", StringComparison.OrdinalIgnoreCase ) != true )
+					continue;
 				if ( !_farGather.TryGetValue( batch.Model, out var lists ) || lists.Length != FarFadeBands )
 				{
 					lists = new List<Transform>[FarFadeBands];
@@ -464,7 +481,7 @@ public sealed partial class TerrainWorldManager
 		if ( string.IsNullOrEmpty( modelPath ) || !modelPath.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) )
 			return null;
 
-		// a sectioned rock's first renderer is section 0 ("rock_spire1_v1_s0.vmdl"): its far model is the whole rock's
+		// a sectioned rock's first renderer is section 0 ("rock_spire1_v3_s0.vmdl"): its far model is the whole rock's
 		var stem = modelPath[..^5];
 		var cut = stem.LastIndexOf( "_s", StringComparison.Ordinal );
 		if ( cut > 0 && cut + 2 < stem.Length && stem[(cut + 2)..].All( char.IsDigit ) )
@@ -474,6 +491,28 @@ public sealed partial class TerrainWorldManager
 	}
 
 	/// <summary>A landed plan becomes per-model transform arrays (engine units), ready for the hook. Main thread, once per chunk.</summary>
+	/// <summary>A rock was mined away on this peer: rebuild the far batches of the chunk(s) whose plan holds it. Rare (a spire coming down).</summary>
+	void OnScatterRockGone( string stableKey )
+	{
+		foreach ( var (coord, trees) in _farPlans )
+		{
+			var holds = false;
+			foreach ( var tree in trees )
+			{
+				if ( tree.StableKey == stableKey )
+				{
+					holds = true;
+					break;
+				}
+			}
+			if ( !holds )
+				continue;
+			_farBatches[coord] = BuildFarBatches( trees, out var smokeSites );
+			SetFarSmokeSites( coord, smokeSites );
+			_farDirty = true;
+		}
+	}
+
 	FarDrawBatch[] BuildFarBatches( TerrainVegetationScatter.FarTree[] trees, out List<FarSmokeSite> smokeSites )
 	{
 		smokeSites = null;
@@ -483,6 +522,10 @@ public sealed partial class TerrainWorldManager
 		var groups = new Dictionary<Model, List<Transform>>();
 		foreach ( var tree in trees )
 		{
+			// A spire mined away is gone from the far view too (MinedRockSave)
+			if ( WorldScatterIdentity.IsGone( tree.StableKey ) )
+				continue;
+
 			// A landmark under a smoke column (the crashed pod) is not a model in the ring: its column stands instead
 			if ( IsFarSmokePrefab( tree.PrefabPath ) )
 			{
@@ -625,7 +668,7 @@ public sealed partial class TerrainWorldManager
 				var cy = -worldRadius + ((coord.Y + 0.5f) * chunkSize) - cam.y;
 				if ( (cx * cx) + (cy * cy) > rangeSq )
 					continue;
-				if ( MathF.Max( MathF.Abs( cx ), MathF.Abs( cy ) ) < innerSquare )
+				if ( !_farRingOverReal && MathF.Max( MathF.Abs( cx ), MathF.Abs( cy ) ) < innerSquare )
 					continue;
 				_farPlanWanted.Add( coord );
 			}

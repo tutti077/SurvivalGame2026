@@ -690,7 +690,7 @@ HARVEST = {
 		"ResourceId": "world_fiddlehead", "DisplayName": "Fiddleheads", "FallbackColor": "0.45,0.65,0.25,1",
 		"Icon": "ui/items/food_fiddlehead.png",
 		"HarvestYields": [ { "AmountHigh": 3, "AmountLow": 2, "ChancePercent": 100, "ResourceId": "food_fiddlehead" } ],
-		"HarvestTicksUntilGone": 1, "HideModelWhenDepleted": True, "RespawnRateSeconds": 300,
+		"HarvestTicksUntilGone": 1, "HideModelWhenDepleted": True, "RegrowAfterDays": 1,
 	},
 	"raspberry_bush": {
 		"ResourceId": "world_raspberrybush", "DisplayName": "Raspberry Bush", "FallbackColor": "0.85,0.2,0.35,1",
@@ -699,7 +699,7 @@ HARVEST = {
 			{ "AmountHigh": 4, "AmountLow": 2, "ChancePercent": 100, "ResourceId": "food_raspberry" },
 			{ "AmountHigh": 1, "AmountLow": 1, "ChancePercent": 30, "ResourceId": "seed_raspberry" },
 		],
-		"HarvestTicksUntilGone": 3, "HideModelWhenDepleted": False, "RespawnRateSeconds": 600,
+		"HarvestTicksUntilGone": 3, "HideModelWhenDepleted": False, "RegrowAfterDays": 1,
 	},
 }
 
@@ -762,7 +762,7 @@ def write_prefab( name: str ) -> str:
 			"OnComponentStart": None,
 			"OnComponentUpdate": None,
 			"ResourceId": h["ResourceId"],
-			"RespawnRateSeconds": h["RespawnRateSeconds"],
+			"RegrowAfterDays": h["RegrowAfterDays"],
 			"ToolTypeRequired": "Hand",
 		} )
 	doc = {

@@ -75,7 +75,7 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "ResourceId": "world_mushroom",
-        "RespawnRateSeconds": 300,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

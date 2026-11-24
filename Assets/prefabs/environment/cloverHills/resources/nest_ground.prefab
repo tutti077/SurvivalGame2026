@@ -69,7 +69,7 @@
         "MaxStack": 10,
         "MinimumToolTier": 0,
         "ResourceId": "world_bird_nest",
-        "RespawnRateSeconds": 900,
+        "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
       }
     ],

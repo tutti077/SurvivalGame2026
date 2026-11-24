@@ -473,6 +473,8 @@ public sealed partial class TerrainWorldManager : Component
 
 		EnsureSceneAuthorities();
 		WorldSessionState.ApplyTo( this );
+		WorldScatterIdentity.RockGone -= OnScatterRockGone;
+		WorldScatterIdentity.RockGone += OnScatterRockGone;
 		_backend = TerrainPreviewBackendRegistry.Active;
 		_ = BuildGenerationSettings();
 		_lastChunkSeed = WorldSeed;
@@ -784,6 +786,7 @@ public sealed partial class TerrainWorldManager : Component
 		_initialChunkQueue.Clear();
 		HideLoadScreen();
 		SetStreamerInputEnabled( true );
+		WorldScatterIdentity.RockGone -= OnScatterRockGone;
 		UnloadAll();
 		base.OnDestroy();
 	}
@@ -1244,6 +1247,9 @@ public sealed partial class TerrainWorldManager : Component
 		EnemyCampCatalog.Reload();
 		PoiCatalog.Reload();
 		PipeSystemCatalog.Reload();   // also drops the planned routes: the settings of this load decide them
+		// Mined spires stay mined: the host reads the world's record into the scatter memory before any chunk plants
+		if ( !Networking.IsActive || Networking.IsHost )
+			MinedRockSave.Load( WorldName );
 
 		SetStreamerInputEnabled( false );
 
@@ -2373,7 +2379,7 @@ public sealed partial class TerrainWorldManager : Component
 				// a harvest / break that arrived while it was off registered nowhere: put it back on the object
 				var identity = go.Components.Get<WorldScatterIdentity>();
 				if ( identity is not null )
-					WorldScatterIdentity.ReapplyRemembered( identity );
+					WorldScatterIdentity.ReapplyRemembered( identity, replanted: false );
 			}
 			item.Fade = target > item.Fade ? Math.Min( target, item.Fade + step ) : Math.Max( target, item.Fade - step );
 			foreach ( var renderer in item.Renderers )
@@ -2670,9 +2676,10 @@ public sealed partial class TerrainWorldManager : Component
 					ClusterSizeMin = 2,
 					ClusterSizeMax = 5,
 					ClusterRadiusMeters = 1.6f,
-					// Well over life size, like the small plants: a pebble at 1x is lost under the grass tufts
-					ScaleMin = 1.3f,
-					ScaleMax = 2.6f,
+					// The stone model is authored well over life size (stone_drop1-4_v2, 0.36 - 0.5 m), like the small plants:
+					// a life-size pebble is lost under the grass tufts. Kept round 1 so a picked stone and a dropped one match.
+					ScaleMin = 0.8f,
+					ScaleMax = 1.3f,
 					MaxPerChunk = 110,
 				},
 				new TerrainVegetationScatter.PropClusterOptions

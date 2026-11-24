@@ -37,6 +37,10 @@ public sealed class MineableRock : Component
 	[Property, Group( "Mining" ), Title( "Require Pickaxe" ), Description( "Only a tool with the Mine action hits it." )]
 	public bool RequireMineTool { get; set; } = true;
 
+	/// <summary>Spires (Mark 2026-11-24: "gone forever"): every break is written to the world save (<see cref="MinedRockSave"/>), so a mined section never comes back.</summary>
+	[Property, Group( "Mining" ), Title( "Breaks Persist In The World Save" ), Description( "Mined sections stay gone across sessions; a rock mined away completely leaves the far view too." )]
+	public bool PersistBreaks { get; set; }
+
 	[Property, Group( "Sections" ), Title( "Grounded Sections" ), Description( "Section indices that stand on the ground (never collapse while unbroken)." )]
 	public List<int> GroundedSections { get; set; } = [0];
 
@@ -104,14 +108,32 @@ public sealed class MineableRock : Component
 				if ( child.IsValid() && child.Tags.Has( SectionTag ) )
 					_sections.Add( child );
 			}
-			_sections.Sort( ( a, b ) => string.CompareOrdinal( a.Name, b.Name ) );
+			// by the number on the end: "section10" after "section9" (an ordinal sort put it after "section1")
+			_sections.Sort( ( a, b ) =>
+			{
+				var byNumber = SectionNumber( a.Name ).CompareTo( SectionNumber( b.Name ) );
+				return byNumber != 0 ? byNumber : string.CompareOrdinal( a.Name, b.Name );
+			} );
 			if ( _sections.Count > MaxSections )
 				_sections.RemoveRange( MaxSections, _sections.Count - MaxSections );
 			return _sections;
 		}
 	}
 
+	static int SectionNumber( string name )
+	{
+		var i = name.Length;
+		while ( i > 0 && char.IsDigit( name[i - 1] ) )
+			i--;
+		return i < name.Length && int.TryParse( name.AsSpan( i ), out var n ) ? n : int.MaxValue;
+	}
+
 	public bool IsSectionBroken( int index ) => (BrokenMask & (1 << index)) != 0;
+
+	/// <summary>Every section is gone (the rock has been brought down).</summary>
+	public bool IsFullyBroken => Sections.Count > 0 && (BrokenMask & AllSectionsMask) == AllSectionsMask;
+
+	int AllSectionsMask => Sections.Count >= 31 ? -1 : (1 << Sections.Count) - 1;
 
 	/// <summary>The rock and section a trace hit landed on, or false.</summary>
 	public static bool TryResolve( GameObject hit, out MineableRock rock, out int section )
@@ -185,6 +207,8 @@ public sealed class MineableRock : Component
 
 		ApplyBroken( mask, true, s => s == index ? Roll( StoneMin, StoneMax ) : Roll( CollapseStoneMin, CollapseStoneMax ), miner );
 		Broadcast( mask );
+		if ( PersistBreaks && Components.Get<WorldScatterIdentity>( FindMode.EverythingInSelfAndAncestors ) is { StableKey: { Length: > 0 } key } )
+			MinedRockSave.HostRecord( key, BrokenMask, IsFullyBroken );
 		if ( any )
 			BuildStructuralIntegrity.HostOnWorldAnchorChanged( Scene, goneBounds );
 		return true;
@@ -362,7 +386,7 @@ public sealed class MineableRock : Component
 			var model = ChipModels[Sandbox.Game.Random.Int( 0, ChipModels.Count - 1 )];
 			if ( model is null || model.IsError )
 				continue;
-			var chip = SpawnPiece( model, new Transform( hitPosition + normal * 4f, Rotation.Random, 0.6f ), 0.7f );
+			var chip = SpawnPiece( model, new Transform( hitPosition + normal * 4f, Rotation.Random, 0.2f ), 0.7f );   // the stone model is 0.36 - 0.5 m: a chip is a fifth of it
 			Launch( chip, (normal + Vector3.Random * 0.6f).Normal * scatter + Vector3.Up * scatter * 0.4f );
 		}
 	}

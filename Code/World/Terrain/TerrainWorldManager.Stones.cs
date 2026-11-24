@@ -15,7 +15,7 @@ namespace Survival;
 /// |-----------------|-------------------------------------------|-------|--------|-------------|-------------------------------|---------------------|
 /// | stones          | pebble1–3 + rockpickup1 (hand harvest), rock_break1–4_v1 (pickaxe, 0.9–1.5 m) | Rock Cluster Spacing (50 m) | Rock Cluster Chance (0.7) | 2–5 | anywhere (prop range) | ~170 clusters, ~300 breakable rocks (half the members) |
 /// | boulders        | rock_boulder1–3_v1 (~3 m, 4–6 sections)   | 64 m  | 0.12   | 1–2         | anywhere, 3.5 m off trunks    | 29.7 clusters       |
-/// | stone spires    | rock_spire1–3_v1 (29–40 m authored, ×1.15 → 33–46 m, six sections) | 64 m | 0.30 | 1          | clearings only (12 m disc)    | ~25 (≈ one / 200 m) |
+/// | stone spires    | rock_spire1–3_v3 (29–40 m authored, ×1.15 → 33–46 m, ~10 wedge chunks) | 64 m | 0.30 | 1          | clearings only (12 m disc)    | ~25 (≈ one / 200 m) |
 ///
 /// (Cluster counts measured with <c>world_find</c> over the 21.4 km² of Clover Hills within 4 km of spawn, seed 1337.)
 ///
@@ -33,8 +33,9 @@ namespace Survival;
 /// Boulders and spires ride the large-tree pass (<c>WithTrees</c>: planted inside Tree Objects Range, kept until the chunk
 /// unloads) so a landmark does not pop in at the 192 m prop range. A clearing is where the forest-patch noise is under
 /// Forest Patch Threshold — the planner never puts a large tree there — so a spire whose centre and a 12 m ring are all
-/// clearing stands in open grass with no trunk against it. The pebbles are the 2026-08-31 compiled models (sources never
-/// committed) on <c>rock_gunmetal_pebble</c>; the mineable set wears <c>rock_gunmetal</c> (256 px, tiling 1) on UVs authored
+/// clearing stands in open grass with no trunk against it. The hand-harvest stones (the pebble1–3 / rockpickup1 prefabs) draw
+/// the four grey ovals <c>stone_drop1–4_v2</c> (0.36–0.5 m, Mark 2026-11-24), the same models a dropped
+/// <c>resource_stone</c> draws; they and the mineable set wear <c>rock_gunmetal</c> (256 px, tiling 1) on UVs authored
 /// at 2 m per tile = 128 texels / m (Blender/scripts/create_rock_gunmetal_texture.py).
 /// </summary>
 public sealed partial class TerrainWorldManager
@@ -43,7 +44,7 @@ public sealed partial class TerrainWorldManager
 
 	/// <summary>
 	/// The stone clusters when the scene lists none (a scene saved before the list existed loads it empty): the pebbles and
-	/// rockpickup1 are the hand-harvest stones (~0.2 m); rock_break1–4 (0.9–1.5 m) among them break with the pickaxe - Mark
+	/// rockpickup1 are the hand-harvest stones (stone_drop1–4_v2, 0.36–0.5 m); rock_break1–4 (0.9–1.5 m) among them break with the pickaxe - Mark
 	/// 2026-11-02: "I dont want the big rocks to be hand harvestable anymore".
 	/// </summary>
 	static string[] DefaultCloverRockPrefabs =>
@@ -133,11 +134,11 @@ public sealed partial class TerrainWorldManager
 			BiomeId = TerrainPreviewBiomeId.CloverHills,
 			Prefabs =
 			[
-				CloverRockFolder + "rock_spire1_v1.prefab",
-				CloverRockFolder + "rock_spire2_v1.prefab",
-				CloverRockFolder + "rock_spire3_v1.prefab",
+				CloverRockFolder + "rock_spire1_v3.prefab",
+				CloverRockFolder + "rock_spire2_v3.prefab",
+				CloverRockFolder + "rock_spire3_v3.prefab",
 			],
-			Prefab = CloverRockFolder + "rock_spire1_v1.prefab",
+			Prefab = CloverRockFolder + "rock_spire1_v3.prefab",
 			InstancePrefix = "veg_spire",
 			KindLabel = "spire",
 			NoiseSeedSalt = 8300,
@@ -160,7 +161,7 @@ public sealed partial class TerrainWorldManager
 			LeanUprightChance01 = 0.4f,
 			LeanMinDegrees = 5f,
 			LeanMaxDegrees = 15f,
-			// Seen as far as the trees: past Tree Objects Range the far ring draws rock_spireN_v1_far.vmdl (Mark 2026-11-03)
+			// Seen as far as the trees: past Tree Objects Range the far ring draws rock_spireN_v3_far.vmdl (Mark 2026-11-03)
 			FarRing = true,
 		},
 	];
