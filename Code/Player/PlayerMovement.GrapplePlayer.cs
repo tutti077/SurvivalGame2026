@@ -102,9 +102,16 @@ partial class PlayerMovement
 		if ( root == GameObject )
 			return false;
 
-		var vitals = root.Components.Get<PlayerVitals>();
-		if ( vitals is not null && vitals.CurrentHealth <= 0.001f )
-			return false;
+		// Pools reach only the host and the pawn's owner (RpcVitalsSync is Rpc.Owner), so on a joined client every
+		// other player's CurrentHealth reads 0. The aim there skips the check; the host repeats it in
+		// TryValidatePlayerAttach with the real number.
+		var healthKnownHere = root.Network is not { Active: true } || Networking.IsHost || !root.IsProxy;
+		if ( healthKnownHere )
+		{
+			var vitals = root.Components.Get<PlayerVitals>();
+			if ( vitals is not null && vitals.CurrentHealth <= 0.001f )
+				return false;
+		}
 
 		return true;
 	}

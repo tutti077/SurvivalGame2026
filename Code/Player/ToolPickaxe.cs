@@ -9,7 +9,10 @@ namespace Survival;
 /// projected onto the surface of where you're looking. not a sphere! Thats how pickaxes work." Aim at the ground within
 /// reach: a ring shows the circle the pick will take, lying on the surface (flat on a floor, upright on a cliff). Attack1
 /// chips a shallow disc of that radius and <see cref="ChipDepthMeters"/> deep out of it (<see cref="VoxelBrushMode.Chip"/>);
-/// holding the button swings again every <see cref="SwingSeconds"/>. The stroke goes through <see cref="PlayerTerraform"/>
+/// holding the button swings again every <see cref="SwingSeconds"/>. A swing is a strike (Mark 2026-11-24: "long drawn out windup
+/// and then a big slam onto the object theyre aimed at", one strike a second - 2 s was "far too slow"): the click starts the
+/// wind-up (<see cref="PlayerAnimation.BeginPickaxeStrike"/>, seen by every peer) and the chip / rock hit lands
+/// <see cref="StrikeLandsSeconds"/> later on whatever the view aims at then. The stroke goes through <see cref="PlayerTerraform"/>
 /// (host re-checks reach and tool, one durability tick per stroke that changed the ground). Does nothing to the ground in a
 /// scene without voxel ground. Aimed at a <see cref="MineableRock"/> it hits the rock instead (one hit per swing, the host
 /// counts them: PlayerTerraform.Rock.cs).
@@ -28,8 +31,11 @@ public sealed class ToolPickaxe : Component
 	[Property, Group( "Chip" ), Title( "Chip Depth (m)" ), Range( 0.1f, 1f ), Step( 0.05f ), Description( "How deep under the surface one swing cuts - a little bit at a time." )]
 	public float ChipDepthMeters { get; set; } = 0.3f;
 
-	[Property, Group( "Chip" ), Title( "Swing Interval (s)" ), Range( 0.1f, 2f ), Step( 0.05f ), Description( "Holding the button swings again this often." )]
-	public float SwingSeconds { get; set; } = 0.5f;
+	[Property, Group( "Chip" ), Title( "Swing Interval (s)" ), Range( 0.5f, 4f ), Step( 0.05f ), Description( "One whole strike, wind-up to ready again: holding the button swings again this often." )]
+	public float SwingSeconds { get; set; } = 1f;
+
+	[Property, Group( "Chip" ), Title( "Strike Lands At (s)" ), Range( 0.2f, 3.5f ), Step( 0.05f ), Description( "Seconds from the click to the slam: the wind-up, then the hit lands on what the view aims at." )]
+	public float StrikeLandsSeconds { get; set; } = 0.8f;
 
 	[Property, Group( "Chip" ), Title( "Show Ring" )] public bool ShowRing { get; set; } = true;
 
@@ -42,6 +48,8 @@ public sealed class ToolPickaxe : Component
 	PlayerGameMenuController _menu;
 	PlayerTerraform _terraform;
 	double _nextSwingAt;
+	/// <summary>Time the swing under way lands its hit; 0 = none.</summary>
+	double _strikeLandsAt;
 
 	public void BindPawn( GameObject pawn ) => _pawn = pawn;
 
@@ -63,21 +71,68 @@ public sealed class ToolPickaxe : Component
 		if ( scene is null || !scene.IsValid() )
 			return;
 
-		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, ReachMeters ) );
-		var tr = FarmingRules.TraceView( scene, Pawn, origin, direction, reach );
-		if ( !tr.Hit )
-			return;
-
-		// a mineable rock (breakable rock, boulder or spire section) takes the hit before the ground under it
-		if ( MineableRock.TryResolve( tr.GameObject, out var rock, out var section ) )
+		// A strike under way lands at its slam, on whatever the view aims at by then
+		if ( _strikeLandsAt > 0d )
 		{
-			TickRockSwing( rock, section, tr );
+			if ( Time.NowDouble >= _strikeLandsAt )
+			{
+				_strikeLandsAt = 0d;
+				LandStrike( scene, origin, direction );
+			}
+			else
+				DrawAimRing( scene, origin, direction );
 			return;
 		}
 
+		var aim = DrawAimRing( scene, origin, direction );
+		var pressed = Input.Pressed( SwingAction );
+		var held = Input.Down( SwingAction ) && Time.NowDouble >= _nextSwingAt;
+		if ( LogChips && Input.Down( SwingAction ) )
+			Log.Info( $"[ToolPickaxe] down (pressed {pressed}) aim {aim}" );
+		if ( (!pressed && !held) || Time.NowDouble < _nextSwingAt || aim == AimKind.None )
+			return;
+
+		if ( ToolDurability.IsActiveToolBroken( Pawn ) )
+		{
+			if ( LogChips )
+				Log.Info( "[ToolPickaxe] swing rejected: pickaxe broken - repair at a workbench." );
+			return;
+		}
+		if ( aim == AimKind.Blocked )
+		{
+			if ( LogChips )
+				Log.Info( "[ToolPickaxe] swing rejected: too tired, or this pickaxe cannot break that ground." );
+			return;
+		}
+		if ( _terraform is null )
+		{
+			Log.Warning( "[ToolPickaxe] Pawn has no PlayerTerraform component - add it to the player prefab." );
+			return;
+		}
+
+		// The wind-up starts now; the hit lands at the slam
+		var swing = Math.Max( 0.5f, SwingSeconds );
+		var lands = Math.Clamp( StrikeLandsSeconds, 0.2f, swing - 0.1f );
+		_nextSwingAt = Time.NowDouble + swing;
+		_strikeLandsAt = Time.NowDouble + lands;
+		Pawn.Components.Get<PlayerAnimation>()?.BeginPickaxeStrike( lands, swing );
+	}
+
+	enum AimKind { None, Rock, Ground, Blocked }
+
+	/// <summary>What the view aims at within reach: a mineable rock, chippable ground (the ring is drawn on it), or nothing.</summary>
+	AimKind DrawAimRing( Scene scene, Vector3 origin, Vector3 direction )
+	{
+		if ( !TryTraceAim( scene, origin, direction, out var tr ) )
+			return AimKind.None;
+
+		// a mineable rock (breakable rock, boulder or spire section) takes the hit before the ground under it
+		if ( MineableRock.TryResolve( tr.GameObject, out _, out _ ) )
+			return _terraform is null || _terraform.CanAffordStroke( VoxelBrushMode.Chip, out _ ) ? AimKind.Rock : AimKind.Blocked;
+
 		var target = _terraform?.Target;
 		if ( target is null || !target.IsReady || !IsGround( tr.GameObject ) )
-			return;
+			return AimKind.None;
 
 		var normal = tr.Normal.LengthSquared > 1e-6f ? tr.Normal.Normal : Vector3.Up;
 		var affordable = _terraform is null || _terraform.CanAffordStroke( VoxelBrushMode.Chip, out _ );
@@ -86,56 +141,51 @@ public sealed class ToolPickaxe : Component
 		affordable &= chippable;
 		if ( ShowRing )
 			VoxelBrushRings.DrawSurfaceRing( scene, tr.HitPosition, normal, ChipRadiusMeters, affordable ? RingColor : VoxelBrushRings.BlockedColor );
+		return affordable ? AimKind.Ground : AimKind.Blocked;
+	}
 
-		var pressed = Input.Pressed( SwingAction );
-		var held = Input.Down( SwingAction ) && Time.NowDouble >= _nextSwingAt;
-		if ( LogChips && Input.Down( SwingAction ) )
-			Log.Info( $"[ToolPickaxe] down (pressed {pressed}) aim {tr.GameObject?.Name} at {tr.Distance:0} u" );
-		if ( !pressed && !held )
-			return;
-		_nextSwingAt = Time.NowDouble + Math.Max( 0.1f, SwingSeconds );
+	bool TryTraceAim( Scene scene, Vector3 origin, Vector3 direction, out SceneTraceResult tr )
+	{
+		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, ReachMeters ) );
+		tr = FarmingRules.TraceView( scene, Pawn, origin, direction, reach );
+		return tr.Hit;
+	}
 
-		if ( ToolDurability.IsActiveToolBroken( Pawn ) )
+	/// <summary>The slam: one rock hit or one ground chip on what the view aims at now (the host re-checks reach, tool and stamina).</summary>
+	void LandStrike( Scene scene, Vector3 origin, Vector3 direction )
+	{
+		if ( _terraform is null || !TryTraceAim( scene, origin, direction, out var tr ) )
 		{
 			if ( LogChips )
-				Log.Info( "[ToolPickaxe] swing rejected: pickaxe broken - repair at a workbench." );
+				Log.Info( "[ToolPickaxe] slam hit nothing in reach" );
 			return;
 		}
-		if ( !affordable )
+		if ( ToolDurability.IsActiveToolBroken( Pawn ) || !_terraform.CanAffordStroke( VoxelBrushMode.Chip, out _ ) )
 		{
 			if ( LogChips )
-				Log.Info( chippable ? "[ToolPickaxe] swing rejected: too tired." : "[ToolPickaxe] swing rejected: this pickaxe cannot break that ground." );
+				Log.Info( "[ToolPickaxe] slam rejected: broken or too tired" );
 			return;
 		}
-		if ( _terraform is null )
+
+		if ( MineableRock.TryResolve( tr.GameObject, out var rock, out var section ) )
 		{
-			Log.Warning( "[ToolPickaxe] Pawn has no PlayerTerraform component - add it to the player prefab." );
+			var rockNormal = tr.Normal.LengthSquared > 1e-6f ? tr.Normal.Normal : -tr.Direction;
+			rock.PlayHitChips( tr.HitPosition, rockNormal );
+			_terraform.OwnerRequestMine( rock, section, tr.HitPosition, ReachMeters );
+			if ( LogChips )
+				Log.Info( $"[ToolPickaxe] hit {rock.GameObject.Name} section {section}" );
 			return;
 		}
+
+		var target = _terraform.Target;
+		if ( target is null || !target.IsReady || !IsGround( tr.GameObject ) )
+			return;
+		var normal = tr.Normal.LengthSquared > 1e-6f ? tr.Normal.Normal : Vector3.Up;
+		if ( !_terraform.CanChipGround( tr.HitPosition, normal, ChipDepthMeters, out _, out _ ) )
+			return;
 		_terraform.OwnerRequestChip( tr.HitPosition, normal, ChipRadiusMeters, ChipDepthMeters, ReachMeters );
 		if ( LogChips )
 			Log.Info( $"[ToolPickaxe] chip at {TerrainWorldUnits.EngineToMeters( tr.HitPosition )} m, normal {normal}" );
-	}
-
-	/// <summary>Swing timing on a rock: same button, interval, broken-tool and stamina rules as a chip; no ring.</summary>
-	void TickRockSwing( MineableRock rock, int section, in SceneTraceResult tr )
-	{
-		var pressed = Input.Pressed( SwingAction );
-		var held = Input.Down( SwingAction ) && Time.NowDouble >= _nextSwingAt;
-		if ( !pressed && !held )
-			return;
-		_nextSwingAt = Time.NowDouble + Math.Max( 0.1f, SwingSeconds );
-		if ( ToolDurability.IsActiveToolBroken( Pawn ) || _terraform is null || !_terraform.CanAffordStroke( VoxelBrushMode.Chip, out _ ) )
-		{
-			if ( LogChips )
-				Log.Info( "[ToolPickaxe] rock swing rejected: broken, tired or no PlayerTerraform" );
-			return;
-		}
-		var normal = tr.Normal.LengthSquared > 1e-6f ? tr.Normal.Normal : -tr.Direction;
-		rock.PlayHitChips( tr.HitPosition, normal );
-		_terraform.OwnerRequestMine( rock, section, tr.HitPosition, ReachMeters );
-		if ( LogChips )
-			Log.Info( $"[ToolPickaxe] hit {rock.GameObject.Name} section {section}" );
 	}
 
 	/// <summary>Only the world's ground (heightfield chunks and voxel chunks) takes a chip - not build pieces, props or rocks.</summary>

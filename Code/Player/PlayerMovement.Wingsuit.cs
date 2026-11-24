@@ -113,8 +113,13 @@ partial class PlayerMovement
 	[Property, Group( "Wingsuit" ), Title( "Glide ratio (distance : height)" ), Range( 1f, 12f ), Step( 0.5f )]
 	public float WingsuitGlideRatio { get; set; } = 5f;
 
-	[Property, Group( "Wingsuit" ), Title( "Min airborne before deploy (s)" ), Range( 0.2f, 3f ), Step( 0.05f )]
-	public float WingsuitMinAirborneSeconds { get; set; } = 0.9f;
+	/// <summary>
+	/// The suit opens only with at least this much air under the feet (Mark 2026-11-24: "deploy it when theres at least 5
+	/// feet of distance from the player to the ground, if its any less then dont deploy" - 5 ft = 1.52 m). Replaced the
+	/// 0.9 s airborne timer: off a cliff it opens at once, a hop on flat ground never reaches it.
+	/// </summary>
+	[Property, Group( "Wingsuit" ), Title( "Min ground clearance to deploy (m)" ), Range( 0.5f, 10f ), Step( 0.01f )]
+	public float WingsuitMinDeployClearanceMeters { get; set; } = 1.52f;
 
 	/// <summary>
 	/// Nose-down (W) input is ignored this long after deploy. W is almost always still held from
@@ -124,9 +129,9 @@ partial class PlayerMovement
 	[Property, Group( "Wingsuit" ), Title( "Deploy dive-input grace (s)" ), Range( 0f, 2f ), Step( 0.05f )]
 	public float WingsuitDeployForwardGraceSeconds { get; set; } = 0.5f;
 
-	/// <summary>After stowing the wingsuit, it cannot be reopened for this long (no open-close flutter).</summary>
-	[Property, Group( "Wingsuit" ), Title( "Redeploy cooldown (s)" ), Range( 0f, 10f ), Step( 0.5f )]
-	public float WingsuitRedeployCooldownSeconds { get; set; } = 3f;
+	/// <summary>After stowing the wingsuit, it cannot be reopened for this long (no open-close flutter) - the only deploy timer (Mark 2026-11-24: 1 s).</summary>
+	[Property, Group( "Wingsuit" ), Title( "Redeploy cooldown (s)" ), Range( 0f, 10f ), Step( 0.25f )]
+	public float WingsuitRedeployCooldownSeconds { get; set; } = 1f;
 
 	/// <summary>
 	/// After the stall nose-over reaches full dive, the wing holds off biting for this long — the
@@ -175,7 +180,6 @@ partial class PlayerMovement
 	float _wingsuitRoll;
 	float _wingsuitYaw;
 	float _wingsuitSpeedLimit;
-	float _wingsuitAirborneSeconds;
 	bool _wingsuitSavedGravity = true;
 	bool _wingsuitGravityOverrideActive;
 	/// <summary>True after a hard nose-up stall — full gravity until tipped back into a dive.</summary>
@@ -209,22 +213,27 @@ partial class PlayerMovement
 		       || id.Contains( "wingsuit", StringComparison.OrdinalIgnoreCase );
 	}
 
-	void TickWingsuitAirborneTimer( float dt )
+	/// <summary>
+	/// True when nothing solid is within <see cref="WingsuitMinDeployClearanceMeters"/> under the feet (one trace, only on
+	/// the jump press that asks to open). Any surface counts, steep rock too: a ledge just under the feet is not open air.
+	/// </summary>
+	bool HasWingsuitDeployClearance()
 	{
+		if ( !Scene.IsValid() )
+			return false;
 		if ( _controller is null )
 			_controller = Components.Get<PlayerController>();
 
-		if ( _controller is null )
-			return;
-
-		// Swimming is not airborne — otherwise leaving water grants an instant deploy.
-		if ( _controller.IsOnGround || _controller.IsSwimming )
-		{
-			_wingsuitAirborneSeconds = 0f;
-			return;
-		}
-
-		_wingsuitAirborneSeconds += Math.Max( 0f, dt );
+		var bodyHeight = _controller is not null ? Math.Max( 24f, _controller.BodyHeight ) : 72f;
+		var unitsPerMeter = bodyHeight / 1.8f;
+		var radius = _controller is not null ? Math.Max( 4f, _controller.BodyRadius * 0.35f ) : 8f;
+		var clearance = Math.Max( 0.1f, WingsuitMinDeployClearanceMeters ) * unitsPerMeter;
+		var origin = GameObject.WorldPosition + Vector3.Up * (radius + 1f);
+		var tr = Scene.Trace.Sphere( radius, origin, origin + Vector3.Down * (radius + 1f + clearance) )
+			.IgnoreGameObjectHierarchy( GameObject )
+			.WithoutTags( "player", "trigger" )
+			.Run();
+		return !tr.Hit;
 	}
 
 	void TickWingsuitJumpGate()
@@ -258,10 +267,6 @@ partial class PlayerMovement
 		if ( _controller.IsSwimming )
 			return;
 
-		// Block short hops — must be airborne longer than a normal jump.
-		if ( _wingsuitAirborneSeconds < WingsuitMinAirborneSeconds )
-			return;
-
 		if ( !HasWingsuitEquipped() )
 			return;
 
@@ -270,6 +275,10 @@ partial class PlayerMovement
 
 		// Cooldown after a stow: leave the jump press for other systems (double-jump augments).
 		if ( Time.Now - _wingsuitStowedTime < Math.Max( 0f, WingsuitRedeployCooldownSeconds ) )
+			return;
+
+		// Too close to the ground to open (a hop, a step off a low ledge): the press stays a jump press.
+		if ( !HasWingsuitDeployClearance() )
 			return;
 
 		DeployWingsuit();
@@ -401,7 +410,6 @@ partial class PlayerMovement
 		StowWingsuit( keepMomentum: true );
 		// No land handoff in water — the swim mode owns the pawn from here.
 		_wingsuitFreefallAwaitingLand = false;
-		_wingsuitAirborneSeconds = 0f;
 	}
 
 	/// <summary>
@@ -436,7 +444,6 @@ partial class PlayerMovement
 		if ( _controller is not null && _controller.IsSwimming )
 		{
 			_wingsuitFreefallAwaitingLand = false;
-			_wingsuitAirborneSeconds = 0f;
 			return;
 		}
 
@@ -461,7 +468,6 @@ partial class PlayerMovement
 	void CompleteWingsuitLand()
 	{
 		_wingsuitFreefallAwaitingLand = false;
-		_wingsuitAirborneSeconds = 0f;
 
 		TryGetWingsuitGroundHit( out var groundHit, out var hasGround, maxAbove: WingsuitGroundStowDistance );
 
@@ -866,14 +872,13 @@ partial class PlayerMovement
 					"[ Wingsuit ] freefall → waiting for ground",
 					size: 12f );
 			}
-			else if ( _wingsuitAirborneSeconds > 0f && HasWingsuitEquipped() )
+			else if ( _controller is { IsOnGround: false } && HasWingsuitEquipped() )
 			{
-				var ready = _wingsuitAirborneSeconds >= WingsuitMinAirborneSeconds;
 				DebugOverlay.ScreenText(
 					new Vector2( 24f, 220f ),
-					ready
-						? $"[ Wingsuit ] ready  air {_wingsuitAirborneSeconds:0.00}s"
-						: $"[ Wingsuit ] wait  air {_wingsuitAirborneSeconds:0.00}s / {WingsuitMinAirborneSeconds:0.00}s",
+					HasWingsuitDeployClearance()
+						? "[ Wingsuit ] ready"
+						: $"[ Wingsuit ] wait  ground within {WingsuitMinDeployClearanceMeters:0.00} m",
 					size: 12f );
 			}
 

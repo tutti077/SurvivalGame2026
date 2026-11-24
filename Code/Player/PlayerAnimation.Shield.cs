@@ -13,7 +13,7 @@ namespace Survival;
 /// Shield model convention (Blender/scripts/create_shield_wood.py): +Z = outward face normal, +X = up the
 /// forearm toward the elbow, origin on the forearm centre line — so the prop's origin goes ON the arm and
 /// no per-item angles exist. Hidden during the hit reaction, ledge mantle, seated, wingsuit, and while a
-/// two-handed main hand (bow) needs both hands.
+/// two-handed main hand (bow) or the pickaxe needs both hands.
 /// </summary>
 public sealed partial class PlayerAnimation
 {
@@ -176,7 +176,7 @@ public sealed partial class PlayerAnimation
 		_seatMovement ??= Components.Get<PlayerMovement>();
 		if ( profile is null || !ShowOffhandShield || _hitReactionPoseActive || _ledgeMantlePoseActive
 		     || _seatMovement is { IsSeated: true } || _seatMovement is { IsWingsuitDeployed: true }
-		     || ResolvePresentationMainHandProfile() is { TwoHanded: true } )
+		     || ResolvePresentationMainHandProfile() is { TwoHanded: true } || ResolvePickaxeProfile() is not null )
 		{
 			DestroyOffhandShield();
 			return;

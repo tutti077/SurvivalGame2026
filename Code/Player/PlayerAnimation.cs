@@ -342,6 +342,7 @@ public sealed partial class PlayerAnimation : Component
 		TickBolaProp();
 		TickOffhandShield();
 		TickHeldBow();
+		TickPickaxeProp();   // both arms onto the pick's haft (PlayerAnimation.Pickaxe.cs)
 		TickGrappleGear();   // last: its arm solve owns the left arm while a rope is out
 	}
 

@@ -210,6 +210,15 @@ area, what to check, how to reproduce in under a minute, status; cite it in the 
 (`VERIFY V-003`). Only Mark closes or clears rows. The *Fable review queue* section is separate:
 work by Opus gets an `F-NNN` row there for Fable to re-check, cited in the footer.
 
+### Knowledge base
+
+**`KNOWLEDGE.md`** at the repo root records what we figured out, one bullet per finding under an area tag
+(`- [model] - baked far cards from the LOD3 mesh … (date)`), so it is not checked twice (Mark 2026-11-24). **Before
+starting work, search it for the tags of the area you are about to touch** (`[model]` before model work, `[networking]`
+before netcode …) and read those entries. **When something is finally figured out** - a cause found, an approach that
+worked or one that failed - add a bullet in the same change: what was done, what it showed, where the code lives, one or
+two sentences. Correct or remove an entry that turns out wrong. Reuse an existing tag before inventing one.
+
 ### Cool ideas list
 
 When Mark says "remember this idea for later" (or similar), append it to **`IDEAS.md`** at the repo
@@ -399,10 +408,10 @@ Tools/             hub/generate_hub.py (the hub: textures, materials, barrel, pr
                    item_models/ (generate_item_models.py: the 51 inventory item models - resources, tools, weapons, armor, food, seeds, trophies -
                    built from faceted primitives in plain Python, OBJ + vmdl + 256 px texture per item under Assets/models/<category>/<name>/; README there)
 Tools/small_textures/make_clovertree_cap.py (the clover tree's cut-face colour + roughness, 128 px)
-Blender/scripts/   create_* / split_* generators; create_stasis_pod.py (spawn pod: models, textures, vmdls, prefab, previews); create_pod_scooter.py (pod scooter: parts, folded package, atlas, prefab, item icon); create_sword_anims.py (human-rig sword clips); create_mineable_rocks.py (stone drops, breakable rocks, sectioned boulders + spires: models, LODs, prefabs); import_artist_pack.py for Rumple's Tripo packs; create_twig.py (pick-up twig); split_chest_lid.py (Rumple's chest → body + closed lid); create_camp_props.py (thatch huts, fences, campfire, hive box, roasting spit + textures + prefabs; `-- spit` builds only the spit); create_crashed_pod.py (the crashed stasis pod POI: crushes create_stasis_pod.py's hull, sections, scorch, shards, prefab); create_bird_nests.py (nests + egg); create_pipe_kit.py (pipe systems kit: models, LODs, textures, vmdls, prefabs, renders); create_grapple_gear.py (forearm gauntlet, hook head, rope segment)
+Blender/scripts/   create_* / split_* generators; create_stasis_pod.py (spawn pod: models, textures, vmdls, prefab, previews); create_pod_scooter.py (pod scooter: parts, folded package, atlas, prefab, item icon); create_sword_anims.py (human-rig sword clips); create_mineable_rocks.py (stone drops, breakable rocks, sectioned boulders + spires: models, LODs, prefabs); import_artist_pack.py for Rumple's Tripo packs; create_twig.py (pick-up twig); split_chest_lid.py (Rumple's chest → body + closed lid); create_camp_props.py (thatch huts, fences, campfire, hive box, roasting spit + textures + prefabs; `-- spit` builds only the spit); create_crashed_pod.py (the crashed stasis pod POI: crushes create_stasis_pod.py's hull, sections, scorch, shards, prefab); create_bird_nests.py (nests + egg); create_pipe_kit.py (pipe systems kit: models, LODs, textures, vmdls, prefabs, renders); create_grapple_gear.py (forearm gauntlet, hook head, rope segment); create_elm_far_views.py (the elm far cards: three views of each elm's LOD3 baked to tiles) + create_far_card_atlas.py (plain Python: those tiles and the redwood into the far card atlas)
                    (Blender X → engine Y, weapons origin at the butt, build pieces bbox-centred + SizesMeters row)
                    Blender 5.1: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python <script>
-combat_timings.csv · VERIFY.md · IDEAS.md · AGENTS.md · .claude/ROUTINES.md · .claude/skills/
+combat_timings.csv · VERIFY.md · IDEAS.md · KNOWLEDGE.md · AGENTS.md · .claude/ROUTINES.md · .claude/skills/
 .claude/settings.json + .claude/hooks/   automated-test gates (combat_test_gate.py, anim_test_gate.py, inventory_test_gate.py)
 ```
 

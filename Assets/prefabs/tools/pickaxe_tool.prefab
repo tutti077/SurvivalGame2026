@@ -31,8 +31,9 @@
         "OnComponentUpdate": null,
         "ReachMeters": 4,
         "ShowRing": true,
+        "StrikeLandsSeconds": 0.8,
         "SwingAction": "Attack1",
-        "SwingSeconds": 0.5
+        "SwingSeconds": 1
       }
     ],
     "Children": [],

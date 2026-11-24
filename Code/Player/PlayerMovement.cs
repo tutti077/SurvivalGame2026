@@ -991,7 +991,6 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		else if ( _wingsuitFreefallAwaitingLand )
 			CompleteWingsuitLand();
 
-		_wingsuitAirborneSeconds = 0f;
 		// Let go of a grapple in the air and came down fast: skip along instead (PlayerMovement.GrappleSkip.cs).
 		if ( TryGrappleLandingSkip( impactVelocity ) )
 			_sanitizeLandFrames = 0;
@@ -1431,7 +1430,6 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappleFixedUpdate();
 		ApplyGrappleRopeConstraint( Time.Delta );
 		TickLedgePull( Time.Delta );
-		TickWingsuitAirborneTimer( Time.Delta );
 		TickWingsuitFlight( Time.Delta );
 		TickWingsuitFreefallHandoff();
 		TickSlideOffCreatures();
