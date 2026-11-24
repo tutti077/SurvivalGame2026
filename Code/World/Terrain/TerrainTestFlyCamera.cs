@@ -2,7 +2,7 @@ namespace Survival;
 
 /// <summary>Simple fly camera for terrain test scenes (WASD + mouse look, Jump/Duck = up/down).</summary>
 [Title( "Terrain Test Fly Camera" )]
-public sealed class TerrainTestFlyCamera : Component
+public sealed partial class TerrainTestFlyCamera : Component
 {
 	/// <summary>Engine units/sec (see <see cref="TerrainWorldUnits.UnitsPerMeter"/>). Default ≈ 55 m/s; shift ≈ 275 m/s (~16 km/min).</summary>
 	[Property] public float MoveSpeed { get; set; } = 2220f;
@@ -200,10 +200,19 @@ public sealed class TerrainTestFlyCamera : Component
 			CaptureMouse();
 		}
 
-		_viewAngles.pitch += Input.MouseDelta.y * LookSensitivity;
-		_viewAngles.yaw -= Input.MouseDelta.x * LookSensitivity;
-		_viewAngles.pitch = Math.Clamp( _viewAngles.pitch, -89f, 89f );
-		WorldRotation = _viewAngles.ToRotation();
+		// Tab: the speed menu (TerrainTestFlyCamera.SpeedMenu.cs). Open, the mouse moves its cursor instead of the view.
+		if ( Input.Pressed( "InventoryMenu" ) )
+			ToggleSpeedMenu();
+
+		if ( _speedMenuOpen )
+			TickSpeedMenu();
+		else
+		{
+			_viewAngles.pitch += Input.MouseDelta.y * LookSensitivity;
+			_viewAngles.yaw -= Input.MouseDelta.x * LookSensitivity;
+			_viewAngles.pitch = Math.Clamp( _viewAngles.pitch, -89f, 89f );
+			WorldRotation = _viewAngles.ToRotation();
+		}
 
 		var speed = MoveSpeed * (Input.Down( "Run" ) ? FastMoveMultiplier : 1f);
 		var verticalInput = (Input.Down( "Jump" ) ? 1f : 0f) - (Input.Down( "Duck" ) ? 1f : 0f);
