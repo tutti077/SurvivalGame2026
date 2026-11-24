@@ -171,6 +171,9 @@ public sealed partial class PlayerAnimation
 			foreach ( var part in new[] { "Head", "Legs", "Feet" } )
 				SetEmptyBodyGroup( _firstPersonArms, part );
 		}
+		// Same skin as the body (its material group is the player's skin tone, put back after every dress)
+		if ( _firstPersonArms.MaterialGroup != body.MaterialGroup )
+			_firstPersonArms.MaterialGroup = body.MaterialGroup;
 
 		var bones = body.Model?.Bones;
 		if ( bones is null )

@@ -410,6 +410,7 @@ public sealed class AugmentPaperdollView
 			return;
 
 		var equipment = _augments.Components.Get<PlayerEquipment>();
+		_preview.SetSkin( _augments.Components.Get<PlayerAnimation>()?.AuthoredSkin );
 		_preview.SetClothing( equipment?.NetworkedWornClothing ?? string.Empty );
 	}
 

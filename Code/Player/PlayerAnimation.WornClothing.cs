@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox;
 
 namespace Survival;
@@ -39,6 +40,16 @@ public sealed partial class PlayerAnimation
 
 	PlayerEquipment _clothingEquipment;
 	string _appliedClothingKey;
+
+	/// <summary>
+	/// The skin authored on the prefab's Body renderer (material group + head choice: the player is light-skinned, the
+	/// shared human model defaults to the dark head and body the scavs wear), read before the first dress.
+	/// </summary>
+	(string MaterialGroup, int Head)? _authoredSkin;
+
+	/// <summary>The pawn's skin (material group + head choice) once dressed; the augment station preview wears the same.</summary>
+	public (string MaterialGroup, int Head)? AuthoredSkin => _authoredSkin;
+
 	readonly List<GameObject> _wornClothingObjects = new();
 	readonly HashSet<string> _warnedClothingPaths = new( StringComparer.OrdinalIgnoreCase );
 
@@ -102,7 +113,9 @@ public sealed partial class PlayerAnimation
 		var before = new HashSet<GameObject>( bodyObject.Children );
 
 		// Empty container = strip the outfit and restore the body groups it hid.
+		_authoredSkin ??= (body.MaterialGroup, body.GetBodyGroup( "Head" ));
 		container.Apply( body );
+		RestoreAuthoredSkin( body );
 
 		// Local presentation only — a plain child of a networked pawn replicates and doubles up on joiners.
 		foreach ( var child in bodyObject.Children )
@@ -123,5 +136,49 @@ public sealed partial class PlayerAnimation
 				}
 			}
 		}
+	}
+
+	/// <summary>The dresser resets a human body to the model's default material group and head (the dark skin): put the authored skin back.</summary>
+	void RestoreAuthoredSkin( SkinnedModelRenderer body )
+	{
+		if ( _authoredSkin is { } skin )
+			ApplyBodySkin( body, skin.MaterialGroup, skin.Head );
+	}
+
+	/// <summary>
+	/// Skin a dressed human body: its material group, its head (only where no worn piece changed it - a piece that hides
+	/// the head keeps it hidden), and the same body material on the worn pieces' bare skin (the underwear's legs carry
+	/// the model's default dark body material; the engine swaps it through the <c>skin</c> material attribute, as its own
+	/// skin clothing does). Run after <see cref="ClothingContainer.Apply"/>.
+	/// </summary>
+	internal static void ApplyBodySkin( SkinnedModelRenderer body, string materialGroup, int head )
+	{
+		if ( body?.Model is not { } model )
+			return;
+		body.MaterialGroup = materialGroup;
+		if ( body.GetBodyGroup( "Head" ) == 0 )
+			body.SetBodyGroup( "Head", head );
+
+		var skinMaterial = ResolveGroupBodyMaterial( model, materialGroup );
+		foreach ( var child in body.GameObject.Children )
+		{
+			if ( child is null || !child.IsValid() || !child.Tags.Has( "clothing" ) )
+				continue;
+			foreach ( var r in child.Components.GetAll<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+				r.SetMaterialOverride( skinMaterial, "skin" );
+		}
+	}
+
+	/// <summary>The body material a material group swaps in (the slot whose default material lives under <c>bodies/</c>); null = the default skin.</summary>
+	static Material ResolveGroupBodyMaterial( Model model, string materialGroup )
+	{
+		var defaults = model.GetMaterials( 0 ).ToList();
+		var group = model.GetMaterials( materialGroup ).ToList();
+		for ( var i = 0; i < Math.Min( defaults.Count, group.Count ); i++ )
+		{
+			if ( defaults[i] != group[i] && defaults[i]?.ResourcePath?.Contains( "/bodies/", StringComparison.OrdinalIgnoreCase ) == true )
+				return group[i];
+		}
+		return null;
 	}
 }

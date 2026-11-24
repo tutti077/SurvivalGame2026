@@ -974,14 +974,14 @@
               "Parameters": {}
             },
             "AnimationGraph": null,
-            "BodyGroups": 5441,
+            "BodyGroups": 21764,
             "BoneMergeTarget": null,
             "CreateAttachments": false,
             "CreateBoneObjects": false,
             "DeformationMode": "Normal",
             "LodOverride": null,
             "LowDetailAnimation": false,
-            "MaterialGroup": "default",
+            "MaterialGroup": "skin_light",
             "MaterialOverride": null,
             "Materials": null,
             "Model": {

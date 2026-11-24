@@ -30,6 +30,15 @@ out we can record it for the future instead of you having to check on it").
   The result is the textures' own texels, unlit. Blender X is engine Y: engine = (-y, x, z). (2026-11-24)
 - [model] - Any change to a leaf or card material (specular, reflection, roughness, normal-up) makes the far card colour
   keys stale; re-measure them afterwards. (2026-11-24)
+- [model] - The human model's `BodyGroups` mask has one bit per body-group choice (16 mesh groups: `Head_@0..7`, then
+  Chest / Legs / Hands / Feet `_@0/_@1`), so a raw mask can switch on two heads at once: the scav and player prefabs had
+  head_01 (dark) + head_07 (light) and drew both - the light-and-dark shards over head, neck and shoulder. The model default
+  is 21761 (head_01). Each engine head pairs with one body material (head 02/03/05/07 light, 01/04/06 dark; the vmdl's
+  `body_0N` material groups, `skin_light` = head_03). (2026-11-24)
+- [model] - `ClothingContainer.Apply` (the Dresser) resets a human body to `Parts.DefaultMask` + material group `default`
+  on every dress, so a prefab's skin is lost; and the underwear it adds carries its own legs in the default dark body
+  material, re-skinned only through the `skin` material attribute (`SetMaterialOverride( m, "skin" )`). The player's
+  authored skin is put back after each dress by `PlayerAnimation.ApplyBodySkin` (`PlayerAnimation.WornClothing.cs`). (2026-11-24)
 
 ## [networking]
 

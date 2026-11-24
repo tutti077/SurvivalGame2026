@@ -19,6 +19,7 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 	GameObject _bodyObject;
 	float _yaw = DefaultYaw;
 	string _appliedClothingKey;
+	(string MaterialGroup, int Head)? _skin;
 	bool _built;
 
 	public AugmentPlayerPreviewPanel()
@@ -71,6 +72,8 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 
 		if ( !string.IsNullOrWhiteSpace( _appliedClothingKey ) )
 			Dress( _appliedClothingKey );
+		else
+			ApplySkin();
 	}
 
 	/// <summary>Spin the body about its feet (click-drag on the frame). Degrees, positive = clockwise from above.</summary>
@@ -82,6 +85,23 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 		_yaw = (_yaw + degrees) % 360f;
 		if ( _bodyObject is not null && _bodyObject.IsValid() )
 			_bodyObject.WorldRotation = Rotation.FromYaw( _yaw );
+	}
+
+	/// <summary>Mirror the pawn's skin (<see cref="PlayerAnimation.AuthoredSkin"/>); null (pawn not dressed yet) leaves the body as it is.</summary>
+	public void SetSkin( (string MaterialGroup, int Head)? skin )
+	{
+		if ( skin == _skin )
+			return;
+
+		_skin = skin;
+		ApplySkin();
+	}
+
+	void ApplySkin()
+	{
+		if ( _skin is not { } skin || _body is null || !_body.IsValid() )
+			return;
+		PlayerAnimation.ApplyBodySkin( _body, skin.MaterialGroup, skin.Head );
 	}
 
 	/// <summary>Mirror the pawn's worn outfit (<see cref="PlayerEquipment.NetworkedWornClothing"/> key). Re-dresses only on change.</summary>
@@ -113,5 +133,6 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 		{
 			container.Apply( _body );
 		}
+		ApplySkin();
 	}
 }
