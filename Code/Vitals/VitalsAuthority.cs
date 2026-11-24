@@ -298,6 +298,10 @@ public sealed class VitalsAuthority : Component
 			_players[id] = r;
 		}
 
+		// Dev godmode (god / player_god): no health loss from any source; heals and stamina go through as usual.
+		if ( healthDelta < 0f && vitals.DevGodMode )
+			healthDelta = 0f;
+
 		var healthBefore = r.Health;
 		var staminaBefore = r.Stamina;
 		r.Health = Math.Clamp( r.Health + healthDelta, 0f, r.HealthMax );

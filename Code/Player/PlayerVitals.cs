@@ -433,6 +433,22 @@ public sealed partial class PlayerVitals : Component
 	}
 
 	/// <summary>
+	/// Host-synced dev godmode (<c>god</c> / <c>player_god</c>, <see cref="DevPlayerControls.SetGodMode"/>): nothing lowers
+	/// this pawn's health — hits are dropped in <see cref="ApplyDamageAfterArmor"/>, every other loss (falls, hazards,
+	/// status ticks) in <see cref="VitalsAuthority.TryApplyDeltas"/>. Stamina is untouched (<c>stamina_infinite</c>).
+	/// Not saved: off again on the next session.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public bool DevGodMode { get; private set; }
+
+	public void HostSetDevGodMode( bool on )
+	{
+		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+			return;
+		DevGodMode = on;
+	}
+
+	/// <summary>
 	/// Host / offline: physical damage through <see cref="ArmorMitigation"/> with the pawn's worn armor, then health.
 	/// Networked clients should not hit this for real hits. World hazards that bypass armor use
 	/// <see cref="VitalsAuthority.TryApplyDeltas"/> directly.
@@ -453,7 +469,7 @@ public sealed partial class PlayerVitals : Component
 			return 0f;
 
 		// An event made this pawn untouchable (the hub's arena cameraman).
-		if ( EventInvulnerable )
+		if ( EventInvulnerable || DevGodMode )
 			return 0f;
 
 		// Armor Plating augment: a chance to shrug off the whole hit, then its cooldown.

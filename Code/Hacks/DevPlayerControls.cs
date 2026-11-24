@@ -115,6 +115,21 @@ public static class DevPlayerControls
 		return target.HostDevRespawn() ? $"Respawned {name}." : $"{name}: no spawn point to respawn at.";
 	}
 
+	/// <summary>
+	/// Host: godmode on / off for <paramref name="target"/> (this machine's player included); null <paramref name="on"/>
+	/// flips it. The flag lives on the pawn (<see cref="PlayerVitals.DevGodMode"/>), where the host's damage paths read it.
+	/// </summary>
+	public static string SetGodMode( PlayerVitals target, bool? on )
+	{
+		if ( !CanUse )
+			return "Host only.";
+		if ( target is null || !target.IsValid() )
+			return "No player selected.";
+
+		target.HostSetDevGodMode( on ?? !target.DevGodMode );
+		return $"Godmode {(target.DevGodMode ? "on" : "off")} for {NameOf( target, FindLocal() )}.";
+	}
+
 	static bool TryResolvePair( PlayerVitals target, out PlayerVitals me, out string failure )
 	{
 		me = null;
@@ -186,7 +201,7 @@ public static class DevPlayerControls
 			var player = players[i];
 			var you = ReferenceEquals( player, local ) ? " (you)" : "";
 			var meters = TerrainWorldUnits.EngineToMeters( player.WorldPosition );
-			Log.Info( $"[DevPlayers]   {i + 1}  {NameOf( player, local )}{you}  at {meters.x:0} {meters.y:0} {meters.z:0} m  HP {player.CurrentHealth:0}/{player.CurrentHealthMax:0}" );
+			Log.Info( $"[DevPlayers]   {i + 1}  {NameOf( player, local )}{you}  at {meters.x:0} {meters.y:0} {meters.z:0} m  HP {player.CurrentHealth:0}/{player.CurrentHealthMax:0}{(player.DevGodMode ? "  god" : "")}" );
 		}
 	}
 
@@ -213,5 +228,61 @@ public static class DevPlayerControls
 			Log.Info( $"[DevPlayers] {Respawn( target )}" );
 		else if ( string.IsNullOrWhiteSpace( who ) )
 			Log.Warning( "[DevPlayers] player_respawn: you have no pawn in the world." );
+	}
+
+	/// <summary><c>god</c> flips this machine's own player; <c>god 1</c> / <c>god 0</c> sets it.</summary>
+	[ConCmd( "god" )]
+	public static void ConCmdGod( string value = null )
+	{
+		if ( !TryParseOnOff( "god", value, out var on ) )
+			return;
+
+		if ( FindLocal() is { } me )
+			Log.Info( $"[DevPlayers] {SetGodMode( me, on )}" );
+		else
+			Log.Warning( "[DevPlayers] god: you have no pawn in the world." );
+	}
+
+	/// <summary><c>player_god 2</c> flips that player; <c>player_god 2 1</c> / <c>player_god all 0</c> sets it.</summary>
+	[ConCmd( "player_god" )]
+	public static void ConCmdPlayerGod( string who = null, string value = null )
+	{
+		if ( !TryParseOnOff( "player_god", value, out var on ) )
+			return;
+
+		if ( string.Equals( who?.Trim(), "all", StringComparison.OrdinalIgnoreCase ) )
+		{
+			var players = new List<PlayerVitals>();
+			CollectPlayers( players );
+			// "all" with no value: everyone ends up the same - on unless every player already has it.
+			on ??= players.Exists( p => !p.DevGodMode );
+			foreach ( var player in players )
+				Log.Info( $"[DevPlayers] {SetGodMode( player, on )}" );
+			return;
+		}
+
+		if ( ResolveForCommand( "player_god", who ) is { } target )
+			Log.Info( $"[DevPlayers] {SetGodMode( target, on )}" );
+	}
+
+	/// <summary>Empty = null (flip); 0 / 1 / on / off / true / false; anything else warns and fails.</summary>
+	static bool TryParseOnOff( string command, string value, out bool? on )
+	{
+		on = null;
+		if ( string.IsNullOrWhiteSpace( value ) )
+			return true;
+
+		switch ( value.Trim().ToLowerInvariant() )
+		{
+			case "1" or "on" or "true":
+				on = true;
+				return true;
+			case "0" or "off" or "false":
+				on = false;
+				return true;
+			default:
+				Log.Warning( $"[DevPlayers] {command}: '{value}' is not 0 / 1." );
+				return false;
+		}
 	}
 }
