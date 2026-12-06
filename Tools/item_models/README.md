@@ -8,12 +8,13 @@ Assets/models/<category>/<name>/<name>.obj    metres, Y-up (Blender OBJ export c
 Assets/models/<category>/<name>/<name>.vmdl   import_scale 40 (40 u/m), single hull collision
 Assets/models/<category>/<name>/<name>.png    256 x 256, 4 x 4 grid of 64 px material cells, 256 texels per metre
 Assets/models/<category>/<name>/<name>.vmat   pixel_lit, point sampled, PixelFlatShading 1
+Assets/models/<category>/<name>/<name>.blend  the OBJ imported into Blender with its png, a collection exporter back to the OBJ (Tools/write_blends.py; --no-blend skips it)
 ```
 
 Run from the repo root:
 
 ```
-python Tools/item_models/generate_item_models.py                 # all 252
+python Tools/item_models/generate_item_models.py                 # all 263
 python Tools/item_models/generate_item_models.py dirt rope       # named items
 python Tools/item_models/generate_item_models.py --category trophies
 python Tools/item_models/generate_item_models.py --module items_fish --sheet fish_check   # one builder module, own sheet
@@ -29,12 +30,12 @@ engine, so an inside-out part shows up as a hole.
 
 | Category | Items | Frame |
 |----------|-------|-------|
-| `resources` | wood_log, dirt, resin, plant_fiber, flint, bone, animal_fat, fox_meat, whitetail_meat, fox_pelt, deer_hide, jay_feather, rope, bone_glue, leather; daisy, hobbits_leaf, mycelium, vines, sand, clay, peat, kelp, wings (`rawmeat_bird`); meats blackbear / boar / coyote / goat / lynx / wolf / jackrabbit / snowhare / otter (drumsticks sized by animal), bullfrog_meat (legs), crab_meat (claw), iguana_meat (tail cut), shark_meat (steak), stingray_filet; pelts blackbear_fur / lynx_pelt / otter_pelt / wolf_pelt; dunewyrm_scales, goat_horns, alligator_teeth, wolf_fangs, vulture_talons, badger_claws, stingray_barbs, turtle_shell, dragonfly_wings, spider_silk, lightning_bug | centred on X/Y, standing on z = 0 |
-| `materials` | ores ore_copper / ore_iron / ore_tin / ore_titanium (rock lumps, mineral on a few big facets), lithium, obsidian, sulfur, quartz (`resource_silica`), salt, scrap, crude_oil; ingots ingot_copper / ingot_iron / ingot_titanium / ingot_arcsteel / silica_ingot; charcoal, clay_bricks, glass, chains, nails, pipes, scrap_pipe, scrap_wire, springs, gears, hydraulic_parts, lubricant, chlorine, fuel (jerry can), power_cell, microchips, wiring_harness, carbon_fiber, vinyl, synthetic_rubber, plastics | standing on z = 0 |
+| `resources` | wood_log, dirt, resin, plant_fiber, flint, bone, animal_fat, fox_meat, whitetail_meat, fox_pelt, deer_hide, jay_feather + raven / vulture / eagle / albatross / parrot `_feather` (one `_feather` builder, markings painted by length), rope, bone_glue, leather; daisy, hobbits_leaf, mycelium, vines, sand, clay, peat, kelp, wings (`rawmeat_bird`); meats blackbear / boar / coyote / goat / lynx / wolf / jackrabbit / snowhare / otter (drumsticks sized by animal), bullfrog_meat (legs), crab_meat (claw), iguana_meat (tail cut), shark_meat (steak), stingray_filet; pelts blackbear_fur / lynx_pelt / otter_pelt / wolf_pelt; dunewyrm_scales, goat_horns, alligator_teeth, wolf_fangs, vulture_talons, badger_claws, stingray_barbs, turtle_shell, dragonfly_wings, spider_silk, lightning_bug | centred on X/Y, standing on z = 0 |
+| `materials` | ores ore_copper / ore_iron / ore_tin / ore_titanium (rock lumps, mineral on a few big facets), lithium, obsidian, sulfur, quartz (`resource_silica`), salt, scrap, crude_oil; ingots ingot_copper / ingot_iron / ingot_titanium / ingot_arcsteel / silica_ingot; charcoal, clay_bricks, glass, chains, nails, pipes, scrap_pipe, scrap_wire, springs, gears, hydraulic_parts, lubricant, chlorine, fuel (5 gallon jerry can, 0.47 m), power_cell, microchips, wiring_harness, carbon_fiber, vinyl, synthetic_rubber, plastics | standing on z = 0 |
 | `fish` | bass, bluegill, catfish, eel, perch, pickerel, pike, sunfish, trout, walleye (real catch lengths 0.19-0.78 m, lying on the left flank; one lofted-body builder in `items_fish.py`, markings painted per triangle) | standing on z = 0 |
-| `tools` | torch, stone_axe, build_hammer, hoe, grapple, fishing_rod, wire_stripper; axe_scrap / _iron / _steel / _titanium / _plasma, pickaxe_scrap / _iron / _steel / _titanium / _reforged / _plasma | handle along +X, butt at the origin; lantern stands on z = 0 |
-| `weapons` | wooden_club, flint_spear, bola, simple_bow, bone_sword, wood_arrow, fire_arrow, flint_arrow; sword_scrap / _iron / _titanium / _arcsteel / _pulse, greatsword_scrap / _iron / _reforged / _arcsteel (servo), dagger_reforged, club_scrap, club_iron / mace_reforged (flanged), club_arcsteel (morning star), mace_arcsteel (coil), hammer_arcsteel, spear_iron, spear_reforged (pike), fist_scrap / _iron / _arcsteel, bow_long, bow_quickdraw, bow_iron; simple_bow_held (the held bow: simple_bow without its string, which `PlayerAnimation.Bow.cs` draws live) | handle along +X, butt at the origin (`HeldModelFit`: head wide along Z, thin along Y) |
-| `armor` | cowl, headdress, leather_cap, leather_chest, leather_pants, bandana, hand_wraps (clothes folded flat, wraps rolled); helmet / chestplate / pants _scrap and _reforged, arms_reforged, gloves_reforged, boots_reforged, goggles_sand, basic_wingsuit | standing on z = 0 |
+| `tools` | torch, stone_axe, build_hammer, hoe, grapple, fishing_rod, wire_stripper; cultivator_scrap (one dibber tine) / cultivator_iron (three tines), each with a seed hopper and feed tube (`items_metal.py`); axe_scrap / _iron / _steel / _titanium / _plasma, pickaxe_scrap / _iron / _steel / _titanium / _reforged / _plasma | handle along +X, butt at the origin; lantern stands on z = 0 |
+| `weapons` | wooden_club, flint_spear, bola, simple_bow, bone_sword; the Clover Hills set wooden_stake (dagger), wooden_greatclub_v2 (two-handed, 1.45 m, two rope grips), hand_wrap_held (Hand Wraps as held: a grip bar, a knuckle band, four studs toward +Z); the eight arrows wood_arrow_v2 / fire_arrow_v2 / flint_arrow_v2 / scrap_arrow_v1 / reforged_arrow_v1 / iron_arrow_v1 / obsidian_arrow_v1 / poison_arrow_v1 (`items_arrows.py`: one 0.78 m shaft, told apart in flight by head, shaft and fletching colour; the fire arrow's flames are `FireFlames` sprites, not modelled); sword_scrap / _iron / _titanium / _arcsteel / _pulse, greatsword_scrap / _iron / _reforged / _arcsteel (servo), dagger_reforged, club_scrap, club_iron / mace_reforged (flanged), club_arcsteel (morning star), mace_arcsteel (coil), hammer_arcsteel, spear_iron, spear_reforged (pike), fist_scrap / _iron / _arcsteel, bow_long, bow_quickdraw, bow_iron; simple_bow_held (the held bow: simple_bow without its string, which `PlayerAnimation.Bow.cs` draws live) | handle along +X, butt at the origin (`HeldModelFit`: head wide along Z, thin along Y) |
+| `armor` | cowl, headdress (bare band: feathers are added by the player) + `headdress_feather_<bird>` (the six worn feathers, each built standing in its place in the band's frame, not grounded), leather_cap, leather_chest, leather_pants, bandana, hand_wraps (clothes folded flat, wraps rolled); helmet / chestplate / pants _scrap and _reforged, arms_reforged, gloves_reforged, boots_reforged, goggles_sand, basic_wingsuit | standing on z = 0 |
 | `food` | night_crawlers, blueberry, honey (honeycomb), wheat; mushroom, radish, raspberry, berry_skewers, hunter_stew, roasted_mushroom / _lynx (skewers), roasted_fox / _whitetail / _bird (on a board), glow_bugs (`bait_glowBug`, a jar) | standing on z = 0 |
 | `seeds` | elm_seed, ash_seed, wheat_seed, daisy_seed, blueberry_seed, carrot_seed, radish_seed, potato_seed, pepper_seed, raspberry_seed, watermelon_seed, cacti_seed, aloe_seed, joshua_seed (all pouches with a logo) | standing on z = 0 |
 | `trophies` | scav_trophy, boneback_trophy, fox_trophy, jay_trophy, feral_chieftain_trophy (human-shaped heads from `human_head`), scav_figurine; `<creature>_trophy` for every `trophy_*` id in `items_heads.py` (animal heads from one muzzle / ears builder, raiders from `human_head` plus gear, machines from `robot_head`) | plaque in the XZ plane, head toward -Y, standing on z = 0 |
@@ -50,10 +51,8 @@ display names say Arcsteel), plasma (dark housing with a magenta glowing cell), 
 steel, brass rivets, weathered wood - matched to `materials/weapons/axe_reforged.png`).
 
 Not generated: the stone (`resource_stone` drops as one of the four `stone_drop*_v2` grey oval stones from
-`Blender/scripts/create_mineable_rocks.py`) and the wooden shield (`Assets/models/weapons/shield_wood` already exists from
-`Blender/scripts/create_shield_wood.py`). `sword_reforged` / `axe_reforged` drop as their existing
-`models/weapons/*_reforged.vmdl`, and `shield_scrap` / `shield_tower` / `shield_reforged` / `buckler_reforged`
-as `shield_wood` (their held model) - all wired in `Assets/data/item_world_models.json`.
+`Blender/scripts/create_mineable_rocks.py`).  `sword_reforged` / `axe_reforged` drop as their existing
+`models/weapons/*_reforged.vmdl` - all wired in `Assets/data/item_world_models.json`.
 
 ## How a model is built
 
@@ -73,7 +72,7 @@ as `shield_wood` (their held model) - all wired in `Assets/data/item_world_model
 - `itemgen/items_nature.py` (Clover Hills plants, ground materials, cooked food, new seed pouches,
   fishing rod, lantern), `items_fish.py`, `items_metal.py` (tiered weapons / tools / bows / metal
   armour), `items_materials.py` (ores, crafted parts, meats, animal parts, misc), `items_heads.py`
-  (trophies, cyberware) — family builders on the shared helpers in `itemgen/kit.py` (`registry`,
+  (trophies, cyberware), `items_arrows.py` (the eight arrows) — family builders on the shared helpers in `itemgen/kit.py` (`registry`,
   `loft` bodies along X, `broad_leaf`, `subdivide`, `paint` for per-triangle markings, `TIERS`).
   Markings (fish bars, spots, scute lines) are painted per triangle with `paint`, never into the
   texture: `assign_uvs` gives every facet a random patch of its cell.

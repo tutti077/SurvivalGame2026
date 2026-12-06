@@ -1,0 +1,135 @@
+"""The "no visible triangles" rule (see MODEL_RULES.md), as a tool.
+panelize(mesh, tex_size) pairs a mesh's triangles into four-sided panels, gives both halves of a panel the same normal
+(mesh.face_normals - the viewer shades with it) and reports what breaks the rule."""
+import numpy as np
+
+
+def panelize(mesh, tex_size=(256, 256), quiet=False, name=""):
+	T, UV = mesh.tris, mesh.uv
+	n = len(T)
+	cr = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+	area = np.linalg.norm(cr, axis=1) / 2
+	nrm = cr / np.maximum(np.linalg.norm(cr, axis=1), 1e-20)[:, None]
+	keys = {}
+	vid = np.zeros((n, 3), int)
+	for i in range(n):
+		for k in range(3):
+			vid[i, k] = keys.setdefault(tuple(np.round(T[i, k] * 2e5).astype(np.int64)), len(keys))
+	edges = {}
+	for i in range(n):
+		for k in range(3):
+			a, b = vid[i, k], vid[i, (k + 1) % 3]
+			edges.setdefault((min(a, b), max(a, b)), []).append((i, k))
+	cand = []
+	for (a, b), lst in edges.items():
+		for x in range(len(lst)):
+			for y in range(x + 1, len(lst)):
+				(i, ki), (j, kj) = lst[x], lst[y]
+				ui = {vid[i, ki]: UV[i, ki], vid[i, (ki + 1) % 3]: UV[i, (ki + 1) % 3]}
+				uj = {vid[j, kj]: UV[j, kj], vid[j, (kj + 1) % 3]: UV[j, (kj + 1) % 3]}
+				if any(np.abs(ui[v] - uj[v]).max() > 1e-5 for v in ui):
+					continue                                            # the texture breaks across this edge: not one panel
+				ang = np.degrees(np.arccos(np.clip(nrm[i] @ nrm[j], -1, 1)))
+				if ang > (75 if (j == i + 1 and i % 2 == 0) else 40):   # a panel written as two triangles in a row may fold more (a rolled rim)
+					continue
+				ln = np.linalg.norm(T[i, ki] - T[i, (ki + 1) % 3])
+				longest = all(ln >= np.linalg.norm(T[t, q] - T[t, (q + 1) % 3]) - 1e-9 for t in (i, j) for q in range(3))
+				cand.append((ang + (0 if longest else 8), ang, i, j))
+	cand.sort(key=lambda c: c[0])
+	mate = -np.ones(n, int); twist = np.zeros(n)
+	built = {(i, j): ang for _, ang, i, j in cand if j == i + 1 and i % 2 == 0}
+	for (i, j), ang in built.items():                       # panels are written out as two triangles in a row: take those first
+		mate[i], mate[j] = j, i; twist[i] = twist[j] = ang
+	for _, ang, i, j in cand:
+		if mate[i] < 0 and mate[j] < 0:
+			mate[i], mate[j] = j, i; twist[i] = twist[j] = ang
+	fn = nrm.copy()
+	for i in range(n):
+		j = mate[i]
+		if j > i:
+			v = nrm[i] * area[i] + nrm[j] * area[j]
+			fn[i] = fn[j] = v / max(np.linalg.norm(v), 1e-20)
+	# a triangle left over is harmless only if it lies flat against a neighbour with the texture running on (or the same
+	# flat colour): then it is part of one flat polygon and cannot be seen as a triangle
+	alone = []
+	for i in np.where(mate < 0)[0]:
+		if area[i] < 1e-10:
+			continue
+		ok = False
+		for k in range(3):
+			a, b = vid[i, k], vid[i, (k + 1) % 3]
+			for j, kj in edges[(min(a, b), max(a, b))]:
+				if j == i: continue
+				flat_col = np.ptp(UV[i], axis=0).max() < 1e-6 and np.ptp(UV[j], axis=0).max() < 1e-6 and np.abs(UV[i, 0] - UV[j, 0]).max() < 1e-6
+				uj = {vid[j, kj]: UV[j, kj], vid[j, (kj + 1) % 3]: UV[j, (kj + 1) % 3]}
+				cont = all(np.abs(uj[v] - UV[i, q]).max() < 1e-5 for q in (k, (k + 1) % 3) for v in [vid[i, q]])
+				if (flat_col or cont) and nrm[i] @ nrm[j] > 0.9998:
+					ok = True
+		if not ok:
+			alone.append(i)
+	# whole pixels: a panel's four texture corners form an axis-aligned rectangle on pixel boundaries
+	W, H = tex_size
+	panels = whole = 0
+	for i in range(n):
+		j = mate[i]
+		if j > i:
+			panels += 1
+			px = np.concatenate([UV[i], UV[j]]) * np.array([W, H])
+			xs, ys = np.unique(np.round(px[:, 0], 3)), np.unique(np.round(px[:, 1], 3))
+			if len(xs) <= 2 and len(ys) <= 2 and np.abs(px - np.round(px)).max() < 0.02:
+				whole += 1
+	mesh.face_normals = fn
+	rep = dict(tris=n, panels=panels, twisted=int(((twist > 2.0) & (mate > np.arange(n))).sum()), max_twist=round(float(twist.max()) if n else 0, 1),
+			   standalone=len(alone), whole_pixel_panels=whole, alone_idx=alone)
+	if not quiet:
+		print(f"{name or 'model'}: {n} triangles = {panels} panels + {n - 2 * panels} others; standalone triangles {len(alone)}; "
+			  f"panels twisted over 2 deg {rep['twisted']} (worst {rep['max_twist']}); panels on whole pixels {whole}/{panels}")
+	return rep
+
+
+# ---------------------------------------------------------------- building blocks that obey the rule
+def skin(g, ux, vy):
+	"""Panels between consecutive rings. g: (rings, cols + 1, 3) with the last column repeating the first; ux: the
+	texture column (px) of each ring; vy: the texture row (px) of each column. Every panel gets the rectangle
+	ux[i]..ux[i+1] by vy[j]..vy[j+1] - whole pixels if those are whole numbers. Returns (tris, uv in px)."""
+	g = np.asarray(g, float); tris, uvs = [], []
+	for i in range(g.shape[0] - 1):
+		mid = (g[i, :-1].mean(0) + g[i + 1, :-1].mean(0)) / 2
+		for j in range(g.shape[1] - 1):
+			q = [g[i, j], g[i, j + 1], g[i + 1, j + 1], g[i + 1, j]]
+			uv = [(ux[i], vy[j]), (ux[i], vy[j + 1]), (ux[i + 1], vy[j + 1]), (ux[i + 1], vy[j])]
+			_quad(q, uv, sum(q) / 4 - mid, tris, uvs)
+	return np.array(tris), np.array(uvs, float)
+
+
+def cap(ring, outward, centre_px, ppm, e1, e2):
+	"""A flat end: the polygon cut into four-sided strips (even number of corners), the texture laid flat across the
+	whole cut at ppm px/m around centre_px - one continuous picture, so the strips cannot be told apart."""
+	ring = np.asarray(ring, float); m = len(ring); c = ring.mean(0); tris, uvs = [], []
+	assert m % 2 == 0, "a cap needs an even number of corners to be all four-sided"
+	px = lambda p: (centre_px[0] + (p - c) @ np.asarray(e1, float) * ppm, centre_px[1] + (p - c) @ np.asarray(e2, float) * ppm)
+	for j in range(m // 2 - 1):
+		q = [ring[j], ring[j + 1], ring[m - 2 - j], ring[m - 1 - j]]
+		_quad(q, [px(p) for p in q], np.asarray(outward, float), tris, uvs)
+	return np.array(tris), np.array(uvs, float)
+
+
+def _quad(q, uv, out, tris, uvs):
+	"""Write one panel as two triangles, facing `out`, split along whichever diagonal leaves its two halves most nearly flat."""
+	q = [np.asarray(p, float) for p in q]; uv = list(uv)
+	if np.dot(np.cross(q[1] - q[0], q[2] - q[0]) + np.cross(q[2] - q[0], q[3] - q[0]), out) < 0:
+		q, uv = [q[0], q[3], q[2], q[1]], [uv[0], uv[3], uv[2], uv[1]]
+	unit = lambda v: v / max(np.linalg.norm(v), 1e-20)
+	flat = lambda a, b, c, d: unit(np.cross(b - a, c - a)) @ unit(np.cross(c - a, d - a))
+	if flat(q[1], q[2], q[3], q[0]) > flat(q[0], q[1], q[2], q[3]) + 1e-9:
+		q, uv = q[1:] + q[:1], uv[1:] + uv[:1]
+	tris += [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]; uvs += [[uv[0], uv[1], uv[2]], [uv[0], uv[2], uv[3]]]
+
+
+def to_mesh(parts, tex_size=(256, 256)):
+	"""parts: list of (tris, uv px). One Mesh with .uv set (v flipped for the image)."""
+	from itemgen.mesh import Mesh
+	t = np.concatenate([p[0] for p in parts]); u = np.concatenate([p[1] for p in parts])
+	m = Mesh(t, np.zeros(len(t), int))
+	m.uv = np.stack([u[..., 0] / tex_size[0], 1 - u[..., 1] / tex_size[1]], -1)
+	return m

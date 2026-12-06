@@ -111,7 +111,9 @@ def write_viewer(path, title, models):
 		c = (lo + hi) / 2
 		p = mesh.tris - c                                   # item frame: x along the handle, z up
 		pos = np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1)   # -> GL: y up
-		n = mesh.normals()
+		n = getattr(mesh, "face_normals", None)                # quadkit.panelize: both halves of a panel share one normal
+		if n is None:
+			n = mesh.normals()
 		nrm = np.repeat(np.stack([n[:, 0], n[:, 2], -n[:, 1]], -1)[:, None, :], 3, axis=1)
 		data = np.concatenate([pos, nrm, mesh.uv], -1).astype("<f4").tobytes()
 		buf = io.BytesIO()

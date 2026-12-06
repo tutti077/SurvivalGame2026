@@ -20,6 +20,7 @@ from itemgen import texture, items_held  # noqa: E402
 from itemgen.mesh import Mesh  # noqa: E402
 import bone_sword_round10 as r10  # noqa: E402
 import grapple_round1 as gr  # noqa: E402
+from clover_wood import log_shade  # noqa: E402
 from make_viewer import write_viewer  # noqa: E402
 
 BARK = os.path.join(ROOT, "Assets", "materials", "environment", "cloverHills", "trees", "cloverTree", "bark.png")
@@ -253,7 +254,7 @@ def paint_stone(rng, cen, rim, side):
 	return (ox, oy), col
 
 
-def build():
+def build(log=False):   # log=True tries the handle in the Clover Hills log shade - tried and reverted (Mark 2026-12-06)
 	hm, huv = handle()
 	lp = [(Mesh(t, np.zeros(len(t), int)), u) for t, u in straps()]
 	st, suv, rim = stone()
@@ -272,6 +273,8 @@ def build():
 	for i in range(FADE):
 		w = (i + 1) / (FADE + 1)
 		band[BH - FADE + i] = band[BH - FADE + i] * (1 - w) + src[BY - FADE + i, BX:BX + BW] * w
+	if log:
+		band = log_shade(band)                              # the handle in the shade of the Clover Hills logs (Mark 2026-12-06)
 	tex[:BH, :BW] = band
 	tex[BH:BH + 2, :BW] = band[:2]
 	tex[:BH + 2, BW:BW + 2] = tex[:BH + 2, BW - 1:BW]

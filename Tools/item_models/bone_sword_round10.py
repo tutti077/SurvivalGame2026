@@ -43,9 +43,17 @@ def skin_g(g, centres, mat, quad_uv, flip=(), close_last=True):
 	for row, out, k in ((0, np.array([-1.0, 0, 0]), 0), (n - 1, np.array([1.0, 0, 0]), n - 2)):
 		if row == n - 1 and not close_last:
 			continue
-		c = g[row, :segs].mean(0)
-		for j in range(segs):
-			put([c, g[row, j], g[row, j + 1]], [quad_uv(k, j)[0]] * 3, out)
+		# A flat end. No fan of triangles to a centre point, each in its own colour (MODEL_RULES.md, Mark 2026-12-06):
+		# four-sided strips across the cut, all in one colour, so the end reads as one flat face.
+		one = [quad_uv(k, 0)[0]] * 3
+		if segs % 2 == 0:
+			for j in range(segs // 2 - 1):
+				q = [g[row, j], g[row, j + 1], g[row, segs - 2 - j], g[row, segs - 1 - j]]
+				put([q[0], q[1], q[2]], one, out); put([q[0], q[2], q[3]], one, out)
+		else:
+			c = g[row, :segs].mean(0)
+			for j in range(segs):
+				put([c, g[row, j], g[row, j + 1]], one, out)
 	return Mesh(np.array(tris), np.full(len(tris), mat)), np.array(uvs, float)
 
 
