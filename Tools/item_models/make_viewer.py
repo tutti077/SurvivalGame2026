@@ -31,13 +31,15 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vn;varying vec2 vt;uniform sampler2D tex;
+varying vec3 vn;varying vec2 vt;uniform sampler2D tex;uniform float A;uniform float S;
 void main(){vec3 n=vn;float l=length(n);n=l>0.0001?n/l:vec3(0.0,0.0,1.0);if(n.z<0.0)n=-n;
 float d=max(dot(n,normalize(vec3(-0.45,0.7,0.6))),0.0);
-vec3 c=texture2D(tex,vt).rgb*(0.45+0.62*d);gl_FragColor=vec4(c,1.0);}`;
+vec3 c=texture2D(tex,vt).rgb*(0.45+0.62*d);float a=A<0.999?A+(1.0-A)*0.9*pow(1.0-n.z,1.6):1.0;if(A<0.999)c*=1.12;
+if(S>0.0){vec3 h=normalize(normalize(vec3(-0.45,0.7,0.6))+vec3(0.0,0.0,1.0));float sp=S*pow(max(dot(n,h),0.0),90.0)+0.25*S*pow(max(dot(n,h),0.0),12.0);c+=vec3(sp);a=max(a,min(sp,1.0));}
+gl_FragColor=vec4(c,a);}`;
 function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))info.textContent=gl.getShaderInfoLog(s);return s}
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))info.textContent='Shader problem: '+gl.getProgramInfoLog(pr);gl.useProgram(pr);
-const loc={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),t:gl.getAttribLocation(pr,'t'),P:gl.getUniformLocation(pr,'P'),V:gl.getUniformLocation(pr,'V'),M:gl.getUniformLocation(pr,'M'),N:gl.getUniformLocation(pr,'N'),tex:gl.getUniformLocation(pr,'tex')};
+const loc={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),t:gl.getAttribLocation(pr,'t'),P:gl.getUniformLocation(pr,'P'),V:gl.getUniformLocation(pr,'V'),M:gl.getUniformLocation(pr,'M'),N:gl.getUniformLocation(pr,'N'),tex:gl.getUniformLocation(pr,'tex'),A:gl.getUniformLocation(pr,'A'),S:gl.getUniformLocation(pr,'S')};
 gl.enable(gl.DEPTH_TEST);
 for(const m of MODELS){
   const d=f32(m.data);m.count=d.length/8;m.buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,m.buf);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
@@ -78,7 +80,10 @@ function draw(){const r=Math.min(window.devicePixelRatio||1,2),w=Math.round(cv.c
   gl.enableVertexAttribArray(loc.p);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,32,0);
   gl.enableVertexAttribArray(loc.n);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,32,12);
   gl.enableVertexAttribArray(loc.t);gl.vertexAttribPointer(loc.t,2,gl.FLOAT,false,32,24);
-  gl.drawArrays(gl.TRIANGLES,0,m.count);const er=gl.getError();if(er&&!note){note='GL error '+er;ui()}}
+  const al=m.alpha||1;gl.uniform1f(loc.A,al);gl.uniform1f(loc.S,m.shine||0);   // shine: a highlight from the light itself (glossy things)
+  if(al<0.999){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE);gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.drawArrays(gl.TRIANGLES,0,m.count);gl.cullFace(gl.BACK);gl.drawArrays(gl.TRIANGLES,0,m.count);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND)}   // see-through: far side first, then the near side over it
+  else gl.drawArrays(gl.TRIANGLES,0,m.count);
+  const er=gl.getError();if(er&&!note){note='GL error '+er;ui()}}
 const pts=new Map();let pd=0,pm=null;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pd=0;pm=null});
 cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const o=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
@@ -106,7 +111,7 @@ let warm=0;(function w(){draw();if(++warm<120)requestAnimationFrame(w)})();
 
 def write_viewer(path, title, models):
 	out = []
-	for label, mesh, tex in models:
+	for label, mesh, tex, *more in models:                 # optional 4th value = opacity (below 1 draws see-through), 5th = shine (0..1, a glossy highlight)
 		lo, hi = mesh.bounds()
 		c = (lo + hi) / 2
 		p = mesh.tris - c                                   # item frame: x along the handle, z up
@@ -115,12 +120,15 @@ def write_viewer(path, title, models):
 		if n is None:
 			n = mesh.normals()
 		nrm = np.repeat(np.stack([n[:, 0], n[:, 2], -n[:, 1]], -1)[:, None, :], 3, axis=1)
+		vn = getattr(mesh, "vertex_normals", None)              # quadkit.smooth: a normal per corner, for rounded things that should not look faceted
+		if vn is not None:
+			nrm = np.stack([vn[..., 0], vn[..., 2], -vn[..., 1]], -1)
 		data = np.concatenate([pos, nrm, mesh.uv], -1).astype("<f4").tobytes()
 		buf = io.BytesIO()
 		tex.convert("RGB").save(buf, "PNG")
 		ext = hi - lo
 		# 'fit': the size the camera frames - the length, or the width if the thing is squat (a phone screen is narrow)
-		out.append(dict(label=label, size=round(float(ext.max()), 2), fit=round(float(max(ext[0], 2.4 * max(ext[1], ext[2]))), 3), data=base64.b64encode(data).decode(),
+		out.append(dict(label=label, alpha=float(more[0]) if more else 1.0, shine=float(more[1]) if len(more) > 1 else 0.0, size=round(float(ext.max()), 2), fit=round(float(max(ext[0], 2.4 * max(ext[1], ext[2]))), 3), data=base64.b64encode(data).decode(),
 						png="data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()))
 	with open(path, "w", newline="\n") as f:
 		import time

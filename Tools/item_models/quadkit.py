@@ -133,3 +133,84 @@ def to_mesh(parts, tex_size=(256, 256)):
 	m = Mesh(t, np.zeros(len(t), int))
 	m.uv = np.stack([u[..., 0] / tex_size[0], 1 - u[..., 1] / tex_size[1]], -1)
 	return m
+
+
+def smooth(mesh, crease_deg=180.0):
+	"""Rounded shading: every corner takes the average direction of the faces that meet there (area-weighted), so a
+	rounded shape shades as one continuous surface. Faces that meet at more than crease_deg stay sharp. Sets mesh.vertex_normals."""
+	T = mesh.tris
+	cr = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+	fn = cr / np.maximum(np.linalg.norm(cr, axis=1), 1e-20)[:, None]
+	acc = {}
+	keys = [[tuple(np.round(T[i, k] * 2e5).astype(np.int64)) for k in range(3)] for i in range(len(T))]
+	for i in range(len(T)):
+		for k in range(3):
+			acc.setdefault(keys[i][k], []).append(i)
+	cos_c = np.cos(np.radians(crease_deg))
+	vn = np.zeros_like(T)
+	for i in range(len(T)):
+		for k in range(3):
+			v = np.zeros(3)
+			for j in acc[keys[i][k]]:
+				if fn[i] @ fn[j] >= cos_c - 1e-9:
+					v += cr[j]
+			vn[i, k] = v / max(np.linalg.norm(v), 1e-20)
+	mesh.vertex_normals = vn
+	return mesh
+
+
+# ---------------------------------------------------------------- no corner sticks out on its own (MODEL_RULES.md, rule 5)
+def _welded(mesh):
+	T = mesh.tris
+	ids = {}; vid = np.zeros((len(T), 3), int)
+	for i in range(len(T)):
+		for k in range(3):
+			vid[i, k] = ids.setdefault(tuple(np.round(T[i, k] * 2e5).astype(np.int64)), len(ids))
+	pos = np.zeros((len(ids), 3))
+	pos[vid.reshape(-1)] = T.reshape(-1, 3)
+	return pos, vid
+
+
+def peaks(mesh, limit_deg=40.0):
+	"""Corners that stick out on their own. A corner's sharpness is how far the faces round it fall short of lying flat
+	(360 degrees minus the angles that meet there): 0 on a flat face, 90 for the corner of a box. Returns (sharpness in
+	degrees per welded corner, positions, indices of the convex ones over the limit)."""
+	pos, vid = _welded(mesh)
+	T = pos[vid]
+	ang = np.zeros(len(pos)); nsum = np.zeros((len(pos), 3)); nb = [set() for _ in pos]
+	cr = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+	for i in range(len(T)):
+		if np.linalg.norm(cr[i]) < 1e-14: continue
+		for k in range(3):
+			a, b, c = T[i, k], T[i, (k + 1) % 3], T[i, (k + 2) % 3]
+			u, v = b - a, c - a
+			ang[vid[i, k]] += math.acos(np.clip(u @ v / max(np.linalg.norm(u) * np.linalg.norm(v), 1e-20), -1, 1))
+			nsum[vid[i, k]] += cr[i]
+			nb[vid[i, k]].update((vid[i, (k + 1) % 3], vid[i, (k + 2) % 3]))
+	sharp = np.degrees(2 * math.pi - ang)
+	out = []
+	for v in range(len(pos)):
+		if sharp[v] > limit_deg and nb[v]:
+			mean = pos[list(nb[v])].mean(0)
+			if (pos[v] - mean) @ nsum[v] > 0:                # it points outward (a dent is not a corner sticking out)
+				out.append(v)
+	return sharp, pos, out, vid, nb
+
+
+def settle_peaks(mesh, limit_deg=40.0, rounds=60):
+	"""Pull every corner that sticks out back toward its neighbours, a little at a time, until none is sharper than the
+	limit - so the furthest any part of the shape reaches is a face, never a lone corner. Texture rectangles are untouched."""
+	import math as _m
+	start = None
+	for _ in range(rounds):
+		sharp, pos, bad, vid, nb = peaks(mesh, limit_deg)
+		if start is None: start = len(bad)
+		if not bad: break
+		for v in bad:
+			pos[v] = pos[v] * 0.75 + pos[list(nb[v])].mean(0) * 0.25
+		mesh.tris = pos[vid]
+	sharp, pos, bad, vid, nb = peaks(mesh, limit_deg)
+	return start, len(bad), float(sharp.max())
+
+
+import math  # noqa: E402  (used by peaks)

@@ -19,6 +19,18 @@ The graphics card always draws triangles; the rule is that nobody can ever see o
    are those that lie in one flat polygon with one continuous (or one flat-coloured) texture, e.g. a flat end cap -
    there they cannot be seen.
 
+## No corner sticks out on its own (Mark, 2026-12-06)
+
+"There should never be vertices pointing out on their own. At most a whole face is the furthest any part of the object
+can go ... Our stone doesn't do that ... Make that a rule for all modeling you do from now on, can't have vertices that
+stick out."
+
+5. **The furthest any part of a shape reaches is a face, never a lone corner.** No corner may stand proud of the faces
+   round it. A corner's sharpness is how far the faces meeting at it fall short of lying flat (360 degrees minus the
+   angles that meet there): 0 on a flat face, 90 at the corner of a box. The approved stone's sharpest corner is 34
+   degrees; that is the bar. `quadkit.peaks(mesh)` lists the corners over the limit and `quadkit.settle_peaks(mesh)`
+   pulls them back toward their neighbours until none is.
+
 `quadkit.py` checks all of this: `quadkit.panelize(mesh)` pairs the triangles into panels, gives each panel one normal
 (the viewer and the exporter use it) and returns a report - panels, twisted panels, standalone triangles, and how many
 panels sit on whole pixels. A model is not finished while it reports standalone triangles.
