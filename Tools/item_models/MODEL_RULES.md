@@ -19,6 +19,12 @@ The graphics card always draws triangles; the rule is that nobody can ever see o
    are those that lie in one flat polygon with one continuous (or one flat-coloured) texture, e.g. a flat end cap -
    there they cannot be seen.
 
+**Rule 4 tightened (Mark, 2026-12-06: "both the meats have nonogons? check our rules. the center piece shouldn't be
+massive compared to all the others").** A flat end must not be one big many-sided face either, even cut into strips
+underneath: it reads as one face that is not four-sided and is far bigger than its neighbours. Close an opening with a
+grid of four-sided faces about the size of the faces round it (`quadkit.grid_cap`). The flat cut ends of the log and
+the club are the same fault and are to be redone the same way.
+
 ## No corner sticks out on its own (Mark, 2026-12-06)
 
 "There should never be vertices pointing out on their own. At most a whole face is the furthest any part of the object

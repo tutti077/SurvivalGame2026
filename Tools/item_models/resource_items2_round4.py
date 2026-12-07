@@ -37,6 +37,7 @@ F_HALF = np.array([0.046, 0.165, 0.078])                # 33 cm long, slim, low
 N, CELL = 5, 10
 CORTEX = np.array([0.55, -0.45, 0.70]) / np.linalg.norm([0.55, -0.45, 0.70])   # which shoulder still has its chalk rind
 RIND = np.array([234, 228, 214.0])
+RIND_LIMIT = 0.62                                       # round 5 turns the rind off (Mark: "weird discoloration")
 
 
 def flint():
@@ -85,7 +86,7 @@ def flint():
 		if rng.random() < 0.3:
 			blk[int(rng.integers(1, CELL - 1)), int(rng.integers(1, CELL - 1))] *= 0.62
 		rind = float(d @ CORTEX) + 0.10 * math.sin(9.0 * d[1] + 4.0 * d[2])        # an uneven-edged patch round one shoulder
-		if rind > 0.62:                                                           # chalk rind: matt cream-white, pitted
+		if rind > RIND_LIMIT:                                                     # chalk rind: matt cream-white, pitted
 			blk = RIND[None, None, :] * (0.86 + 0.16 * (0.5 + 0.5 * nr[0])) + (rng.random((CELL, CELL, 1)) - 0.5) * 12
 			for _ in range(3):
 				blk[int(rng.integers(0, CELL)), int(rng.integers(0, CELL))] *= 0.86

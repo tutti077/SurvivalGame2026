@@ -214,3 +214,80 @@ def settle_peaks(mesh, limit_deg=40.0, rounds=60):
 
 
 import math  # noqa: E402  (used by peaks)
+
+
+def grid_cap(ring, out, origin_px, cell_px, dome=0.0, up=(1.0, 0.0, 0.0)):
+	"""Close an opening of 4k corners with a k x k grid of four-sided faces (no big many-sided face). The ring's corners
+	k apart become the grid's four corners; the inside is filled smoothly from the edges (a Coons patch) and raised by
+	`dome` (m) at the middle along `up`. Each face takes a cell_px square of texture from origin_px."""
+	ring = np.asarray(ring, float); m = len(ring)
+	assert m % 4 == 0, "a grid cap needs the corner count to be a multiple of 4"
+	k = m // 4
+	B = {}
+	for i in range(k + 1): B[(i, 0)] = ring[i % m]
+	for j in range(k + 1): B[(k, j)] = ring[(k + j) % m]
+	for i in range(k + 1): B[(k - i, k)] = ring[(2 * k + i) % m]
+	for j in range(k + 1): B[(0, k - j)] = ring[(3 * k + j) % m]
+	P = np.zeros((k + 1, k + 1, 3))
+	c00, c10, c11, c01 = B[(0, 0)], B[(k, 0)], B[(k, k)], B[(0, k)]
+	for i in range(k + 1):
+		for j in range(k + 1):
+			if (i, j) in B and (i in (0, k) or j in (0, k)):
+				P[i, j] = B[(i, j)]; continue
+			u, v = i / k, j / k
+			P[i, j] = ((1 - v) * B[(i, 0)] + v * B[(i, k)] + (1 - u) * B[(0, j)] + u * B[(k, j)]
+					   - ((1 - u) * (1 - v) * c00 + u * (1 - v) * c10 + u * v * c11 + (1 - u) * v * c01))
+			P[i, j] += np.asarray(up) * dome * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2)
+	tris, uvs = [], []
+	for i in range(k):
+		for j in range(k):
+			q = [P[i, j], P[i + 1, j], P[i + 1, j + 1], P[i, j + 1]]
+			x0, y0 = origin_px[0] + i * cell_px, origin_px[1] + j * cell_px
+			_quad(q, [(x0, y0), (x0 + cell_px, y0), (x0 + cell_px, y0 + cell_px), (x0, y0 + cell_px)], np.asarray(out, float), tris, uvs)
+	return np.array(tris), np.array(uvs, float)
+
+
+# ---------------------------------------------------------------- painting by position: no seams anywhere
+def vnoise(x, y, z, seed=0):
+	"""Smooth value noise in 3D (arrays in, 0..1 out)."""
+	xi, yi, zi = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64), np.floor(z).astype(np.int64)
+	fx, fy, fz = x - xi, y - yi, z - zi
+	fx, fy, fz = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy), fz * fz * (3 - 2 * fz)
+	def h(a, b, c):
+		v = (a * 73856093) ^ (b * 19349663) ^ (c * 83492791) ^ (seed * 2654435761)
+		v = (v ^ (v >> 13)) * 1274126177
+		return ((v ^ (v >> 16)) & 0xFFFF) / 65535.0
+	out = 0
+	for dx in (0, 1):
+		for dy in (0, 1):
+			for dz in (0, 1):
+				w = (fx if dx else 1 - fx) * (fy if dy else 1 - fy) * (fz if dz else 1 - fz)
+				out = out + w * h(xi + dx, yi + dy, zi + dz)
+	return out
+
+
+def paint_by_position(mesh, field, size=(256, 256), fill=(0, 0, 0)):
+	"""Paint the texture from where each pixel lands on the model: every pixel of every face is coloured by field(points)
+	at its own spot in 3D, so neighbouring faces - side, top, underside - meet without a seam."""
+	W, H = size
+	img = np.zeros((H, W, 3)) + np.asarray(fill, float)
+	T = mesh.tris; UV = np.stack([mesh.uv[..., 0] * W, (1 - mesh.uv[..., 1]) * H], -1)
+	for t in range(len(T)):
+		p = UV[t]
+		x0, x1 = int(math.floor(p[:, 0].min())), int(math.ceil(p[:, 0].max()))
+		y0, y1 = int(math.floor(p[:, 1].min())), int(math.ceil(p[:, 1].max()))
+		xs, ys = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+		a, b, c = p
+		den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+		if abs(den) < 1e-12: continue
+		l1 = ((b[1] - c[1]) * (xs - c[0]) + (c[0] - b[0]) * (ys - c[1])) / den
+		l2 = ((c[1] - a[1]) * (xs - c[0]) + (a[0] - c[0]) * (ys - c[1])) / den
+		l3 = 1 - l1 - l2
+		inside = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+		if not inside.any(): continue
+		P = l1[inside, None] * T[t, 0] + l2[inside, None] * T[t, 1] + l3[inside, None] * T[t, 2]
+		col = field(P)
+		yy, xx = ys[inside].astype(int), xs[inside].astype(int)
+		ok = (yy >= 0) & (yy < H) & (xx >= 0) & (xx < W)
+		img[yy[ok], xx[ok]] = col[ok]
+	return img
