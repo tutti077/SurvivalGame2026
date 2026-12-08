@@ -4,6 +4,6 @@ Layer0
 
 	PixelRoughness "0.180"
 	PixelSpecular "1.000"
-	PixelFlatShading "1.000"
+	PixelFlatShading "0.000"
 	TextureColor "models/resources/resin/resin.png"
 }
