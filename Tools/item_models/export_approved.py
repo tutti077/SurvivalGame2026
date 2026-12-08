@@ -7,6 +7,7 @@ the old game model did:
   - the quarter log keeps its length along x and lies on its flat split face; the feather lies flat on its thin side;
   - held items (stone axe, club): handle along +x from the grip end at 0 (as before); the axe's blade toward OBJ +Y, as
     the other one-sided axes in the game.
+Every drop is written at DROP_SCALE (2x) its real size; held items stay real size.
 Rounded items keep their smooth shading (per-corner normals, PixelFlatShading 0); faceted ones stay flat.
 Not touched: bone sword (its game file has newer uncommitted changes), grapple (an FBX holding two meshes), torch and
 badger claws (not redesigned yet), plant fiber (unchanged by request).
@@ -20,6 +21,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 import quadkit  # noqa: E402
 from itemgen.export import VMDL, VMAT, IMPORT_SCALE  # noqa: E402
 
+DROP_SCALE = 2.0                                         # drops are drawn at twice real size (Mark 2026-12-08: in game they came out half-sized - "double them all")
 DROP = np.array([[0, 1, 0], [1, 0, 0], [0, 0, -1.0]])     # obj = (y, x, -z) of the study (+x up -> +Y up)
 HELD = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.0]])     # obj = (x, z, -y): handle along +x, the study's +z to +Y
 LOG = np.eye(3)                                          # the quarter log: length along x, lying on its flat split face (-y)
@@ -63,6 +65,7 @@ def items():
 def place(m, R, kind_drop):
 	V = m.tris.reshape(-1, 3) @ R.T
 	if kind_drop:
+		V = V * DROP_SCALE
 		lo, hi = V.min(0), V.max(0)
 		V = V - np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
 	vn = getattr(m, "vertex_normals", None)

@@ -23,13 +23,11 @@ def tool_item(folder, name, label):
 
 def main():
 	models = [v1.obj_item("badger_claws", "badger_claws", "Badger claws, in game now"), tool_item("torch", "torch", "Torch, in game now"),
-			  tool_item("stone_axe", "stone_axe", "Stone axe, in game now")]
+			  tool_item("stone_axe", "stone_axe", "Stone axe, in game now (the approved redesign)")]
 	for label, m, tex in models:
 		lo, hi = m.bounds()
 		_, _, bad, _, _ = quadkit.peaks(copy.deepcopy(m), 40.0)
 		quadkit.panelize(copy.deepcopy(m), tex.size, name=f"{label} {np.round(hi - lo, 3)} corners sticking out {len(bad)}")
-	am, at = sa6.build(); quadkit.panelize(am, name="Stone axe study round 6 (approved, not in game)")
-	models.append(("Stone axe: approved study (round 6), not in game yet", am, at))
 	write_viewer(os.path.join(HERE, "preview", "variants", "resource_items6_viewer.html"), "Badger claws, torch, stone axe viewer", models)
 	print("wrote viewer")
 
