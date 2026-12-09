@@ -9,8 +9,7 @@ the old game model did:
     the other one-sided axes in the game.
 Every drop is written at DROP_SCALE (2x) its real size; held items stay real size.
 Rounded items keep their smooth shading (per-corner normals, PixelFlatShading 0); faceted ones stay flat.
-Not touched: bone sword (its game file has newer uncommitted changes), grapple (an FBX holding two meshes), torch and
-badger claws (not redesigned yet), plant fiber (unchanged by request).
+Not touched: bone sword (its game file has newer uncommitted changes), grapple (an FBX holding two meshes), torch (not redesigned yet), plant fiber (unchanged by request).
 Run: python Tools/item_models/export_approved.py   Writes into Assets/models."""
 import os, sys
 import numpy as np
@@ -56,6 +55,8 @@ def items():
 	m, t = m7.feather(); out.append(("resources", "jay_feather", flat(m), t, FLAT, {"lying": True}))
 	for name, fn in (("dirt", d3.dirt), ("fox_pelt", d3.fox_pelt), ("deer_hide", d3.deer_hide)):
 		m, t = fn(); out.append(("resources", name, smooth(m, 80), t, DROP, {}))
+	import torch_claws_round1 as tc
+	m, t = tc.claws(); flat(m); quadkit.smooth(m, crease_deg=70); out.append(("resources", "badger_claws", m, t, DROP, {}))
 	m, t, _ = r6.rope(); out.append(("resources", "rope", smooth(m, 80, t.size), t, DROP, {}))
 	m, t = r6.glue(); out.append(("resources", "bone_glue", smooth(m, 80, t.size), t, DROP, {"rough": 0.25}))
 	m, t = r6.leather(); out.append(("resources", "leather", smooth(m, 80, t.size), t, DROP, {"rough": 0.7}))

@@ -1,4 +1,7 @@
-"""Torch and badger claws, round 1 (Mark 2026-12-08: "Torch model shouldnt have an orange anything attached to the model.
+"""Torch and badger claws, round 2: every claw now starts well inside the paw, so all five - the outer two too - come
+out of the palm (Mark: "you didn't extend the claws backward to touch the palm, the rightmost and leftmost claws barely
+hit"); and three fire looks to choose from, all standing 10 % up the head ("Not a fan of the torch flame still").
+Round 1 (Mark 2026-12-08: "Torch model shouldnt have an orange anything attached to the model.
 Should have literal fire, maybe you can show me the fire vfx in here? Need to fix the triangles on it, match the rope
 texture to the rope model. I want the fire to start like 10% from the bottom of the torch ... badger claws look good just
 fix the triangles").
@@ -127,8 +130,8 @@ def to_study(p):
 
 
 def claw_path(z, L):
-	B = np.array([-0.008, 0.024, z]); C = np.array([0.045, 0.034, z * 1.12]); T = np.array([0.086 * L, 0.004, z * 1.22])
-	s = np.linspace(0, 1, 9)[:, None]
+	B = np.array([-0.040, 0.022, z * 0.85]); C = np.array([0.040, 0.036, z * 1.08]); T = np.array([0.086 * L, 0.004, z * 1.22])     # rooted well inside the paw
+	s = np.linspace(0, 1, 11)[:, None]
 	return (1 - s) ** 2 * B + 2 * (1 - s) * s * C + s ** 2 * T
 
 
@@ -159,7 +162,7 @@ def claws():
 			ring = [to_study(p + Nn * r * math.cos(2 * math.pi * j / 8) + Bn * 0.72 * r * math.sin(2 * math.pi * j / 8)) for j in range(8)]
 			ring_all.append(ring + [ring[0]])
 		g = np.array(ring_all)
-		cux = list(r1.steps(np.array([to_study(p) for p in P]))); cvy = [cy0 + k * 18 + 2 * j for j in range(9)]
+		cux = list(r1.steps(np.array([to_study(p) for p in P]))); cvy = [cy0 + k * 18 + 2 * j for j in range(9)]  # 8 sides x 2 px
 		parts += [quadkit.skin(g, cux, cvy), quadkit.grid_cap(g[-1, :8], tuple(to_study(Tn[-1])), (80, cy0 + k * 18), 2),
 				  quadkit.grid_cap(g[0, :8], tuple(to_study(-Tn[0])), (90, cy0 + k * 18), 2)]
 		rows.append((cy0 + k * 18, int(cux[-1])))
@@ -193,10 +196,14 @@ def main():
 		print(f"   size {np.round(hi - lo, 3)}, corners sticking out {len(bad)}")
 	quadkit.smooth(cm, crease_deg=70)
 	write_viewer(os.path.join(HERE, "preview", "variants", "torch_claws_viewer.html"), "Torch and badger claws viewer",
-				 [("Torch, lit", tm, tt, 1.0, 0.0), ("Badger claws", cm, ct)])
+				 [("Torch: fire wraps the head", tm, tt), ("Torch: slow, full fire", tm, tt), ("Torch: fire on top", tm, tt), ("Badger claws", cm, ct)])
 	import torch_fire_view
-	lo, hi = tm.bounds(); fire = dict(fire, bed=fire["bed"] - (lo[0] + hi[0]) / 2)          # the viewer centres the model
-	torch_fire_view.add_fire(os.path.join(HERE, "preview", "variants", "torch_claws_viewer.html"), 0, fire)
+	lo, hi = tm.bounds(); cx = (lo[0] + hi[0]) / 2                                       # the viewer centres the model
+	bed = fire["bed"] - cx
+	torch_fire_view.add_fire(os.path.join(HERE, "preview", "variants", "torch_claws_viewer.html"), [
+		dict(idx=0, bed=bed, height=0.30, width=0.085, front=True, embers=0, life=0.9, fps=6),                          # over the head, wrapping it
+		dict(idx=1, bed=bed, height=0.42, width=0.10, flames=7, licks=2, embers=0, life=1.15, fps=5, glow=0.5),          # taller, fuller, slower, no sparks
+		dict(idx=2, bed=HEAD1 - 0.012 - cx, height=0.34, width=0.08, embers=1, life=0.85, fps=6)])                       # the classic: on top of the head
 	print("wrote viewer")
 
 
