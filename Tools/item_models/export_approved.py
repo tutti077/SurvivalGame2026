@@ -57,6 +57,9 @@ def items():
 		m, t = fn(); out.append(("resources", name, smooth(m, 80), t, DROP, {}))
 	import torch_claws_round1 as tc
 	m, t, _ = tc.torch(); out.append(("tools", "torch", flat(m), t, HELD, {}))
+	import tools_round1 as tr
+	for cat, name, fn in (("tools", "build_hammer", tr.build_hammer), ("tools", "hoe", tr.hoe), ("weapons", "flint_spear", tr.flint_spear)):
+		m, t = fn(); out.append((cat, name, flat(m, t.size), t, HELD, {}))
 	m, t = tc.claws(); flat(m); quadkit.smooth(m, crease_deg=70); out.append(("resources", "badger_claws", m, t, DROP, {}))
 	m, t, _ = r6.rope(); out.append(("resources", "rope", smooth(m, 80, t.size), t, DROP, {}))
 	m, t = r6.glue(); out.append(("resources", "bone_glue", smooth(m, 80, t.size), t, DROP, {"rough": 0.25}))
