@@ -5,6 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import quadkit  # noqa: E402
 import arrows_round1 as ar, armor_round4 as am  # noqa: E402
 import torch_flame_volume as fv  # noqa: E402
+import fire_sheet as fs  # noqa: E402
 from make_viewer import write_viewer  # noqa: E402
 if __name__ == "__main__":
 	arrows = ar.built()
@@ -17,5 +18,5 @@ if __name__ == "__main__":
 	geo = dict(bed=r0 + 0.007 - cx, headLo=r0 - cx, headHi=r1 - cx, headR=0.0150, stickR=ar.R, height=0.24, rmax=0.034)
 	out = os.path.join(HERE, "preview", "variants", "batch10_round4_viewer.html")
 	write_viewer(out, "Arrows, leather wear and scrap knuckles viewer", items)
-	fv.add_volume_fire(out, [dict(geo, idx=0, free=True, fly=True)])   # the arrow speeding up from rest to 45 m/s: its flame swings from straight up to streaming back
+	fs.add_sheet_fire(out, [dict(idx=0, centre=(r0 + r1) / 2 - cx, half=(r1 - r0) / 2, radius=0.0150, height=0.26, fly=True)])   # the arrow speeding up from rest to 45 m/s
 	print("wrote viewer")
