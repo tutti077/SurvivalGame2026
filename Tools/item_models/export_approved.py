@@ -25,6 +25,7 @@ DROP = np.array([[0, 1, 0], [1, 0, 0], [0, 0, -1.0]])     # obj = (y, x, -z) of 
 HELD = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.0]])     # obj = (x, z, -y): handle along +x, the study's +z to +Y
 LOG = np.eye(3)                                          # the quarter log: length along x, lying on its flat split face (-y)
 FLAT = HELD                                              # the feather: length along x, lying flat on its thin side
+SWORD = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]])    # obj = (x, -z, y): the round 11 bone sword's grip along +x, its blade sweeping to +Y
 
 
 def flat(m, tex_size=None):
@@ -64,6 +65,11 @@ def items():
 	m, t, _ = r6.rope(); out.append(("resources", "rope", smooth(m, 80, t.size), t, DROP, {}))
 	m, t = r6.glue(); out.append(("resources", "bone_glue", smooth(m, 80, t.size), t, DROP, {"rough": 0.25}))
 	m, t = r6.leather(); out.append(("resources", "leather", smooth(m, 80, t.size), t, DROP, {"rough": 0.7}))
+	# the bone sword: round 11's flat blade, exactly as approved (Mark 2026-12-09: "commit that bone sword and use that going forward in game")
+	import bone_sword_round11 as bs
+	m, t = bs.build("right", "blade", False)
+	fn = np.cross(m.tris[:, 1] - m.tris[:, 0], m.tris[:, 2] - m.tris[:, 0]); m.face_normals = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+	out.append(("weapons", "bone_sword", m, t, SWORD, {}))
 	return out
 
 
@@ -114,7 +120,9 @@ def write_vmat(path, png_rel, vals, smooth_):
 
 def main():
 	report = []
+	only = set(sys.argv[1:])                                       # e.g. "bone_sword": write just those
 	for cat, name, m, tex, R, over in items():
+		if only and name not in only: continue
 		rel = f"models/{cat}/{name}"; d = os.path.join(ROOT, "Assets", rel)
 		V, N, sm = place(m, R, R is DROP or R is LOG or over.pop("lying", False))
 		uv = m.uv
