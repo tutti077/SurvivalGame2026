@@ -25,7 +25,8 @@ DROP = np.array([[0, 1, 0], [1, 0, 0], [0, 0, -1.0]])     # obj = (y, x, -z) of 
 HELD = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.0]])     # obj = (x, z, -y): handle along +x, the study's +z to +Y
 LOG = np.eye(3)                                          # the quarter log: length along x, lying on its flat split face (-y)
 FLAT = HELD                                              # the feather: length along x, lying flat on its thin side
-SWORD = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]])    # obj = (x, -z, y): the round 11 bone sword's grip along +x, its blade sweeping to +Y
+SWORD = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.0]])    # obj = (x, -z, y): the simple bow, tip to tip along +x
+BONE_SWORD = HELD                                        # grip along +x, the teeth on +Y (engine +Z, the side the cut clips lead with), the tip sweeping back to -Y
 
 
 def flat(m, tex_size=None):
@@ -65,11 +66,16 @@ def items():
 	m, t, _ = r6.rope(); out.append(("resources", "rope", smooth(m, 80, t.size), t, DROP, {}))
 	m, t = r6.glue(); out.append(("resources", "bone_glue", smooth(m, 80, t.size), t, DROP, {"rough": 0.25}))
 	m, t = r6.leather(); out.append(("resources", "leather", smooth(m, 80, t.size), t, DROP, {"rough": 0.7}))
-	# the bone sword: round 11's flat blade, exactly as approved (Mark 2026-12-09: "commit that bone sword and use that going forward in game")
+	# the bone sword: round 11, exactly as approved (Mark 2026-12-09: "commit that bone sword and use that going forward in game")
 	import bone_sword_round11 as bs
-	m, t = bs.build("right", "blade", False)
+	m, t = bs.build("right", "shaft", False)                          # variant A, the flattened shaft (Mark 2026-12-09: "A is the right option")
 	fn = np.cross(m.tris[:, 1] - m.tris[:, 0], m.tris[:, 2] - m.tris[:, 0]); m.face_normals = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
-	out.append(("weapons", "bone_sword", m, t, SWORD, {}))
+	out.append(("weapons", "bone_sword", m, t, BONE_SWORD, {}))
+	# the simple bow: on the ground with its string; held without (the game draws that string). Tip to tip along +x, the
+	# grip on +y (the belly, toward the target), the tips back on -y - the axes PlayerAnimation.Bow reads from the bounds
+	import weapons_round1 as wr
+	for name, strung in (("simple_bow", True), ("simple_bow_held", False)):
+		m, t = wr.simple_bow(strung); out.append(("weapons", name, flat(m, t.size), t, SWORD, {"centre_y": True}))
 	return out
 
 
@@ -125,6 +131,7 @@ def main():
 		if only and name not in only: continue
 		rel = f"models/{cat}/{name}"; d = os.path.join(ROOT, "Assets", rel)
 		V, N, sm = place(m, R, R is DROP or R is LOG or over.pop("lying", False))
+		if over.pop("centre_y", False): V[:, 1] -= (V[:, 1].min() + V[:, 1].max()) / 2
 		uv = m.uv
 		if name == "stone":                                       # one stone, the same every time, in all four drop slots
 			tex.save(os.path.join(d, "stone.png"))

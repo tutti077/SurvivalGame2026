@@ -85,13 +85,14 @@ def finish_keeping_cords(k):
 	at = 0
 	for i, part in enumerate(k.parts):
 		n = len(quadkit.to_mesh([part], (tr.TW, tr.TH)).tris)
-		if i in k.cord_parts: m.tris[at:at + n] = before[at:at + n]
+		if i in getattr(k, "cord_parts", set()): m.tris[at:at + n] = before[at:at + n]
 		at += n
 	return m, t
 
 
 # ---------------------------------------------------------------- simple bow
-def simple_bow():
+def simple_bow(string=True):
+	"""string=False: the held bow, whose string the game draws itself from tip to nock (PlayerAnimation.Bow)."""
 	k = tr.Kit(); k.cord_x = 0
 	L, draw = 1.24, 0.17                                       # tip to tip, how far the tips sit back from the grip
 	xs = np.linspace(0, L, 41)
@@ -132,10 +133,10 @@ def simple_bow():
 				quadkit.grid_cap(gg[0, :12], (-1, 0, 0), (GX + 40, GY), 3), quadkit.grid_cap(gg[-1, :12], (1, 0, 0), (GX + 52, GY), 3)]
 	k.tex[GY:GY + 60, GX:GX + 64] = leather_texture(60, 64, 5)
 	# the string: the rope item's cord, tied round each tip
-	tip0, tip1 = np.array([0.03, 0.0, c(0.03)]), np.array([L - 0.03, 0.0, c(L - 0.03)])
+	tip0, tip1 = np.array([0.02, 0.0, c(0.02)]), np.array([L - 0.02, 0.0, c(L - 0.02)])   # 2 cm in from each end, where the game hangs its drawn string
 	k.cord_x = 0
-	cord(k, np.array([tip0 + (tip1 - tip0) * s for s in np.linspace(0, 1, 30)]), 0.0022, 210, 3, cap=False)   # tip to tip, its open ends hidden inside the lashings (a capped end is a point the settling would pull back)
-	for xt in (0.03, L - 0.03):
+	if string: cord(k, np.array([tip0 + (tip1 - tip0) * s for s in np.linspace(0, 1, 30)]), 0.0022, 210, 3, cap=False)   # tip to tip, its open ends hidden inside the lashings (a capped end is a point the settling would pull back)
+	for xt in (0.02, L - 0.02):
 		k.lashing(xt - 0.012, xt + 0.012, 0.0145 * 0.45 + 0.001, 2, centre=(0, 0, c(xt)))
 	return finish_keeping_cords(k)
 
