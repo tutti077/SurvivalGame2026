@@ -17,7 +17,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 mp;uniform vec3 cam;uniform float T;uniform vec3 V3;uniform float bed,H,headLo,headHi,headR,stickR,Rmax;uniform vec2 lean;
+varying vec3 mp;uniform vec3 cam;uniform float T;uniform vec3 V3;uniform float bed,H,headLo,headHi,headR,stickR,Rmax;uniform vec2 lean;uniform float free,hs;uniform vec3 O;uniform mat3 Rf;
 float hash(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.2,0.3));p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
@@ -47,6 +47,7 @@ float density(vec3 q){
 void main(){
   vec3 ro=cam,rd=normalize(mp-cam);
   float Rb=Rmax+length(lean)*1.3+0.002;vec3 lo=vec3(bed,-Rb,-Rb),hi=vec3(bed+H,Rb,Rb);
+  if(free>0.5){lo=O-vec3(hs);hi=O+vec3(hs);}
   vec3 t0=(lo-ro)/rd,t1=(hi-ro)/rd;vec3 tn=min(t0,t1),tf=max(t0,t1);
   float a0=max(max(max(tn.x,tn.y),tn.z),0.0),a1=min(min(tf.x,tf.y),tf.z);
   if(a1<=a0){discard;}
@@ -56,7 +57,7 @@ void main(){
   for(int i=0;i<N;i++){
     float t=a0+(float(i)+jit)*dt;vec3 q=ro+rd*t;
     if(length(q.yz)<headRad(q.x))break;                                     // the torch is solid: the ray stops on it
-    float d=density(q);
+    float d=density(free>0.5?O+Rf*(q-O):q);                                   // free: the flame's own frame, its axis wherever the physics points it
     if(d>0.001){
       float a=1.0-exp(-d*110.0*dt);
       vec3 c=mix(vec3(0.45,0.06,0.02),vec3(1.0,0.42,0.06),smoothstep(0.0,0.30,d));
@@ -68,7 +69,7 @@ void main(){
 function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))note='flame shader: '+gl.getShaderInfoLog(o);return o}
 const fp=gl.createProgram();gl.attachShader(fp,sh(gl.VERTEX_SHADER,VS));gl.attachShader(fp,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(fp);
 const U=n=>gl.getUniformLocation(fp,n);
-const L={lean:U('lean'),p:gl.getAttribLocation(fp,'p'),P:U('P'),V:U('V'),M:U('M'),cam:U('cam'),T:U('T'),V3:U('V3'),bed:U('bed'),H:U('H'),headLo:U('headLo'),headHi:U('headHi'),headR:U('headR'),stickR:U('stickR'),Rmax:U('Rmax')};
+const L={free:U('free'),hs:U('hs'),O:U('O'),Rf:U('Rf'),lean:U('lean'),p:gl.getAttribLocation(fp,'p'),P:U('P'),V:U('V'),M:U('M'),cam:U('cam'),T:U('T'),V3:U('V3'),bed:U('bed'),H:U('H'),headLo:U('headLo'),headHi:U('headHi'),headR:U('headR'),stickR:U('stickR'),Rmax:U('Rmax')};
 const buf=gl.createBuffer(),t0=performance.now();
 // Momentum (Mark 2026-12-09: "should respond to players momentum ... scale with speed ... but have a max bend"): the tip
 // streams opposite the player's horizontal velocity, perMps metres per m/s, capped at maxBend, and follows it with a lag
@@ -82,6 +83,24 @@ function leanNow(F){const now=performance.now(),dt=Math.min(0.1,(now-last)/1000)
   const k=1-Math.exp(-dt/F.lagS);lean=[lean[0]+(tg[0]-lean[0])*k,lean[1]+(tg[1]-lean[1])*k];
   hud.style.display=F.demo?'block':'none';if(F.demo){const sp=Math.hypot(vel[0],vel[1]);hud.textContent='moving '+sp.toFixed(1)+' m/s, '+(Math.atan2(vel[1],vel[0])*57.3|0)+'\u00b0 - bend '+(Math.hypot(lean[0],lean[1])*100).toFixed(0)+' cm (max '+(F.maxBend*100|0)+')'}
   return lean}
+// Free flames (Mark 2026-12-10, the fire arrow: "same physics as the torch but ... full 360 degrees anywhere it needs to"):
+// the flame always rises toward the world's up, and the air streaming past (opposite the thing's velocity, perMps metres of
+// push per m/s over the flame's height) bends it - with no cap, so a fast arrow streams its fire straight back, whichever
+// way it flies, even downward. The direction follows with the same lag as the torch. vel is in the model's own frame
+// (an arrow flies along its +x); fly: a demo that speeds an arrow up from rest to 45 m/s and back.
+let fdir=null;
+function freeDir(F,Mm){const now=performance.now(),dt=Math.min(0.1,(now-(F._last||now))/1000);F._last=now;
+  const up=[Mm[1],Mm[5],Mm[9]];                                              // the world's up, in the model's frame
+  let sp=F.fly?45*Math.max(0,Math.sin((now-t0)/1000*0.5))**2:0, v=F.fly?[sp,0,0]:(F.vel3||[0,0,0]);
+  const k=F.perMps/F.height;let d=[up[0]-v[0]*k,up[1]-v[1]*k,up[2]-v[2]*k];const m=Math.hypot(...d)||1;d=d.map(x=>x/m);
+  if(!F._d)F._d=d;if(F._d[0]*d[0]+F._d[1]*d[1]+F._d[2]*d[2]<-0.95)F._d=[F._d[0]+0.3*frameOf(F._d)[1],F._d[1]+0.3*frameOf(F._d)[4],F._d[2]+0.3*frameOf(F._d)[7]];   // turning right round: swing it, never shrink it through nothing
+  const a=1-Math.exp(-dt/F.lagS);F._d=F._d.map((x,i)=>x+(d[i]-x)*a);const mm=Math.hypot(...F._d)||1;F._d=F._d.map(x=>x/mm);
+  hud.style.display='block';hud.textContent=F.fly?('arrow at '+sp.toFixed(0)+' m/s - flame '+(Math.acos(Math.max(-1,Math.min(1,F._d[0]*up[0]+F._d[1]*up[1]+F._d[2]*up[2])))*57.3|0)+'\u00b0 off straight up'):'at rest - the flame rises straight up';
+  return F._d}
+function frameOf(d){const a=Math.abs(d[0])<0.9?[1,0,0]:[0,1,0];let e1=[d[1]*a[2]-d[2]*a[1],d[2]*a[0]-d[0]*a[2],d[0]*a[1]-d[1]*a[0]];const m=Math.hypot(...e1);e1=e1.map(x=>x/m);
+  const e2=[d[1]*e1[2]-d[2]*e1[1],d[2]*e1[0]-d[0]*e1[2],d[0]*e1[1]-d[1]*e1[0]];return [d[0],e1[0],e2[0],d[1],e1[1],e2[1],d[2],e1[2],e2[2]]}
+function freeBox(F){const o=[F.bed,0,0],r=F.height+F.rmax+0.02,c=[];for(const z of [-r,r])for(const y of [-r,r])for(const x of [-r,r])c.push([o[0]+x,o[1]+y,o[2]+z]);
+  const f=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]],out=[];for(const [a,b,cc,d] of f)for(const k of [a,b,cc,a,cc,d])out.push(...c[k]);return new Float32Array(out)}
 function box(F){const x0=F.bed,x1=F.bed+F.height,r=F.rmax+(F.demo?F.maxBend:Math.hypot(F.lean[0],F.lean[1]))*1.3,c=[[x0,-r,-r],[x1,-r,-r],[x1,r,-r],[x0,r,-r],[x0,-r,r],[x1,-r,r],[x1,r,r],[x0,r,r]];
   const f=[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]],out=[];
   for(const [a,b,cc,d] of f)for(const k of [a,b,cc,a,cc,d])out.push(...c[k]);return new Float32Array(out)}
@@ -93,8 +112,9 @@ window.drawFire=function(Vm,Mm,w,h){const F=CF.find(c=>c.idx===cur);if(!F)return
   gl.uniformMatrix4fv(L.P,false,persp(0.6,w/h,0.005,20));gl.uniformMatrix4fv(L.V,false,Vm);gl.uniformMatrix4fv(L.M,false,Mm);
   gl.uniform3f(L.cam,cam[0],cam[1],cam[2]);gl.uniform1f(L.T,(performance.now()-t0)/1000);gl.uniform3f(L.V3,F.v[0],F.v[1],F.v[2]);
   gl.uniform1f(L.bed,F.bed);gl.uniform1f(L.H,F.height);gl.uniform1f(L.headLo,F.headLo);gl.uniform1f(L.headHi,F.headHi);gl.uniform1f(L.headR,F.headR);gl.uniform1f(L.stickR,F.stickR);gl.uniform1f(L.Rmax,F.rmax);
-  const ln=leanNow(F);gl.uniform2f(L.lean,ln[0],ln[1]);
-  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,box(F),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,12,0);
+  if(F.free){const d=freeDir(F,Mm);gl.uniform1f(L.free,1);gl.uniform1f(L.hs,F.height+F.rmax+0.02);gl.uniform3f(L.O,F.bed,0,0);gl.uniformMatrix3fv(L.Rf,false,new Float32Array(frameOf(d)));gl.uniform2f(L.lean,0,0)}
+  else{gl.uniform1f(L.free,0);const ln=leanNow(F);gl.uniform2f(L.lean,ln[0],ln[1])}
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,F.free?freeBox(F):box(F),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,12,0);
   // draw the box's far side, unhidden: every pixel the box covers marches once, and the ray finds the head itself
   gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.drawArrays(gl.TRIANGLES,0,36);

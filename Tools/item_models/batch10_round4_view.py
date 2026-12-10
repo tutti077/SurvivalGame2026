@@ -17,5 +17,5 @@ if __name__ == "__main__":
 	geo = dict(bed=r0 + 0.007 - cx, headLo=r0 - cx, headHi=r1 - cx, headR=0.0150, stickR=ar.R, height=0.24, rmax=0.034)
 	out = os.path.join(HERE, "preview", "variants", "batch10_round4_viewer.html")
 	write_viewer(out, "Arrows, leather wear and scrap knuckles viewer", items)
-	fv.add_volume_fire(out, [dict(geo, idx=0)])
+	fv.add_volume_fire(out, [dict(geo, idx=0, free=True, fly=True)])   # the arrow speeding up from rest to 45 m/s: its flame swings from straight up to streaming back
 	print("wrote viewer")
