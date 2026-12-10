@@ -16,7 +16,7 @@ button.on{background:#b9482f;border-color:#b9482f}
 #info{position:fixed;left:10px;right:10px;bottom:10px;color:#b9b6ae;font-size:13px}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="bar"><span id="models"></span><button id="stand">Upright</button><button id="spin">Spin</button><button id="bg">Background</button><button id="reset">Reset view</button></div>
+<div id="bar"><span id="models"></span><button id="stand">Upright</button><button id="spin">Spin</button><button id="bg">Background</button><button id="wire">Wireframe</button><button id="reset">Reset view</button></div>
 <div id="info"></div>
 <script>
 const MODELS = __MODELS__;
@@ -41,8 +41,14 @@ function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.co
 const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))info.textContent='Shader problem: '+gl.getProgramInfoLog(pr);gl.useProgram(pr);
 const loc={p:gl.getAttribLocation(pr,'p'),n:gl.getAttribLocation(pr,'n'),t:gl.getAttribLocation(pr,'t'),P:gl.getUniformLocation(pr,'P'),V:gl.getUniformLocation(pr,'V'),M:gl.getUniformLocation(pr,'M'),N:gl.getUniformLocation(pr,'N'),tex:gl.getUniformLocation(pr,'tex'),A:gl.getUniformLocation(pr,'A'),S:gl.getUniformLocation(pr,'S')};
 gl.enable(gl.DEPTH_TEST);
+// wireframe: the panels' own edges (a four-sided panel's inner diagonal left out), drawn over the model
+const WP=gl.createProgram();gl.attachShader(WP,sh(gl.VERTEX_SHADER,'attribute vec3 p;uniform mat4 P,V,M;void main(){gl_Position=P*V*M*vec4(p,1.0);}'));
+gl.attachShader(WP,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform vec3 C;void main(){gl_FragColor=vec4(C,1.0);}'));gl.linkProgram(WP);
+const WL={p:gl.getAttribLocation(WP,'p'),P:gl.getUniformLocation(WP,'P'),V:gl.getUniformLocation(WP,'V'),M:gl.getUniformLocation(WP,'M'),C:gl.getUniformLocation(WP,'C')};
+let wire=false;
 for(const m of MODELS){
   const d=f32(m.data);m.count=d.length/8;m.buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,m.buf);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
+  if(m.wire){const w=f32(m.wire);m.wcount=w.length/3;m.wbuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,m.wbuf);gl.bufferData(gl.ARRAY_BUFFER,w,gl.STATIC_DRAW)}
   // A 1x1 bone-coloured stand-in first, so the model is never sampled from an empty (black) texture.
   m.tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,m.tex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([226,206,172,255]));
@@ -61,7 +67,7 @@ const fit=()=>{const a=cv.clientWidth/Math.max(cv.clientHeight,1),k=(MODELS[cur]
 let cur=0,yaw=0.5,pitch=0.12,dist=fit(),tx=0,ty=0,spin=false,light=false;
 const mb=document.getElementById('models');
 MODELS.forEach((m,i)=>{const b=document.createElement('button');b.textContent=m.label;b.onclick=()=>{const was=MODELS[cur].fit;cur=i;if(MODELS[cur].fit!==was){dist=fit();tx=ty=0}ui();draw()};mb.appendChild(b);mb.appendChild(document.createTextNode(' '))});
-function ui(){[...mb.querySelectorAll('button')].forEach((b,i)=>b.classList.toggle('on',i===cur));document.getElementById('spin').classList.toggle('on',spin);document.getElementById('stand').classList.toggle('on',upright);
+function ui(){[...mb.querySelectorAll('button')].forEach((b,i)=>b.classList.toggle('on',i===cur));document.getElementById('spin').classList.toggle('on',spin);document.getElementById('stand').classList.toggle('on',upright);document.getElementById('wire').classList.toggle('on',wire);
   const m=MODELS[cur];info.textContent=m.label+' - '+m.count/3+' triangles, '+m.size+' m long. Drag to rotate, pinch or scroll to zoom, two fingers to pan. [build __BUILD__'+(m.painted?'':', plain colour')+(note?', '+note:'')+']'}
 function persp(fov,a,n,f){const t=1/Math.tan(fov/2);return new Float32Array([t/a,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0])}
 function view(){const cp=Math.cos(pitch),e=[dist*cp*Math.sin(yaw),dist*Math.sin(pitch),dist*cp*Math.cos(yaw)];
@@ -82,7 +88,9 @@ function draw(){const r=Math.min(window.devicePixelRatio||1,2),w=Math.round(cv.c
   gl.enableVertexAttribArray(loc.t);gl.vertexAttribPointer(loc.t,2,gl.FLOAT,false,32,24);
   const al=m.alpha||1;gl.uniform1f(loc.A,al);gl.uniform1f(loc.S,m.shine||0);   // shine: a highlight from the light itself (glossy things)
   if(al<0.999){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE);gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.drawArrays(gl.TRIANGLES,0,m.count);gl.cullFace(gl.BACK);gl.drawArrays(gl.TRIANGLES,0,m.count);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND)}   // see-through: far side first, then the near side over it
-  else gl.drawArrays(gl.TRIANGLES,0,m.count);
+  else{if(wire&&m.wbuf){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.0,1.0)}gl.drawArrays(gl.TRIANGLES,0,m.count);gl.disable(gl.POLYGON_OFFSET_FILL)}
+  if(wire&&m.wbuf){gl.disableVertexAttribArray(loc.n);gl.disableVertexAttribArray(loc.t);gl.useProgram(WP);gl.uniformMatrix4fv(WL.P,false,persp(0.6,w/h,0.005,20));gl.uniformMatrix4fv(WL.V,false,Vm);gl.uniformMatrix4fv(WL.M,false,Mm);
+    gl.uniform3f(WL.C,light?0.1:0.95,light?0.1:0.95,light?0.12:0.9);gl.bindBuffer(gl.ARRAY_BUFFER,m.wbuf);gl.enableVertexAttribArray(WL.p);gl.vertexAttribPointer(WL.p,3,gl.FLOAT,false,12,0);gl.drawArrays(gl.LINES,0,m.wcount);gl.useProgram(pr)}
   const er=gl.getError();if(er&&!note){note='GL error '+er;ui()}}
 const pts=new Map();let pd=0,pm=null;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pd=0;pm=null});
@@ -96,6 +104,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(0.03,Math.min(6
 document.getElementById('reset').onclick=()=>{yaw=0.5;pitch=0.12;dist=fit();tx=ty=0;draw()};
 document.getElementById('stand').onclick=()=>{upright=!upright;dist=fit();tx=ty=0;ui();draw()};
 document.getElementById('bg').onclick=()=>{light=!light;draw()};
+document.getElementById('wire').onclick=()=>{wire=!wire;ui();draw()};
 document.getElementById('spin').onclick=()=>{spin=!spin;ui();if(spin)tick()};
 function tick(){if(!spin)return;yaw+=0.01;draw();requestAnimationFrame(tick)}
 window.addEventListener('resize',draw);ui();draw();
@@ -107,6 +116,27 @@ cv.addEventListener('webglcontextrestored',()=>location.reload());
 let warm=0;(function w(){draw();if(++warm<120)requestAnimationFrame(w)})();
 </script></body></html>
 """
+
+
+def panel_edges(T):
+	"""The edges a person would see in the model: every triangle edge, except a four-sided panel's inner diagonal (the
+	longest edge of a triangle whose neighbour across it lies in the same plane)."""
+	q = np.round(T / 1e-5).astype(np.int64)
+	n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-15)
+	owner, out = {}, []
+	for t in range(len(T)):
+		for a, b in ((0, 1), (1, 2), (2, 0)):
+			k = tuple(sorted((tuple(q[t, a]), tuple(q[t, b]))))
+			owner.setdefault(k, []).append((t, a, b))
+	for k, lst in owner.items():
+		t, a, b = lst[0]
+		if len(lst) == 2:
+			u = lst[1][0]
+			L = [np.linalg.norm(T[t, i] - T[t, (i + 1) % 3]) for i in range(3)]
+			longest = abs(np.linalg.norm(T[t, a] - T[t, b]) - max(L)) < 1e-9
+			if longest and n[t] @ n[u] > 0.985: continue
+		out += [T[t, a], T[t, b]]
+	return np.array(out, float).reshape(-1, 3) if out else np.zeros((0, 3))
 
 
 def write_viewer(path, title, models):
@@ -124,11 +154,12 @@ def write_viewer(path, title, models):
 		if vn is not None:
 			nrm = np.stack([vn[..., 0], vn[..., 2], -vn[..., 1]], -1)
 		data = np.concatenate([pos, nrm, mesh.uv], -1).astype("<f4").tobytes()
+		wire = base64.b64encode(panel_edges(pos).astype("<f4").tobytes()).decode()
 		buf = io.BytesIO()
 		tex.convert("RGB").save(buf, "PNG")
 		ext = hi - lo
 		# 'fit': the size the camera frames - the length, or the width if the thing is squat (a phone screen is narrow)
-		out.append(dict(label=label, alpha=float(more[0]) if more else 1.0, shine=float(more[1]) if len(more) > 1 else 0.0, size=round(float(ext.max()), 2), fit=round(float(max(ext[0], 2.4 * max(ext[1], ext[2]))), 3), data=base64.b64encode(data).decode(),
+		out.append(dict(label=label, alpha=float(more[0]) if more else 1.0, shine=float(more[1]) if len(more) > 1 else 0.0, size=round(float(ext.max()), 2), fit=round(float(max(ext[0], 2.4 * max(ext[1], ext[2]))), 3), data=base64.b64encode(data).decode(), wire=wire,
 						png="data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()))
 	with open(path, "w", newline="\n") as f:
 		import time
