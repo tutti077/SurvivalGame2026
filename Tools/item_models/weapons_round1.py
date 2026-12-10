@@ -164,50 +164,54 @@ def band(T, c, e1, e2, off, n=36):
 
 
 def bola():
-	"""Three stones of the stone item, each held in two crossed loops of the rope item's cord, on long cords that run from a
-	rope knot and lie across the ground in lazy curves - the bola dropped in a heap, not laid out in a triangle."""
+	"""Mark 2026-12-09 (with a picture): three near-round stones grouped together, each caught in two crossed loops of the
+	rope item's cord, their cords all running the same way - side by side - to a bound rope grip, the bola laid down."""
 	k = tr.Kit(); k.cord_x = 0
 	sm, st = stone7.stone(); quadkit.panelize(sm, quiet=True)
 	k.tex[0:256, 256:512] = np.asarray(st).astype(float)               # the stone item's own painted rock, shared by the three
-	V0 = sm.tris.reshape(-1, 3); lo, hi = V0.min(0), V0.max(0); cen = (lo + hi) / 2
+	V0 = sm.tris.reshape(-1, 3); cen = (V0.min(0) + V0.max(0)) / 2
+	D = V0 - cen; rad = np.linalg.norm(D, axis=1); R = rad.mean()
+	ball = (cen + D / rad[:, None] * (0.82 * R + 0.18 * rad)[:, None]).reshape(sm.tris.shape)   # the stone made nearly round, its bumps kept a little
 	puv = np.stack([sm.uv[..., 0] * 256 + 256, (1 - sm.uv[..., 1]) * 256], -1)
-	rr = 0.0032                                                         # the cords' radius
-	knot = np.zeros(3)
-	# the knot: a round lump of the rope's cord - wound turns that swell in the middle and close over at the top
-	xs = [0.0, 0.004, 0.009, 0.014, 0.019, 0.023, 0.026]; rs = [0.006, 0.0105, 0.0125, 0.0135, 0.0125, 0.0100, 0.0055]
-	gk = np.array([k.ring((x, 0, 0), 0, r * (1 + 0.06 * (j % 2)), 16, 0.2) for j, (x, r) in enumerate(zip(xs, rs))])
+	rr = 0.0026                                                         # the cords' radius
+	X, U = np.array([1.0, 0, 0]), np.array([0, 1.0, 0])                 # up; the way every cord runs, to the grip
+	# the grip: the three cords bound together in wound turns, lying on the ground along +y
+	G0, G1, GR = 0.300, 0.370, 0.0095
+	ys = np.linspace(G0, G1, 9); gr = [GR * (0.62 if j in (0, 8) else 0.92 if j in (1, 7) else 1.0) * (1 + 0.05 * (j % 2)) for j in range(9)]
+	gk = np.array([k.ring((GR, y, 0), 1, r, 16, 0.2) for y, r in zip(ys, gr)])
 	gk = np.concatenate([gk, gk[:, :1]], 1)
 	KX, KY = 150, 100
-	k.parts += [quadkit.skin(gk, [KX + 5 * i for i in range(len(xs))], [KY + 4 * j for j in range(17)]),
-				quadkit.grid_cap(gk[0, :16], (-1, 0, 0), (KX + 40, KY), 2), quadkit.grid_cap(gk[-1, :16], (1, 0, 0), (KX + 50, KY), 2)]
-	k.tex[KY:KY + 64, KX:KX + 30] = np.transpose(__import__("resource_items5_round6").paint_cords(30, 64, 64, 6, 25.6, 4, tr.ROPE_BASE, tr.ROPE_DARK), (1, 0, 2))
+	k.parts += [quadkit.skin(gk, [KX + int(round((y - G0) * 256)) + j for j, y in enumerate(ys)], [KY + 4 * j for j in range(17)]),
+				quadkit.grid_cap(gk[0, :16], (0, -1, 0), (KX + 40, KY), 2), quadkit.grid_cap(gk[-1, :16], (0, 1, 0), (KX + 50, KY), 2)]
+	k.tex[KY:KY + 64, KX:KX + 30] = np.transpose(__import__("resource_items5_round6").paint_cords(30, 64, 64, 8, 25.6, 4, tr.ROPE_BASE, tr.ROPE_DARK), (1, 0, 2))
 	k.tex[KY:KY + 10, KX + 40:KX + 60] = tr.ROPE_BASE * 0.8
-	X = np.array([1.0, 0, 0])
-	for i, (ang, dist, s, turn) in enumerate(((0.35, 0.165, 0.20, 0.4), (2.35, 0.135, 0.215, 2.3), (4.05, 0.185, 0.19, 4.4))):
-		y0, z0 = dist * math.cos(ang), dist * math.sin(ang)
-		R = np.array([[1, 0, 0], [0, math.cos(turn), -math.sin(turn)], [0, math.sin(turn), math.cos(turn)]])
-		T = ((sm.tris - np.array([lo[0], cen[1], cen[2]])) * s) @ R.T + np.array([2.4 * rr, y0, z0])   # sits up on the loop under it
+	# the stones: grouped side by side, a little staggered, each turned its own way
+	for i, (y0, z0, s, turn) in enumerate(((0.012, -0.047, 0.19, 0.4), (-0.006, 0.0, 0.205, 2.3), (0.018, 0.046, 0.185, 4.4))):
+		Rm = np.array([[1, 0, 0], [0, math.cos(turn), -math.sin(turn)], [0, math.sin(turn), math.cos(turn)]])
+		T = ((ball - cen) * s) @ Rm.T
+		T = T + np.array([-T.reshape(-1, 3)[:, 0].min() + 2.2 * rr, y0, z0])   # resting on the loop under it
 		k.parts.append((T, puv.copy()))
-		Vs = T.reshape(-1, 3); c = (Vs.min(0) + Vs.max(0)) / 2
-		u = knot - c; u[0] = 0; u /= np.linalg.norm(u); w = np.cross(X, u)
-		g1 = band(T, c, u, w, rr * 1.05)                                 # round its middle
-		g2 = band(T, c, X, w, lambda th: rr * (1.05 + 2.1 * np.maximum(0, np.abs(np.sin(th))) ** 10))   # over the top and under, lying on the stone, lifting only to cross over the first
-		cord(k, g1, rr, 160, 21 + i, closed=True, width=256); cord(k, g2, rr, 160, 31 + i, closed=True, width=256)
-		# the long cord: from the knot across the ground in a lazy S, rising at the end into the loops on the stone's near side
-		end = band(T, c, u, X, rr * 0.7, n=4)[0]                        # tied into the middle loop, on the side facing the knot
-		a0 = np.array([0.012, 0, 0]); d = end - a0; d[0] = 0; L = np.linalg.norm(d); side = np.cross(X, d / L)
+		Vs = T.reshape(-1, 3); c = (Vs.min(0) + Vs.max(0)) / 2; W = np.cross(X, U)
+		# two loops crossing on the side toward the grip (where the cord ties on) and on the far side
+		g1 = band(T, c, U, X, rr * 1.05)                                                                   # lengthwise, over the top
+		g2 = band(T, c, U, W, lambda th: rr * (1.05 + 2.1 * np.abs(np.cos(th)) ** 10))                    # round the sides, over the first where they cross
+		cord(k, g1, rr, 170, 21 + i, closed=True, width=256); cord(k, g2, rr, 170, 31 + i, closed=True, width=256)
+		# its cord: from the tie straight on toward the grip, easing in beside the other two, a slight sag and sway
+		a0 = band(T, c, U, X, rr * 3.0, n=4)[0]
+		b0 = np.array([GR, G0 + 0.012, (i - 1) * 2.05 * rr])
 		pts = []
-		for t in np.linspace(0, 1, 60):
-			p = a0 + d * t + side * 0.022 * math.sin(t * math.pi * 1.6 + 0.9 * i) * math.sin(t * math.pi)
-			lift = 0.0 if t < 0.8 else ((t - 0.8) / 0.2) ** 2
-			p[0] = (0.012 * (1 - t / 0.12) ** 2 if t < 0.12 else 0) + rr + (end[0] - rr) * lift
+		for t in np.linspace(0, 1, 70):
+			e = t * t * (3 - 2 * t)
+			p = a0 + (b0 - a0) * np.array([t, t, e])
+			p[2] += 0.004 * math.sin(t * math.pi * (1.3 + 0.3 * i) + i) * math.sin(t * math.pi)
+			p[0] = max(rr, p[0] - 0.006 * math.sin(t * math.pi))
 			pts.append(p)
-		cord(k, rp.resample(np.array(pts), 0.008), rr, 160, 11 + i, width=256, cap=False)   # ends hidden in the knot and in the loop
+		cord(k, rp.resample(np.array(pts), 0.008), rr, 170, 11 + i, width=256, cap=False)   # ends hidden in the loops and in the grip
 	return finish_keeping_cords(k)
 
 
 def main():
-	items = [("Simple bow", *simple_bow()), ("Bola: a drooping pile", *bola())]
+	items = [("Simple bow", *simple_bow()), ("Bola", *bola())]
 	for label, m, _ in items:
 		_, _, bad, _, _ = quadkit.peaks(m, 40.0)
 		quadkit.panelize(m, tex_size=(tr.TW, tr.TH) if m.uv is not None else None, name=label); lo, hi = m.bounds()
