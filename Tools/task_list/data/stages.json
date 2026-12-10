@@ -1,0 +1,141 @@
+{
+ "_comment": "The stage lists of the two boards, in order. Rename or recolour here; a stage already set on a row is stored by name.",
+ "art": [
+  {
+   "about": "Does not apply / not planned.",
+   "color": "#5b6270",
+   "name": "N/A"
+  },
+  {
+   "about": "A stand-in (generated or blockout) that will be replaced.",
+   "color": "#c2564e",
+   "name": "Placeholder"
+  },
+  {
+   "about": "Being worked on right now.",
+   "color": "#d98a3a",
+   "name": "In progress"
+  },
+  {
+   "about": "The artist is done: waiting for a look and notes.",
+   "color": "#d9c23a",
+   "name": "Ready for review"
+  },
+  {
+   "about": "Shape, texture and style approved: no more design changes.",
+   "color": "#8fbf4a",
+   "name": "Look locked"
+  },
+  {
+   "about": "In the engine as it ships: scale, LODs, materials, collider, .blend beside it.",
+   "color": "#4aa8bf",
+   "name": "Game ready"
+  },
+  {
+   "about": "Checked in the game, nothing left to do.",
+   "color": "#4fbf7a",
+   "name": "Release ready"
+  }
+ ],
+ "clerical": [
+  {
+   "about": "Does not apply / not planned.",
+   "color": "#5b6270",
+   "name": "N/A"
+  },
+  {
+   "about": "Known, nobody is on it.",
+   "color": "#c2564e",
+   "name": "Not started"
+  },
+  {
+   "about": "Being worked on right now.",
+   "color": "#d98a3a",
+   "name": "In progress"
+  },
+  {
+   "about": "Blocked until another person or company answers.",
+   "color": "#d9c23a",
+   "name": "Waiting on someone"
+  },
+  {
+   "about": "Finished.",
+   "color": "#4fbf7a",
+   "name": "Done"
+  }
+ ],
+ "dev": [
+  {
+   "about": "Planned, nobody has started on it yet.",
+   "color": "#5b6270",
+   "name": "Not started"
+  },
+  {
+   "about": "Works roughly, everything may still change.",
+   "color": "#c2564e",
+   "name": "Prototype"
+  },
+  {
+   "about": "Every planned feature is in.",
+   "color": "#d98a3a",
+   "name": "Feature complete"
+  },
+  {
+   "about": "The design is decided: tuning only from here.",
+   "color": "#d9c23a",
+   "name": "Design locked"
+  },
+  {
+   "about": "All of its content (data, art, sounds) is in.",
+   "color": "#8fbf4a",
+   "name": "Content ready"
+  },
+  {
+   "about": "Waiting for a test pass.",
+   "color": "#4aa8bf",
+   "name": "Pending QA tests"
+  },
+  {
+   "about": "Tested, nothing left to do.",
+   "color": "#4fbf7a",
+   "name": "Release ready"
+  }
+ ],
+ "sound": [
+  {
+   "about": "Does not apply / not planned.",
+   "color": "#5b6270",
+   "name": "N/A"
+  },
+  {
+   "about": "A stand-in (synthesised or borrowed) that will be replaced.",
+   "color": "#c2564e",
+   "name": "Placeholder"
+  },
+  {
+   "about": "Being worked on right now.",
+   "color": "#d98a3a",
+   "name": "In progress"
+  },
+  {
+   "about": "Done: waiting for a listen and notes.",
+   "color": "#d9c23a",
+   "name": "Ready for review"
+  },
+  {
+   "about": "Approved: no more changes to the sound itself.",
+   "color": "#8fbf4a",
+   "name": "Sound locked"
+  },
+  {
+   "about": "In the engine as it ships: volume, falloff, wired to its event.",
+   "color": "#4aa8bf",
+   "name": "Game ready"
+  },
+  {
+   "about": "Checked in the game, nothing left to do.",
+   "color": "#4fbf7a",
+   "name": "Release ready"
+  }
+ ]
+}

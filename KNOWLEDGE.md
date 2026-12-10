@@ -73,3 +73,4 @@ out we can record it for the future instead of you having to check on it").
   the pawn implements `Component.IDamageable`, so the impact goes nowhere (only `EntityLocomotion` has a fall-damage rule). A
   feature that "reduces fall damage" (the level 1 drag suit) only lowers the landing speed until a player fall-damage rule
   exists. (2026-11-24)
+- [tools] - Python `ThreadingHTTPServer` on Windows lets several copies listen on the same port (it sets SO_REUSEADDR, which there means sharing): three TaskList servers ran at once on 8770 and the page reached old code at random, so a row added under a system landed at the top level (2026-12-10). `Tools/task_list/server.py` now binds with SO_EXCLUSIVEADDRUSE and a new start asks the running copy to quit (`/api/quit`). The tuning editor server has the same stock bind.

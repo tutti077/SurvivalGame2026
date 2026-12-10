@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task list</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Task list</h1>
+  <nav id="boards" class="tabs"></nav>
+  <nav id="pages" class="tabs sub"></nav>
+  <span class="grow"></span>
+  <span id="uncommitted" class="badge warn" hidden title="The task list files have changes that are not committed yet. The other person sees them after a commit, push and pull.">not committed yet</span>
+  <label class="me">I am <input id="me" size="9" placeholder="name" title="Your name goes on the notes you write"></label>
+  <button id="refresh" title="Read the files again (after a pull)">Refresh</button>
+  <span id="build" class="dim"></span>
+</header>
+<main id="main"></main>
+<aside id="drawer" hidden></aside>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

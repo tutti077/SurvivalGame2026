@@ -1,0 +1,147 @@
+{
+ "tasks": [
+  {
+   "added": "2026-12-10",
+   "folder": "Assets/models/player/body",
+   "id": "playerm1",
+   "notes": [],
+   "object": "model:Assets/models/player/body/player_body_v3.vmdl",
+   "owner": "Rumple",
+   "status": "In progress",
+   "title": "Player model",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "dc1d7269",
+   "notes": [],
+   "object": "model:Assets/models/player/rumple_body/rumple_body_v1.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Rumple player model",
+   "todos": [
+    {
+     "done": false,
+     "id": "14be9265",
+     "text": "Fix body proportions"
+    },
+    {
+     "done": false,
+     "id": "bef7ae1f",
+     "text": "Fix Wireframe"
+    },
+    {
+     "done": false,
+     "id": "bbe4701a",
+     "text": "Regenerate texture with strict 256 texels per meter goal."
+    }
+   ]
+  },
+  {
+   "added": "2026-12-10",
+   "id": "401268e5",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/trees/environment_redwood1_v2.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Redwood tree (5 variants, with stumps, logs and far cards)",
+   "todos": [
+    {
+     "done": false,
+     "id": "d6204536",
+     "text": "Start working on mesh and texture"
+    }
+   ]
+  },
+  {
+   "added": "2026-12-10",
+   "id": "8fa87bfd",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/trees/environment_fir1_v1.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Fir tree (4 variants, with stumps and logs)",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "49d54dc7",
+   "notes": [],
+   "object": "item:food_fiddlehead",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Fiddlehead (3 variants)",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "9cf67aff",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/groundFoliage/fern_sword1_v1.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Sword fern (4 variants)",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "9501ec5d",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/groundFoliage/raspberry_bush1_v1.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Raspberry bush (3 variants)",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "809dd05d",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/groundFoliage/redwood_sorrel.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Redwood sorrel",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "89f3db67",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/groundFoliage/mushroom.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Mushroom",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "045e491c",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/rocks/redwood_slab1_v1_s0.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Redwood rock slabs (5, in sections)",
+   "todos": []
+  },
+  {
+   "added": "2026-12-10",
+   "id": "54dcaf63",
+   "notes": [],
+   "object": "model:Assets/models/environment/redwoodForest/rocks/redwood_rock_bit1_v1.vmdl",
+   "objectBoard": "art",
+   "owner": "Rumple",
+   "status": "To do",
+   "title": "Redwood rock bits (5)",
+   "todos": []
+  }
+ ]
+}

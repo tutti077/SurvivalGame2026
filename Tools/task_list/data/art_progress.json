@@ -1,0 +1,68 @@
+{
+ "manual": {},
+ "objects": {
+  "item:crafted_rope": {
+   "preview": "Tools/task_list/previews/item_crafted_rope.png"
+  },
+  "item:food_fiddlehead": {
+   "stage": "Placeholder"
+  },
+  "model:Assets/models/environment/redwoodForest/groundFoliage/fern_sword1_v1.vmdl": {
+   "preview": "Tools/task_list/previews/model_Assets_models_environment_redwoodForest_groundFoliage_fern_sword1_v1_vmdl.png",
+   "stage": "N/A"
+  },
+  "model:Assets/models/environment/redwoodForest/groundFoliage/mushroom.vmdl": {
+   "stage": "N/A"
+  },
+  "model:Assets/models/environment/redwoodForest/groundFoliage/raspberry_bush1_v1.vmdl": {
+   "stage": "N/A"
+  },
+  "model:Assets/models/environment/redwoodForest/groundFoliage/redwood_sorrel.vmdl": {
+   "stage": "N/A"
+  },
+  "model:Assets/models/environment/redwoodForest/rocks/redwood_rock_bit1_v1.vmdl": {
+   "stage": "N/A"
+  },
+  "model:Assets/models/environment/redwoodForest/rocks/redwood_slab1_v1_s0.vmdl": {
+   "stage": "N/A"
+  },
+  "model:Assets/models/environment/redwoodForest/trees/environment_fir1_v1.vmdl": {
+   "stage": "Placeholder"
+  },
+  "model:Assets/models/environment/redwoodForest/trees/environment_redwood1_v2.vmdl": {
+   "stage": "Placeholder"
+  },
+  "model:Assets/models/player/body/player_body_v3.vmdl": {
+   "notes": [
+    {
+     "by": "Tutti",
+     "date": "2026-12-10",
+     "done": false,
+     "id": "d3dfae15",
+     "text": "Tutti's player model, generated to show rumple how the wireframe needs to look to accommodate the art style. Game currently uses this model as the other one was too distracting and too proportionately incorrect to add playtest animations"
+    }
+   ],
+   "stage": "Placeholder"
+  },
+  "model:Assets/models/player/rumple_body/rumple_body_v1.vmdl": {
+   "notes": [
+    {
+     "by": "Tutti",
+     "date": "2026-12-10",
+     "done": false,
+     "id": "00e51790",
+     "text": "Wireframe mesh shape conflicts with pixelated textures. All meshes need to be as close to a square as possible. Refer to Player body v3 to see how it should look so the textures dont deform like crazy."
+    },
+    {
+     "by": "Tutti",
+     "date": "2026-12-10",
+     "done": false,
+     "id": "8d25f922",
+     "text": "Body proportions are off, Torso is too long, legs too bulky, hands and feet need some work. The head is also too tall and skinny. I used USA army average sizes for my model, refer to that for comparison."
+    }
+   ],
+   "preview": "Tools/task_list/previews/model_Assets_models_player_rumple_body_rumple_body_v1_vmdl.png",
+   "stage": "Placeholder"
+  }
+ }
+}
