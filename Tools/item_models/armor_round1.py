@@ -22,12 +22,12 @@ LDARK, LBASE, LLIGHT = np.array([76, 44, 24.0]), np.array([110, 66, 37.0]), np.a
 
 class B:
 	"""Parts and the texture room they take (whole pixels at 256 px/m)."""
-	def __init__(self): self.parts, self.x, self.y, self.h = [], 0, 0, 0
+	def __init__(self, W=W, H=H): self.parts, self.x, self.y, self.h, self.W, self.H = [], 0, 0, 0, W, H
 	def take(self, w, h):
 		w, h = int(w) + 1, int(h) + 1
-		if self.x + w > W: self.x, self.y, self.h = 0, self.y + self.h + 2, 0
+		if self.x + w > self.W: self.x, self.y, self.h = 0, self.y + self.h + 2, 0
 		x, y = self.x, self.y; self.x += w + 2; self.h = max(self.h, h)
-		assert y + h <= H, "out of texture room"
+		assert y + h <= self.H, "out of texture room"
 		return x, y
 
 	def tube(self, g, closed_rows=False):
@@ -103,9 +103,9 @@ def stitch(P, d, along, width=0.0016, dash=0.009):
 
 
 def finish(b, field, smooth=True):
-	m = quadkit.to_mesh(b.parts, (W, H))
+	m = quadkit.to_mesh(b.parts, (b.W, b.H))
 	quadkit.settle_peaks(m, 40.0)
-	img = quadkit.paint_by_position(m, field, (W, H), fill=tuple(LBASE))
+	img = quadkit.paint_by_position(m, field, (b.W, b.H), fill=tuple(LBASE))
 	t = Image.fromarray(np.clip(np.round(img), 0, 255).astype(np.uint8), "RGB")
 	return m, t
 
