@@ -76,6 +76,8 @@ def items():
 	import weapons_round1 as wr
 	for name, strung in (("simple_bow", True), ("simple_bow_held", False)):
 		m, t = wr.simple_bow(strung); out.append(("weapons", name, flat(m, t.size), t, SWORD, {"centre_y": True}))
+	# the bola on the ground: near-round stones in crossed loops, their cords side by side to a bound grip (round 2)
+	m, t = wr.bola(); out.append(("weapons", "bola", flat(m, t.size), t, DROP, {}))
 	return out
 
 
