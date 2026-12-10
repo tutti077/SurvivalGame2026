@@ -78,7 +78,27 @@ def items():
 		m, t = wr.simple_bow(strung); out.append(("weapons", name, flat(m, t.size), t, SWORD, {"centre_y": True}))
 	# the bola on the ground: near-round stones in crossed loops, their cords side by side to a bound grip (round 2)
 	m, t = wr.bola(); out.append(("weapons", "bola", flat(m, t.size), t, DROP, {}))
+	# the batch of 10 (Mark 2026-12-10: "Commit it all"). Arrows: real length, the head at +x (ArrowProjectile scales them to
+	# the arrow's length and lays them along their +x). The fire arrow's rag sits where the game puts its flames.
+	import arrows_round1 as ar
+	for name, fn in (("wood_arrow_v2", ar.wood_arrow), ("fire_arrow_v2", ar.fire_arrow), ("flint_arrow_v2", ar.flint_arrow)):
+		m, t = fn(); out.append(("weapons", name, flat(m, t.size), t, HELD, {}))
+	# leather wear, lying on the ground as drops; the headdress also worn, so it keeps the old band's frame (its feathers'
+	# places) and real size: built z up round the band, moved by the old headdress's own offset, written as the old one was
+	import armor_round2 as a2, armor_round3 as a3, armor_round4 as a4
+	for name, fn in (("cowl", a4.cowl), ("leather_cap", a3.leather_cap), ("leather_chest", a2.leather_chest),
+					 ("leather_pants", a3.leather_pants), ("bandana", a4.bandana)):
+		m, t = fn(); out.append(("armor", name, smooth(m, 70, t.size), t, DROP, {}))
+	m, t = a2.headdress(); m.tris = m.tris + a1off()
+	out.append(("armor", "headdress", smooth(m, 70, t.size), t, HELD, {}))
+	# the scrap knuckles replace the hand wraps (Mark 2026-12-10): written under the hand wraps' names until the item is renamed
+	m, t = a4.scrap_knuckles(); out.append(("armor", "hand_wraps", smooth(m, 55, t.size), t, DROP, {"rough": 0.75}))
 	return out
+
+
+def a1off():
+	import armor_round1 as a1
+	return a1.headdress_offset()
 
 
 def place(m, R, kind_drop):
