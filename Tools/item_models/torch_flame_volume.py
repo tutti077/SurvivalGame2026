@@ -99,7 +99,10 @@ function freeDir(F,Mm){const now=performance.now(),dt=Math.min(0.1,(now-(F._last
   return F._d}
 function frameOf(d){const a=Math.abs(d[0])<0.9?[1,0,0]:[0,1,0];let e1=[d[1]*a[2]-d[2]*a[1],d[2]*a[0]-d[0]*a[2],d[0]*a[1]-d[1]*a[0]];const m=Math.hypot(...e1);e1=e1.map(x=>x/m);
   const e2=[d[1]*e1[2]-d[2]*e1[1],d[2]*e1[0]-d[0]*e1[2],d[0]*e1[1]-d[1]*e1[0]];return [d[0],e1[0],e2[0],d[1],e1[1],e2[1],d[2],e1[2],e2[2]]}
-function freeBox(F){const o=[F.bed,0,0],r=F.height+F.rmax+0.02,c=[];for(const z of [-r,r])for(const y of [-r,r])for(const x of [-r,r])c.push([o[0]+x,o[1]+y,o[2]+z]);
+// the pivot is the middle of the rag (Mark 2026-12-10: "it should pivot on the center of that oval thing and not the bottom"):
+// the flame starts half a rag back from it along its own axis, so whichever way it points the rag sits in its foot
+const pivot=F=>[(F.headLo+F.headHi)/2,0,0],half=F=>(F.headHi-F.headLo)/2;
+function freeBox(F){const o=pivot(F),r=F.height+F.rmax+half(F)+0.02,c=[];for(const z of [-r,r])for(const y of [-r,r])for(const x of [-r,r])c.push([o[0]+x,o[1]+y,o[2]+z]);
   const f=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]],out=[];for(const [a,b,cc,d] of f)for(const k of [a,b,cc,a,cc,d])out.push(...c[k]);return new Float32Array(out)}
 function box(F){const x0=F.bed,x1=F.bed+F.height,r=F.rmax+(F.demo?F.maxBend:Math.hypot(F.lean[0],F.lean[1]))*1.3,c=[[x0,-r,-r],[x1,-r,-r],[x1,r,-r],[x0,r,-r],[x0,-r,r],[x1,-r,r],[x1,r,r],[x0,r,r]];
   const f=[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]],out=[];
@@ -112,7 +115,7 @@ window.drawFire=function(Vm,Mm,w,h){const F=CF.find(c=>c.idx===cur);if(!F)return
   gl.uniformMatrix4fv(L.P,false,persp(0.6,w/h,0.005,20));gl.uniformMatrix4fv(L.V,false,Vm);gl.uniformMatrix4fv(L.M,false,Mm);
   gl.uniform3f(L.cam,cam[0],cam[1],cam[2]);gl.uniform1f(L.T,(performance.now()-t0)/1000);gl.uniform3f(L.V3,F.v[0],F.v[1],F.v[2]);
   gl.uniform1f(L.bed,F.bed);gl.uniform1f(L.H,F.height);gl.uniform1f(L.headLo,F.headLo);gl.uniform1f(L.headHi,F.headHi);gl.uniform1f(L.headR,F.headR);gl.uniform1f(L.stickR,F.stickR);gl.uniform1f(L.Rmax,F.rmax);
-  if(F.free){const d=freeDir(F,Mm);gl.uniform1f(L.free,1);gl.uniform1f(L.hs,F.height+F.rmax+0.02);gl.uniform3f(L.O,F.bed,0,0);gl.uniformMatrix3fv(L.Rf,false,new Float32Array(frameOf(d)));gl.uniform2f(L.lean,0,0)}
+  if(F.free){const d=freeDir(F,Mm),o=pivot(F);gl.uniform1f(L.free,1);gl.uniform1f(L.hs,F.height+F.rmax+half(F)+0.02);gl.uniform3f(L.O,o[0],o[1],o[2]);gl.uniform1f(L.bed,o[0]-0.85*Math.hypot(half(F)*d[0],F.headR*Math.hypot(d[1],d[2])));/* back to the rag's own surface along the flame's axis: under a level arrow the foot stays inside the rag */gl.uniformMatrix3fv(L.Rf,false,new Float32Array(frameOf(d)));gl.uniform2f(L.lean,0,0)}
   else{gl.uniform1f(L.free,0);const ln=leanNow(F);gl.uniform2f(L.lean,ln[0],ln[1])}
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,F.free?freeBox(F):box(F),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(L.p);gl.vertexAttribPointer(L.p,3,gl.FLOAT,false,12,0);
   // draw the box's far side, unhidden: every pixel the box covers marches once, and the ray finds the head itself
