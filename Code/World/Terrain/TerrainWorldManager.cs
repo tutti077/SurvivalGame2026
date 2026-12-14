@@ -98,7 +98,7 @@ public sealed partial class TerrainWorldManager : Component
 	}
 
 	[Property, Group( "World" )] public string WorldName { get; set; } = "TestWorld";
-	/// <summary>The save's permanent game ID (world.json <c>worldId</c>): read on the host after the recipe is written, synced to clients by <see cref="WorldNetworkSession"/>. Map pins are filed under it.</summary>
+	/// <summary>The save's permanent game ID (world.json <c>worldId</c>): read on the host after the recipe is written, sent to each joining client by <see cref="WorldPlayerSpawn"/> (WorldPlayerSpawn.Join.cs). Map pins are filed under it.</summary>
 	public string WorldId { get; private set; } = "";
 	[Property, Group( "World" ), Title( "Scratch World (wipe save on play)" ), Description( "terrainTest: every play starts clean — voxel digs, pod serials, felled trees, mined rocks, picked bushes, day number, time of day, weather and map markup in WorldSaves/<name>/ are wiped (terrain settings stay). Off in main.scene, where the save is the player's world. Skipped when the world came from the main menu." )]
 	public bool ScratchWorld { get; set; }
@@ -484,20 +484,21 @@ public sealed partial class TerrainWorldManager : Component
 		_ = BuildGenerationSettings();
 		_lastChunkSeed = WorldSeed;
 
-		// Offline / host: start immediately and publish seed for joiners.
+		// Offline / host: start immediately (joiners ask WorldPlayerSpawn for the world once it is ready).
 		if ( !Networking.IsActive || Networking.IsHost )
 		{
 			BeginWorldLoad();
 			_worldLoadStarted = true;
 			TryWriteWorldRecipe();
 			WorldId = WorldSaveIO.GetOrCreateWorldId( WorldName );
-			WorldNetworkSession.Instance?.HostPublish( WorldName, WorldSeed, WorldId );
 			return;
 		}
 
-		// Joining client: wait for host Sync before meshing/scatter.
+		// Joining client: nothing meshes or scatters until the host has sent its world (WorldPlayerSpawn.Join.cs).
 		_waitingForHostWorld = true;
-		TryApplyHostWorldSession();
+		WorldPlayerSpawn.ClientJoinReset();
+		if ( ShowWorldLoadScreen )
+			ShowLoadScreen( "Joining World", "Waiting for the host's world…", 0f );
 	}
 
 	/// <summary>Frame counter for latency measurements (no engine frame index is exposed).</summary>
@@ -533,7 +534,7 @@ public sealed partial class TerrainWorldManager : Component
 		_frameIndex++;
 		if ( _waitingForHostWorld )
 		{
-			TryApplyHostWorldSession();
+			TryApplyHostWorld();
 			return;
 		}
 
@@ -593,16 +594,23 @@ public sealed partial class TerrainWorldManager : Component
 		EnsureMinimapScreen();
 	}
 
-	void TryApplyHostWorldSession()
+	/// <summary>Joining client: the host's generation settings (its world recipe), used instead of anything on this machine's disk.</summary>
+	TerrainPreviewSettings _hostGenerationSettings;
+
+	/// <summary>Joining client, every frame until the host's world is in: ask for it, then load it.</summary>
+	void TryApplyHostWorld()
 	{
-		var session = WorldNetworkSession.Instance;
-		if ( session is null || !session.IsValid() || !session.HostWorldReady )
+		WorldPlayerSpawn.ClientTickJoinRequest();
+		if ( !WorldPlayerSpawn.TryTakeJoinedWorld( out var joined ) )
 			return;
 
-		WorldSeed = session.WorldSeed;
-		if ( !string.IsNullOrWhiteSpace( session.WorldName ) )
-			WorldName = session.WorldName;
-		WorldId = session.WorldId ?? "";
+		WorldSeed = joined.WorldSeed;
+		if ( !string.IsNullOrWhiteSpace( joined.WorldName ) )
+			WorldName = joined.WorldName;
+		WorldId = joined.WorldId ?? "";
+		_hostGenerationSettings = joined.Settings;
+		if ( _hostGenerationSettings is not null )
+			OverrideWorldScalarsFromComponent = false;   // diameter / height / ocean ring are the host's too
 
 		BeginClientWorldFromHost();
 	}
@@ -623,6 +631,9 @@ public sealed partial class TerrainWorldManager : Component
 
 	/// <summary>
 	/// terrainTest (and similar) has no NetworkManager — spawn Combat/Vitals authority so scavs and pawns resolve one.
+	/// The object made here is this machine's alone (each peer would make its own, under its own id), so host broadcasts
+	/// on it never reach a client: a scene that is played networked authors them on its NetworkManager (main.scene,
+	/// testscene1) and this does nothing there.
 	/// </summary>
 	void EnsureSceneAuthorities()
 	{
@@ -650,20 +661,7 @@ public sealed partial class TerrainWorldManager : Component
 			}
 		}
 
-		var hasWorldSession = WorldNetworkSession.Instance is not null && WorldNetworkSession.Instance.IsValid();
-		if ( !hasWorldSession )
-		{
-			foreach ( var session in scene.GetAllComponents<WorldNetworkSession>() )
-			{
-				if ( session is not null && session.IsValid() && session.Enabled )
-				{
-					hasWorldSession = true;
-					break;
-				}
-			}
-		}
-
-		if ( hasCombat && hasVitals && hasWorldSession )
+		if ( hasCombat && hasVitals )
 			return;
 
 		GameObject go = null;
@@ -688,9 +686,6 @@ public sealed partial class TerrainWorldManager : Component
 
 		if ( !hasVitals )
 			go.Components.Create<VitalsAuthority>();
-
-		if ( !hasWorldSession )
-			go.Components.Create<WorldNetworkSession>();
 	}
 
 	void UpdateStreamInspectorState()
@@ -824,6 +819,7 @@ public sealed partial class TerrainWorldManager : Component
 			OceanRingWidthMeters = OceanRingWidthMeters,
 			WorldName = WorldName,
 			Source = SettingsSource,
+			HostSettings = _hostGenerationSettings,
 			OverrideWorldScalarsFromComponent = OverrideWorldScalarsFromComponent,
 			RunLakeSpawnSolveOnLoad = RunLakeSpawnSolveOnLoad,
 		} );
@@ -833,7 +829,8 @@ public sealed partial class TerrainWorldManager : Component
 			// Diameter / height / ring come from the recipe, but the SEED is the component's (the menu writes
 			// the chosen world's seed onto it; in the editor you type one). It used to be silently replaced by
 			// the recipe's seed, so changing it on the component changed nothing (Mark 2026-10-08).
-			if ( _generationSettings.WorldSeed != WorldSeed )
+			// Only the world's owner rewrites its recipe: a joining client's disk may hold its own save of the same name.
+			if ( _generationSettings.WorldSeed != WorldSeed && IsWorldAuthority() )
 			{
 				Log.Info( $"[Terrain] Seed {WorldSeed} from the component overrides recipe seed {_generationSettings.WorldSeed} — recipe updated." );
 				_generationSettings.WorldSeed = WorldSeed;
@@ -3085,7 +3082,7 @@ public sealed partial class TerrainWorldManager : Component
 		if ( scene is null || !scene.IsValid() )
 			return true;
 
-		return scene.Network?.Active != true || Networking.IsHost;
+		return !Networking.IsActive || Networking.IsHost;
 	}
 
 	void SnapStreamerCameraToTerrain()

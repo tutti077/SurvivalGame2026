@@ -340,6 +340,7 @@ public sealed partial class StasisPod : Component
 
 		var exit = ExitWorldPosition();
 		occupant.Components.Get<PlayerMovement>()?.HostReleasePod( exit, LandYaw );
+		WorldPlayerSpawn.HostNoteLanding( occupant, exit, LandYaw );
 	}
 
 	/// <summary>Where the released pawn's feet go: the occupant anchor (standing inside, facing the open door).</summary>

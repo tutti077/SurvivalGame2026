@@ -188,6 +188,9 @@ out we can record it for the future instead of you having to check on it").
   data folder the editor host uses, and `SyncedUiContent` used to prefer any copy found there: the editor showed the old
   64 px build icons after they were re-rendered, and the host's UI theme could go stale the same way. It now only reads
   files written this session (`WrittenPaths`; clients re-download everything on join). (2026-11-30)
+- [networking] - An authority object the code makes with `new GameObject` at play (`RuntimeAuthorities`) is machine-local: every peer makes its own with its own id, so a host `[Rpc.Broadcast]` on its components never reaches a client and a client reading its `[Sync]` reads its own defaults. main.scene had no authored WorldNetworkSession / CombatAuthority / VitalsAuthority: joiners waited forever for "host world ready" (no ground, no pawn), and host swing / scatter broadcasts never reached them. Networked scenes must author these objects (main.scene's `NetworkManager`, Snapshot like testscene1). (2026-12-14)
+- [networking] - A joining client must never resolve world data from its own disk: `WorldSaves/<host's world name>/` on the client may be a different world (or the latest preview bundle), and the old code even rewrote the client's recipe. The host sends its generation settings, voxel strokes and scatter memory in the join answer (`WorldPlayerSpawn.Join.cs`). (2026-12-14)
+- [networking] - Local test clients (`-joinlocal`, `network_spawn_instance`) share the host's Steam id, so anything keyed by Steam id (player saves, `QuestTracker.PlayerKey`) collides with the host; key by connection id for those, or skip saving. Scene JSON `NetworkMode`: 0 Never, 1 Object, 2 Snapshot. (2026-12-14)
 
 ## [editor]
 

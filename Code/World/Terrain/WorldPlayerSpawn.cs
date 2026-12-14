@@ -1,23 +1,43 @@
+using System;
+using System.Collections.Generic;
 using Sandbox;
 using Sandbox.Movement;
 
 namespace Survival;
 
+/// <summary>Who brings a main.scene pawn in: the pod (first visit to the save) or nobody (put back at its saved spot).</summary>
+public enum WorldPlayerArrival
+{
+	/// <summary>Not a pawn this spawner made (terrainTest's L pawn, scripted test pawns).</summary>
+	Unmanaged,
+	/// <summary>First visit to this save: the <see cref="StasisPodSpawner"/> flies it in.</summary>
+	Pod,
+	/// <summary>Back where the player last stood: no pod.</summary>
+	Placed,
+}
+
 /// <summary>
-/// main.scene: the player's pawn, spawned once the world has loaded and the load screen has gone (host / offline,
-/// once per scene load). Mark 2026-11-10: "when i load into the world i want it to do the stasis pod crash landing
-/// and start from there, main should NOT use the flycamera ever" - the scene camera has no fly control, the pawn's
-/// controller owns it from the frame the pawn exists. terrainTest keeps <see cref="TerrainTestPlayerSpawn"/> (L).
+/// main.scene: every player's pawn - the host's (or the offline player's) once its world has loaded and the load screen
+/// has gone, and each joining player's once THEIR world is ready (the join handshake, WorldPlayerSpawn.Join.cs).
+/// Mark 2026-11-10: "when i load into the world i want it to do the stasis pod crash landing and start from there, main
+/// should NOT use the flycamera ever" - the scene camera has no fly control, the pawn's controller owns it from the
+/// frame the pawn exists. terrainTest keeps <see cref="TerrainTestPlayerSpawn"/> (L).
 /// <para>
-/// <b>Position save</b> (Mark 2026-11-11: "add player position saver"): where the pawn stands goes to the player's
-/// <see cref="PlayerWorldSave"/> for this save's game ID - every <see cref="SaveIntervalSeconds"/> when it has moved,
-/// and when the scene ends (quit to menu). The first visit to a save (no file) arrives by stasis pod; every later
-/// load puts the pawn back where it stood, and the initial terrain load streams around that spot
+/// <b>Networked</b> (a lobby is open): every pawn is network-spawned and owned by its player's connection, so everyone
+/// sees everyone; offline the pawn stays <see cref="NetworkMode.Never"/>, as before. The host is the authority: it
+/// decides each player's arrival and keeps each player's position file.
+/// </para>
+/// <para>
+/// <b>Position save</b> (Mark 2026-11-11: "add player position saver"): where each pawn stands goes to that player's
+/// <see cref="PlayerWorldSave"/> for this save's game ID (on the host's disk, keyed by the player's Steam id) - every
+/// <see cref="SaveIntervalSeconds"/> when it has moved, when the player leaves, and when the scene ends (quit to menu).
+/// A player's first visit to a save (no file) arrives by stasis pod; every later visit puts the pawn back where it
+/// stood, and the terrain load (the host's own, or the joiner's) streams around that spot first
 /// (<see cref="TryGetStartMeters"/>) so the ground is there under it.
 /// </para>
 /// </summary>
 [Title( "World Player Spawn" )]
-public sealed class WorldPlayerSpawn : Component
+public sealed partial class WorldPlayerSpawn : Component
 {
 	[Property] public string PlayerPrefabPath { get; set; } = "prefabs/player/basicplayer.prefab";
 
@@ -27,31 +47,136 @@ public sealed class WorldPlayerSpawn : Component
 	/// <summary>A save is only rewritten once the pawn has moved this far (m) since the last one.</summary>
 	const float SaveMinMoveMeters = 0.5f;
 
-	static GameObject _localPawn;
-	static GameObject _podPassenger;
+	/// <summary>The spawner of the running world scene (null outside main.scene).</summary>
+	public static WorldPlayerSpawn Current { get; private set; }
 
-	/// <summary>The pawn this spawned (null before the world is ready) - the one real player of an offline main.scene.</summary>
-	public static GameObject LocalPawn => _localPawn is { IsValid: true } ? _localPawn : null;
+	/// <summary>Host / offline: one player of this world - the local player, or a joined connection.</summary>
+	sealed class PlayerRecord
+	{
+		/// <summary>The player's connection; null offline.</summary>
+		public Connection Connection;
+		public bool IsLocal;
+		/// <summary><see cref="PlayerWorldSave"/> key (Steam id).</summary>
+		public string Key = "";
+		/// <summary>False for a second connection on an account already playing (local test clients): no file is read or written for it.</summary>
+		public bool Persist = true;
+		/// <summary>Their file for this save, read once when they arrived (null = first visit: pod).</summary>
+		public PlayerWorldSave Saved;
+		public GameObject Pawn;
+		public Vector3 LastSavedPos;
+		/// <summary>Where the pawn stood last frame (out of the pod): the leave / scene-end save uses it, the pawn may already be gone by then.</summary>
+		public Vector3 LivePos;
+		public float LiveYaw;
+		public bool HasLive;
+		/// <summary>Where their pod set them down (first visit), kept in their file for Unstuck / respawn without a bed.</summary>
+		public bool HasLanding;
+		public Vector3 LandingPos;
+		public float LandingYaw;
+	}
 
-	/// <summary>The local pawn when it arrives by pod (first visit to this save); null when it was put back at its saved spot.</summary>
-	public static GameObject PodPassenger => _podPassenger is { IsValid: true } ? _podPassenger : null;
+	/// <summary>Host / offline: every player, by connection id (<see cref="Guid.Empty"/> offline).</summary>
+	readonly Dictionary<Guid, PlayerRecord> _players = new();
+	/// <summary>Pawn id → how it arrives; read by <see cref="StasisPodSpawner"/>.</summary>
+	readonly Dictionary<Guid, WorldPlayerArrival> _arrivals = new();
+	readonly List<Guid> _leftScratch = new();
 
-	bool _spawned;
-	bool _savedResolved;
-	PlayerWorldSave _saved;
+	bool _localSpawned;
+	bool _localSavedResolved;
+	PlayerWorldSave _localSaved;
 	TerrainWorldManager _manager;
 	TimeUntil _nextSave;
-	Vector3 _lastSavedPos;
-	/// <summary>Where the pawn stood last frame (out of the pod): the scene-end save uses it, the pawn may already be gone by then.</summary>
-	Vector3 _livePos;
-	float _liveYaw;
-	bool _hasLive;
+	TimeUntil _nextLeaveCheck;
 
-	/// <summary>Host: where this player last stood in this save (metres, xy), for the initial terrain load. False on a first visit.</summary>
+	static bool IsAuthority => !Networking.IsActive || Networking.IsHost;
+
+	protected override void OnEnabled()
+	{
+		base.OnEnabled();
+		Current = this;
+	}
+
+	protected override void OnDisabled()
+	{
+		if ( Current == this )
+			Current = null;
+		base.OnDisabled();
+	}
+
+	/// <summary>
+	/// Host: <paramref name="pawn"/>'s pod just set it down at <paramref name="feet"/> - remember it as that player's landing
+	/// spot (only the first one; written with their position file) and save at once so a quit right after keeps it.
+	/// </summary>
+	public static void HostNoteLanding( GameObject pawn, Vector3 feet, float yaw )
+	{
+		var player = FindRecord( pawn );
+		if ( player is null || player.HasLanding )
+			return;
+		player.HasLanding = true;
+		player.LandingPos = feet;
+		player.LandingYaw = yaw;
+		player.LivePos = feet;
+		player.LiveYaw = yaw;
+		player.HasLive = true;
+		Current.SavePosition( player, force: true );
+	}
+
+	/// <summary>Host / offline: where <paramref name="pawn"/>'s pod first set it down in this save (false when unknown: an old save, or not a main.scene player).</summary>
+	public static bool TryGetLanding( GameObject pawn, out Vector3 position, out Rotation rotation )
+	{
+		position = default;
+		rotation = Rotation.Identity;
+		var player = FindRecord( pawn );
+		if ( player is null || !player.HasLanding )
+			return false;
+		position = player.LandingPos;
+		rotation = Rotation.FromYaw( player.LandingYaw );
+		return true;
+	}
+
+	/// <summary>Copy the landing spot out of the player's file when it has one.</summary>
+	static void ReadLanding( PlayerRecord player )
+	{
+		if ( player?.Saved is not { HasLanding: true } saved )
+			return;
+		player.HasLanding = true;
+		player.LandingPos = saved.LandingPosition;
+		player.LandingYaw = saved.LandYaw;
+	}
+
+	static PlayerRecord FindRecord( GameObject pawn )
+	{
+		var spawn = Current;
+		if ( pawn is null || spawn is null || !spawn.IsValid() )
+			return null;
+		foreach ( var player in spawn._players.Values )
+		{
+			if ( player.Pawn == pawn )
+				return player;
+		}
+		return null;
+	}
+
+	/// <summary>How the pod spawner should treat <paramref name="pawn"/>: fly it in, leave it at its saved spot, or not ours.</summary>
+	public static WorldPlayerArrival ArrivalOf( GameObject pawn )
+	{
+		var spawn = Current;
+		if ( pawn is null || spawn is null || !spawn.IsValid() )
+			return WorldPlayerArrival.Unmanaged;
+		return spawn._arrivals.TryGetValue( pawn.Id, out var arrival ) ? arrival : WorldPlayerArrival.Unmanaged;
+	}
+
+	/// <summary>
+	/// Where this machine's player starts in this save (metres, xy), for the initial terrain load: on the host / offline
+	/// its saved spot (false on a first visit: the load streams around the origin, where the pod lands); on a joining
+	/// client the spot the host sent (its saved spot, or the pod landing centre).
+	/// </summary>
 	public bool TryGetStartMeters( TerrainWorldManager manager, out Vector2 xyMeters )
 	{
 		xyMeters = default;
-		var saved = ResolveSaved( manager );
+		if ( !IsAuthority )
+			return TryGetJoinStartMeters( out xyMeters );
+
+		var saved = ResolveLocalSaved( manager );
 		if ( saved is null )
 			return false;
 
@@ -60,92 +185,158 @@ public sealed class WorldPlayerSpawn : Component
 		return true;
 	}
 
-	PlayerWorldSave ResolveSaved( TerrainWorldManager manager )
+	PlayerWorldSave ResolveLocalSaved( TerrainWorldManager manager )
 	{
-		if ( _savedResolved || manager is null || string.IsNullOrWhiteSpace( manager.WorldId ) )
-			return _saved;
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+		if ( _localSavedResolved || manager is null || string.IsNullOrWhiteSpace( manager.WorldId ) )
+			return _localSaved;
+		if ( !IsAuthority )
 			return null;
 
-		_savedResolved = true;
-		_saved = PlayerWorldSave.Load( QuestTracker.PlayerKey, manager.WorldId );
-		return _saved;
+		_localSavedResolved = true;
+		_localSaved = PlayerWorldSave.Load( QuestTracker.PlayerKey, manager.WorldId );
+		return _localSaved;
 	}
 
 	protected override void OnUpdate()
 	{
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
-			return;
-
-		if ( _spawned )
+		_manager ??= Scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault();
+		if ( !IsAuthority )
 		{
-			TrackPawn();
-			if ( _nextSave <= 0f )
-			{
-				_nextSave = SaveIntervalSeconds;
-				SavePosition( force: false );
-			}
+			ClientTickJoin( _manager );
 			return;
 		}
 
-		_manager ??= Scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault();
 		if ( _manager is null || !_manager.IsValid() || !_manager.IsWorldReady )
 			return;
 
-		_spawned = true;
-		Spawn( _manager );
-	}
-
-	/// <summary>World save (<see cref="WorldSave.HostSaveNow"/>: autosave, quit to desktop): write where the local pawn stands now.</summary>
-	public static void SaveLocalPositionNow()
-	{
-		var scene = Sandbox.Game.ActiveScene;
-		if ( scene is null || !scene.IsValid() )
-			return;
-
-		foreach ( var spawn in scene.GetAllComponents<WorldPlayerSpawn>() )
+		if ( !_localSpawned )
 		{
-			if ( spawn is null || !spawn.IsValid() || !spawn._spawned )
-				continue;
-			spawn.TrackPawn();
-			spawn.SavePosition( force: true );
+			_localSpawned = true;
+			SpawnLocal( _manager );
+		}
+
+		foreach ( var player in _players.Values )
+			TrackPawn( player );
+
+		if ( _nextSave <= 0f )
+		{
+			_nextSave = SaveIntervalSeconds;
+			foreach ( var player in _players.Values )
+				SavePosition( player, force: false );
+		}
+
+		if ( Networking.IsActive && _nextLeaveCheck <= 0f )
+		{
+			_nextLeaveCheck = 0.5f;
+			HostDropLeftPlayers();
 		}
 	}
 
-	/// <summary>Scene ends (quit to menu, load another save): write where the pawn stands.</summary>
+	/// <summary>World save (<see cref="WorldSave.HostSaveNow"/>: autosave, quit to desktop): write where every player stands now.</summary>
+	public static void SaveAllPositionsNow()
+	{
+		var spawn = Current;
+		if ( spawn is null || !spawn.IsValid() || !IsAuthority )
+			return;
+
+		foreach ( var player in spawn._players.Values )
+		{
+			spawn.TrackPawn( player );
+			spawn.SavePosition( player, force: true );
+		}
+	}
+
+	/// <summary>Scene ends (quit to menu, load another save): write where every player stands.</summary>
 	protected override void OnDestroy()
 	{
-		if ( _spawned && (GameObject.Network is not { Active: true } || Networking.IsHost) )
-			SavePosition( force: true );
+		if ( IsAuthority )
+		{
+			foreach ( var player in _players.Values )
+				SavePosition( player, force: true );
+		}
 		base.OnDestroy();
 	}
 
-	void TrackPawn()
+	void TrackPawn( PlayerRecord player )
 	{
-		var pawn = LocalPawn;
-		if ( pawn is null )
+		var pawn = player.Pawn;
+		if ( pawn is null || !pawn.IsValid() )
 			return;
-		// Riding in the pod: nothing to save yet (no file = the next load flies in again).
+		// Riding in the pod: nothing to save yet (no file = the next visit flies in again).
 		if ( pawn.Components.Get<PlayerMovement>() is { PodLocked: true } )
 			return;
 
-		_livePos = pawn.WorldPosition;
-		_liveYaw = pawn.Components.Get<PlayerController>()?.EyeAngles.yaw ?? pawn.WorldRotation.Yaw();
-		_hasLive = true;
+		player.LivePos = pawn.WorldPosition;
+		player.LiveYaw = pawn.Components.Get<PlayerController>()?.EyeAngles.yaw ?? pawn.WorldRotation.Yaw();
+		player.HasLive = true;
 	}
 
-	void SavePosition( bool force )
+	void SavePosition( PlayerRecord player, bool force )
 	{
-		if ( !_hasLive || _manager is null || string.IsNullOrWhiteSpace( _manager.WorldId ) )
+		if ( !player.HasLive || !player.Persist || _manager is null || string.IsNullOrWhiteSpace( _manager.WorldId ) )
 			return;
-		if ( !force && _livePos.Distance( _lastSavedPos ) < TerrainWorldUnits.MetersToEngine( SaveMinMoveMeters ) )
+		if ( !force && player.LivePos.Distance( player.LastSavedPos ) < TerrainWorldUnits.MetersToEngine( SaveMinMoveMeters ) )
 			return;
 
-		if ( PlayerWorldSave.Save( QuestTracker.PlayerKey, _manager.WorldId, _manager.WorldName, _livePos, _liveYaw ) )
-			_lastSavedPos = _livePos;
+		if ( PlayerWorldSave.Save( player.Key, _manager.WorldId, _manager.WorldName, player.LivePos, player.LiveYaw,
+			player.HasLanding ? player.LandingPos : null, player.LandingYaw ) )
+			player.LastSavedPos = player.LivePos;
 	}
 
-	void Spawn( TerrainWorldManager manager )
+	/// <summary>Host: a joined player who left (connection gone, or their pawn gone with it) gets their last spot written and their record dropped.</summary>
+	void HostDropLeftPlayers()
+	{
+		_leftScratch.Clear();
+		foreach ( var (id, player) in _players )
+		{
+			if ( player.IsLocal )
+				continue;
+
+			var connected = false;
+			foreach ( var connection in Connection.All )
+			{
+				if ( connection is not null && connection.Id == id )
+				{
+					connected = true;
+					break;
+				}
+			}
+
+			var pawnGone = player.Pawn is not null && (!player.Pawn.IsValid() || player.Pawn.Network is not { Active: true, Owner: not null });
+			if ( connected && !pawnGone )
+				continue;
+
+			SavePosition( player, force: true );
+			_leftScratch.Add( id );
+			Log.Info( $"[WorldPlayerSpawn] '{player.Key}' left '{_manager?.WorldName}'{(player.HasLive ? $", last at {player.LivePos}" : "")}." );
+		}
+
+		foreach ( var id in _leftScratch )
+		{
+			if ( _players.Remove( id, out var player ) && player.Pawn is { IsValid: true } pawn )
+				_arrivals.Remove( pawn.Id );
+		}
+	}
+
+	/// <summary>Host / offline: the local player's pawn, once this machine's world is ready.</summary>
+	void SpawnLocal( TerrainWorldManager manager )
+	{
+		var local = Networking.IsActive ? Connection.Local : null;
+		var player = new PlayerRecord
+		{
+			Connection = local,
+			IsLocal = true,
+			Key = QuestTracker.PlayerKey,
+			Saved = ResolveLocalSaved( manager ),
+		};
+		_players[local?.Id ?? Guid.Empty] = player;
+		ReadLanding( player );
+		SpawnPawn( manager, player );
+		manager.InvalidateMinimapHostCache();
+	}
+
+	/// <summary>Host / offline: clone the player prefab for <paramref name="player"/> at its saved spot (or the pod centre), network-spawned to its owner when a lobby is open.</summary>
+	void SpawnPawn( TerrainWorldManager manager, PlayerRecord player )
 	{
 		var instance = BuildPrefabUtility.GetTemplate( PlayerPrefabPath )?.Clone();
 		if ( instance is null || !instance.IsValid() )
@@ -154,32 +345,41 @@ public sealed class WorldPlayerSpawn : Component
 			return;
 		}
 
-		instance.Name = "Player";
-		instance.NetworkMode = NetworkMode.Never;
+		var networked = Networking.IsActive;
+		instance.Name = player.IsLocal ? "Player" : $"Player - {ConnectionIdentity.Format( player.Connection )}";
+		// Offline the pawn is this machine's alone. Networked it keeps the prefab's Object mode: a clone made Never and
+		// network-spawned afterwards never appears on a client (KNOWLEDGE [networking]).
+		if ( !networked )
+			instance.NetworkMode = NetworkMode.Never;
 		instance.Parent = Scene;
+		// Placed where it belongs: no NetworkHelper-style side step by connection index.
+		instance.Components.Get<PlayerSpawnSeparation>( FindMode.EverythingInSelfAndDescendants )?.KeepSpawnPosition();
 
-		var saved = ResolveSaved( manager );
+		var saved = player.Saved;
 		var controller = instance.Components.Get<PlayerController>( FindMode.EverythingInSelfAndDescendants );
 		Vector3 at;
+		WorldPlayerArrival arrival;
 		if ( saved is not null )
 		{
-			// Back where it stood (a hair up so the capsule never starts in the ground); no pod, no dark spawn grace.
+			// Back where it stood (a hair up so the capsule never starts in the ground); no pod, no dark spawn grace
+			// (a joiner's own machine drops the grace itself, ClientTickJoin).
 			at = saved.Position;
 			instance.WorldPosition = at + Vector3.Up * 4f;
 			instance.WorldRotation = Rotation.FromYaw( saved.Yaw );
 			if ( controller is not null && controller.IsValid() )
 				controller.EyeAngles = new Angles( 0f, saved.Yaw, 0f );
-			instance.Components.Get<PlayerMovement>( FindMode.EverythingInSelfAndDescendants )?.SkipPodSpawnGrace();
-			_podPassenger = null;
+			if ( player.IsLocal )
+				instance.Components.Get<PlayerMovement>( FindMode.EverythingInSelfAndDescendants )?.SkipPodSpawnGrace();
+			arrival = WorldPlayerArrival.Placed;
 		}
 		else
 		{
 			// First visit: the pod spawner picks the pawn up within half a second and parents it into the pod; until
 			// then it waits (in the dark - PlayerMovement's spawn grace) on the spawn centre.
-			at = StasisPodSpawner.Current is { IsValid: true } spawner ? spawner.Centre() : Vector3.Zero;
+			at = PodCentre();
 			instance.WorldPosition = at + Vector3.Up * 40f;
 			instance.WorldRotation = Rotation.Identity;
-			_podPassenger = instance;
+			arrival = WorldPlayerArrival.Pod;
 		}
 
 		if ( controller is not null && controller.IsValid() )
@@ -191,12 +391,19 @@ public sealed class WorldPlayerSpawn : Component
 		}
 
 		instance.Enabled = true;
-		_localPawn = instance;
-		_lastSavedPos = at;
+		if ( networked && !instance.NetworkSpawn( player.Connection ?? Connection.Local ) )
+			Log.Warning( $"[WorldPlayerSpawn] NetworkSpawn failed for '{instance.Name}'." );
+
+		player.Pawn = instance;
+		player.LastSavedPos = at;
+		_arrivals[instance.Id] = arrival;
 		_nextSave = SaveIntervalSeconds;
-		manager.InvalidateMinimapHostCache();
 		Log.Info( saved is not null
-			? $"[WorldPlayerSpawn] Player back at saved {at} (yaw {saved.Yaw:0}) in '{manager.WorldName}' ({manager.WorldId}), saved {saved.SavedUtc}."
-			: $"[WorldPlayerSpawn] First visit to '{manager.WorldName}' ({manager.WorldId}) - {(StasisPodSpawner.Current is { IsValid: true } && GameHacks.PodArrivals ? "arriving by pod" : "no pod spawner / arrivals off")}." );
+			? $"[WorldPlayerSpawn] '{player.Key}' back at saved {at} (yaw {saved.Yaw:0}) in '{manager.WorldName}' ({manager.WorldId}), saved {saved.SavedUtc}."
+			: $"[WorldPlayerSpawn] '{player.Key}' first visit to '{manager.WorldName}' ({manager.WorldId}) - {(StasisPodSpawner.Current is { IsValid: true } && GameHacks.PodArrivals ? "arriving by pod" : "no pod spawner / arrivals off")}." );
 	}
+
+	/// <summary>Where a first visit waits for its pod: the pod spawner's centre (on the ground), else the origin.</summary>
+	static Vector3 PodCentre()
+		=> StasisPodSpawner.Current is { IsValid: true } spawner ? spawner.Centre() : Vector3.Zero;
 }

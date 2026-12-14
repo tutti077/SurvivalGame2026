@@ -822,7 +822,7 @@ public sealed partial class PlayerVitals : Component
 
 	/// <summary>
 	/// Spawn transform: standing beside the pawn's claimed <see cref="BuildBed"/> while it stands (on the mattress
-	/// when no side has room), else the scene spawn — never the pawn itself (host cannot move client-owned proxies).
+	/// when no side has room), else where its pod first landed (main.scene), else the scene spawn — never the pawn itself (host cannot move client-owned proxies).
 	/// </summary>
 	public bool TryResolveSpawnTransform( out Vector3 position, out Rotation rotation )
 	{
@@ -834,6 +834,10 @@ public sealed partial class PlayerVitals : Component
 			bed.GetRespawnTransform( out position, out rotation );
 			return true;
 		}
+
+		// main.scene: where this player's pod first set them down (Mark 2026-12-14: "where the pod first landed or bed if you have one").
+		if ( WorldPlayerSpawn.TryGetLanding( GameObject, out position, out rotation ) )
+			return true;
 
 		var spawnGo = ResolveRespawnRoot();
 		if ( spawnGo is null || !spawnGo.IsValid() )

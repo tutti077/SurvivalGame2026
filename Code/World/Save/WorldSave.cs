@@ -69,7 +69,7 @@ public static class WorldSave
 		ok &= WorldBaseSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		ok &= WorldLooseSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		ok &= WriteArchive( _worldName );
-		WorldPlayerSpawn.SaveLocalPositionNow();
+		WorldPlayerSpawn.SaveAllPositionsNow();
 		_lastSaveRealTime = RealTime.Now;
 		Log.Info( $"[WorldSave] saved world '{_worldName}' ({reason}){(ok ? "" : " with errors, see the warnings above")}." );
 		return ok;
