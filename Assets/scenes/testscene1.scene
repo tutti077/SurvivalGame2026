@@ -364,9 +364,9 @@
           "OnComponentFixedUpdate": null,
           "OnComponentStart": null,
           "OnComponentUpdate": null,
-          "StaminaRegenDelayAfterAttackSeconds": 0.75,
-          "StaminaRegenDelayAfterBlockSeconds": 0.4,
-          "StaminaRegenDelaySeconds": 3,
+          "StaminaRegenDelayAfterAttackSeconds": 0,
+          "StaminaRegenDelayAfterBlockSeconds": 0,
+          "StaminaRegenDelaySeconds": 0,
           "StaminaRegenIdlePerSecond": 20,
           "StaminaRegenMovingPerSecond": 15
         },

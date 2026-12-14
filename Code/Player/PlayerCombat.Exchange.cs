@@ -572,7 +572,15 @@ public partial class PlayerCombat
 		}
 
 		HostResetExchange();
+		HostHoldStaminaRegenAfterStagger( seconds );
 		return true;
+	}
+
+	/// <summary>Host: no stamina regen until <see cref="VitalsAuthority.StaminaRegenDelayAfterStaggerSeconds"/> (1 s) after the stagger ends.</summary>
+	void HostHoldStaminaRegenAfterStagger( float staggerSeconds )
+	{
+		if ( VitalsAuthority.Instance is { } auth && Components.Get<PlayerVitals>() is { } pv )
+			auth.HostHoldStaminaRegen( pv, Math.Max( 0f, staggerSeconds ) + Math.Max( 0f, auth.StaminaRegenDelayAfterStaggerSeconds ) );
 	}
 
 	/// <summary>
@@ -590,6 +598,7 @@ public partial class PlayerCombat
 
 			_lastHardStaggerAtSandbox = now;
 			HostApplyDefenseWindows( stagger, 0f, stagger );
+			HostHoldStaminaRegenAfterStagger( stagger );
 			return;
 		}
 
