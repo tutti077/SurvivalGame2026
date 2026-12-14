@@ -640,7 +640,7 @@ def write_prefab(name, family, section_models, grounded, links, piece_models):
 	rel = f"{PREFAB_DIR}/{name}.prefab"
 	mine = {
 		"__type": "Survival.MineableRock", "__guid": guid(rel, "mineable"), "__enabled": True, "Flags": 0,
-		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True, "PersistBreaks": family == "spire",
+		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True,
 		"GroundedSections": grounded, "SectionLinks": links,
 		"StoneResourceId": "resource_stone", "StoneMin": t["StoneMin"], "StoneMax": t["StoneMax"],
 		"CollapseStoneMin": t["CollapseStoneMin"], "CollapseStoneMax": t["CollapseStoneMax"],

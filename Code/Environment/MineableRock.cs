@@ -37,10 +37,6 @@ public sealed class MineableRock : Component
 	[Property, Group( "Mining" ), Title( "Require Pickaxe" ), Description( "Only a tool with the Mine action hits it." )]
 	public bool RequireMineTool { get; set; } = true;
 
-	/// <summary>Spires (Mark 2026-11-24: "gone forever"): every break is written to the world save (<see cref="MinedRockSave"/>), so a mined section never comes back.</summary>
-	[Property, Group( "Mining" ), Title( "Breaks Persist In The World Save" ), Description( "Mined sections stay gone across sessions; a rock mined away completely leaves the far view too." )]
-	public bool PersistBreaks { get; set; }
-
 	[Property, Group( "Sections" ), Title( "Grounded Sections" ), Description( "Section indices that stand on the ground (never collapse while unbroken)." )]
 	public List<int> GroundedSections { get; set; } = [0];
 
@@ -207,8 +203,6 @@ public sealed class MineableRock : Component
 
 		ApplyBroken( mask, true, s => s == index ? Roll( StoneMin, StoneMax ) : Roll( CollapseStoneMin, CollapseStoneMax ), miner );
 		Broadcast( mask );
-		if ( PersistBreaks && Components.Get<WorldScatterIdentity>( FindMode.EverythingInSelfAndAncestors ) is { StableKey: { Length: > 0 } key } )
-			MinedRockSave.HostRecord( key, BrokenMask, IsFullyBroken );
 		if ( any )
 			BuildStructuralIntegrity.HostOnWorldAnchorChanged( Scene, goneBounds );
 		return true;

@@ -28,6 +28,8 @@ public static class GameSceneLoader
 			return false;
 		}
 
+		// Leaving a world (quit to menu, another save): the host saves it while every part is still running
+		WorldSave.HostSaveNow( $"leaving for {scenePath}" );
 		return Sandbox.Game.ChangeScene( options );
 	}
 }

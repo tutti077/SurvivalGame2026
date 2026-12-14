@@ -169,6 +169,13 @@ public sealed class EnvironmentDayNightCycle : Component
 		var startCycle01 = (StartHour - 6f) / 24f;
 		CycleTimeSeconds = _cycleLength * (startCycle01 - MathF.Floor( startCycle01 ));
 		LoadDayNumberFromWorldSave();
+		// The world save's day and time of day, when the world load read it before this cycle started (WorldClockSave)
+		if ( IsSleepAuthority && WorldClockSave.TryTakeClock( out var savedDay, out var savedCycle01 ) )
+		{
+			if ( savedDay is { } day )
+				DayNumber = WorldSaveIO.NormalizeDayNumber( day );
+			CycleTimeSeconds = _cycleLength * Math.Clamp( savedCycle01, 0f, 0.9999f );
+		}
 		EvaluatePhase( out var startPhase, out _, out _, out _ );
 		Phase = startPhase;
 		_previousPhase = startPhase;
@@ -346,6 +353,42 @@ public sealed class EnvironmentDayNightCycle : Component
 
 		hours = ( cycle.DayNumber - 1 ) * 24.0 + cycle.CycleTimeSeconds / cycle._cycleLength * 24.0;
 		return true;
+	}
+
+	/// <summary>World save (<see cref="WorldClockSave"/>): the calendar day and the time of day, 0-1 of the cycle from 06:00.</summary>
+	public static bool TryGetSaveClock( out int dayNumber, out float cycle01 )
+	{
+		var cycle = FindActive();
+		dayNumber = 1;
+		cycle01 = 0f;
+		if ( cycle is null || !cycle._calendarReady || cycle._cycleLength <= 0.01f )
+			return false;
+
+		dayNumber = WorldSaveIO.NormalizeDayNumber( cycle.DayNumber );
+		cycle01 = cycle.Cycle01;
+		return true;
+	}
+
+	/// <summary>
+	/// World load (<see cref="WorldClockSave"/>), host: a cycle that already started takes the saved day and time of day now
+	/// (one that has not started takes it in OnStart). The phase is set with it, so the jump does not count as a dawn.
+	/// </summary>
+	public static void HostTakeSavedClock()
+	{
+		var cycle = FindActive();
+		if ( cycle is null || !cycle._calendarReady || !IsSleepAuthority )
+			return;
+		if ( !WorldClockSave.TryTakeClock( out var savedDay, out var savedCycle01 ) )
+			return;
+
+		if ( savedDay is { } day )
+			cycle.DayNumber = WorldSaveIO.NormalizeDayNumber( day );
+		cycle.RecalculateCycleLength();
+		cycle.CycleTimeSeconds = cycle._cycleLength * Math.Clamp( savedCycle01, 0f, 0.9999f );
+		cycle.EvaluatePhase( out var phase, out _, out _, out _ );
+		cycle.Phase = phase;
+		cycle._previousPhase = phase;
+		cycle.ApplyVisuals( force: true );
 	}
 
 	static EnvironmentDayNightCycle FindActive()

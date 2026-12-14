@@ -15,6 +15,10 @@ out we can record it for the future instead of you having to check on it").
 
 ---
 
+## [save]
+
+- [save] - World save load order: `TerrainWorldManager.BeginWorldLoad` (in the manager's OnStart) can run before or after the day cycle's OnStart and the weather / wind OnEnabled, so a saved sky value must be pushed to a component that already runs and pulled by one that starts later, and taken once (`WorldClockSave`). A save from OnDestroy can find those components already gone, so it falls back to the last saved values. Untested in the editor yet. (2026-12-14)
+
 ## [model]
 
 - [model] - Far tree cards baked from the tree's own LOD3 mesh beat hand-drawn cards for the LOD pop: each variant gets

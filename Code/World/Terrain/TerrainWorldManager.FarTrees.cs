@@ -522,7 +522,7 @@ public sealed partial class TerrainWorldManager
 		var groups = new Dictionary<Model, List<Transform>>();
 		foreach ( var tree in trees )
 		{
-			// A spire mined away is gone from the far view too (MinedRockSave)
+			// A rock mined away is gone from the far view too (and stays gone: WorldScatterSave)
 			if ( WorldScatterIdentity.IsGone( tree.StableKey ) )
 				continue;
 

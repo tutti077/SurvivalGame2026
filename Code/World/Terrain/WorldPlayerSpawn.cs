@@ -96,6 +96,22 @@ public sealed class WorldPlayerSpawn : Component
 		Spawn( _manager );
 	}
 
+	/// <summary>World save (<see cref="WorldSave.HostSaveNow"/>: autosave, quit to desktop): write where the local pawn stands now.</summary>
+	public static void SaveLocalPositionNow()
+	{
+		var scene = Sandbox.Game.ActiveScene;
+		if ( scene is null || !scene.IsValid() )
+			return;
+
+		foreach ( var spawn in scene.GetAllComponents<WorldPlayerSpawn>() )
+		{
+			if ( spawn is null || !spawn.IsValid() || !spawn._spawned )
+				continue;
+			spawn.TrackPawn();
+			spawn.SavePosition( force: true );
+		}
+	}
+
 	/// <summary>Scene ends (quit to menu, load another save): write where the pawn stands.</summary>
 	protected override void OnDestroy()
 	{
