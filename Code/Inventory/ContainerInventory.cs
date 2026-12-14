@@ -522,7 +522,11 @@ public sealed class ContainerInventory : Component
 	public InventorySlot[] HostCopySlots()
 	{
 		EnsureSlotArray();
-		return (InventorySlot[])_slots.Clone();
+		// Copied by hand: Array.Clone is not on the s&box whitelist.
+		var copy = new InventorySlot[_slots.Length];
+		for ( var i = 0; i < _slots.Length; i++ )
+			copy[i] = _slots[i];
+		return copy;
 	}
 
 	/// <summary>World load (<see cref="WorldBaseSave"/>), host: the slots as they were saved; anything past the slot count is dropped.</summary>
