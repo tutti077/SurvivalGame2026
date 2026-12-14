@@ -17,8 +17,8 @@
       ]
     },
     {
-      "id": "hub_grapple_bars",
-      "displayName": "Grapple Bars",
+      "id": "hub_jungle_gym",
+      "displayName": "Jungle Gym",
       "checkpointOrders": [
         10,
         11,

@@ -847,7 +847,7 @@ the far hall into sky colour) and no water reads as overhead (`CameraWaterDepthM
 torch from a lake above); later the same prefab moves onto company
 servers (only `HubStore` and the spawn path change). Every hub record is keyed by Steam ID.
 
-- **Assets** from `Tools/hub/generate_hub.py` (run it, never hand-edit the outputs): `prefabs/hub/hub.prefab` (~960
+- **Assets** from `Tools/hub/generate_hub.py` (run it, never hand-edit the outputs): `prefabs/hub/hub.prefab` (~1050
   dev boxes + build-kit wall models, every one a static `BoxCollider`), the buildable `prefabs/build/hub_portal.prefab`
   (the ring gate, below), `materials/hub/*`, `models/hub/barrel/` and `models/hub/hub_portal_gate_v1/`. Authored in metres,
   converted once on write. Surfaces use `shaders/hub_surface.shader` (box UVs stretch with scale, so it projects the texture on the world
@@ -857,7 +857,9 @@ servers (only `HubStore` and the spawn path change). Every hub record is keyed b
   lines into moire — plus `TextureGlow` emission); `hub_glass.shader` is the alpha-blended
   window (the engine glass needs a framebuffer copy offscreen captures lack); `hub_screen.shader` shows the feed.
   Only the hall is black + neon (10 m tiles, no lamps — lamps washed the panels grey); the coliseum is pale stone / dark
-  metal / warm light strips (futuristic Roman), the trial cube is plain grey grid (Mark: "doesn't really matter for now").
+  metal / warm light strips (futuristic Roman), the trial cube is plain grey grid (Mark: "doesn't really matter for now") round a jungle gym of
+  playground-yellow painted steel bars (`hub_trial_bar`: grained, chipped, dim paint glow, no lines - a line in a
+  world-projected tile runs the whole length of any thin bar that lands on it).
   Building floors sit 5 cm above the hall floor (`FLOOR_LIFT`; coplanar floors z-fought).
 - **Layout** (Mark 2026-11-10, second pass: "MASSIVE wide open space but fully enclosed"; metres, fountain at the
   origin, +Y north; `HALL` / `COL_C` / `CUBE` in the generator): one enclosed 1000 x 1000 m tron hall
@@ -866,9 +868,17 @@ servers (only `HubStore` and the spawn path change). Every hub record is keyed b
   28 m three-storey arcade facade on three sides, a bare floor (the match cover is a layout, below), team spawns at `x ±65`, three
   barrel piles, six high floodlights. Lobby against its south side (120 x 20 m, 12 m tall): hall with the fish-tank window
   and the arena kiosk, bar wing west (16 x 9 m screen, bookie, benches, commend button), games wing east (stratagem
-  cabinet). Trial cube 500 x 500 m (`x -600..-100, y -400..100`, 100 m walls, open top): start platform by the east wall,
-  a straight line of grapple bars (every 3 m, 30 m up, on hangers from a top beam) ~470 m west to the end platform,
-  rings 10-15 spread along it; the queue building is on the cube's east face, door toward the fountain.
+  cabinet). Trial cube 500 x 450 m (`x -600..-100, y -375..75`, 125 m walls, open top; 2.5x the jungle gym's area). The
+  course is a jungle gym (Mark 2026-12-14: "time trial arena = tiny monkey bars ... for now use the jungle gym, clean it
+  up, better texture; layouts later"), testscene1's `JungleGymParent` rebuilt clean by the generator (`GYM_*`): 0.625 m
+  bars on a 25 m lattice, 19 x 9 nodes (450 x 200 m, centred in the cube), bar levels at 25 / 50 / 75 / 100 m, a post from
+  the floor at every node, one continuous box per lattice line (283 boxes, every one a static `BoxCollider`, the
+  `JungleGym` node tagged `grapple`). testscene1's own gym is the reference and stays as it is (1729 25 m boxes, x / y
+  bars centred on the nodes, two misplaced posts). Start platform between the gym and the east wall, end platform
+  between it and the west wall, both 35.5 m up on the route line (`y -137.5`, the cell row just north of the gym's middle;
+  `z 37.5`, between the 25 m and 50 m levels): ring 10 off the start platform, 11-14 every 100 m inside the gym (cell
+  centres), 15 off the end platform; exit pads on the end platform and on the floor by the start column. The queue
+  building is on the cube's east face, door toward the fountain.
 - **Sun indoors**: the sun's shadow cascades do not take the 1000 m roof, so it lit a hard disc of floor round the
   camera. `HubWorld.OnPreRender` zeroes the sun / moon direct light and shadows for any frame whose camera is inside the
   hub (the day/night cycle sets them again every update; ambient fill stays). Nothing changes for players in the world.
@@ -930,7 +940,7 @@ servers (only `HubStore` and the spawn path change). Every hub record is keyed b
 - **Grapple loan**: the trial cube needs a grapple, so `TimeTrialSession.LendGrapple` (on in the hub) sets
   `PlayerMovement.EventGrappleLoan` for racers from countdown to reset; with an empty Grapple slot the pawn grapples with
   `LoanGrappleResourceId` (`basic_hook`). Nothing enters the inventory. The trial menu lists only races whose rings exist
-  in the scene (`TimeTrialCheckpoint.HasRoute`); the hub race is `hub_grapple_bars` (orders 10-15).
+  in the scene (`TimeTrialCheckpoint.HasRoute`); the hub race is `hub_jungle_gym` ("Jungle Gym", orders 10-15).
 - **Store** (`HubStore`, the company-database stand-in): `FileSystem.Data/2Tgames/hub/players/<steamid>.json` — tokens
   (100 free per UTC day on hub entry), arena fights / wins, stratagem best; cached, written through. Synced to the pawn
   as `PlayerInventoryInteraction.HubTokens` / `HubStratagemBest`.
