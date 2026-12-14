@@ -61,7 +61,18 @@ public sealed class ContainerInventory : Component
 
 	InventorySlot[] _slots = Array.Empty<InventorySlot>();
 	InventorySlot[] _supplyStock = Array.Empty<InventorySlot>();
-	int _lastSeenContentsVersion = -1;
+	/// <summary>Client: the newest <see cref="ContentsVersion"/> whose contents arrived (carried in the broadcast itself).</summary>
+	int _lastAppliedContentsVersion = -1;
+
+	/// <summary>Client: when the synced <see cref="ContentsVersion"/> first ran ahead of the contents we hold (-1 = it is not ahead).</summary>
+	double _versionAheadSince = -1;
+
+	/// <summary>
+	/// Client: how long the synced version may run ahead of the contents before we ask the host again. The version and the
+	/// contents travel separately ([Sync] vs a reliable RPC), so either can land first; asking at once, as before, made
+	/// every push trigger another push whenever the RPC won the race.
+	/// </summary>
+	const double ContentsResyncGraceSeconds = 1.0;
 
 	public bool HasHostAuthority =>
 		GameObject.Network is not { Active: true } || Networking.IsHost;
@@ -70,7 +81,6 @@ public sealed class ContainerInventory : Component
 	{
 		base.OnStart();
 		EnsureSlotArray();
-		_lastSeenContentsVersion = ContentsVersion;
 
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			RpcHostRequestContentsSync();
@@ -82,10 +92,22 @@ public sealed class ContainerInventory : Component
 		if ( Networking.IsHost || GameObject.Network is not { Active: true } )
 			return;
 
-		if ( ContentsVersion == _lastSeenContentsVersion )
+		if ( ContentsVersion <= _lastAppliedContentsVersion )
+		{
+			_versionAheadSince = -1;
+			return;
+		}
+
+		// The host changed the contents: the broadcast is normally already on its way, so only ask again if it never came
+		if ( _versionAheadSince < 0 )
+		{
+			_versionAheadSince = RealTime.Now;
+			return;
+		}
+		if ( RealTime.Now - _versionAheadSince < ContentsResyncGraceSeconds )
 			return;
 
-		_lastSeenContentsVersion = ContentsVersion;
+		_versionAheadSince = RealTime.Now;
 		RpcHostRequestContentsSync();
 	}
 
@@ -569,12 +591,16 @@ public sealed class ContainerInventory : Component
 		}
 
 		ContentsVersion++;
-		RpcBroadcastContents( ids, counts, wears, crafters, tiers, DisplayName ?? string.Empty, TakeOnly, SlotCount, Columns );
+		RpcBroadcastContents( ids, counts, wears, crafters, tiers, DisplayName ?? string.Empty, TakeOnly, SlotCount, Columns, ContentsVersion );
 	}
 
-	void ApplyNetworkedContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns )
+	void ApplyNetworkedContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns, int version )
 	{
 		if ( ids is null || counts is null )
+			return;
+
+		// An older broadcast that arrives late must not put back items taken since (reliable RPCs keep order, but be safe)
+		if ( version < _lastAppliedContentsVersion )
 			return;
 
 		SlotCount = Math.Max( 1, slotCount );
@@ -599,7 +625,8 @@ public sealed class ContainerInventory : Component
 		for ( var i = n; i < _slots.Length; i++ )
 			_slots[i] = InventorySlot.Empty;
 
-		_lastSeenContentsVersion = ContentsVersion;
+		_lastAppliedContentsVersion = version;
+		_versionAheadSince = -1;
 		ContentsChanged?.Invoke();
 	}
 
@@ -616,12 +643,12 @@ public sealed class ContainerInventory : Component
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
-	void RpcBroadcastContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns )
+	void RpcBroadcastContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns, int version )
 	{
 		if ( Networking.IsHost )
 			return;
 
-		ApplyNetworkedContents( ids, counts, wears, crafters, tiers, displayName, takeOnly, slotCount, columns );
+		ApplyNetworkedContents( ids, counts, wears, crafters, tiers, displayName, takeOnly, slotCount, columns, version );
 	}
 
 	[Rpc.Host]
