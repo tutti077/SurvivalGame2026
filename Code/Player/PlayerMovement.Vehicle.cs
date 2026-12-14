@@ -182,13 +182,17 @@ public sealed partial class PlayerMovement
 		// own host-owned network object again, stay on foot rather than zeroing LocalPosition against the scene,
 		// which put the pawn at the world origin = spawn (T-025).
 		var rootRotationOnFoot = GameObject.WorldRotation;
-		GameObject.SetParent( seatGo, false );
-		if ( GameObject.Parent != seatGo )
+		// A stands seat has no seat object (the root is pinned to a point), so there is nothing to parent to.
+		if ( seatGo is not null )
 		{
-			if ( _seatParentRefusedFor != vehicleId )
-				Log.Warning( $"[Vehicle] {GameObject.Name}: could not parent to seat '{seatGo.Name}' (network mode {seatGo.NetworkMode}, own network object {seatGo.IsNetworkRoot}) - staying on foot." );
-			_seatParentRefusedFor = vehicleId;
-			return;
+			GameObject.SetParent( seatGo, false );
+			if ( GameObject.Parent != seatGo )
+			{
+				if ( _seatParentRefusedFor != vehicleId )
+					Log.Warning( $"[Vehicle] {GameObject.Name}: could not parent to seat '{seatGo.Name}' (network mode {seatGo.NetworkMode}, own network object {seatGo.IsNetworkRoot}) - staying on foot." );
+				_seatParentRefusedFor = vehicleId;
+				return;
+			}
 		}
 
 		_seatParentRefusedFor = Guid.Empty;

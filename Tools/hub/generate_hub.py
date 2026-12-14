@@ -774,9 +774,11 @@ def build_hub(m, barrel):
 def build_stands(col, m, X, PH, TIERS, TD, TR, fy0, fy1, cy):
 	"""The coliseum stands' furniture and seating (Mark 2026-12-14: spectators sit during a match, Space / E gets them up,
 	no roaming the arena area, no way onto the fight floor):
-	  benches   0.45 m tall, 0.45 m deep, 0.45 m in front of each riser, broken at the aisles
+	  benches   0.45 m tall, 0.45 m deep, 1 m back from the tier's front edge, broken at the aisles. Not against the
+	            riser behind: 0.9 m from it the third-person camera had 0.7 m of room and sat inside the sitter's head
+	            (Mark 2026-12-14); from here it has about 2 m. The way along a tier is behind the bench.
 	  aisles    stairs up every tier but the top: west / east at the floor's mid line, north at x = +-35; eight 0.3125 m
-	            rises over the back 2 m of the tier, so the front metre stays a walkway past them
+	            rises over the back 2 m of the tier; the bench is broken there, so the front metre is the way past them
 	  barrier   an invisible wall along the stands' front edge (x = +-76, y = 321) from the podium top to 32 m: nobody
 	            drops onto the floor from the stands, and no fighter climbs into them
 	  seating   one ArenaStandRow per tier per side (its box is the spectator zone, its seats points on the bench line)
@@ -784,7 +786,7 @@ def build_stands(col, m, X, PH, TIERS, TD, TR, fy0, fy1, cy):
 	Returns the ArenaStands component (its Session is wired by the caller)."""
 	stands = Node("Stands", parent=col)
 	furniture = Node("Furniture", parent=stands)
-	bench_front, bench_depth, bench_h = 2.1, 0.45, 0.45   # depth from the tier front, size
+	bench_front, bench_depth, bench_h = 1.0, 0.45, 0.45   # depth from the tier front, size
 	aisle_w, step_from, rises = 1.6, 1.0, 8
 	step_run = (TD - step_from) / rises
 	n_aisles = (-35.0, 35.0)
@@ -812,7 +814,7 @@ def build_stands(col, m, X, PH, TIERS, TD, TR, fy0, fy1, cy):
 
 	seat_root = Node("ArenaStands", parent=stands)
 	stands_comp = seat_root.comp("Survival.ArenaStands", Session=None, SeatDelaySeconds=4.0, StandUpGraceSeconds=10.0,
-								 StandUpStepMeters=0.9, TickSeconds=0.5, LogStands=True)
+								 StandUpStepMeters=0.55, TickSeconds=0.5, LogStands=True)
 	for name, t, (a0, a1), front, sign, axis, aisles in rows:
 		top = tier_top(t)
 		has_stairs = t < TIERS - 1

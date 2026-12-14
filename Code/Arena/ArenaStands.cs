@@ -33,9 +33,10 @@ public sealed class ArenaStands : Component
 	[Property, Range( 0f, 60f )]
 	public float StandUpGraceSeconds { get; set; } = 10f;
 
-	/// <summary>How far in front of the seat (toward the arena) the feet go on getting up.</summary>
+	/// <summary>How far in front of the seat (toward the arena) the feet go on getting up: clear of the bench behind, and
+	/// short of the tier's front edge (the bench line is 1 m back from it).</summary>
 	[Property, Title( "Stand Up Step (m)" ), Range( 0.3f, 3f )]
-	public float StandUpStepMeters { get; set; } = 0.9f;
+	public float StandUpStepMeters { get; set; } = 0.55f;
 
 	[Property, Range( 0.1f, 2f )]
 	public float TickSeconds { get; set; } = 0.5f;

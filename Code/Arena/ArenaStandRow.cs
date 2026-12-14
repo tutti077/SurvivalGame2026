@@ -25,7 +25,7 @@ public sealed class ArenaStandRow : Component
 
 	/// <summary>Local X of the seat points (the pawn's root, feet on the tier; the chair sit puts the pelvis on the bench behind).</summary>
 	[Property, Title( "Seat Offset X (m)" ), Range( -5f, 5f )]
-	public float SeatOffsetMeters { get; set; } = -0.6f;
+	public float SeatOffsetMeters { get; set; } = 0.5f;
 
 	/// <summary>Local Y of each aisle (the stair runs); no seat within half an aisle width + half a seat of one.</summary>
 	[Property, Title( "Aisles Along (m)" )]
