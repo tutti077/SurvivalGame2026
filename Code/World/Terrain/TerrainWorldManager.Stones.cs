@@ -7,7 +7,7 @@ namespace Survival;
 /// <summary>
 /// Clover Hills stone (Mark 2026-11-02: "I dont see any stone spires in the terraintest, they should spawn throughout all of
 /// clover hills, primarily in those clearings that we make (not mushed between trees etc). Also our other stone models are
-/// missing as well!"; 2026-11: mineable rocks, sectioned spires and boulders). Three layers, all
+/// missing as well!"; 2026-11: mineable rocks, sectioned spires and boulders; 2026-12-14: spires removed, row 235). Two layers, all
 /// <see cref="TerrainVegetationScatter.PropClusterOptions"/> on the deterministic cluster grid (one cell per 64 m chunk at most),
 /// all switched by **Vegetation - Clover — Scatter Rocks**:
 ///
@@ -15,7 +15,6 @@ namespace Survival;
 /// |-----------------|-------------------------------------------|-------|--------|-------------|-------------------------------|---------------------|
 /// | stones          | pebble1–3 + rockpickup1 (hand harvest), rock_break1–4_v1 (pickaxe, 0.9–1.5 m) | Rock Cluster Spacing (50 m) | Rock Cluster Chance (0.7) | 2–5 | anywhere (prop range) | ~170 clusters, ~300 breakable rocks (half the members) |
 /// | boulders        | rock_boulder1–3_v1 (~3 m, 4–6 sections)   | 64 m  | 0.12   | 1–2         | anywhere, 3.5 m off trunks    | 29.7 clusters       |
-/// | stone spires    | rock_spire1–3_v3 (29–40 m authored, ×1.15 → 33–46 m, ~10 wedge chunks) | 64 m | 0.30 | 1          | clearings only (12 m disc)    | ~25 (≈ one / 200 m) |
 ///
 /// (Cluster counts measured with <c>world_find</c> over the 21.4 km² of Clover Hills within 4 km of spawn, seed 1337.)
 ///
@@ -98,7 +97,7 @@ public sealed partial class TerrainWorldManager
 		return result;
 	}
 
-	/// <summary>Boulders and stone spires (the table above).</summary>
+	/// <summary>Boulders (the table above). The stone spires were removed 2026-12-14.</summary>
 	TerrainVegetationScatter.PropClusterOptions[] BuildStoneClusters() =>
 	[
 		new TerrainVegetationScatter.PropClusterOptions
@@ -128,41 +127,7 @@ public sealed partial class TerrainWorldManager
 			FootprintRadiusMeters = 1.2f,
 			SinkMeters = 0.15f,
 		},
-		new TerrainVegetationScatter.PropClusterOptions
-		{
-			Enabled = VegetationCloverRocksEnabled,
-			BiomeId = TerrainPreviewBiomeId.CloverHills,
-			Prefabs =
-			[
-				CloverRockFolder + "rock_spire1_v3.prefab",
-				CloverRockFolder + "rock_spire2_v3.prefab",
-				CloverRockFolder + "rock_spire3_v3.prefab",
-			],
-			Prefab = CloverRockFolder + "rock_spire1_v3.prefab",
-			InstancePrefix = "veg_spire",
-			KindLabel = "spire",
-			NoiseSeedSalt = 8300,
-			ClusterSpacingMeters = 64f,
-			ClusterChance01 = 0.3f,
-			ClusterSizeMin = 1,
-			ClusterSizeMax = 1,
-			ClusterRadiusMeters = 0.25f,
-			// 15 % thicker and longer than the authored needles (Mark 2026-11-03); footprint and sink follow the scale
-			ScaleMin = 0.85f * 1.15f,
-			ScaleMax = 1.15f * 1.15f,
-			MaxPerChunk = 1,
-			WithTrees = true,
-			ClearingRadiusMeters = 16f,
-			FootprintRadiusMeters = 4.5f,
-			SinkMeters = 1f,
-			// Twice as wide (height unchanged) and only a little variation in angle, some straight up (Mark 2026-11-04: "some
-			// of the spires should be straight up … still far too skinny, make them 2x as thick and dont angle them as much")
-			ThicknessMul = 2f,
-			LeanUprightChance01 = 0.4f,
-			LeanMinDegrees = 5f,
-			LeanMaxDegrees = 15f,
-			// Seen as far as the trees: past Tree Objects Range the far ring draws rock_spireN_v3_far.vmdl (Mark 2026-11-03)
-			FarRing = true,
-		},
+		// The stone spires (rock_spire1-3_v3) are gone from Clover Hills (Mark, sheet row 235: "Remove stone spires altogether";
+		// confirmed 2026-12-14). Their prefabs and models stay in the project; nothing scatters them.
 	];
 }

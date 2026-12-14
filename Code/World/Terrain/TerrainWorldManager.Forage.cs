@@ -14,15 +14,15 @@ namespace Survival;
 ///
 /// | kind            | spacing | chance | per cluster | clusters / km² |
 /// |-----------------|---------|--------|-------------|----------------|
-/// | wild wheat      | 90 m    | 0.025  | 3–6 tufts   | ~6             |
+/// | wild wheat      | 90 m    | 0.10   | 3–6 tufts   | ~24 (4x, 2026-12-14) |
 /// | night crawlers  | 110 m   | 0.40   | 2–4 casts   | ~33            |
 /// | daisies         | 35 m    | 0.60   | 1–3         | ~490           |
-/// | blueberry bush  | 150 m   | 0.40   | 1–2         | ~18            |
-/// | leafy bush      | 32 m    | 0.60   | 1–3         | ~586 (≈ 1,170 bushes) |
+/// | blueberry bush  | 37 m    | 0.40   | 1–2         | ~290 (3x the old one per chunk, 2026-12-14) |
+/// | leafy bush      | 22.6 m  | 0.60   | 1–3         | ~1,170 (≈ 2,340 bushes; 2x, 2026-12-14) |
 /// | red mushrooms   | 60 m    | 0.50   | 1–3         | ~139           |
 ///
-/// Note the cell never exceeds a chunk: <c>ClusterCell</c> clamps every spacing to the 64 m chunk, so the 90 / 110 /
-/// 150 m rows above really roll one cell per chunk (the column on the right is chance / 64²; wheat measured 122 / km² at the old 0.5 chance on seed 1337, see AGENTS.md
+/// Note the cell never exceeds a chunk: <c>ClusterCell</c> clamps every spacing to the 64 m chunk, so the 90 / 110 m
+/// rows above really roll one cell per chunk (the column on the right is chance / 64²; wheat measured 122 / km² at the old 0.5 chance on seed 1337, see AGENTS.md
 /// *Forage*; Mark 2026-11-02 then cut it to 5 % - "too many wheat seeds everywhere" - so ~6 / km², one bed per ~400 m).
 ///
 /// Every wild-wheat cluster stands on its own bed of dark tilled soil (Mark 2026-11-02: "can you make the wheat spawn on
@@ -131,19 +131,23 @@ public sealed partial class TerrainWorldManager
 
 		TerrainVegetationScatter.PropClusterOptions[] clusters =
 		[
-			Make( "wheat", ["wheat_wild1_v2", "wheat_wild2_v2", "wheat_wild3_v2"], 9300, 90f, 0.025f, 3, 6, 1.5f ),
+			// More forage (sheet row 194 "Increase the number of bushes ... including blueberry bushes and wheat"; Mark 2026-12-14
+			// said yes to wild wheat 4x, blueberry 3x, leafy bushes 2x): wheat by chance (0.025 -> 0.1 per 90 m cell), blueberry and
+			// leafy bushes by a tighter cell since their chances would pass 1: blueberry rolled one 64 m cell per chunk (ClusterCell
+			// clamps its 150 m), now a 37 m cell (64 / sqrt 3); leafy 32 m -> 22.6 m (/ sqrt 2).
+			Make( "wheat", ["wheat_wild1_v2", "wheat_wild2_v2", "wheat_wild3_v2"], 9300, 90f, 0.1f, 3, 6, 1.5f ),
 			Make( "nightcrawler", ["nightcrawler1_v2", "nightcrawler2_v2"], 9400, 110f, 0.4f, 2, 4, 1.2f ),
 			// Daisies stand about 5x life size (0.7 - 0.95 m) so they read from a distance (Mark 2026-11-19: "so small i could
 			// step on them and not know it"). The mushrooms went to 0.7 - 1.1 m (Mark 2026-11-24: "too small"), then back down the
 			// same day to the hand-harvest stone's size, 0.38 - 0.48 m across and 0.27 - 0.34 m tall (Mark: "enormous ... scale
 			// them down to be like the little harvestable rock size"; the stone is 0.36 - 0.5 m long). data/item_world_models.json "scales" holds the middle of each range: an inventory drop's size.
 			Make( "daisy", ["daisy1", "daisy2", "daisy3"], 9500, 35f, 0.6f, 1, 3, 1.6f, scaleMin: 2f, scaleMax: 2.4f ),
-			Make( "blueberry", ["blueberry_bush1", "blueberry_bush2"], 9700, 150f, 0.4f, 1, 2, 2f ),
+			Make( "blueberry", ["blueberry_bush1", "blueberry_bush2"], 9700, 37f, 0.4f, 1, 2, 2f ),
 			// Leafy bushes (Mark 2026-11-19): plain green shrubs, waist to shoulder high; hand harvest gives plant fiber.
 			// Spread through the whole biome since 2026-11-23 (Mark: "add those randomly throughout the biome? Its empty at
 			// the moment" - the first pass was one clump of 3-6 per ~108 m): a 32 m cell, 0.6, 1-3 bushes across a 3 m disc,
 			// so a small group every ~40 m. Scale kept near 1 so the 128 texels / m leaf cards stay at that density.
-			Make( "bush", ["leafy_bush1_v1", "leafy_bush2_v1", "leafy_bush3_v1", "leafy_bush4_v1", "leafy_bush5_v1"], 9650, 32f, 0.6f, 1, 3, 3f, scaleMin: 0.95f, scaleMax: 1.05f )
+			Make( "bush", ["leafy_bush1_v1", "leafy_bush2_v1", "leafy_bush3_v1", "leafy_bush4_v1", "leafy_bush5_v1"], 9650, 22.6f, 0.6f, 1, 3, 3f, scaleMin: 0.95f, scaleMax: 1.05f )
 				with { TrunkClearanceMeters = 1.5f },
 			Make( "mushroom", ["mushroom_red1", "mushroom_red2", "mushroom_red3"], 9800, 60f, 0.5f, 1, 3, 1.6f, scaleMin: 1.0f, scaleMax: 1.25f ),
 			// Ground bird nests (prompt 28): one per cell.
