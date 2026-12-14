@@ -72,6 +72,17 @@ public sealed partial class WorldPlayerSpawn : Component
 		public bool HasLanding;
 		public Vector3 LandingPos;
 		public float LandingYaw;
+		/// <summary>Their saved character, read when they arrived (null = none yet: a fresh character); put on the pawn once (WorldPlayerSpawn.Character.cs).</summary>
+		public PlayerCharacterState Character;
+		/// <summary>Their character file is there but unreadable: never written over this session.</summary>
+		public bool CharacterUnreadable;
+		/// <summary>The saved character is on the pawn (or there was none): from now on the pawn is what gets saved.</summary>
+		public bool CharacterApplied;
+		/// <summary>The spawn's character step ran (applied, and a joiner told).</summary>
+		public bool CharacterSettled;
+		/// <summary>The pawn's character at the last capture (every position-save tick and every save): what a leave or the scene end writes once the pawn is gone.</summary>
+		public PlayerCharacterState CharacterLive;
+		public RealTimeSince SinceSpawn;
 	}
 
 	/// <summary>Host / offline: every player, by connection id (<see cref="Guid.Empty"/> offline).</summary>
@@ -203,6 +214,7 @@ public sealed partial class WorldPlayerSpawn : Component
 		if ( !IsAuthority )
 		{
 			ClientTickJoin( _manager );
+			ClientTickCharacter();
 			return;
 		}
 
@@ -216,13 +228,19 @@ public sealed partial class WorldPlayerSpawn : Component
 		}
 
 		foreach ( var player in _players.Values )
+		{
 			TrackPawn( player );
+			TickApplyCharacter( player );
+		}
 
 		if ( _nextSave <= 0f )
 		{
 			_nextSave = SaveIntervalSeconds;
 			foreach ( var player in _players.Values )
+			{
 				SavePosition( player, force: false );
+				CaptureCharacter( player );
+			}
 		}
 
 		if ( Networking.IsActive && _nextLeaveCheck <= 0f )
@@ -232,8 +250,8 @@ public sealed partial class WorldPlayerSpawn : Component
 		}
 	}
 
-	/// <summary>World save (<see cref="WorldSave.HostSaveNow"/>: autosave, quit to desktop): write where every player stands now.</summary>
-	public static void SaveAllPositionsNow()
+	/// <summary>World save (<see cref="WorldSave.HostSaveNow"/>: autosave, Save, quit): write where every player stands and every player's character, now.</summary>
+	public static void SaveAllPlayersNow()
 	{
 		var spawn = Current;
 		if ( spawn is null || !spawn.IsValid() || !IsAuthority )
@@ -243,17 +261,23 @@ public sealed partial class WorldPlayerSpawn : Component
 		{
 			spawn.TrackPawn( player );
 			spawn.SavePosition( player, force: true );
+			spawn.SaveCharacter( player, capture: true );
 		}
 	}
 
-	/// <summary>Scene ends (quit to menu, load another save): write where every player stands.</summary>
+	/// <summary>Scene ends (quit to menu, load another save): write where every player stands and their character as last captured (the pawns may already be gone).</summary>
 	protected override void OnDestroy()
 	{
 		if ( IsAuthority )
 		{
 			foreach ( var player in _players.Values )
+			{
 				SavePosition( player, force: true );
+				SaveCharacter( player, capture: false );
+			}
 		}
+		else
+			ClientSaveOwnCharacter( "world scene closed" );
 		base.OnDestroy();
 	}
 
@@ -307,6 +331,7 @@ public sealed partial class WorldPlayerSpawn : Component
 				continue;
 
 			SavePosition( player, force: true );
+			SaveCharacter( player, capture: true );
 			_leftScratch.Add( id );
 			Log.Info( $"[WorldPlayerSpawn] '{player.Key}' left '{_manager?.WorldName}'{(player.HasLive ? $", last at {player.LivePos}" : "")}." );
 		}
@@ -331,6 +356,7 @@ public sealed partial class WorldPlayerSpawn : Component
 		};
 		_players[local?.Id ?? Guid.Empty] = player;
 		ReadLanding( player );
+		LoadCharacter( player );
 		SpawnPawn( manager, player );
 		manager.InvalidateMinimapHostCache();
 	}
@@ -395,7 +421,11 @@ public sealed partial class WorldPlayerSpawn : Component
 			Log.Warning( $"[WorldPlayerSpawn] NetworkSpawn failed for '{instance.Name}'." );
 
 		player.Pawn = instance;
+		player.SinceSpawn = 0f;
 		player.LastSavedPos = at;
+		// Their bed in this world (a claim kept by the world save, or made before a reconnect) is theirs again.
+		if ( player.Persist )
+			BuildBed.HostRebindClaims( player.Key, instance );
 		_arrivals[instance.Id] = arrival;
 		_nextSave = SaveIntervalSeconds;
 		Log.Info( saved is not null

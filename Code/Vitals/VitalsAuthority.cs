@@ -408,6 +408,31 @@ public sealed class VitalsAuthority : Component
 		return true;
 	}
 
+	/// <summary>
+	/// Host: put a pawn's pools at saved values (the player's character save, when the pawn spawns), clamped to its current
+	/// caps; health never below 1, so a restore is never a death. No regen delay is armed and nothing is logged as damage.
+	/// </summary>
+	public bool HostSetPools( PlayerVitals vitals, float health, float stamina )
+	{
+		if ( !IsHostContext() || vitals is null || !vitals.GameObject.IsValid() )
+			return false;
+
+		var id = vitals.GameObject.Id;
+		if ( !_players.TryGetValue( id, out var r ) )
+		{
+			var hMax = Math.Max( 1f, vitals.CurrentHealthMax > 0f ? vitals.CurrentHealthMax : vitals.MaxHealth );
+			var sMax = Math.Max( 0f, vitals.CurrentStaminaMax > 0f ? vitals.CurrentStaminaMax : vitals.MaxStamina );
+			r = new VitalsRecord { Health = hMax, HealthMax = hMax, Stamina = sMax, StaminaMax = sMax };
+		}
+
+		r.Health = Math.Clamp( health, Math.Min( 1f, r.HealthMax ), r.HealthMax );
+		r.Stamina = Math.Clamp( stamina, 0f, r.StaminaMax );
+		_players[id] = r;
+		_vitalsByPlayerId[id] = vitals;
+		vitals.ApplyFromAuthorityAndSync( ToSnapshot( r ) );
+		return true;
+	}
+
 	static VitalsSnapshot ToSnapshot( VitalsRecord r ) =>
 		new( r.Health, r.HealthMax, r.Stamina, r.StaminaMax );
 }

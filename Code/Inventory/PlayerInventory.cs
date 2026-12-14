@@ -806,6 +806,22 @@ public sealed partial class PlayerInventory : Component
 		return changed;
 	}
 
+	/// <summary>
+	/// Host / offline: the bag as the player's saved character had it (<see cref="PlayerCharacterState"/>, when the pawn
+	/// spawns). Every slot is replaced; a remote owner is sent the result.
+	/// </summary>
+	public void HostRestoreSlots( IReadOnlyList<InventorySlot> slots )
+	{
+		if ( !HasHostAuthority )
+			return;
+
+		EnsureSlotArray();
+		for ( var i = 0; i < _slots.Length; i++ )
+			_slots[i] = slots is not null && i < slots.Count ? PlayerCharacterState.Clean( slots[i] ) : InventorySlot.Empty;
+
+		NotifyInventoryChanged();
+	}
+
 	public bool TryFindFirstEmptySlot( out int slotIndex )
 	{
 		slotIndex = -1;

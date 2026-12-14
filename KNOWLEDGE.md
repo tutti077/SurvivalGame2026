@@ -42,6 +42,14 @@ out we can record it for the future instead of you having to check on it").
   (GameSceneLoader's autosave, then OnDestroy's world.sav and WorldPlayerSpawn's position files) and would overwrite a
   restore made earlier. The file is read into memory when it is picked, because that leaving autosave can prune it. Relies on
   the old scene's OnDestroy running before the new scene's OnAwake; untested in the editor yet. (2026-12-14)
+- [save] - The player's character (`PlayerCharacterState`, `WorldPlayerSpawn.Character.cs`): four traps found reading the code.
+  (1) The player prefab's NetworkOrphaned is Destroy, so a joiner's pawn is gone by the time the host notices the leave;
+  the host captures every pawn in memory each 5 s position tick and writes that on a leave. (2) A pawn's parts register
+  and fill their own defaults on start, and an early save would write that empty pawn over the real file: nothing is
+  written for a player until the saved character was put on (0.5 s after spawn). (3) The owner's `RpcRegisterPlayerDefaults`
+  sent its base caps and a late arrival clamped a restored, fed pool to them; it now registers with the host's caps
+  (`HostRecalculatePoolMaxes`). (4) Food and status expiries are on the host's `Time.NowDouble`, which a client's clock does
+  not match, so a client's own copy leaves them out. Untested in the editor yet. (2026-12-14)
 
 ## [model]
 

@@ -353,6 +353,34 @@ public sealed class PlayerFood : Component
 		}
 	}
 
+	/// <summary>
+	/// Host / offline: the eaten foods as the player's saved character had them (when the pawn spawns): each food id with the
+	/// seconds it had left, counted from now (the clock is per session). The pool caps follow.
+	/// </summary>
+	public void HostRestoreSlots( IReadOnlyList<(string Id, float SecondsLeft)> foods )
+	{
+		if ( !HasHostAuthority )
+			return;
+
+		FoodCatalog.EnsureLoaded();
+		var slot = 0;
+		if ( foods is not null )
+		{
+			foreach ( var (id, secondsLeft) in foods )
+			{
+				if ( slot >= MaxFoodSlots )
+					break;
+				if ( string.IsNullOrWhiteSpace( id ) || secondsLeft <= 0f || !FoodCatalog.TryGet( id, out var food ) )
+					continue;
+				SetSlot( slot++, food.ResourceId, Time.NowDouble + secondsLeft );
+			}
+		}
+		for ( ; slot < MaxFoodSlots; slot++ )
+			SetSlot( slot, string.Empty, 0 );
+
+		HostRecalculateFoodCaps();
+	}
+
 	public float GetSlotRemainingSeconds( int index )
 	{
 		GetSlot( index, out var id, out var expires );

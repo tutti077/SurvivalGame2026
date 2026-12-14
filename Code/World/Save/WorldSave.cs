@@ -95,7 +95,7 @@ public static class WorldSave
 		ok &= WorldCreatureSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		var archived = WriteArchive( _worldName );
 		ok &= archived;
-		WorldPlayerSpawn.SaveAllPositionsNow();
+		WorldPlayerSpawn.SaveAllPlayersNow();
 		_lastSaveRealTime = RealTime.Now;
 		Log.Info( $"[WorldSave] saved world '{_worldName}' ({reason}){(ok ? "" : " with errors, see the warnings above")}." );
 

@@ -81,6 +81,7 @@ public sealed partial class WorldPlayerSpawn
 		_joinStart = default;
 		_joinReturning = false;
 		_joinEditsExpected = _joinEditsGot = _joinScatterExpected = _joinScatterGot = 0;
+		ClientCharacterReset();
 	}
 
 	/// <summary>Client, every frame while its terrain waits: ask the host for its world until the answer starts arriving.</summary>
@@ -203,6 +204,7 @@ public sealed partial class WorldPlayerSpawn
 		var player = new PlayerRecord { Connection = caller, Key = key, Persist = persist, Saved = saved };
 		_players[caller.Id] = player;
 		ReadLanding( player );
+		LoadCharacter( player );
 		var start = saved?.Position ?? PodCentre();
 
 		string settingsJson;
