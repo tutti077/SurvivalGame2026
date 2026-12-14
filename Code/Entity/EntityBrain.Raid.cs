@@ -102,6 +102,9 @@ public sealed partial class EntityBrain
 		EnterState( EnemyAiState.Wander );
 	}
 
+	/// <summary>Spawned by a raid (running or over): such an entity never goes to entity memory.</summary>
+	public bool WasRaider => _wasRaider;
+
 	/// <summary>Spawned by a raid that is still running.</summary>
 	public bool IsRaider => _raid is not null && _raid.IsValid() && (_raid.IsRaidActive || _raidFinishingPiece);
 

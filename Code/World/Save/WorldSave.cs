@@ -18,7 +18,8 @@ namespace Survival;
 /// picked bushes) and <see cref="WorldBaseSave"/> (build pieces, vehicles, their storage and working parts, restored at the
 /// end of the load), <see cref="WorldLooseSave"/> (ground piles, corpse bags, tilled soil, crops, restored with the bases) and
 /// <see cref="WorldLootSave"/> (generated chests and camp / point-of-interest pieces as they were left, killed population waiting
-/// to respawn, stasis pods, the pod serial counter). A scratch world (terrainTest) deletes them with the rest of its play state
+/// to respawn, stasis pods, the pod serial counter) and <see cref="WorldCreatureSave"/> (enemies and animals alive or remembered,
+/// filed back into the entity memory; a running raid and bosses, restored with the bases). A scratch world (terrainTest) deletes them with the rest of its play state
 /// (<see cref="WorldSaveIO.WipePlayState"/>). Clients never read or write these files: the host owns the world.
 /// </summary>
 public static class WorldSave
@@ -55,10 +56,11 @@ public static class WorldSave
 		WorldBaseSave.HostRestore( _worldName, scene );
 		WorldLooseSave.HostRestore( _worldName, scene );
 		WorldLootSave.HostRestore( _worldName, scene );
+		WorldCreatureSave.HostRestore( _worldName, scene );   // after the beds: a raid resumes on them
 	}
 
-	/// <summary>Host / offline, at world load: read every part back.</summary>
-	public static void HostLoad( string worldName )
+	/// <summary>Host / offline, at world load: read every part back (<paramref name="scene"/>: the world scene, whose entity memory takes the saved creatures).</summary>
+	public static void HostLoad( string worldName, Scene scene )
 	{
 		if ( !IsAuthority )
 			return;
@@ -70,6 +72,7 @@ public static class WorldSave
 		WorldScatterSave.Load( _worldName );
 		WorldClockSave.Load( _worldName );
 		WorldLootSave.Load( _worldName );
+		WorldCreatureSave.Load( _worldName, scene );
 		_lastSaveRealTime = RealTime.Now;
 	}
 
@@ -89,6 +92,7 @@ public static class WorldSave
 		ok &= WorldBaseSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		ok &= WorldLooseSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		ok &= WorldLootSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
+		ok &= WorldCreatureSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		var archived = WriteArchive( _worldName );
 		ok &= archived;
 		WorldPlayerSpawn.SaveAllPositionsNow();
@@ -119,6 +123,7 @@ public static class WorldSave
 		WorldBaseSave.Forget();
 		WorldLooseSave.Forget();
 		WorldLootSave.Forget();
+		WorldCreatureSave.Forget();
 	}
 
 	/// <summary>Host, every frame: write an autosave when the world's Autosave Every passed since the last save (any save restarts the wait). 0 = no autosave.</summary>

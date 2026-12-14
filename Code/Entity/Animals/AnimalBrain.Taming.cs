@@ -160,6 +160,22 @@ public sealed partial class AnimalBrain
 		HostFinishTaming();
 	}
 
+	/// <summary>
+	/// Host, world save (<see cref="WorldCreatureSave"/> through <see cref="EntityChunkMemory"/>), after <see cref="AnimalSetup.Configure"/>:
+	/// this animal was tamed when the world was saved. Comes back tamed with its name; no owner (the taming pawn's id does not
+	/// outlive the session).
+	/// </summary>
+	public void HostRestoreTamed( string petName )
+	{
+		IsTamed = true;
+		PetName = SanitizePetName( petName );
+		OwnerPawnId = Guid.Empty;
+		_threat = null;
+		Vitals ??= Components.Get<EntityVitals>();
+		if ( Vitals is not null )
+			Vitals.DisplayNameOverride = DisplayNameForPlate;
+	}
+
 	void HostFinishTaming()
 	{
 		var hotbar = _tameTarget?.Components.Get<PlayerHotbar>();

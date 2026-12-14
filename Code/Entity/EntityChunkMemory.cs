@@ -36,6 +36,11 @@ public sealed class EntityMemoryRecord
 	public bool SlotRespawn;
 	public float SlotRespawnDelaySeconds;
 	public double RememberedAt;
+	/// <summary>Animals: tamed by a player (comes back tamed, with its name; the owner is not kept).</summary>
+	public bool Tamed;
+	public string PetName;
+	/// <summary>Came from the world save (<see cref="WorldCreatureSave"/>): its spot is where it stood, maybe under a roof, so the ground probe starts just above it.</summary>
+	public bool FromSave;
 }
 
 /// <summary>
@@ -48,8 +53,10 @@ public sealed class EntityMemoryRecord
 /// (<see cref="EntityEnemySetup.Configure"/> or <see cref="AnimalSetup.Configure"/> + the remembered health / leash /
 /// state / population slot) once a viewer is within its kind's return range (<see cref="EnemyReturnRangeMeters"/> /
 /// <see cref="AnimalReturnRangeMeters"/>) AND there is standable ground under it — on streamed terrain that is the chunk's
-/// collider coming online inside Collision Range, exactly where fresh population spawns. In-memory only: a new world
-/// load clears it (<c>TerrainWorldManager.UnloadAll</c>). <c>entity_memory</c> dumps it.
+/// collider coming online inside Collision Range, exactly where fresh population spawns. A new world load clears it
+/// (<c>TerrainWorldManager.UnloadAll</c>); the world save (<see cref="WorldCreatureSave"/>) writes its records with every
+/// creature alive in the world and files them back here at the next load (<see cref="HostFileSaved"/>), so a saved
+/// creature returns the same way. <c>entity_memory</c> dumps it.
 /// </summary>
 public sealed class EntityChunkMemory : GameObjectSystem
 {
@@ -111,13 +118,25 @@ public sealed class EntityChunkMemory : GameObjectSystem
 	/// </summary>
 	public bool Remember( EntityBrain brain )
 	{
-		if ( brain is null || !brain.IsValid() || string.IsNullOrWhiteSpace( brain.SourcePrefabPath ) )
+		var record = Describe( brain );
+		if ( record is null )
 			return false;
+
+		NotifySlotRemembered( record );
+		File( record );
+		return true;
+	}
+
+	/// <summary>A record of <paramref name="brain"/>'s entity as it stands now (null when it cannot be cloned back). Files nothing.</summary>
+	public static EntityMemoryRecord Describe( EntityBrain brain )
+	{
+		if ( brain is null || !brain.IsValid() || string.IsNullOrWhiteSpace( brain.SourcePrefabPath ) )
+			return null;
 
 		var go = brain.GameObject;
 		var vitals = brain.Vitals ?? go.Components.Get<EntityVitals>();
 		if ( vitals is null )
-			return false;
+			return null;
 
 		var record = new EntityMemoryRecord
 		{
@@ -135,21 +154,32 @@ public sealed class EntityChunkMemory : GameObjectSystem
 			RememberedAt = Time.NowDouble,
 		};
 
-		BindSlot( record, go );
-		File( record );
-		return true;
+		DescribeSlot( record, go );
+		return record;
 	}
 
 	/// <summary>Host: file a calm, untamed animal (the caller checked). Same contract as the enemy overload.</summary>
 	public bool Remember( AnimalBrain brain )
 	{
-		if ( brain is null || !brain.IsValid() || string.IsNullOrWhiteSpace( brain.SourcePrefabPath ) )
+		var record = Describe( brain );
+		if ( record is null )
 			return false;
+
+		NotifySlotRemembered( record );
+		File( record );
+		return true;
+	}
+
+	/// <summary>A record of <paramref name="brain"/>'s animal as it stands now, tamed or not (null when it cannot be cloned back). Files nothing.</summary>
+	public static EntityMemoryRecord Describe( AnimalBrain brain )
+	{
+		if ( brain is null || !brain.IsValid() || string.IsNullOrWhiteSpace( brain.SourcePrefabPath ) )
+			return null;
 
 		var go = brain.GameObject;
 		var vitals = brain.Vitals ?? go.Components.Get<EntityVitals>();
 		if ( vitals is null )
-			return false;
+			return null;
 
 		var record = new EntityMemoryRecord
 		{
@@ -164,11 +194,35 @@ public sealed class EntityChunkMemory : GameObjectSystem
 			YawDegrees = go.WorldRotation.Yaw(),
 			HomePosition = brain.HomePosition,
 			RememberedAt = Time.NowDouble,
+			Tamed = brain.IsTamed,
+			PetName = brain.IsTamed ? brain.PetName : null,
 		};
 
-		BindSlot( record, go );
+		DescribeSlot( record, go );
+		return record;
+	}
+
+	/// <summary>World save: every record held, in a new list (the records are the memory's own: read them, never change them).</summary>
+	public List<EntityMemoryRecord> SnapshotRecords()
+	{
+		var all = new List<EntityMemoryRecord>( Count );
+		foreach ( var list in _chunks.Values )
+			all.AddRange( list );
+		return all;
+	}
+
+	/// <summary>
+	/// Host, world load (<see cref="WorldCreatureSave"/>, before any chunk populates): a creature from the world save. It
+	/// comes back like any remembered entity once a viewer is near, and its population slot counts as taken, so the
+	/// chunk's population or camp does not spawn a second one.
+	/// </summary>
+	public void HostFileSaved( EntityMemoryRecord record )
+	{
+		if ( record is null || string.IsNullOrWhiteSpace( record.PrefabPath ) )
+			return;
+		record.FromSave = true;
+		NotifySlotRemembered( record );
 		File( record );
-		return true;
 	}
 
 	/// <summary>
@@ -204,7 +258,7 @@ public sealed class EntityChunkMemory : GameObjectSystem
 		return true;
 	}
 
-	static void BindSlot( EntityMemoryRecord record, GameObject go )
+	static void DescribeSlot( EntityMemoryRecord record, GameObject go )
 	{
 		var slot = go.Components.Get<BiomePopulationSlot>();
 		if ( slot is null || string.IsNullOrWhiteSpace( slot.SlotKey ) )
@@ -213,7 +267,12 @@ public sealed class EntityChunkMemory : GameObjectSystem
 		record.SlotKey = slot.SlotKey;
 		record.SlotRespawn = slot.Respawn;
 		record.SlotRespawnDelaySeconds = slot.RespawnDelaySeconds;
-		BiomePopulationRegistry.NotifyRemembered( slot.SlotKey );
+	}
+
+	static void NotifySlotRemembered( EntityMemoryRecord record )
+	{
+		if ( !string.IsNullOrWhiteSpace( record.SlotKey ) )
+			BiomePopulationRegistry.NotifyRemembered( record.SlotKey );
 	}
 
 	void File( EntityMemoryRecord record )
@@ -260,7 +319,7 @@ public sealed class EntityChunkMemory : GameObjectSystem
 				if ( !AnyViewerWithin( _viewers, record.WorldPosition, wakeMeters ) )
 					continue;
 
-				if ( !TryFindGround( record.WorldPosition, out var feet ) )
+				if ( !TryFindGround( record.WorldPosition, record.FromSave ? SavedProbeUp : DefaultProbeUp, out var feet ) )
 					continue;   // chunk collider not online yet — next tick
 
 				list.RemoveAt( i );
@@ -301,6 +360,8 @@ public sealed class EntityChunkMemory : GameObjectSystem
 			if ( animal is not null )
 			{
 				animal.SetHomePosition( record.HomePosition );
+				if ( record.Tamed )
+					animal.HostRestoreTamed( record.PetName );
 				animal.ResumeRememberedState( record.AnimalState );
 			}
 		}
@@ -350,11 +411,16 @@ public sealed class EntityChunkMemory : GameObjectSystem
 		return true;
 	}
 
+	/// <summary>Ground probe start above a remembered spot (engine units).</summary>
+	const float DefaultProbeUp = 256f;
+	/// <summary>Above a spot from the world save: low, so a creature saved in a building or a cave lands on its floor, not the roof.</summary>
+	const float SavedProbeUp = 48f;
+
 	/// <summary>Standable ground under the remembered spot (physics first, then any collider). False while the chunk has no live collider.</summary>
-	bool TryFindGround( Vector3 near, out Vector3 feet )
+	bool TryFindGround( Vector3 near, float probeUp, out Vector3 feet )
 	{
 		feet = near;
-		var from = near + Vector3.Up * 256f;
+		var from = near + Vector3.Up * probeUp;
 		var to = near + Vector3.Down * 1024f;
 
 		var tr = Scene.Trace.Ray( from, to )

@@ -30,6 +30,11 @@ out we can record it for the future instead of you having to check on it").
   looted). A generated piece that went invalid is counted as gone, which is only right because camp and POI pieces stay for
   the whole session and are destroyed only by `UnloadAll` (no save runs between that and the next load's `Forget`). If those
   pieces ever unload with their chunk, the save has to tell an unload from a break. Untested in the editor yet. (2026-12-14)
+- [save] - Saved creatures go back through `EntityChunkMemory` instead of being cloned at load: the memory already waits
+  for a viewer in range and a live chunk collider, and marking their population slots `Remembered` is what stops the
+  chunk's population and camps from spawning a second one. Raiders and bosses never enter the memory, so they are cloned
+  live at the end of the load; one far from the stream point relies on going dormant (locomotion off) before it can fall
+  through a chunk that has no collider yet. Untested in the editor yet. (2026-12-14)
 - [save] - Save files (`WorldSaveSlots.cs`) are snapshots, not a second save system: the world folder stays the live save,
   every autosave / manual save also packs world.sav's sections plus the live files the game appends outside it (voxel log,
   players' position files) into `saves/<name>.sav`. Loading one copies it back over the live files in
