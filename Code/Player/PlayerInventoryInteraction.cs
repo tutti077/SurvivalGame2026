@@ -31,6 +31,9 @@ public sealed partial class PlayerInventoryInteraction : Component
 	Label _dragCount;
 
 	InventoryCursorStack _held;
+
+	/// <summary>The stack this machine's player holds on the menu cursor (the character save folds it back into a free slot).</summary>
+	public InventoryCursorStack HeldStack => _held;
 	Vector2 _grabOffset;
 	bool _leftDragActive;
 	bool _dragBindingOnly;

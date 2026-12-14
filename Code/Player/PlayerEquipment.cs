@@ -424,6 +424,27 @@ public sealed partial class PlayerEquipment : Component
 		SpawnTool( profile.ToolPrefab, mainHandId );
 	}
 
+	/// <summary>
+	/// Host / offline: the worn paperdoll as the player's saved character had it (<see cref="PlayerCharacterState"/>, when the
+	/// pawn spawns). MainHand and OffHand are skipped: they mirror the hotbar's selection, restored with the hotbar.
+	/// </summary>
+	public void HostRestoreWorn( IReadOnlyList<InventorySlot> slots )
+	{
+		if ( !HasHostAuthority )
+			return;
+
+		for ( var i = 0; i < SlotCount; i++ )
+		{
+			if ( IsHotbarDrivenSlot( (EquipmentSlot)i ) )
+				continue;
+			_slots[i] = slots is not null && i < slots.Count ? PlayerCharacterState.Clean( slots[i] ) : InventorySlot.Empty;
+		}
+
+		RefreshDerivedState();
+		EquipmentChanged?.Invoke();
+		PushEquipmentToOwner();
+	}
+
 	void PushEquipmentToOwner()
 	{
 		if ( GameObject.Network is not { Active: true } || !Networking.IsHost )

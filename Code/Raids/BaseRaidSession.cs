@@ -489,6 +489,98 @@ public sealed class BaseRaidSession : Component
 		return null;
 	}
 
+	// ------------------------------------------------------------------
+	// World save (host; WorldCreatureSave)
+	// ------------------------------------------------------------------
+
+	/// <summary>Host: the running raid's id (null when no raid runs).</summary>
+	public string HostActiveRaidId => IsRaidActive ? _data?.Id : null;
+
+	/// <summary>Host: raiders counted as spawned so far (alive, dead or skipped).</summary>
+	public int HostSpawnedCount => _spawned;
+
+	/// <summary>Host: play seconds until the next wave (0 when due).</summary>
+	public double HostSecondsToNextWave => Math.Max( 0d, _nextWaveAt - Time.NowDouble );
+
+	/// <summary>Host: the first wave is still waiting for nav.</summary>
+	public bool HostInitialWavePending => _initialWavePending;
+
+	/// <summary>Host: play seconds a straggler has been out (0 when it is not one of this session's stragglers).</summary>
+	public double HostStragglerSeconds( GameObject raider )
+	{
+		foreach ( var (straggler, since) in _stragglers )
+		{
+			if ( straggler == raider )
+				return Math.Max( 0d, Time.NowDouble - since );
+		}
+		return 0d;
+	}
+
+	/// <summary>
+	/// Host, world load (<see cref="WorldCreatureSave"/>, after the beds are back): the raid that ran when the world was saved
+	/// goes on - same raid row, ring, raiders counted as spawned and wave timer; its living raiders are added back with
+	/// <see cref="HostAdoptRaider"/>. False when the row is gone, a raid already runs, or no bed stands in the ring any more.
+	/// </summary>
+	public bool HostResumeRaid( string raidId, Vector3 center, int spawned, double secondsToNextWave, bool initialWavePending )
+	{
+		if ( !HasHostAuthority || IsRaidActive )
+			return false;
+		BaseRaidCatalog.Reload();
+		if ( !BaseRaidCatalog.TryGet( raidId, out var data ) )
+		{
+			Log.Warning( $"[BaseRaid] Saved raid '{raidId}' is not in data/raids.json - not resumed." );
+			return false;
+		}
+
+		_data = data;
+		_raiders.Clear();
+		_spawned = Math.Clamp( spawned, 0, data.TotalEnemies );
+		RaidCenter = center;
+		RaidRadiusUnits = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, data.BaseRadiusMeters ) );
+		AggroRangeUnits = TerrainWorldUnits.MetersToEngine( Math.Max( 0f, data.AggroRangeMeters ) );
+		DropAggroRangeUnits = Math.Max( AggroRangeUnits, TerrainWorldUnits.MetersToEngine( Math.Max( 0f, data.DropAggroRangeMeters ) ) );
+		IsRaidActive = true;
+		if ( FindNearestTargetBed( RaidCenter ) is null )
+		{
+			IsRaidActive = false;
+			Log.Info( $"[BaseRaid] Saved raid '{raidId}' has no bed left in its ring - not resumed." );
+			return false;
+		}
+
+		BuildNavMeshSync.EnsureBuildTraversalSettings( Scene );
+		BuildNavMeshSync.EnsureNavCoversArea( Scene, RaidCenter,
+			TerrainWorldUnits.MetersToEngine( Math.Max( data.SpawnMaxDistanceMeters, data.BaseRadiusMeters ) + 20f ) );
+		_initialWavePending = initialWavePending;
+		_nextWaveAt = Time.NowDouble + Math.Max( 0d, secondsToNextWave );
+		_nextCheckAt = Time.NowDouble;
+		RaidersRemaining = data.TotalEnemies - _spawned;
+		Log.Info( $"[BaseRaid] '{data.Id}' resumed from the world save at {RaidCenter}: {_spawned}/{data.TotalEnemies} spawned, next wave in {secondsToNextWave:0} s." );
+		return true;
+	}
+
+	/// <summary>Host, world load: a living raider of the resumed raid (already configured and network-spawned).</summary>
+	public void HostAdoptRaider( GameObject raider )
+	{
+		if ( !HasHostAuthority || !IsRaidActive || !raider.IsValid() )
+			return;
+		raider.Components.Get<EntityBrain>()?.JoinRaid( this );
+		_raiders.Add( raider );
+		RaidersRemaining = _raiders.Count + (_data.TotalEnemies - _spawned);
+	}
+
+	/// <summary>Host, world load: a survivor of an ended raid, out <paramref name="secondsOut"/> already; it despawns by the usual straggler rule.</summary>
+	public void HostAdoptStraggler( GameObject raider, double secondsOut )
+	{
+		if ( !HasHostAuthority || !raider.IsValid() )
+			return;
+		var brain = raider.Components.Get<EntityBrain>();
+		if ( brain is null )
+			return;
+		brain.JoinRaid( this );
+		brain.EndRaid();
+		_stragglers.Add( (raider, Time.NowDouble - Math.Max( 0d, secondsOut )) );
+	}
+
 	[Rpc.Broadcast]
 	void RpcBroadcastRaidEvent( BaseRaidEvent raidEvent )
 	{

@@ -121,7 +121,7 @@ public static class StasisPodDevCommands
 		}
 
 		var launched = spawner.LaunchTest( Math.Clamp( count, 1, 64 ), centre );
-		Log.Info( $"[StasisPod] pod_test: {launched} pods inbound around {(centre ?? spawner.Centre())}; next serial {StasisPodSerials.Peek( spawner.Scene )}." );
+		Log.Info( $"[StasisPod] pod_test: {launched} pods inbound around {(centre ?? spawner.Centre())}; next serial {StasisPodSerials.Peek()}." );
 	}
 
 	static StasisPod FindNearestPod()

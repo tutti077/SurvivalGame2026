@@ -23,7 +23,8 @@ public static class EnemyCampSpawner
 	/// <summary>
 	/// Spawn <paramref name="campId"/> and return its <see cref="EnemyCamp"/> root (null when nothing was spawned).
 	/// <paramref name="slotPrefix"/> set = a generated world camp: guard <c>i</c> is population slot <c>{slotPrefix}:{i}</c>
-	/// with <paramref name="slotEntry"/>'s respawn rule, and the placed pieces are kept on the root for a world reset.
+	/// with <paramref name="slotEntry"/>'s respawn rule, the placed pieces are kept on the root for a world reset, and each
+	/// piece is part of the world save (<see cref="WorldLootSave.CampKey"/>: gone stays gone, storage / parts / hit points kept).
 	/// </summary>
 	public static EnemyCamp TrySpawn( Scene scene, string campId, Vector3 origin, float yawDegrees, string slotPrefix, BiomePopulationEntry slotEntry )
 	{
@@ -49,6 +50,11 @@ public static class EnemyCampSpawner
 			if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) )
 				continue;
 
+			// A world camp's pieces are part of the world save: one broken or taken down earlier stays gone
+			var saveKey = slotPrefix is null ? null : WorldLootSave.CampKey( slotPrefix, i );
+			if ( saveKey is not null && WorldLootSave.IsGone( saveKey ) )
+				continue;
+
 			var rotation = Rotation.FromYaw( yawDegrees + piece.YawDegrees );
 			var position = ground + EnemyCampLayout.ToWorldOffset( piece.X, piece.Y, piece.Z, campRotation );
 
@@ -61,6 +67,8 @@ public static class EnemyCampSpawner
 				pieces.Add( spawnedPiece );
 				if ( spawnedPiece.IsValid() && spawnedPiece.Components.Get<BuildPiece>() is { } campPiece )
 					campPiece.WorldCampPiece = true;
+				if ( saveKey is not null )
+					WorldLootSave.HostAdoptGenerated( saveKey, spawnedPiece );
 			}
 			else
 				Log.Warning( $"[EnemyCampSpawner] Camp '{camp.Id}': failed to place piece '{piece.PieceId}'." );

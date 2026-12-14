@@ -873,6 +873,41 @@ public sealed partial class PlayerAugments : Component
 		AugmentsChanged?.Invoke();
 	}
 
+	// ── Character save (PlayerCharacterState) ─────────────────────────────────────────────────
+
+	/// <summary>The sockets, what each was paid for, the bank and each body part's opened sockets, for the character save (host, or the owner's mirror).</summary>
+	public void CopySaveState( List<InventorySlot> installed, List<string> committed, List<InventorySlot> bank, List<int> unlocked )
+	{
+		for ( var i = 0; i < AugmentSlots.Count; i++ )
+		{
+			installed.Add( _installed[i] );
+			committed.Add( _committed[i] ?? string.Empty );
+		}
+		for ( var i = 0; i < BankSlotCount; i++ )
+			bank.Add( _bank[i] );
+		for ( var i = 0; i < AugmentBodyParts.Count; i++ )
+			unlocked.Add( _unlocked[i] );
+	}
+
+	/// <summary>Host / offline: the augments as the player's saved character had them (when the pawn spawns); a remote owner is sent the result.</summary>
+	public void HostRestoreSaveState( IReadOnlyList<InventorySlot> installed, IReadOnlyList<string> committed, IReadOnlyList<InventorySlot> bank, IReadOnlyList<int> unlocked )
+	{
+		if ( !HasHostAuthority )
+			return;
+
+		for ( var i = 0; i < AugmentSlots.Count; i++ )
+		{
+			_installed[i] = installed is not null && i < installed.Count ? PlayerCharacterState.Clean( installed[i] ) : InventorySlot.Empty;
+			_committed[i] = committed is not null && i < committed.Count ? committed[i] ?? string.Empty : string.Empty;
+		}
+		for ( var i = 0; i < BankSlotCount; i++ )
+			_bank[i] = bank is not null && i < bank.Count ? PlayerCharacterState.Clean( bank[i] ) : InventorySlot.Empty;
+		for ( var i = 0; i < AugmentBodyParts.Count; i++ )
+			_unlocked[i] = unlocked is not null && i < unlocked.Count ? Math.Clamp( unlocked[i], 0, AugmentBodyParts.SlotsPerPart ) : 0;
+
+		NotifyChanged();
+	}
+
 	/// <summary>Any state change on the authority: bump the UI version and mirror to a remote owner.</summary>
 	void NotifyChanged()
 	{

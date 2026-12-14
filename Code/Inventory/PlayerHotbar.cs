@@ -1012,8 +1012,41 @@ public sealed class PlayerHotbar : Component
 		PushSlotsToOwner();
 	}
 
+	/// <summary>
+	/// Host / offline: the hotbar as the player's saved character had it (<see cref="PlayerCharacterState"/>, when the pawn
+	/// spawns): every slot, and which slots were selected. The selection belongs to the owner, so the host's own pawn takes
+	/// it here and a remote owner takes it from the slot push (the hands then follow the hotbar as on any change).
+	/// </summary>
+	public void HostRestoreSlots( IReadOnlyList<InventorySlot> slots, int activeSlot, int primarySlot, int offHandSlot )
+	{
+		if ( !HasHostAuthority )
+			return;
+
+		for ( var i = 0; i < SlotCount; i++ )
+			_slots[i] = slots is not null && i < slots.Count ? PlayerCharacterState.Clean( slots[i] ) : InventorySlot.Empty;
+
+		activeSlot = activeSlot < 0 ? -1 : WrapSlotIndex( activeSlot );
+		primarySlot = primarySlot < 0 ? -1 : WrapSlotIndex( primarySlot );
+		offHandSlot = offHandSlot < 0 ? -1 : WrapSlotIndex( offHandSlot );
+		if ( IsLocalManagingClient() )
+		{
+			ActiveSlotIndex = activeSlot;
+			PrimarySlotIndex = primarySlot;
+			OffHandSlotIndex = offHandSlot;
+			if ( activeSlot >= 0 )
+				ActiveBank = BankOf( activeSlot );
+			ActiveBankChanged?.Invoke( ActiveBank );
+			ActiveSlotChanged?.Invoke( ActiveSlotIndex );
+		}
+
+		HotbarChanged?.Invoke();
+		PushSlotsToOwner( activeSlot, primarySlot, offHandSlot );
+	}
+
 	/// <summary>Host: send the real slots to a remote owner (after a change, or to undo a prediction the host refused).</summary>
-	void PushSlotsToOwner()
+	void PushSlotsToOwner() => PushSlotsToOwner( ActiveSlotIndex, PrimarySlotIndex, OffHandSlotIndex );
+
+	void PushSlotsToOwner( int activeSlot, int primarySlot, int offHandSlot )
 	{
 		if ( GameObject.Network is not { Active: true } || !Networking.IsHost )
 			return;
@@ -1038,7 +1071,7 @@ public sealed class PlayerHotbar : Component
 			tiers[i] = _slots[i].Tier;
 		}
 
-		RpcOwnerHotbarSync( ids, counts, wears, crafters, tiers, ActiveSlotIndex, PrimarySlotIndex, OffHandSlotIndex );
+		RpcOwnerHotbarSync( ids, counts, wears, crafters, tiers, activeSlot, primarySlot, offHandSlot );
 	}
 
 	[Rpc.Owner]

@@ -16,7 +16,7 @@ namespace Survival;
 /// raiders tear it down like a wall; once it is gone its owner respawns at the scene spawn point again.
 /// </summary>
 [Title( "Build Bed" )]
-public sealed class BuildBed : Component
+public sealed class BuildBed : Component, IWorldSaveState
 {
 	static readonly List<BuildBed> Registered = new();
 
@@ -46,6 +46,13 @@ public sealed class BuildBed : Component
 
 	/// <summary>Host → everyone: the owner's name at claim time, for the look-at prompt.</summary>
 	[Sync( SyncFlags.FromHost )] public string OwnerName { get; private set; } = string.Empty;
+
+	/// <summary>
+	/// Host: the owner's player key (Steam id, <see cref="WorldPlayerSpawn.SaveKeyOf"/>) - what the world save keeps, since
+	/// <see cref="OwnerPlayerId"/> is a connection id that changes every session. Empty for a claim no save can keep
+	/// (no main.scene player record, or a second connection on one account).
+	/// </summary>
+	string _ownerSaveKey = string.Empty;
 
 	public bool HasHostAuthority =>
 		GameObject.Network is not { Active: true } || Networking.IsHost;
@@ -147,6 +154,7 @@ public sealed class BuildBed : Component
 
 		OwnerPlayerId = key;
 		OwnerName = ResolveDisplayName( user );
+		_ownerSaveKey = WorldPlayerSpawn.SaveKeyOf( user ) ?? string.Empty;
 		Log.Info( $"[Bed] {OwnerName} claimed {GameObject.Name} as their respawn point." );
 	}
 
@@ -154,6 +162,53 @@ public sealed class BuildBed : Component
 	{
 		OwnerPlayerId = default;
 		OwnerName = string.Empty;
+		_ownerSaveKey = string.Empty;
+	}
+
+	// ---- world save: the claim (per world, inside the bed's piece record) ----
+
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		if ( OwnerPlayerId == default || string.IsNullOrWhiteSpace( _ownerSaveKey ) )
+			return;
+		state["bed.owner"] = _ownerSaveKey;
+		state["bed.ownerName"] = OwnerName ?? string.Empty;
+	}
+
+	/// <summary>
+	/// A restored bed keeps its owner's player key; until that player's pawn spawns (<see cref="HostRebindClaims"/>) the claim
+	/// points at nobody in the game, so the bed reads "Claim (name)'s Bed" and can be taken, like any bed whose owner has left.
+	/// </summary>
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		var owner = SaveState.GetString( state, "bed.owner", string.Empty );
+		if ( string.IsNullOrWhiteSpace( owner ) )
+			return;
+		_ownerSaveKey = owner;
+		OwnerName = SaveState.GetString( state, "bed.ownerName", string.Empty );
+		OwnerPlayerId = Guid.NewGuid();
+	}
+
+	/// <summary>
+	/// Host: <paramref name="pawn"/> (player key <paramref name="saveKey"/>) just spawned - every bed claimed under that key
+	/// (restored from the world save, or claimed before a reconnect) is its respawn point again.
+	/// </summary>
+	public static void HostRebindClaims( string saveKey, GameObject pawn )
+	{
+		if ( string.IsNullOrWhiteSpace( saveKey ) || pawn is null || !pawn.IsValid() )
+			return;
+		var key = TimeTrialSession.ResolvePlayerKey( pawn );
+		if ( key == default )
+			return;
+
+		foreach ( var bed in Registered )
+		{
+			if ( !bed.HasHostAuthority || !string.Equals( bed._ownerSaveKey, saveKey, StringComparison.Ordinal ) )
+				continue;
+			bed.OwnerPlayerId = key;
+			bed.OwnerName = ResolveDisplayName( pawn );
+			Log.Info( $"[Bed] {bed.OwnerName}'s claim on {bed.GameObject.Name} is back (saved claim, key {saveKey})." );
+		}
 	}
 
 	public bool IsWithinUseReach( GameObject user )
@@ -407,7 +462,7 @@ public sealed class BuildBed : Component
 		return false;
 	}
 
-	/// <summary>Is the owner's pawn still in the game? (Connection-keyed — a reconnect is a new player.)</summary>
+	/// <summary>Is the owner's pawn still in the game? (Connection-keyed; a returning player gets the claim back when their pawn spawns, <see cref="HostRebindClaims"/>.)</summary>
 	bool IsOwnerInGame()
 	{
 		if ( OwnerPlayerId == default )

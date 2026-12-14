@@ -233,7 +233,7 @@ public sealed partial class StasisPod : Component
 		LaunchStart = landPos - outward * TerrainWorldUnits.MetersToEngine( StartInboardMeters ) + Vector3.Up * TerrainWorldUnits.MetersToEngine( StartHeightMeters );
 
 		if ( Serial <= 0 )
-			Serial = StasisPodSerials.HostNext( Scene );
+			Serial = StasisPodSerials.HostNext();
 		BlinkSeed = (int)(Serial % 1000);
 		_lampsCollected = false;
 
@@ -266,11 +266,41 @@ public sealed partial class StasisPod : Component
 		LandPos = pos;
 		LandYaw = yaw;
 		if ( Serial <= 0 )
-			Serial = StasisPodSerials.HostNext( Scene );
+			Serial = StasisPodSerials.HostNext();
 		BlinkSeed = (int)(Serial % 1000);
 		_lampsCollected = false;
 		WorldPosition = pos;
 		WorldRotation = Rotation.FromYaw( yaw );
+	}
+
+	/// <summary>
+	/// Host: a pod from the world save (<see cref="WorldLootSave"/>) standing where it was, with its serial, door, power and
+	/// scooter as they were. An arrival pod comes back as a standing pod (its flight is over), open and powered down.
+	/// </summary>
+	public static StasisPod HostRestore( Scene scene, long serial, Vector3 landPos, float yaw, bool open, bool poweredDown, bool scooterTaken )
+	{
+		if ( scene is null || (Networking.IsActive && !Networking.IsHost) )
+			return null;
+		var prefabFile = ResourceLibrary.Get<PrefabFile>( StasisPodSpawner.PrefabPath );
+		if ( prefabFile is null )
+		{
+			Log.Warning( $"[StasisPod] prefab '{StasisPodSpawner.PrefabPath}' not found - pod #{serial} not restored." );
+			return null;
+		}
+		var go = SceneUtility.GetPrefabScene( prefabFile ).Clone( new Transform( landPos, Rotation.FromYaw( yaw ) ), name: "stasis_pod" );
+		var pod = go.Components.Get<StasisPod>();
+		if ( pod is null )
+		{
+			go.Destroy();
+			return null;
+		}
+		pod.Serial = serial;
+		pod.HostPlaceStanding( landPos, yaw );
+		pod.IsOpen = open;
+		pod.PoweredDown = poweredDown;
+		pod.ScooterTaken = scooterTaken;
+		HostNetworkSpawn.TrySpawn( go );
+		return pod;
 	}
 
 	/// <summary>Host: swing the door (standing pods, or an arrival pod after its own sequence has opened it).</summary>

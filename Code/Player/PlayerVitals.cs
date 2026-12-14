@@ -212,7 +212,7 @@ public sealed partial class PlayerVitals : Component
 		if ( Networking.IsHost )
 			TryRegisterWithAuthorityOrLocalDefaults();
 		else
-			RpcRegisterPlayerDefaults( MaxHealth, MaxStamina );
+			RpcRegisterPlayerDefaults();
 	}
 
 	/// <summary>Host / offline: enter <see cref="VitalsAuthority"/> bookkeeping when possible (required for server-side regen). Defers if authority is not enabled yet.</summary>
@@ -894,8 +894,13 @@ public sealed partial class PlayerVitals : Component
 		LogVitalsNetwork( $"death respawn applied @ {worldPosition} HP={health:0.#}/{healthMax:0.#}" );
 	}
 
+	/// <summary>
+	/// Owner → host, once at start: register this pawn. The caps are the host's own (base + food + status,
+	/// <see cref="HostRecalculatePoolMaxes"/>), never the owner's base values: a registration that lands after the host put
+	/// back a saved character (fed, rested) must not clamp its pools to the bare base.
+	/// </summary>
 	[Rpc.Host]
-	public void RpcRegisterPlayerDefaults( float maxHealth, float maxStamina )
+	public void RpcRegisterPlayerDefaults()
 	{
 		if ( !Networking.IsHost || !GameObject.IsValid() )
 			return;
@@ -903,10 +908,28 @@ public sealed partial class PlayerVitals : Component
 		if ( GameObject.Network is { Active: true } netRpcReg && netRpcReg.Owner is { } owner && Rpc.Caller is { } caller && !ConnectionIdentity.SameClient( caller, owner ) )
 			return;
 
-		var auth = VitalsAuthority.Instance;
-		var snap = auth?.RegisterAndGetSnapshot( GameObject, maxHealth, maxStamina, false );
-		if ( snap is { } s )
-			ApplyFromAuthorityAndSync( s );
+		if ( VitalsAuthority.Instance is null )
+			return;
+		HostRecalculatePoolMaxes();
+	}
+
+	/// <summary>
+	/// Host / offline: health and stamina as the player's saved character had them (<see cref="PlayerCharacterState"/>, when
+	/// the pawn spawns, after its food and status effects so the caps are right). Health stays at least 1.
+	/// </summary>
+	public void HostRestorePools( float health, float stamina )
+	{
+		if ( !IsHostOrOffline )
+			return;
+
+		if ( VitalsAuthority.Instance is { } auth && auth.HostSetPools( this, health, stamina ) )
+			return;
+
+		var hMax = Math.Max( 1f, CurrentHealthMax );
+		var sMax = Math.Max( 0f, CurrentStaminaMax );
+		ApplyLocalSnapshot( new VitalsSnapshot( Math.Clamp( health, Math.Min( 1f, hMax ), hMax ), hMax, Math.Clamp( stamina, 0f, sMax ), sMax ), allowDeathRespawn: false );
+		if ( GameObject.Network is { Active: true } && Networking.IsHost )
+			RpcVitalsSync( CurrentHealth, CurrentHealthMax, CurrentStamina, CurrentStaminaMax );
 	}
 
 	[Rpc.Host]

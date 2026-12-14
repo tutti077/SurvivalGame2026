@@ -18,8 +18,9 @@ Layout (top-down, hub-local metres, the portal fountain at the origin, +Y north;
                    arcade facade, barrel piles; eight fixed feed angles for the bar's big screen
   lobby            against the coliseum's south side: hall (fish-tank window), bar wing west (big screen, bookie,
                    commend button), games wing east (Stratagem Hero)
-  trial cube       x -600..-100, y -400..100 (500 x 500 m, 100 m walls): a straight line of grapple bars between two
-                   platforms, rings 10-15; the queue building sits on its east face, facing the fountain
+  trial cube       x -600..-100, y -375..75 (500 x 450 m, 125 m walls): the jungle gym ("tiny monkey bars", 450 x 200 m,
+                   25 m lattice, 100 m tall) between two platforms, rings 10-15 through it; the queue building sits on
+                   its east face, facing the fountain
 Re-running overwrites the outputs; component and object guids are derived from names, so they are stable.
 """
 import json
@@ -160,8 +161,23 @@ def make_textures():
 	gglow[0:2, :] = (120, 125, 135)
 	save(grid, "hub_trial_grid.png")
 	save(gglow, "hub_trial_grid_glow.png")
-	save(solid((120, 100, 10)), "hub_trial_bar.png")
-	save(solid((255, 215, 40)), "hub_trial_bar_glow.png")
+	# Jungle gym bars (Mark 2026-12-14: "clean it up, better texture"): playground-yellow painted steel, 2 m tile. Fine
+	# grain, faint streaks along both axes and chipped paint showing dark steel; no lines, because the world projection
+	# lands a 0.625 m bar on an arbitrary slice of the tile and a line there would run the bar's whole length. The glow
+	# is the paint only (dim), so the lattice reads across the dim cube; the chips stay dark. Own RNG: the shared one
+	# feeds the textures after this, which stay as they were.
+	rng = np.random.default_rng(20261214)
+	bar = np.tile(np.array((206, 160, 34), np.float32), (256, 256, 1)) + rng.integers(-7, 8, (256, 256, 1))
+	bar += rng.integers(-5, 6, (256, 1, 1)) + rng.integers(-5, 6, (1, 256, 1))
+	chips = np.zeros((256, 256), bool)
+	for _ in range(150):
+		x, y = rng.integers(0, 256, 2)
+		w, h = rng.integers(2, 7, 2)
+		chips[(np.arange(y, y + h) % 256)[:, None], (np.arange(x, x + w) % 256)[None, :]] = True
+	steel = np.array((62, 64, 70), np.float32) + rng.integers(-5, 6, (256, 256, 1))
+	bar = np.where(chips[..., None], steel, bar)
+	save(bar, "hub_trial_bar.png")
+	save(np.where(chips[..., None], 0.0, bar * 0.35), "hub_trial_bar_glow.png")
 
 	# Wood (bar counter, benches): planks 2 m tile.
 	save(blocks(None, [(122, 84, 52), (112, 76, 46), (130, 92, 58)], 8, 1, False, 2, (78, 52, 32)), "hub_wood.png")
@@ -200,7 +216,7 @@ def make_materials():
 	m["light"] = vmat("hub_col_light", "hub_col_light.png", "hub_col_light_glow.png", 2.0, 2.5)
 	m["sand"] = vmat("hub_col_sand", "hub_col_sand.png", tile=4.0, rough=1.0)
 	m["grid"] = vmat("hub_trial_grid", "hub_trial_grid.png", "hub_trial_grid_glow.png", 4.0, 0.6, 0.9)
-	m["bar"] = vmat("hub_trial_bar", "hub_trial_bar.png", "hub_trial_bar_glow.png", 4.0, 2.0, 0.4)
+	m["bar"] = vmat("hub_trial_bar", "hub_trial_bar.png", "hub_trial_bar_glow.png", 2.0, 1.0, 0.55)
 	m["wood"] = vmat("hub_wood", "hub_wood.png", tile=2.0, rough=0.9)
 	with open(os.path.join(MAT_DIR, "hub_glass.vmat"), "w", newline="\n") as f:
 		f.write("""// Hub fish-tank window (Tools/hub/generate_hub.py)
@@ -435,8 +451,19 @@ HALL = (-620.0, 380.0, -420.0, 580.0)   # x0, x1, y0, y1
 HALL_H = 140.0
 COL_C = (0.0, 270.0)                    # coliseum floor centre
 COL_HX, COL_HY = 75.0, 50.0             # 150 x 100 m floor
-CUBE = (-600.0, -100.0, -400.0, 100.0)  # 500 x 500 m trial cube
-CUBE_H = 100.0
+CUBE = (-600.0, -100.0, -375.0, 75.0)   # 500 x 450 m trial cube: 2.5x the testscene1 jungle gym's 450 x 200 m
+CUBE_H = 125.0                          # one gym cell above the gym's top bars (no climbing out over the wall)
+# The time trial's jungle gym (Mark 2026-12-14: "time trial arena = tiny monkey bars ... for now use the jungle gym, clean
+# it up, better texture; layouts later"). testscene1's JungleGymParent, measured: 1729 dev boxes, every one a 25 m bar
+# 0.625 m thick (25 units), on a 25 m lattice of 18 x 8 nodes and 5 levels (z 0..100 m); its x / y bars were centred on
+# the nodes (12.5 m overhang past the end posts, 450 x 200 m footprint) and two posts were misplaced and overlapped. Here
+# the same bars and spacing, cleaned up: one continuous bar per lattice line (no overlaps or duplicates), node to node on
+# a 19 x 9 node grid (the same 450 x 200 m footprint), horizontal levels at 25 / 50 / 75 / 100 m (the half-buried floor
+# level is dropped), and a post from the floor to the top level at every node.
+GYM_CELL = 25.0                          # lattice spacing (m)
+GYM_BAR = 0.625                          # bar thickness (m), testscene1's 25 units
+GYM_NX, GYM_NY = 19, 9                   # nodes along x (the course) and y
+GYM_LEVELS = (25.0, 50.0, 75.0, 100.0)   # horizontal bar levels above the floor (m)
 FLOOR_LIFT = 0.05                       # building floors sit just above the hall floor (no z-fighting)
 
 
@@ -703,7 +730,7 @@ def build_hub(m, barrel):
 	pile("BarrelPileN", (cx + 18, cy + 24, 0), [(0, 0, 0, 0), (0.95, 0.3, 0, 40), (0.4, 0.1, 1.26, 20)], [(-1.6, 0.4, 70)])
 	pile("BarrelPileS", (cx - 18, cy - 24, 0), [(0, 0, 0, 10), (-0.9, -0.2, 0, 60), (-0.4, -0.1, 1.26, 5)], [(1.7, -0.5, 160)])
 
-	# ---- time trial: queue building on the cube's east face, the 500 x 500 m cube ------------------------------------
+	# ---- time trial: queue building on the cube's east face, the 500 x 450 m cube with the jungle gym ----------------
 	qx0, qx1, qy0, qy1, qy_door = CUBE[1], CUBE[1] + 20, -12.0, 12.0, 3.0
 	tt = Node("TimeTrial", parent=root)
 	span(tt, "Floor", qx0, qx1, qy0, qy1, -1, FLOOR_LIFT, m["neon"])
@@ -729,41 +756,54 @@ def build_hub(m, barrel):
 	span(cube, "WallEast", x1, x1 + 1, y0 - 1, y1 + 1, 0, CUBE_H, m["grid"])
 	span(cube, "WallSouth", x0, x1, y0 - 1, y0, 0, CUBE_H, m["grid"])
 	span(cube, "WallNorth", x0, x1, y1, y1 + 1, 0, CUBE_H, m["grid"])
-	# The course: a straight line of grapple bars from the start platform (east, by the queue building) to the end
-	# platform (west), 10 m above the platforms.
-	sx_, ex_ = x1 - 10, x0 + 10          # platform centres
-	span(cube, "StartPlatform", sx_ - 4, sx_ + 4, -4, 4, 19, 20, m["neon"])
-	span(cube, "StartColumn", sx_ - 1, sx_ + 1, -1, 1, 0, 19, m["neon"])
-	span(cube, "EndPlatform", ex_ - 4, ex_ + 4, -4, 4, 19, 20, m["neon"])
-	span(cube, "EndColumn", ex_ - 1, ex_ + 1, -1, 1, 0, 19, m["neon"])
+	# The course: the jungle gym centred in the cube, the start platform between it and the east wall (by the queue
+	# building), the end platform between it and the west wall. The route runs the gym's length one cell up (between the
+	# 25 m and 50 m levels) through the row of cells just north of its middle line, so racers swing from the 50 m bars.
+	gx0 = (x0 + x1) / 2 - GYM_CELL * (GYM_NX - 1) / 2   # west node line
+	gy0 = (y0 + y1) / 2 - GYM_CELL * (GYM_NY - 1) / 2   # south node line
+	gx1, gy1 = gx0 + GYM_CELL * (GYM_NX - 1), gy0 + GYM_CELL * (GYM_NY - 1)
+	route_y = (y0 + y1) / 2 + GYM_CELL / 2                # a cell centre (the middle line itself is a lattice line)
+	route_z = GYM_LEVELS[0] + GYM_CELL / 2                 # 37.5 m
+	plat_top = route_z - 2.0                               # racers stand 2 m under the ring line
+	sx_, ex_ = x1 - 10, x0 + 10                            # platform centres
+	span(cube, "StartPlatform", sx_ - 4, sx_ + 4, route_y - 4, route_y + 4, plat_top - 1, plat_top, m["neon"])
+	span(cube, "StartColumn", sx_ - 1, sx_ + 1, route_y - 1, route_y + 1, 0, plat_top - 1, m["neon"])
+	span(cube, "EndPlatform", ex_ - 4, ex_ + 4, route_y - 4, route_y + 4, plat_top - 1, plat_top, m["neon"])
+	span(cube, "EndColumn", ex_ - 1, ex_ + 1, route_y - 1, route_y + 1, 0, plat_top - 1, m["neon"])
 	for i, x in enumerate((sx_ - 4, sx_ + 4, ex_ - 4, ex_ + 4)):
-		span(cube, f"PlatformTrim{i}", x - 0.05, x + 0.05, -4, 4, 19.9, 20.0, m["cyan"], collide=False)
-	bars = Node("GrappleBars", tags="grapple", parent=cube)
-	rx0, rx1 = ex_ + 6, sx_ - 6
-	span(bars, "RailS", rx0, rx1, -2.6, -2.2, 29.8, 30.2, m["bar"])
-	span(bars, "RailN", rx0, rx1, 2.2, 2.6, 29.8, 30.2, m["bar"])
-	for i, x in enumerate(np.arange(rx0 + 2, rx1 - 1, 3.0)):
-		box(bars, f"Bar{i:03d}", (float(x), 0, 30), (0.2, 4.4, 0.2), m["bar"])
-	span(bars, "TopBeam", rx0 - 1, rx1 + 1, -3, 3, CUBE_H - 1, CUBE_H, m["bar"])
-	for i, x in enumerate(np.arange(rx0, rx1 + 0.1, 30.0)):
-		span(bars, f"HangerS{i:02d}", x - 0.25, x + 0.25, -2.6, -2.2, 30, CUBE_H - 1, m["bar"])
-		span(bars, f"HangerN{i:02d}", x - 0.25, x + 0.25, 2.2, 2.6, 30, CUBE_H - 1, m["bar"])
-	for i, x in enumerate(np.linspace(sx_ - 20, ex_ + 20, 8)):
-		point_light(cube, f"CourseLight{i}", (float(x), 0, 50), "1,1,1,1", 90)
-	# The race: session at the start platform (racers spawn 1 m above it facing the course), rings 10 .. 15.
-	start = Node("TrialStart", (sx_, 0, 20), quat(yaw=180), parent=cube)
-	finish_face = Node("TrialFaceTarget", (ex_, 0, 20), parent=cube)
+		span(cube, f"PlatformTrim{i}", x - 0.05, x + 0.05, route_y - 4, route_y + 4, plat_top - 0.1, plat_top, m["cyan"],
+			 collide=False)
+	gym = Node("JungleGym", tags="grapple", parent=cube)
+	h = GYM_BAR / 2
+	xs = [gx0 + GYM_CELL * i for i in range(GYM_NX)]
+	ys = [gy0 + GYM_CELL * j for j in range(GYM_NY)]
+	for k, z in enumerate(GYM_LEVELS):
+		for j, y in enumerate(ys):   # bars along x (the course direction), end post to end post
+			span(gym, f"BarX_L{k}_{j:02d}", gx0 - h, gx1 + h, y - h, y + h, z - h, z + h, m["bar"])
+		for i, x in enumerate(xs):   # bars along y
+			span(gym, f"BarY_L{k}_{i:02d}", x - h, x + h, gy0 - h, gy1 + h, z - h, z + h, m["bar"])
+	for i, x in enumerate(xs):       # posts: floor to the top level
+		for j, y in enumerate(ys):
+			span(gym, f"Post_{i:02d}_{j:02d}", x - h, x + h, y - h, y + h, 0, GYM_LEVELS[-1] + h, m["bar"])
+	# Lights: two rows over the gym, under the cube's top.
+	for i, x in enumerate(np.linspace(gx0 + 20, gx1 - 20, 5)):
+		for j, y in enumerate((gy0 + 50, gy1 - 50)):
+			point_light(cube, f"CourseLight{i}{j}", (float(x), y, GYM_LEVELS[-1] + 10), "1,1,1,1", 140)
+	# The race: session at the start platform (racers spawn 1 m above it facing the course), rings 10 .. 15: 10 off the
+	# start platform's west edge, 11 .. 14 inside the gym every 100 m (cell centres), 15 just off the end platform's east edge.
+	start = Node("TrialStart", (sx_, route_y, plat_top), quat(yaw=180), parent=cube)
+	finish_face = Node("TrialFaceTarget", (ex_, route_y, plat_top), parent=cube)
 	start.comp("Survival.TimeTrialSession", SoloStartLocalOffset="0,0,40", TwoPlayerLeftLocalOffset="0,60,40",
 			   TwoPlayerRightLocalOffset="0,-60,40", FaceTarget=finish_face.ref(), CountdownBeatSeconds=1.0,
 			   FinishedHoldSeconds=10.0, CountdownBeep=None, GoBeep=None, LendGrapple=True, LogTimeTrial=True)
-	for k, x in enumerate(np.linspace(sx_ - 5.5, ex_ + 4, 6)):
+	ring_xs = [sx_ - 5.5] + [gx1 - GYM_CELL * (4 * k + 3.5) for k in range(4)] + [ex_ + 5.5]
+	for k, x in enumerate(ring_xs):
 		order = 10 + k
-		z = 22 if order in (10, 15) else 24
-		cp = Node(f"Ring{order}", (float(x), 0, z), parent=cube)
+		cp = Node(f"Ring{order}", (float(x), route_y, route_z), parent=cube)
 		cp.comp("Sandbox.SphereCollider", Center="0,0,0", IsTrigger=True, Radius=2.5 * U, Static=True, Surface=None)
 		cp.comp("Survival.TimeTrialCheckpoint", Order=order, InactiveScale="0.4,0.4,0.4", ActiveScale="1,1,1")
 		ring(cp, "Hoop", (0, 0, 0), 2.5, 1.08, 0.25, m["cyan" if order not in (10, 15) else "magenta"], plane="yz")
-	for name, pos in (("ExitPadEnd", (ex_ - 1.5, 0, 20)), ("ExitPadFloor", (x1 - 6, 8, 0))):
+	for name, pos in (("ExitPadEnd", (ex_ - 1.5, route_y, plat_top)), ("ExitPadFloor", (x1 - 6, route_y + 8, 0))):
 		pad = Node(name, pos, parent=cube)
 		box(pad, "Pad", (0, 0, 0.05), (2.0, 2.0, 0.1), m["portal"], collide=False)
 		pad.comp("Survival.HubPortal", Kind="Teleport", RadiusMeters=1.0, CentreHeightMeters=0.9, Target=trial_exit.ref())

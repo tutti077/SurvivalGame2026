@@ -173,6 +173,11 @@ public sealed class StasisPodSpawner : Component
 			var clearance = float.MaxValue;
 			foreach ( var other in _landings )
 				clearance = MathF.Min( clearance, Vector3.DistanceBetween( other.WithZ( 0f ), candidate.WithZ( 0f ) ) );
+			foreach ( var standing in StasisPod.Registered )   // pods from the world save too
+			{
+				if ( standing.IsValid() )
+					clearance = MathF.Min( clearance, Vector3.DistanceBetween( standing.LandPos.WithZ( 0f ), candidate.WithZ( 0f ) ) );
+			}
 			if ( clearance >= spacing )
 			{
 				best = candidate;

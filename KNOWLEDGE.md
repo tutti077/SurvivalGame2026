@@ -24,13 +24,32 @@ out we can record it for the future instead of you having to check on it").
   tested in a plain .NET 8 project: round trips at every size, all truncations and 4999 of 5000 bit flips refused (the one
   accepted flip decoded to identical bytes), 20000 garbage inputs never threw, 2.3 MB of save-like JSON packed 3.4x in
   10 ms. Not yet checked against the reference lz4 library or inside s&box. (2026-12-14)
+- [save] - Generated camps, POI structures and underground chests are re-stamped from the seed every session, so their
+  saved state (`WorldLootSave`) is keyed by generation (site / cell / room + layout row) and handed to the piece right after
+  the generator places it; the generator must skip its own loot roll when the save had contents (an empty list means
+  looted). A generated piece that went invalid is counted as gone, which is only right because camp and POI pieces stay for
+  the whole session and are destroyed only by `UnloadAll` (no save runs between that and the next load's `Forget`). If those
+  pieces ever unload with their chunk, the save has to tell an unload from a break. Untested in the editor yet. (2026-12-14)
+- [save] - Saved creatures go back through `EntityChunkMemory` instead of being cloned at load: the memory already waits
+  for a viewer in range and a live chunk collider, and marking their population slots `Remembered` is what stops the
+  chunk's population and camps from spawning a second one. Raiders and bosses never enter the memory, so they are cloned
+  live at the end of the load; one far from the stream point relies on going dormant (locomotion off) before it can fall
+  through a chunk that has no collider yet. Untested in the editor yet. (2026-12-14)
 - [save] - Save files (`WorldSaveSlots.cs`) are snapshots, not a second save system: the world folder stays the live save,
   every autosave / manual save also packs world.sav's sections plus the live files the game appends outside it (voxel log,
-  pod serials, players' position files) into `saves/<name>.sav`. Loading one copies it back over the live files in
+  players' position files) into `saves/<name>.sav`. Loading one copies it back over the live files in
   `TerrainWorldManager.OnAwake` of the new scene, never on the menu click: the world being left still writes its last save
   (GameSceneLoader's autosave, then OnDestroy's world.sav and WorldPlayerSpawn's position files) and would overwrite a
   restore made earlier. The file is read into memory when it is picked, because that leaving autosave can prune it. Relies on
   the old scene's OnDestroy running before the new scene's OnAwake; untested in the editor yet. (2026-12-14)
+- [save] - The player's character (`PlayerCharacterState`, `WorldPlayerSpawn.Character.cs`): four traps found reading the code.
+  (1) The player prefab's NetworkOrphaned is Destroy, so a joiner's pawn is gone by the time the host notices the leave;
+  the host captures every pawn in memory each 5 s position tick and writes that on a leave. (2) A pawn's parts register
+  and fill their own defaults on start, and an early save would write that empty pawn over the real file: nothing is
+  written for a player until the saved character was put on (0.5 s after spawn). (3) The owner's `RpcRegisterPlayerDefaults`
+  sent its base caps and a late arrival clamped a restored, fed pool to them; it now registers with the host's caps
+  (`HostRecalculatePoolMaxes`). (4) Food and status expiries are on the host's `Time.NowDouble`, which a client's clock does
+  not match, so a client's own copy leaves them out. Untested in the editor yet. (2026-12-14)
 
 ## [model]
 
@@ -1086,6 +1105,7 @@ out we can record it for the future instead of you having to check on it").
 - [harvest] A picked plant's drop takes the plant's renderer object transform (rotation and per-axis WorldScale), not a clamped float. A 4x cap on the drop scale made any plant scaled past 4x drop smaller than it stood. If a picked plant still drops the wrong size, the console warning `[PlayerHandHarvest] '...' is not listed` names the model that needs a row in data/item_world_models.json. (2026-12-14)
 - [networking][terrain] Anything the host traces or resolves by key near a client (building support, drops, chopping, mining, digging, grapple, scatter keys) needs that chunk loaded and enabled on the host; streaming must not be centred on the host camera alone. Disabled scatter unregisters from `WorldScatterIdentity.ByKey`, so hide it with a render-excluded tag, not `Enabled = false`. (2026-12-14)
 - [animation] Host melee, block and arrow logic is procedural and collider-based; don't add host gameplay that reads bones of far pawns. (2026-12-14)
+- [hub] testscene1's `JungleGymParent`, measured from the scene JSON at 40 u/m (2026-12-14): 1729 `models/dev/box.vmdl` boxes, every one 25 m x 0.625 m x 0.625 m with a BoxCollider, tagged `grapple` on their parent; a 25 m lattice of 18 x 8 nodes, 5 levels (z 0..100 m, the bottom level half in the ground); x / y bars are centred ON the nodes (12.5 m past the end posts, 450 x 200 m = 90,000 m2 footprint) while posts run node to node, and two posts sit off the grid overlapping others. The hub's trial gym is that lattice rebuilt clean in `generate_hub.py` (`GYM_*`). (2026-12-14)
 - [hub] `generate_hub.py` writes positions with `%.4g`, so anything past 1000 units (25 m) from the hub origin snaps to 10 units (≤ 12.5 cm). Sizes are exact; raise the precision if fine geometry ever misaligns. (2026-12-14)
 - [vehicles] - The world save (`WorldBaseSave`) wrote a vehicle's pose, health, hover height and storage but not its blueprint state, so a half-built Skiff came back complete after a reload. `VehicleRecord.BuiltParts` / `PaidParts` (only on a blueprint) and `Vehicle.HostApplySavedConstruction` put it back; the ground hold in `Vehicle.Save.cs` leaves a blueprint's body frozen. Checked in terrainTest: 2 of 4 parts built, save, reload, still 2 of 4 on its supports. (2026-12-14)
 - [terrain] - Testing a save and reload in terrainTest: the scene is a scratch world and wipes its save at every play start, and a `ScratchWorld = false` set on the editor scene does not reach play. Call `Survival.WorldSessionState.BeginLoadWorld( "TestWorld" )` in edit mode right before `play_start` (the main menu's path): the wipe is skipped once. `BuildAuthority.HostPlacePiece` from a script does not set `BuildPiece.InWorldSave` (only a player's placement does), so set it or the piece is not saved. (2026-12-14)

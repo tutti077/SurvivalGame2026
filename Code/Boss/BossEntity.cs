@@ -110,6 +110,26 @@ public sealed class BossEntity : Component
 		MirrorPool();
 	}
 
+	/// <summary>
+	/// Host, world load (<see cref="WorldCreatureSave"/>), after <see cref="HostConfigure"/>: the form and hit points the boss had
+	/// when the world was saved (a boss saved in its second form comes back in it, with that form's pool).
+	/// </summary>
+	public void HostRestoreForm( int form, float health )
+	{
+		if ( _data is null || Vitals is null )
+			return;
+		if ( form >= 2 && _data.HasSecondForm && _data.SecondFormHealth > 0f )
+		{
+			Form = 2;
+			BarColorHex = string.IsNullOrWhiteSpace( _data.SecondFormBarColor ) ? DefaultSecondFormBarColorHex : _data.SecondFormBarColor;
+			Vitals.MaxHealth = _data.SecondFormHealth;
+			Vitals.ResetToFull();
+		}
+		if ( health > 0f )
+			Vitals.RestoreHealth( health );
+		MirrorPool();
+	}
+
 	void MirrorPool()
 	{
 		if ( Vitals is null )
