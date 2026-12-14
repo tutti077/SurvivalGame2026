@@ -171,7 +171,7 @@ public sealed partial class TerrainWorldManager
 	/// <summary>Host: a chest on the floor of every carved room of this column that has none this session and was not found in an earlier one.</summary>
 	void HostSpawnRoomChests( VoxelColumn column )
 	{
-		if ( column.Rooms.Count == 0 || (GameObject.Network is { Active: true } && !Networking.IsHost) )
+		if ( column.Rooms.Count == 0 || !IsWorldAuthority() )
 			return;
 		EnsureUndergroundRoomsLoaded();
 		foreach ( var carved in column.Rooms )
@@ -209,7 +209,7 @@ public sealed partial class TerrainWorldManager
 		if ( _undergroundRoomTimer > 0f )
 			return;
 		_undergroundRoomTimer = 1f;
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+		if ( !IsWorldAuthority() )
 			return;
 		var reach = TerrainWorldUnits.MetersToEngine( UndergroundRoomFoundMeters );
 		List<string> gone = null;

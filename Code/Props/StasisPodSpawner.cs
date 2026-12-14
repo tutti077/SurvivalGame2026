@@ -52,7 +52,7 @@ public sealed class StasisPodSpawner : Component
 			Current = null;
 	}
 
-	bool IsHost => GameObject.Network is not { Active: true } || Networking.IsHost;
+	static bool IsHost => !Networking.IsActive || Networking.IsHost;
 
 	protected override void OnUpdate()
 	{
@@ -74,10 +74,17 @@ public sealed class StasisPodSpawner : Component
 			if ( _handledPawns.Contains( pawn.Id ) )
 				continue;
 
-			// Only real players arrive by pod: a connection's own pawn, the one the L key spawned in an offline
-			// terrainTest, or main.scene's player on their first visit to the save. Scripted clones (combat_test / anim_test pawns, camp dummies) spawn where they are put.
+			// main.scene decides per player (WorldPlayerSpawn): first visit to the save = pod, a later visit = back at the
+			// saved spot. Otherwise only real players arrive by pod: a connection's own pawn or the one the L key spawned
+			// in an offline terrainTest. Scripted clones (combat_test / anim_test pawns, camp dummies) spawn where they are put.
+			var arrival = WorldPlayerSpawn.ArrivalOf( pawn );
+			if ( arrival == WorldPlayerArrival.Placed )
+			{
+				_handledPawns.Add( pawn.Id );
+				continue;
+			}
 			var connection = pawn.Network?.Owner?.Id ?? Guid.Empty;
-			if ( connection == Guid.Empty && pawn != TerrainTestPlayerSpawn.ActivePlayable && pawn != WorldPlayerSpawn.PodPassenger )
+			if ( arrival == WorldPlayerArrival.Unmanaged && connection == Guid.Empty && pawn != TerrainTestPlayerSpawn.ActivePlayable )
 				continue;
 
 			var movement = pawn.Components.Get<PlayerMovement>();
@@ -88,7 +95,7 @@ public sealed class StasisPodSpawner : Component
 			if ( connection == Guid.Empty )
 				_localPawnHandled = true;
 			_handledPawns.Add( pawn.Id );
-			if ( FirstSpawnOnly && !firstForThisPlayer )
+			if ( FirstSpawnOnly && !firstForThisPlayer && arrival != WorldPlayerArrival.Pod )
 				continue;
 
 			Launch( pawn );

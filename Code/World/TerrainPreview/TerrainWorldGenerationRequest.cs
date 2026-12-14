@@ -10,4 +10,6 @@ public readonly struct TerrainWorldGenerationRequest
 	public TerrainWorldSettingsSource Source { get; init; }
 	public bool OverrideWorldScalarsFromComponent { get; init; }
 	public bool RunLakeSpawnSolveOnLoad { get; init; }
+	/// <summary>A joining client: the host's own generation settings, used instead of <see cref="Source"/> (the client has no copy of the host's recipe).</summary>
+	public TerrainPreviewSettings HostSettings { get; init; }
 }

@@ -65,7 +65,7 @@ public static class StasisPodSerials
 		return new SerialFile();
 	}
 
-	/// <summary>The world folder the counter lives in: the terrain world's name, else the network session's, else DefaultWorld.</summary>
+	/// <summary>The world folder the counter lives in: the terrain world's name, else DefaultWorld.</summary>
 	public static string ResolveWorldName( Scene scene )
 	{
 		if ( scene is { IsValid: true } )
@@ -76,10 +76,6 @@ public static class StasisPodSerials
 					return manager.WorldName.Trim();
 			}
 		}
-
-		var session = WorldNetworkSession.Instance;
-		if ( session is { IsValid: true } && !string.IsNullOrWhiteSpace( session.WorldName ) )
-			return session.WorldName.Trim();
 
 		return "DefaultWorld";
 	}

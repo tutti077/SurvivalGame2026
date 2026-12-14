@@ -9,7 +9,12 @@ public static class TerrainPreviewSettingsResolver
 		var settings = new TerrainPreviewSettings();
 		var sourceLabel = "component defaults";
 
-		if ( TryResolveFromSource( request, out var loaded, out var label ) )
+		if ( request.HostSettings is not null )
+		{
+			settings = request.HostSettings.CloneForGenerate( false );
+			sourceLabel = "the host's world";
+		}
+		else if ( TryResolveFromSource( request, out var loaded, out var label ) )
 		{
 			settings = loaded.CloneForGenerate( false );
 			sourceLabel = label;
@@ -26,7 +31,7 @@ public static class TerrainPreviewSettingsResolver
 		settings.PreviewMode = TerrainPreviewMode.Biomes;
 		settings.EnableLakeSpawnSolveOnGenerate = false;
 
-		if ( request.RunLakeSpawnSolveOnLoad && request.Source == TerrainWorldSettingsSource.ComponentDefaultsOnly )
+		if ( request.HostSettings is null && request.RunLakeSpawnSolveOnLoad && request.Source == TerrainWorldSettingsSource.ComponentDefaultsOnly )
 			TerrainPreviewLakeSpawnSolver.Run( settings );
 
 		TerrainPreviewLandDiskFields.InvalidateCache();

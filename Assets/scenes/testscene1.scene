@@ -338,18 +338,6 @@
           "ServerAttackRateLimitSeconds": 0
         },
         {
-          "__type": "Survival.WorldNetworkSession",
-          "__guid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-          "__enabled": true,
-          "Flags": 0,
-          "OnComponentDestroy": null,
-          "OnComponentDisabled": null,
-          "OnComponentEnabled": null,
-          "OnComponentFixedUpdate": null,
-          "OnComponentStart": null,
-          "OnComponentUpdate": null
-        },
-        {
           "__type": "Survival.VitalsAuthority",
           "__guid": "79f66ca2-c396-4152-bdd3-4daf4d426c05",
           "__enabled": true,

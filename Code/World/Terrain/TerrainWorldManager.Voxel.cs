@@ -88,12 +88,34 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 
 	void EnsureVoxelEditsLoaded()
 	{
-		if ( _voxelEditsWorld == WorldName )
+		// A joining client's strokes are the host's (sent on join, then every new one): never this machine's own save
+		if ( _voxelEditsWorld == WorldName || !IsWorldAuthority() )
 			return;
 		_voxelEditsWorld = WorldName;
 		VoxelEditLog.Load( WorldName, _voxelEdits );
 		if ( _voxelEdits.Count > 0 )
 			Log.Info( $"[Voxel] {_voxelEdits.Count} saved edits for world '{WorldName}'" );
+	}
+
+	/// <summary>Host: every stroke of this world so far, for a joining client (WorldPlayerSpawn.Join.cs).</summary>
+	public List<VoxelEdit> HostVoxelEditsForJoin()
+	{
+		EnsureVoxelEditsLoaded();
+		return new List<VoxelEdit>( _voxelEdits );
+	}
+
+	/// <summary>Joining client: the host's strokes replace anything held before (the join answer starts).</summary>
+	public void ClientJoinClearVoxelEdits()
+	{
+		_voxelEdits.Clear();
+		_voxelEditsWorld = null;
+	}
+
+	/// <summary>Joining client: a batch of the host's strokes so far. Chunks loaded from now on are dug like the host's.</summary>
+	public void ClientJoinAddVoxelEdits( List<VoxelEdit> edits )
+	{
+		if ( edits is not null )
+			_voxelEdits.AddRange( edits );
 	}
 
 	// ---- the surface, for the rake's plan
@@ -311,7 +333,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 	/// </summary>
 	public bool HostRequestPlane( Vector3 centerEngine, float radiusMeters, VoxelPlane plane )
 	{
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+		if ( !IsWorldAuthority() )
 			return false;
 		return HostVoxelBrush( VoxelEdit.Rake( TerrainWorldUnits.EngineToMeters( centerEngine ), radiusMeters, VoxelBrushMode.Slope, plane ), planeGiven: true );
 	}
@@ -346,7 +368,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 
 	bool Request( VoxelEdit request )
 	{
-		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+		if ( IsWorldAuthority() )
 			return HostVoxelBrush( request );
 		RpcRequestVoxelBrush( request.CenterMeters, request.R, request.Mode, request.Normal, request.D, request.Sq );
 		return true;
@@ -391,7 +413,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		var rootedTrees = removesGround
 			? ChopableTree.HostFindRootedNear( Scene, TerrainWorldUnits.MetersToEngine( centerMeters ), TerrainWorldUnits.MetersToEngine( carvedMeters ), IsGroundSolidMeters )
 			: null;
-		if ( GameObject.Network is { Active: true } )
+		if ( Networking.IsActive )
 			RpcApplyVoxelEdit( centerMeters, r, edit.Mode, edit.HasPlane, edit.PlaneZ, edit.PlaneGx, edit.PlaneGy, edit.Normal, edit.D, edit.Sq, edit.H );
 		else
 			ApplyVoxelEditLocal( edit );
@@ -489,6 +511,10 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		edit.PlaneGx = planeGx;
 		edit.PlaneGy = planeGy;
 		ApplyVoxelEditLocal( edit );
+		// A client keeps the host's strokes (the host logs its own): a chunk it loads later is dug the same way. Added
+		// after the apply, as on the host, since a column made by the apply is seeded from the logged strokes.
+		if ( !Networking.IsHost )
+			_voxelEdits.Add( edit );
 	}
 
 	/// <summary>One stroke onto every loaded chunk it reaches: each gets its voxel column (made now if it has none) and the same brush.</summary>
@@ -598,9 +624,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 	{
 		if ( !VoxelDigging || _loadSettings is null || entry.Voxel is not null || _pendingVoxelColumns.ContainsKey( entry.Coord ) )
 			return;
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
-			return;   // clients get their strokes from the host's broadcasts
-		EnsureVoxelEditsLoaded();
+		EnsureVoxelEditsLoaded();   // a client holds the host's strokes (the join answer, then every broadcast)
 		if ( _voxelEdits.Count == 0 || !AnyVoxelEditTouches( entry.Coord ) )
 			return;   // the strokes test first: building the seed (~4 ms of grid reads) for every streamed chunk was 0.7 ms/frame flying (2026-11-04)
 		var seed = PrepareVoxelSeed( entry );

@@ -40,6 +40,49 @@
       "Children": []
     },
     {
+      "__guid": "65f7817a-6c11-4522-bc1e-44a5d8fed25d",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "NetworkManager",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Tags": "",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkFlags": 0,
+      "NetworkOrphaned": 0,
+      "NetworkTransmit": true,
+      "OwnerTransfer": 1,
+      "Components": [
+        {
+          "__type": "Survival.CombatAuthority",
+          "__guid": "38e83d9f-957d-4736-959b-34e19ab173d9",
+          "__enabled": true,
+          "Flags": 0,
+          "OnComponentDestroy": null,
+          "OnComponentDisabled": null,
+          "OnComponentEnabled": null,
+          "OnComponentFixedUpdate": null,
+          "OnComponentStart": null,
+          "OnComponentUpdate": null
+        },
+        {
+          "__type": "Survival.VitalsAuthority",
+          "__guid": "c65951ec-b47d-43e1-bed5-e08ec8a6b13e",
+          "__enabled": true,
+          "Flags": 0,
+          "OnComponentDestroy": null,
+          "OnComponentDisabled": null,
+          "OnComponentEnabled": null,
+          "OnComponentFixedUpdate": null,
+          "OnComponentStart": null,
+          "OnComponentUpdate": null
+        }
+      ],
+      "Children": []
+    },
+    {
       "__guid": "e57b6ea4-0376-4ee3-ade5-3c7cdb9fd8ec",
       "__version": 2,
       "Flags": 0,

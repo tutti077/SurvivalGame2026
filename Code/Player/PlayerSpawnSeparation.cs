@@ -19,12 +19,15 @@ public sealed class PlayerSpawnSeparation : Component
 	TimeUntil _unownedCheck;
 	bool _didSeparate;
 
+	/// <summary>Spawner, before the pawn is enabled: it was put exactly where it belongs (main.scene's saved spot or pod centre) - no side step by connection index.</summary>
+	public void KeepSpawnPosition() => _didSeparate = true;
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 
 		// Offset only on the host spawn path (or offline). Proxies receive the host transform.
-		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+		if ( !_didSeparate && (GameObject.Network is not { Active: true } || Networking.IsHost) )
 		{
 			SeparateByConnectionIndex();
 			_didSeparate = true;

@@ -31,6 +31,16 @@ public sealed class PlayerWorldSave
 
 	public Vector3 Position => new( X, Y, Z );
 
+	/// <summary>Where this player's stasis pod set them down on their first visit (feet, engine units): the Unstuck and
+	/// death-respawn spot when they have no bed (Mark 2026-12-14: "where the pod first landed or bed if you have one").</summary>
+	public bool HasLanding { get; set; }
+	public float LandX { get; set; }
+	public float LandY { get; set; }
+	public float LandZ { get; set; }
+	public float LandYaw { get; set; }
+
+	public Vector3 LandingPosition => new( LandX, LandY, LandZ );
+
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
 	public static string GetFilePath( string playerKey, string worldId )
@@ -55,7 +65,7 @@ public sealed class PlayerWorldSave
 		}
 	}
 
-	public static bool Save( string playerKey, string worldId, string worldName, Vector3 position, float yaw )
+	public static bool Save( string playerKey, string worldId, string worldName, Vector3 position, float yaw, Vector3? landing = null, float landingYaw = 0f )
 	{
 		if ( string.IsNullOrWhiteSpace( worldId ) )
 			return false;
@@ -74,6 +84,11 @@ public sealed class PlayerWorldSave
 				Y = position.y,
 				Z = position.z,
 				Yaw = yaw,
+				HasLanding = landing.HasValue,
+				LandX = landing?.x ?? 0f,
+				LandY = landing?.y ?? 0f,
+				LandZ = landing?.z ?? 0f,
+				LandYaw = landingYaw,
 			};
 			FileSystem.Data.WriteAllText( path, JsonSerializer.Serialize( file, JsonOptions ) );
 			return true;
