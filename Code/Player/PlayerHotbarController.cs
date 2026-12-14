@@ -101,6 +101,10 @@ public sealed class PlayerHotbarController : Component
 		if ( hammer is not null && hammer.IsPreviewingPlacePiece )
 			return;
 
+		// On a grapple rope the wheel starts the auto reel-in (PlayerMovement.PollAutoReelInput), not a slot change
+		if ( Components.Get<PlayerMovement>() is { GrappleOwnsMouseWheel: true } )
+			return;
+
 		var scroll = Input.MouseWheel.y;
 		if ( scroll > 0.01f )
 		{

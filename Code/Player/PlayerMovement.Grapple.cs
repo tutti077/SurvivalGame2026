@@ -229,8 +229,23 @@ partial class PlayerMovement
 	Vector2 _displayAimScreen;
 	bool _displayAimScreenInit;
 
-	/// <summary>Owner is holding shorten (E) this frame.</summary>
+	/// <summary>Owner is holding shorten (E) this frame, or the auto reel-in is on.</summary>
 	public bool IsRetractingRope { get; private set; }
+
+	/// <summary>
+	/// Owner: the rope reels itself in at the normal winch speed with E let go (Mark 2026-12-14: "Double tap e just does auto
+	/// reel in at same speed we reel in otherwise, just lets the player let go of E"; task row 236 "double-tap E or scroll to
+	/// retract"; "always reel in, nobody wants to auto reel out"). Started by a double tap of E or a wheel notch either way
+	/// while the rope is on; stopped by another E press, Q, or the rope coming off. Pro scheme only (Training Wheels reels on Space).
+	/// </summary>
+	public bool IsAutoReeling => _autoReel;
+
+	/// <summary>Second E press within this many seconds of the first starts the auto reel-in.</summary>
+	[Property, Group( "Grapple Input" ), Title( "Auto Reel Double Tap (s)" ), Range( 0.1f, 0.6f ), Step( 0.05f )]
+	public float AutoReelDoubleTapSeconds { get; set; } = 0.3f;
+
+	bool _autoReel;
+	double _lastRetractPressAt = double.MinValue;
 
 	/// <summary>Owner is holding pay-out (Q) this frame.</summary>
 	public bool IsDetractingRope { get; private set; }
@@ -304,6 +319,7 @@ partial class PlayerMovement
 
 		UpdateAimTrace();
 		PollToggleInput();
+		PollAutoReelInput();
 		PollLengthHoldState();
 		UpdateAimHudVisibility( forceHide: false );
 		DrawSpeedDebugIfNeeded();
@@ -1201,10 +1217,63 @@ partial class PlayerMovement
 		IsDetractingRope = false;
 
 		if ( !GrappleAttached )
+		{
+			_autoReel = false;
+			return;
+		}
+
+		IsDetractingRope = IsDetractKeyDown();
+		if ( IsDetractingRope )
+			_autoReel = false;
+		IsRetractingRope = IsRetractKeyDown() || _autoReel;
+	}
+
+	/// <summary>Owner, once per frame (not per fixed step: presses and the wheel are per frame): start / stop the auto reel-in.</summary>
+	void PollAutoReelInput()
+	{
+		if ( !GrappleAttached || GrappleControlSchemeStore.NeedsChoice || GrappleControlSchemeStore.IsTrainingWheels )
+		{
+			_autoReel = false;
+			return;
+		}
+
+		if ( MathF.Abs( Input.MouseWheel.y ) > 0.01f )
+			_autoReel = true;
+
+		if ( !IsRetractKeyPressed() )
 			return;
 
-		IsRetractingRope = IsRetractKeyDown();
-		IsDetractingRope = IsDetractKeyDown();
+		var now = RealTime.Now;
+		if ( _autoReel )
+		{
+			// A tap while it reels stops it (holding E still reels by hand)
+			_autoReel = false;
+			_lastRetractPressAt = double.MinValue;
+			return;
+		}
+
+		if ( now - _lastRetractPressAt <= Math.Max( 0.05f, AutoReelDoubleTapSeconds ) )
+		{
+			_autoReel = true;
+			_lastRetractPressAt = double.MinValue;
+			return;
+		}
+
+		_lastRetractPressAt = now;
+	}
+
+	/// <summary>True while the wheel belongs to the rope (auto reel-in), so the hotbar and the camera zoom leave it alone.</summary>
+	public bool GrappleOwnsMouseWheel =>
+		GrappleAttached && !GrappleControlSchemeStore.NeedsChoice && !GrappleControlSchemeStore.IsTrainingWheels;
+
+	bool IsRetractKeyPressed()
+	{
+		foreach ( var action in new[] { RetractAction, "GrappleRetract", "HandHarvest", "Use", "BuildSnapNext" } )
+		{
+			if ( !string.IsNullOrWhiteSpace( action ) && Input.Pressed( action ) )
+				return true;
+		}
+		return false;
 	}
 
 	void ApplyLengthHoldDelta( float dt )
