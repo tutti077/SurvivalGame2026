@@ -3073,6 +3073,9 @@ public sealed partial class TerrainWorldManager : Component
 			DayNumber = existing is not null
 				? WorldSaveIO.NormalizeDayNumber( existing.DayNumber )
 				: 1,
+			// The save's own autosave settings (main menu Load page) survive the rewrite on every load.
+			AutosaveMinutes = existing?.AutosaveMinutes ?? WorldSaveSlots.DefaultAutosaveMinutes,
+			AutosavesKept = existing?.AutosavesKept ?? WorldSaveSlots.DefaultAutosavesKept,
 			PreviewSettings = BuildGenerationSettings(),
 		};
 	}
