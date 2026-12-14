@@ -35,6 +35,9 @@ public sealed class GameMainMenuHost : Component
 		_menu.OnCopyWorld = CopyWorld;
 		_menu.OnRenameWorld = RenameWorld;
 		_menu.OnCreateWorld = CreateWorld;
+		_menu.OnWorldSelected = RefreshSlots;
+		_menu.OnStepAutosaveMinutes = StepAutosaveMinutes;
+		_menu.OnStepAutosavesKept = StepAutosavesKept;
 		RefreshSaveList();
 	}
 
@@ -50,12 +53,71 @@ public sealed class GameMainMenuHost : Component
 			_menu.SelectedWorldName = _menu.SaveEntries.Count > 0 ? _menu.SaveEntries[0].WorldName : "";
 		}
 
+		RefreshSlots( _menu.SelectedWorldName );
+	}
+
+	/// <summary>The selected world's save files and autosave settings (<see cref="WorldSaveSlots"/>).</summary>
+	void RefreshSlots( string worldName )
+	{
+		if ( _menu is null || !_menu.IsValid() )
+			return;
+
+		if ( string.IsNullOrWhiteSpace( worldName ) )
+		{
+			_menu.SlotEntries = new List<WorldSaveSlot>();
+			_menu.SelectedSlotFile = "";
+		}
+		else
+		{
+			_menu.SlotEntries = WorldSaveSlots.List( worldName );
+			if ( !_menu.SlotEntries.Any( s => string.Equals( s.FileName, _menu.SelectedSlotFile, StringComparison.OrdinalIgnoreCase ) ) )
+				_menu.SelectedSlotFile = "";
+			var (minutes, kept) = WorldSaveSlots.ReadSettings( worldName );
+			_menu.AutosaveMinutes = minutes;
+			_menu.AutosavesKept = kept;
+		}
+
 		_menu.StateHasChanged();
 	}
 
-	void LoadWorld( string worldName )
+	void StepAutosaveMinutes( string worldName, int direction )
 	{
-		WorldSessionState.BeginLoadWorld( worldName );
+		var (minutes, kept) = WorldSaveSlots.ReadSettings( worldName );
+		WriteSettings( worldName, WorldSaveSlots.StepMinutes( minutes, direction ), kept );
+	}
+
+	void StepAutosavesKept( string worldName, int direction )
+	{
+		var (minutes, kept) = WorldSaveSlots.ReadSettings( worldName );
+		WriteSettings( worldName, minutes, kept + Math.Sign( direction ) );
+	}
+
+	void WriteSettings( string worldName, float minutes, int kept )
+	{
+		_menu.StatusText = WorldSaveSlots.TryWriteSettings( worldName, minutes, kept )
+			? ""
+			: $"\"{worldName}\" has no world.json to keep its autosave settings in.";
+		RefreshSlots( worldName );
+	}
+
+	/// <summary><paramref name="slotFile"/>: a save file of the world ("" = Continue: its live save). It is read and checked here, so a damaged file is refused before the scene changes.</summary>
+	void LoadWorld( string worldName, string slotFile )
+	{
+		Dictionary<string, byte[]> sections = null;
+		string label = null;
+		if ( !string.IsNullOrWhiteSpace( slotFile ) )
+		{
+			if ( !WorldSaveSlots.TryReadSlot( worldName, slotFile, out sections, out var error ) )
+			{
+				_menu.StatusText = $"That save file could not be read ({error}). Pick another one.";
+				Log.Warning( $"[WorldSave] could not read save file {slotFile} of '{worldName}': {error}" );
+				RefreshSlots( worldName );
+				return;
+			}
+			label = WorldSaveSlots.TryParseFileName( slotFile, out var slot ) ? $"{slot.Label} ({slotFile})" : slotFile;
+		}
+
+		WorldSessionState.BeginLoadWorld( worldName, sections, label );
 		LoadGameScene();
 	}
 
@@ -87,6 +149,14 @@ public sealed class GameMainMenuHost : Component
 
 	void CreateWorld( string worldName, int worldSeed )
 	{
+		// The save name names the world folder and every save file in it: a taken name would mix two worlds' files
+		if ( WorldSaveIO.WorldExists( worldName ) )
+		{
+			_menu.StatusText = $"A save named \"{WorldSaveIO.SanitizeWorldName( worldName )}\" already exists. Pick another name.";
+			_menu.StateHasChanged();
+			return;
+		}
+
 		WorldSessionState.BeginNewWorld( worldName, worldSeed );
 		LoadGameScene();
 	}

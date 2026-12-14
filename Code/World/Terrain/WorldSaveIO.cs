@@ -26,6 +26,10 @@ public sealed class WorldSaveRecipe
 	public string LastLoadedUtc { get; set; } = "";
 	/// <summary>In-world calendar day. Starts at 1; increments each dawn.</summary>
 	public int DayNumber { get; set; } = 1;
+	/// <summary>Real minutes between autosaves of this save (0 = only when quitting); set on the main menu's Load page (<see cref="WorldSaveSlots"/>). Older recipes read the default.</summary>
+	public float AutosaveMinutes { get; set; } = WorldSaveSlots.DefaultAutosaveMinutes;
+	/// <summary>How many autosave files this save keeps; the oldest goes when one more is written.</summary>
+	public int AutosavesKept { get; set; } = WorldSaveSlots.DefaultAutosavesKept;
 	public TerrainPreviewSettings PreviewSettings { get; set; } = new();
 
 	[JsonIgnore]
@@ -446,7 +450,7 @@ public static class WorldSaveIO
 	}
 
 	/// <summary>
-	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, ground piles, corpse bags, tilled soil and crops, every
+	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, ground piles, corpse bags, tilled soil and crops, the save files (saves/), every
 	/// player's map markup and saved position for this world — and put the calendar back to day 1. The recipe (world.json settings),
 	/// seed and biome map stay, so the terrain itself is unchanged.
 	/// </summary>
@@ -462,6 +466,9 @@ public static class WorldSaveIO
 		DeleteFileIfExists( $"{folder}/{WorldLooseSave.FileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldSave.ArchiveFileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldSave.ArchiveTempFileName}" );
+		var slotFolder = WorldSaveSlots.FolderOf( worldName );
+		if ( FileSystem.Data.DirectoryExists( slotFolder ) )
+			FileSystem.Data.DeleteDirectory( slotFolder, true );
 		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
 		MapMarkupSaveStore.DeleteForAllPlayers( recipe?.WorldId, MapMarkupSaveStore.LegacyWorldKey( worldName, worldSeed ) );
 		PlayerWorldSave.DeleteForAllPlayers( recipe?.WorldId );
@@ -535,19 +542,26 @@ public static class WorldSaveIO
 		return true;
 	}
 
-	/// <summary>Every file of the save (voxel digs, pod serials … not just the recipe) so a copy / rename keeps the world as played.</summary>
+	/// <summary>
+	/// Every file of the save (voxel digs, pod serials, save files … not just the recipe) so a copy / rename keeps the world as
+	/// played. A save file named after the old save name takes the new one (<see cref="WorldSaveSlots"/>).
+	/// </summary>
 	static void CopyWorldFolder( string sourceName, string destName )
 	{
 		EnsureWorldDirectory( destName );
 		var sourceFolder = GetWorldFolder( sourceName );
 		var destFolder = GetWorldFolder( destName );
+		var slotPrefix = $"{WorldSaveSlots.FolderName}/{sourceName}-";
 		foreach ( var file in FileSystem.Data.FindFile( sourceFolder, "*", recursive: true ) )
 		{
 			var relative = file.Replace( '\\', '/' ).TrimStart( '/' );
 			var slash = relative.LastIndexOf( '/' );
 			if ( slash > 0 )
 				FileSystem.Data.CreateDirectory( $"{destFolder}/{relative[..slash]}" );
-			CopyFileIfExists( $"{sourceFolder}/{relative}", $"{destFolder}/{relative}" );
+			var destRelative = relative.StartsWith( slotPrefix, StringComparison.OrdinalIgnoreCase )
+				? $"{WorldSaveSlots.FolderName}/{destName}-{relative[slotPrefix.Length..]}"
+				: relative;
+			CopyFileIfExists( $"{sourceFolder}/{relative}", $"{destFolder}/{destRelative}" );
 		}
 	}
 
@@ -572,7 +586,7 @@ public static class WorldSaveIO
 	static string UtcNowString()
 		=> DateTime.UtcNow.ToString( "o", CultureInfo.InvariantCulture );
 
-	static string SanitizeWorldName( string worldName )
+	public static string SanitizeWorldName( string worldName )
 	{
 		var trimmed = worldName.Trim();
 		foreach ( var c in InvalidFileNameChars )

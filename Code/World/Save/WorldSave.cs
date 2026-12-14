@@ -11,8 +11,9 @@ namespace Survival;
 /// The world save (Mark 2026-12-14: "When the game saves and is closed it should reload as close to how we left it as
 /// possible"). The host (or offline player) reads every play-state file of the world at the start of the world load
 /// (<c>TerrainWorldManager.BeginWorldLoad</c>, before any chunk plants) and writes them all at once when it saves: on the
-/// autosave timer (<c>TerrainWorldManager</c> <b>Save - Autosave Minutes</b>), on quit to menu, on quit to desktop and when
-/// the world scene closes. Each part keeps its own file in <c>WorldSaves/&lt;world&gt;/</c>:
+/// autosave timer (the world's Autosave Every in world.json, set on the main menu's Load page), from the pause menu's Save
+/// button, on quit to menu, on quit to desktop and when the world scene closes. The autosave, Save and the quit buttons also
+/// write a save file of the whole world (<see cref="WorldSaveSlots"/>). Each part is one section of <c>WorldSaves/&lt;world&gt;/world.sav</c>:
 /// <see cref="WorldClockSave"/> (time of day, weather, wind), <see cref="WorldScatterSave"/> (felled trees, mined rocks,
 /// picked bushes) and <see cref="WorldBaseSave"/> (build pieces, vehicles, their storage and working parts, restored at the
 /// end of the load) and <see cref="WorldLooseSave"/> (ground piles, corpse bags, tilled soil, crops, restored with the bases). A scratch world (terrainTest) deletes them with the rest of its play state
@@ -22,6 +23,8 @@ public static class WorldSave
 {
 	static string _worldName;
 	static double _lastSaveRealTime;
+	/// <summary>The loaded world's Autosave Every (real minutes, 0 = only when quitting), read from world.json at load.</summary>
+	static float _autosaveMinutes = WorldSaveSlots.DefaultAutosaveMinutes;
 
 	/// <summary>Files of this world that exist but could not be read: never overwritten this session, so a bad read cannot wipe a save.</summary>
 	static readonly HashSet<string> _unreadable = new( StringComparer.OrdinalIgnoreCase );
@@ -31,6 +34,16 @@ public static class WorldSave
 
 	/// <summary>The world whose save is loaded on this peer (null before a load, on a client and after the scene closed).</summary>
 	public static string LoadedWorld => _worldName;
+
+	/// <summary>The loaded world's autosave interval in real minutes (0 = only when quitting).</summary>
+	public static float AutosaveMinutes => _autosaveMinutes;
+
+	/// <summary>A world's autosave settings were changed (menu / console): the running save follows when it is that world.</summary>
+	internal static void HostSettingsChanged( string worldName, float minutes )
+	{
+		if ( !string.IsNullOrWhiteSpace( _worldName ) && string.Equals( _worldName, worldName, StringComparison.OrdinalIgnoreCase ) )
+			_autosaveMinutes = minutes;
+	}
 
 	/// <summary>Host / offline, end of the world load (chunks around the stream point are in, the player not yet spawned): put the bases and loose things back.</summary>
 	public static void HostRestoreBases( Scene scene )
@@ -50,16 +63,19 @@ public static class WorldSave
 		_worldName = string.IsNullOrWhiteSpace( worldName ) ? "DefaultWorld" : worldName.Trim();
 		_unreadable.Clear();
 		_sections = null;   // read the file again: the editor keeps statics between play sessions
+		_autosaveMinutes = WorldSaveSlots.ReadSettings( _worldName ).Minutes;
 		WorldScatterSave.Load( _worldName );
 		WorldClockSave.Load( _worldName );
 		_lastSaveRealTime = RealTime.Now;
 	}
 
 	/// <summary>
-	/// Host / offline: write every part now. <paramref name="reason"/> is only for the log. <paramref name="sceneClosing"/>:
-	/// the world scene is being torn down (its pieces may already be gone), so the parts read from the scene keep their file.
+	/// Host / offline: write every part now. <paramref name="reason"/> is only for the log. <paramref name="saveFile"/>: also
+	/// write a save file of the whole world (<see cref="WorldSaveSlots"/>: the autosave timer and the quit buttons write an
+	/// autosave, the pause menu's Save a manual save; the scene closing writes none). <paramref name="sceneClosing"/>: the world
+	/// scene is being torn down (its pieces may already be gone), so the parts read from the scene keep their file.
 	/// </summary>
-	public static bool HostSaveNow( string reason, bool sceneClosing = false )
+	public static bool HostSaveNow( string reason, WorldSaveKind saveFile = WorldSaveKind.None, bool sceneClosing = false )
 	{
 		if ( !IsAuthority || string.IsNullOrWhiteSpace( _worldName ) )
 			return false;
@@ -68,10 +84,22 @@ public static class WorldSave
 		ok &= WorldClockSave.Save( _worldName );
 		ok &= WorldBaseSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
 		ok &= WorldLooseSave.Save( _worldName, Sandbox.Game.ActiveScene, sceneClosing );
-		ok &= WriteArchive( _worldName );
+		var archived = WriteArchive( _worldName );
+		ok &= archived;
 		WorldPlayerSpawn.SaveAllPositionsNow();
 		_lastSaveRealTime = RealTime.Now;
 		Log.Info( $"[WorldSave] saved world '{_worldName}' ({reason}){(ok ? "" : " with errors, see the warnings above")}." );
+
+		if ( saveFile != WorldSaveKind.None )
+		{
+			// The save file is made from the sections world.sav was just written from; none when world.sav could not be written
+			if ( !archived )
+			{
+				Log.Warning( $"[WorldSave] no {(saveFile == WorldSaveKind.Manual ? "manual save" : "autosave")} file of '{_worldName}' was written: world.sav could not be." );
+				return false;
+			}
+			ok &= WorldSaveSlots.HostWriteSlot( _worldName, saveFile, _sections, out _ );
+		}
 		return ok;
 	}
 
@@ -87,15 +115,15 @@ public static class WorldSave
 		WorldLooseSave.Forget();
 	}
 
-	/// <summary>Host, every frame: save when <paramref name="intervalMinutes"/> passed since the last save. 0 or less = no autosave.</summary>
-	public static void HostTickAutosave( float intervalMinutes, bool worldLoading )
+	/// <summary>Host, every frame: write an autosave when the world's Autosave Every passed since the last save (any save restarts the wait). 0 = no autosave.</summary>
+	public static void HostTickAutosave( bool worldLoading )
 	{
-		if ( intervalMinutes <= 0f || worldLoading || !IsAuthority || string.IsNullOrWhiteSpace( _worldName ) )
+		if ( _autosaveMinutes <= 0f || worldLoading || !IsAuthority || string.IsNullOrWhiteSpace( _worldName ) )
 			return;
-		if ( RealTime.Now - _lastSaveRealTime < intervalMinutes * 60.0 )
+		if ( RealTime.Now - _lastSaveRealTime < _autosaveMinutes * 60.0 )
 			return;
 
-		HostSaveNow( "autosave" );
+		HostSaveNow( "autosave", WorldSaveKind.Autosave );
 	}
 
 	internal static string PathOf( string worldName, string fileName ) => $"{WorldSaveIO.GetWorldFolder( worldName )}/{fileName}";
@@ -264,12 +292,33 @@ public static class WorldSave
 			return false;
 		}
 
+		var ordered = new List<KeyValuePair<string, byte[]>>( _sections );
+		ordered.Sort( ( a, b ) => string.CompareOrdinal( a.Key, b.Key ) );
+		return WritePacked( worldName, ordered );
+	}
+
+	/// <summary>
+	/// Host, before the world loads: <paramref name="sections"/> (a save file's world parts) become the world's world.sav,
+	/// written the same safe way as a save (<see cref="WorldSaveSlots.HostRestore"/>). The load that follows reads it again.
+	/// </summary>
+	internal static bool HostWritePackedWorld( string worldName, IReadOnlyList<KeyValuePair<string, byte[]>> sections )
+	{
+		if ( !IsAuthority )
+			return false;
+		if ( string.Equals( _sectionsWorld, worldName, StringComparison.OrdinalIgnoreCase ) )
+		{
+			_sections = null;
+			_sectionsWorld = null;
+		}
+		return WritePacked( worldName, sections );
+	}
+
+	static bool WritePacked( string worldName, IReadOnlyList<KeyValuePair<string, byte[]>> ordered )
+	{
 		var mainPath = PathOf( worldName, ArchiveFileName );
 		var tempPath = PathOf( worldName, ArchiveTempFileName );
 		try
 		{
-			var ordered = new List<KeyValuePair<string, byte[]>>( _sections );
-			ordered.Sort( ( a, b ) => string.CompareOrdinal( a.Key, b.Key ) );
 			var bytes = SaveArchive.Pack( ordered );
 
 			WorldSaveIO.EnsureWorldDirectory( worldName );
@@ -293,7 +342,7 @@ public static class WorldSave
 		}
 	}
 
-	static bool WriteAndVerify( string path, byte[] bytes )
+	internal static bool WriteAndVerify( string path, byte[] bytes )
 	{
 		FileSystem.Data.WriteAllBytes( path, bytes );
 		var back = FileSystem.Data.ReadAllBytes( path ).ToArray();
@@ -320,18 +369,33 @@ public static class WorldSave
 		}
 	}
 
-	/// <summary>Usage: <c>world_save_export [world]</c> — writes each part of the packed save as readable JSON to <c>WorldSaves/&lt;world&gt;/save_export/</c> (the loaded world when no name is given).</summary>
+	/// <summary>
+	/// Usage: <c>world_save_export [world] [save file]</c> — writes each part of the packed save as readable JSON to
+	/// <c>WorldSaves/&lt;world&gt;/save_export/</c> (the loaded world when no name is given; a save file by its file name,
+	/// <c>latest</c> or its <c>world_saves</c> row instead of world.sav, into <c>save_export/&lt;file&gt;/</c>).
+	/// </summary>
 	[ConCmd( "world_save_export" )]
-	public static void ConCmdWorldSaveExport( string worldName = "" )
+	public static void ConCmdWorldSaveExport( string worldName = "", string saveFile = "" )
 	{
 		var world = string.IsNullOrWhiteSpace( worldName ) ? _worldName : worldName.Trim();
 		if ( string.IsNullOrWhiteSpace( world ) )
 		{
-			Log.Info( "[WorldSave] no world is loaded: world_save_export <world name>." );
+			Log.Info( "[WorldSave] no world is loaded: world_save_export <world name> [save file]." );
 			return;
 		}
 
 		var path = PathOf( world, ArchiveFileName );
+		var folder = PathOf( world, "save_export" );
+		if ( !string.IsNullOrWhiteSpace( saveFile ) )
+		{
+			if ( !WorldSaveSlots.TryResolve( world, saveFile, out var slot, out var resolveError ) || slot is null )
+			{
+				Log.Info( $"[WorldSave] {resolveError ?? "name a save file"} (world_saves {world} lists them)." );
+				return;
+			}
+			path = $"{WorldSaveSlots.FolderOf( world )}/{slot.FileName}";
+			folder = $"{folder}/{slot.FileName[..^WorldSaveSlots.Extension.Length]}";
+		}
 		if ( !FileSystem.Data.FileExists( path ) )
 		{
 			Log.Info( $"[WorldSave] {path} does not exist (the world has not been saved by this build yet)." );
@@ -343,11 +407,10 @@ public static class WorldSave
 			return;
 		}
 
-		var folder = PathOf( world, "save_export" );
 		FileSystem.Data.CreateDirectory( folder );
 		foreach ( var section in sections )
 		{
-			var name = section.Key;
+			var name = section.Key.Replace( '/', '_' );   // a save file's players/<id> and files/<name> parts
 			var text = Encoding.UTF8.GetString( section.Value );
 			try
 			{
@@ -362,7 +425,7 @@ public static class WorldSave
 		Log.Info( $"[WorldSave] wrote {sections.Count} parts of {path} ({FileSystem.Data.ReadAllBytes( path ).Length / 1024} KB packed) to {folder}/." );
 	}
 
-	/// <summary>Usage: <c>world_save</c> — the host writes the whole world save now (what the autosave and the quit buttons do).</summary>
+	/// <summary>Usage: <c>world_save</c> — the host writes the whole world save now and a manual save file (the pause menu's Save button).</summary>
 	[ConCmd( "world_save" )]
 	public static void ConCmdWorldSave()
 	{
@@ -376,6 +439,23 @@ public static class WorldSave
 			Log.Info( "[WorldSave] no world is loaded." );
 			return;
 		}
-		HostSaveNow( "world_save" );
+		HostSaveNow( "world_save", WorldSaveKind.Manual );
+	}
+
+	/// <summary>Usage: <c>world_autosave</c> — the host writes an autosave now (what the timer and the quit buttons do: next number, oldest past the kept count deleted).</summary>
+	[ConCmd( "world_autosave" )]
+	public static void ConCmdWorldAutosave()
+	{
+		if ( !IsAuthority )
+		{
+			Log.Info( "[WorldSave] only the host saves the world." );
+			return;
+		}
+		if ( string.IsNullOrWhiteSpace( _worldName ) )
+		{
+			Log.Info( "[WorldSave] no world is loaded." );
+			return;
+		}
+		HostSaveNow( "world_autosave", WorldSaveKind.Autosave );
 	}
 }

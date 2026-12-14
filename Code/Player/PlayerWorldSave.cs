@@ -46,6 +46,10 @@ public sealed class PlayerWorldSave
 	public static string GetFilePath( string playerKey, string worldId )
 		=> $"{QuestSaveStore.GetPlayerFolder( playerKey )}/{WorldsFolder}/{SanitizeKey( worldId )}.json";
 
+	/// <summary>The file for one save under a player folder as it is named on disk (the save files of <see cref="WorldSaveSlots"/> walk the folders).</summary>
+	public static string PathInPlayerFolder( string playerFolderName, string worldId )
+		=> $"{QuestSaveStore.PlayersFolder}/{playerFolderName}/{WorldsFolder}/{SanitizeKey( worldId )}.json";
+
 	public static PlayerWorldSave Load( string playerKey, string worldId )
 	{
 		if ( string.IsNullOrWhiteSpace( worldId ) )
@@ -112,7 +116,7 @@ public sealed class PlayerWorldSave
 				return;
 			foreach ( var player in FileSystem.Data.FindDirectory( QuestSaveStore.PlayersFolder ) )
 			{
-				var path = $"{QuestSaveStore.PlayersFolder}/{player}/{WorldsFolder}/{SanitizeKey( worldId )}.json";
+				var path = PathInPlayerFolder( player, worldId );
 				if ( FileSystem.Data.FileExists( path ) )
 					FileSystem.Data.DeleteFile( path );
 			}

@@ -62,6 +62,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _dayLockLabel;
 	Label _slowMotionLabel;
 	Label _resyncLabel;
+	/// <summary>The root page's Save button: "Save", then what the last click did until the menu opens again.</summary>
+	Label _saveLabel;
 	Label _scavDifficultyLabel;
 	Label _scavEasierLabel;
 	Label _scavHarderLabel;
@@ -187,6 +189,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		AddMenuButton( buttonColumn, "video", "Video" );
 		AddMenuButton( buttonColumn, "player_stats", "Player stats" );
 		AddMenuButton( buttonColumn, "dev_tools", "Dev tools" );
+		_saveLabel = AddMenuButton( buttonColumn, "save_game", "Save" );
 		AddMenuButton( buttonColumn, "quit_menu", "Quit to menu" );
 		AddMenuButton( buttonColumn, "quit_desktop", "Quit to desktop" );
 
@@ -436,7 +439,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		_subPageById[pageId] = page;
 	}
 
-	void AddMenuButton( Panel parent, string actionId, string labelText )
+	Label AddMenuButton( Panel parent, string actionId, string labelText )
 	{
 		var row = new SettingsMenuButtonPanel
 		{
@@ -450,6 +453,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 		var label = new Label { Parent = row, Text = labelText };
 		UiStyle.ButtonLabel( label, kind, CraftingMenuSection.ItemNameFontSize );
+		return label;
 	}
 
 	/// <summary>Game settings page: the toggle labels read the saved state.</summary>
@@ -1302,6 +1306,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				GameHintsStore.ResetSeen();
 				SetLabel( _hintsResetLabel, "Hints reset: each shows once more" );
 				break;
+			// Writes the world save and a manual save file at once (no confirm: nothing is lost by a click)
+			case "save_game":
+				SetLabel( _saveLabel, GameSettingsMenuActions.SaveGame() );
+				break;
 			// Quitting asks first (Mark 2026-11-25: the quit buttons were hit by accident).
 			case "quit_menu":
 				ShowConfirm( "Quit to the main menu?", "Quit to menu", GameSettingsMenuActions.QuitToMainMenu );
@@ -1402,6 +1410,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	{
 		if ( _buildLabel is not null )
 			_buildLabel.Text = $"Build {GameBuildLabel.Display}";
+		SetLabel( _saveLabel, "Save" );
 		RefreshDevToolLabels();
 	}
 

@@ -24,6 +24,13 @@ out we can record it for the future instead of you having to check on it").
   tested in a plain .NET 8 project: round trips at every size, all truncations and 4999 of 5000 bit flips refused (the one
   accepted flip decoded to identical bytes), 20000 garbage inputs never threw, 2.3 MB of save-like JSON packed 3.4x in
   10 ms. Not yet checked against the reference lz4 library or inside s&box. (2026-12-14)
+- [save] - Save files (`WorldSaveSlots.cs`) are snapshots, not a second save system: the world folder stays the live save,
+  every autosave / manual save also packs world.sav's sections plus the live files the game appends outside it (voxel log,
+  pod serials, players' position files) into `saves/<name>.sav`. Loading one copies it back over the live files in
+  `TerrainWorldManager.OnAwake` of the new scene, never on the menu click: the world being left still writes its last save
+  (GameSceneLoader's autosave, then OnDestroy's world.sav and WorldPlayerSpawn's position files) and would overwrite a
+  restore made earlier. The file is read into memory when it is picked, because that leaving autosave can prune it. Relies on
+  the old scene's OnDestroy running before the new scene's OnAwake; untested in the editor yet. (2026-12-14)
 
 ## [model]
 
@@ -1085,3 +1092,4 @@ out we can record it for the future instead of you having to check on it").
 - [voxel][building] Voxel strokes change the field synchronously on the host, but the chunk colliders arrive later (`VoxelChunkSet` builds meshes on workers; the heightfield collider stays until the column is `Swapped`). Anything that physics-probes the ground right after a stroke sees the old ground: wait for `column.Swapped && column.Set.Settled`, or read the field (`IsGroundSolidMeters`). (2026-12-14)
 - [terrain] Clover forest spacing lives in the scenes (main.scene, terrainTest.scene), not the C# defaults; changing the tree grid or patch wavelength moves felled-tree save keys, so start a fresh world after such a change. (2026-12-14)
 - [networking][seats] `GameObject.SetParent( null )` parents to the scene, so `Parent != null` is always true afterwards; a pinned (unparented) seat must skip the parent step. (2026-12-14)
+- [ai][arena] - Nav XY bounds (2026-12-14): no nav generates outside `NavMesh.Bounds` XY, so a tile rebake there comes back empty. A hand-built scene's nav bubble (±150 m round the first pawn) never reaches the hub (3 km under the map, coliseum at hub-local (0, 270 m)), so every arena layout stamp / clear rebaked an empty area, `TickTileVerify` read that as a broken tile rebake and switched the session to full regenerates (~0.55 s each, "structure outside nav XY bounds"). Structure bakes are now clipped to the XY bounds and dropped when wholly outside (`BuildNavMeshSync.TryClipToNavXY`); arena layouts bake as one group (`OnStructureGroupChanged`). Not run in the editor yet.
