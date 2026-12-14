@@ -356,7 +356,7 @@
           "Flags": 0,
           "HealthRegenDelayAfterDamageSeconds": 10,
           "HealthRegenEnabled": true,
-          "HealthRegenPerSecond": 2,
+          "HealthRegenPerSecond": 1,
           "LogStaminaRegenDebug": false,
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,

@@ -35,8 +35,8 @@ public sealed class VitalsAuthority : Component
 
 	[Property, Group( "Health regen" )] public bool HealthRegenEnabled { get; set; } = true;
 
-	/// <summary>Hit points restored per second while regen is active (flat, not ramped).</summary>
-	[Property, Group( "Health regen" )] public float HealthRegenPerSecond { get; set; } = 2f;
+	/// <summary>Hit points restored per second while regen is active (flat, not ramped). 1/s since 2026-12-14 (Mark: "Health should regen way slower, maybe it starts 10s after you last take a hit and does 1 per second by default"); food raises it.</summary>
+	[Property, Group( "Health regen" )] public float HealthRegenPerSecond { get; set; } = 1f;
 
 	/// <summary>Seconds after the last damaging health delta (<see cref="TryApplyDeltas"/> with negative health) before regen runs, in real time (<see cref="RealTime.GlobalNow"/>).</summary>
 	[Property, Group( "Health regen" )] public float HealthRegenDelayAfterDamageSeconds { get; set; } = 10f;

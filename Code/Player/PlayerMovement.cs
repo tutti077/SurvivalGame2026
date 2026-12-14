@@ -29,6 +29,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// <summary>Usually matches <see cref="PlayerController.AltMoveButton"/> when <c>RunByDefault</c> is off.</summary>
 	[Property, Group( "Stamina - Sprint" )] public string SprintInputAction { get; set; } = "run";
 
+	/// <summary>The one sprint drain (Mark 2026-12-14: "should only be 1 definition and 2/s"): the player prefab no longer overrides it (it said 10).</summary>
 	[Property, Group( "Stamina - Sprint" )] public float SprintStaminaPerSecond { get; set; } = 2f;
 
 	/// <summary>

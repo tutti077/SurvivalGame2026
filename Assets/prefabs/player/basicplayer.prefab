@@ -513,7 +513,6 @@
         "SneakInputAction": "Duck",
         "SneakStaminaPerSecond": 1.25,
         "SprintInputAction": "run",
-        "SprintStaminaPerSecond": 10,
         "StaminaRegenDelayOverrideSeconds": -1,
         "SwingCoastDamping": 0.01,
         "SwingMaxSpeed": 6000,
