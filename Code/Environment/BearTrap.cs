@@ -17,7 +17,7 @@ namespace Survival;
 /// </para>
 /// </summary>
 [Title( "Bear Trap" )]
-public sealed class BearTrap : Component
+public sealed class BearTrap : Component, IWorldSaveState
 {
 	public const string TrappedStatusId = "trapped";
 
@@ -158,6 +158,18 @@ public sealed class BearTrap : Component
 	// ------------------------------------------------------------------
 	// Arm / disarm (host)
 	// ------------------------------------------------------------------
+
+	/// <summary>World save (<see cref="WorldBaseSave"/>): armed or open. A creature held in it is not kept (it is part of the creature save).</summary>
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		state["trap.armed"] = SaveState.Of( IsArmed );
+	}
+
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		if ( SaveState.GetBool( state, "trap.armed", false ) )
+			HostSetArmed( true, null );
+	}
 
 	/// <summary>Host: arm or disarm. Ignored while holding — use <see cref="HostOpen"/> for that.</summary>
 	public bool HostSetArmed( bool armed, GameObject by )

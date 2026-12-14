@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Sandbox;
 
 namespace Survival;
@@ -9,7 +10,7 @@ namespace Survival;
 /// <see cref="CircuitNode"/> is wired into is live. A source: its wired input is ignored.
 /// </summary>
 [Title( "Circuit Lever" )]
-public sealed class CircuitLever : Component, ICircuitDevice
+public sealed class CircuitLever : Component, ICircuitDevice, IWorldSaveState
 {
 	[Property, Group( "Lever" ), Title( "Use reach (m)" ), Range( 1f, 8f )]
 	public float UseReachMeters { get; set; } = 3f;
@@ -62,6 +63,20 @@ public sealed class CircuitLever : Component, ICircuitDevice
 
 		if ( LogLever )
 			Log.Info( $"[CircuitLever] {GameObject.Name}: {(IsOn ? "on" : "off")}{(user.IsValid() ? $" by {user.Name}" : string.Empty)}" );
+	}
+
+	/// <summary>World save (<see cref="WorldBaseSave"/>): thrown or not.</summary>
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		state["lever.on"] = SaveState.Of( IsOn );
+	}
+
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		if ( !HasHostAuthority )
+			return;
+		IsOn = SaveState.GetBool( state, "lever.on", IsOn );
+		CircuitRegistry.MarkDirty();
 	}
 
 	public bool IsWithinUseReach( GameObject user )

@@ -11,8 +11,9 @@ namespace Survival;
 /// (<c>TerrainWorldManager.BeginWorldLoad</c>, before any chunk plants) and writes them all at once when it saves: on the
 /// autosave timer (<c>TerrainWorldManager</c> <b>Save - Autosave Minutes</b>), on quit to menu, on quit to desktop and when
 /// the world scene closes. Each part keeps its own file in <c>WorldSaves/&lt;world&gt;/</c>:
-/// <see cref="WorldClockSave"/> (time of day, weather, wind) and <see cref="WorldScatterSave"/> (felled trees, mined rocks,
-/// picked bushes). A scratch world (terrainTest) deletes them with the rest of its play state
+/// <see cref="WorldClockSave"/> (time of day, weather, wind), <see cref="WorldScatterSave"/> (felled trees, mined rocks,
+/// picked bushes) and <see cref="WorldBaseSave"/> (build pieces, vehicles, their storage and working parts, restored at the
+/// end of the load). A scratch world (terrainTest) deletes them with the rest of its play state
 /// (<see cref="WorldSaveIO.WipePlayState"/>). Clients never read or write these files: the host owns the world.
 /// </summary>
 public static class WorldSave
@@ -29,6 +30,14 @@ public static class WorldSave
 	/// <summary>The world whose save is loaded on this peer (null before a load, on a client and after the scene closed).</summary>
 	public static string LoadedWorld => _worldName;
 
+	/// <summary>Host / offline, end of the world load (chunks around the stream point are in, the player not yet spawned): put the bases back.</summary>
+	public static void HostRestoreBases( Scene scene )
+	{
+		if ( !IsAuthority || string.IsNullOrWhiteSpace( _worldName ) )
+			return;
+		WorldBaseSave.HostRestore( _worldName, scene );
+	}
+
 	/// <summary>Host / offline, at world load: read every part back.</summary>
 	public static void HostLoad( string worldName )
 	{
@@ -42,14 +51,18 @@ public static class WorldSave
 		_lastSaveRealTime = RealTime.Now;
 	}
 
-	/// <summary>Host / offline: write every part now. <paramref name="reason"/> is only for the log.</summary>
-	public static bool HostSaveNow( string reason )
+	/// <summary>
+	/// Host / offline: write every part now. <paramref name="reason"/> is only for the log. <paramref name="sceneClosing"/>:
+	/// the world scene is being torn down (its pieces may already be gone), so the parts read from the scene keep their file.
+	/// </summary>
+	public static bool HostSaveNow( string reason, bool sceneClosing = false )
 	{
 		if ( !IsAuthority || string.IsNullOrWhiteSpace( _worldName ) )
 			return false;
 
 		var ok = WorldScatterSave.Save( _worldName );
 		ok &= WorldClockSave.Save( _worldName );
+		ok &= WorldBaseSave.Save( _worldName, Game.ActiveScene, sceneClosing );
 		WorldPlayerSpawn.SaveLocalPositionNow();
 		_lastSaveRealTime = RealTime.Now;
 		Log.Info( $"[WorldSave] saved world '{_worldName}' ({reason}){(ok ? "" : " with errors, see the warnings above")}." );
@@ -62,6 +75,7 @@ public static class WorldSave
 		_worldName = null;
 		_unreadable.Clear();
 		WorldClockSave.Forget();
+		WorldBaseSave.Forget();
 	}
 
 	/// <summary>Host, every frame: save when <paramref name="intervalMinutes"/> passed since the last save. 0 or less = no autosave.</summary>

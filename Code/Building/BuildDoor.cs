@@ -26,7 +26,7 @@ namespace Survival;
 /// </para>
 /// </summary>
 [Title( "Build Door" )]
-public sealed class BuildDoor : Component
+public sealed class BuildDoor : Component, IWorldSaveState
 {
 	public const string HingeChildName = "DoorHinge";
 	public const string LeafChildName = "DoorLeaf";
@@ -60,6 +60,22 @@ public sealed class BuildDoor : Component
 		GameObject.Network is not { Active: true } || Networking.IsHost;
 
 	bool IsPreviewGhost => _piece is { IsPreviewGhost: true } || GameObject.Tags.Has( "buildpreview" );
+
+	/// <summary>World save (<see cref="WorldBaseSave"/>): open or shut, and which way it swings.</summary>
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		state["door.open"] = SaveState.Of( IsOpen );
+		state["door.swing"] = SaveState.Of( SwingYawSign );
+	}
+
+	/// <summary>World load: set before OnStart, which snaps the leaf to it (no swing on load).</summary>
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		if ( !HasHostAuthority )
+			return;
+		IsOpen = SaveState.GetBool( state, "door.open", IsOpen );
+		SwingYawSign = SaveState.GetInt( state, "door.swing", SwingYawSign ) < 0 ? -1 : 1;
+	}
 
 	protected override void OnStart()
 	{

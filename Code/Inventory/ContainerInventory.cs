@@ -518,6 +518,32 @@ public sealed class ContainerInventory : Component
 		return true;
 	}
 
+	/// <summary>World save: a copy of every slot (empty ones included, in order).</summary>
+	public InventorySlot[] HostCopySlots()
+	{
+		EnsureSlotArray();
+		return (InventorySlot[])_slots.Clone();
+	}
+
+	/// <summary>World load (<see cref="WorldBaseSave"/>), host: the slots as they were saved; anything past the slot count is dropped.</summary>
+	public void HostLoadSlots( IReadOnlyList<InventorySlot> slots )
+	{
+		if ( !HasHostAuthority || slots is null )
+			return;
+
+		EnsureSlotArray();
+		for ( var i = 0; i < _slots.Length; i++ )
+		{
+			var saved = i < slots.Count ? slots[i] : InventorySlot.Empty;
+			_slots[i] = saved.IsEmpty
+				? InventorySlot.Empty
+				: new InventorySlot { ResourceId = ResourceCatalog.NormalizeResourceId( saved.ResourceId ), Count = saved.Count, Wear = saved.Wear, CrafterName = saved.CrafterName, Tier = saved.Tier };
+		}
+
+		PushContentsToPeers();
+		ContentsChanged?.Invoke();
+	}
+
 	void PushContentsToPeers()
 	{
 		if ( !HasHostAuthority || GameObject.Network is not { Active: true } )

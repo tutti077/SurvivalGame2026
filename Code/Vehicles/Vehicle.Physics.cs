@@ -191,6 +191,10 @@ public sealed partial class Vehicle
 		if ( _body is null || !_body.IsValid() )
 			return;
 
+		// Put back by the world save: frozen until the ground under it has loaded (Vehicle.Save.cs)
+		if ( HasHostAuthority && HostHoldForGround() )
+			return;
+
 		TickOccupancyValidity();
 
 		if ( !IsSimulatingMachine )

@@ -792,7 +792,7 @@ public sealed partial class TerrainWorldManager : Component
 		SetStreamerInputEnabled( true );
 		WorldScatterIdentity.RockGone -= OnScatterRockGone;
 		// The scene closes (quit to menu, another save loads): save the world before the unload forgets it
-		WorldSave.HostSaveNow( "world closed" );
+		WorldSave.HostSaveNow( "world closed", sceneClosing: true );
 		WorldSave.HostForget();
 		UnloadAll();
 		base.OnDestroy();
@@ -1715,6 +1715,10 @@ public sealed partial class TerrainWorldManager : Component
 		SnapStreamerCameraToTerrain();
 		TerrainPreviewHeightDiagnostics.TryLogSpawnPipelineTrace( _loadSettings, 0f, 0f );
 		EnsureChunksAroundStream();
+
+		// Bases come back once the ground around the stream point is in and before the player spawns (the settle below
+		// also covers their nav bakes). Pieces far out keep their saved grounded state until their chunk loads.
+		WorldSave.HostRestoreBases( Scene );
 
 		// Keep the screen up until the frame time settles: the first seconds after load are nav bakes and
 		// first-draw stalls, and a lagging first look at the world looks bad (Mark 2026-10-13). TickSettle ends it.

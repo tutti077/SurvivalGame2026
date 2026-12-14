@@ -16,7 +16,7 @@ namespace Survival;
 /// cycle counts <see cref="FallbackSecondsPerHour"/> real seconds per hour. Not persisted.
 /// </summary>
 [Title( "Drying Rack" )]
-public sealed class DryingRack : Component
+public sealed class DryingRack : Component, IWorldSaveState
 {
 	public const string StationId = "drying_rack";
 	public const int SlotCount = 3;
@@ -149,6 +149,41 @@ public sealed class DryingRack : Component
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// World save (<see cref="WorldBaseSave"/>): each slot's input, the game hour it is ready and whether it is. The hours are
+	/// on the saved game clock, so drying carries on where it stopped.
+	/// </summary>
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		for ( var i = 0; i < SlotCount; i++ )
+		{
+			if ( string.IsNullOrEmpty( _inputs[i] ) )
+				continue;
+			state[$"rack.{i}.input"] = _inputs[i];
+			state[$"rack.{i}.readyAt"] = SaveState.Of( _readyAtHours[i] );
+			state[$"rack.{i}.ready"] = SaveState.Of( _ready[i] );
+		}
+	}
+
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		if ( !HasHostAuthority )
+			return;
+		for ( var i = 0; i < SlotCount; i++ )
+		{
+			var input = SaveState.GetString( state, $"rack.{i}.input", null );
+			if ( string.IsNullOrEmpty( input ) )
+			{
+				ClearSlot( i );
+				continue;
+			}
+			_inputs[i] = input;
+			_readyAtHours[i] = SaveState.GetDouble( state, $"rack.{i}.readyAt", 0.0 );
+			_ready[i] = SaveState.GetBool( state, $"rack.{i}.ready", false );
+		}
+		RefreshCounts();
 	}
 
 	void ClearSlot( int i )

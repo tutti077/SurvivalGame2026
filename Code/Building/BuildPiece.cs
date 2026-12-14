@@ -65,6 +65,12 @@ public sealed class BuildPiece : Component
 	public bool IsPreviewGhost { get; private set; }
 
 	/// <summary>
+	/// Host only, not synced: a piece a player built, or one the world save put back (<see cref="WorldBaseSave"/>). The world
+	/// save keeps exactly these; camp, POI, dungeon and underground pieces are made again by their own spawners.
+	/// </summary>
+	public bool InWorldSave { get; set; }
+
+	/// <summary>
 	/// Bumps whenever a placed piece enters or leaves the world on this machine (host and clients
 	/// alike — pieces network-spawn everywhere). Shelter caches (<see cref="Workbench.IsSheltered"/>)
 	/// re-probe only when this moves.
@@ -165,6 +171,17 @@ public sealed class BuildPiece : Component
 		if ( Health <= 0f || Health > max )
 			Health = max;
 
+		_hostHealthSeeded = true;
+	}
+
+	/// <summary>World load (<see cref="WorldBaseSave"/>), host: the hit points the piece had when the world was saved (after Configure seeded full health).</summary>
+	public void HostRestoreHealth( float health )
+	{
+		var max = MaxHealth;
+		if ( !IsHostAuthority || max <= 0f )
+			return;
+
+		Health = Math.Clamp( health, 0.01f, max );
 		_hostHealthSeeded = true;
 	}
 
