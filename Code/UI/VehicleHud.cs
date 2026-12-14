@@ -8,7 +8,7 @@ namespace Survival;
 /// Small pill at the bottom centre while the local pawn sits in a <see cref="Vehicle"/>: speed in mph,
 /// fuel units in the tank (labelled by <see cref="Vehicle.FuelLabel"/>), the hover height on a hover
 /// vehicle, and the exit key. Reads the vehicle's synced speed / fuel / target height; refreshed on the
-/// HUD's passive tick.
+/// HUD's passive tick. Seated in the arena stands (<see cref="ArenaStands"/>) it shows only the way to get up.
 /// </summary>
 public sealed class VehicleHud
 {
@@ -18,6 +18,7 @@ public sealed class VehicleHud
 	Label _fuel;
 	Label _hint;
 	bool _visible;
+	bool _standsLook;
 	string _appliedSpeed = string.Empty;
 	string _appliedHeight = string.Empty;
 	string _appliedFuel = string.Empty;
@@ -72,7 +73,8 @@ public sealed class VehicleHud
 
 		var movement = pawn?.Components.Get<PlayerMovement>();
 		var vehicle = movement?.SeatedVehicle;
-		var show = movement is { IsSeated: true } && vehicle is { IsValid: true };
+		var stands = movement is { IsSeatedInStands: true };
+		var show = stands || (movement is { IsSeated: true } && vehicle is { IsValid: true });
 		if ( show != _visible )
 		{
 			_visible = show;
@@ -81,6 +83,19 @@ public sealed class VehicleHud
 
 		if ( !show )
 			return;
+
+		if ( stands )
+		{
+			TickStands();
+			return;
+		}
+
+		if ( _standsLook )
+		{
+			_standsLook = false;
+			_speed.Style.Set( "display", "flex" );
+			_fuel.Style.Set( "display", "flex" );
+		}
 
 		var speed = $"{Math.Round( vehicle.SpeedMph )} mph";
 		if ( speed != _appliedSpeed )
@@ -116,5 +131,27 @@ public sealed class VehicleHud
 			_appliedHint = hint;
 			_hint.Text = hint;
 		}
+	}
+
+	/// <summary>Arena stands: no speed, fuel or height, just the hint.</summary>
+	void TickStands()
+	{
+		if ( !_standsLook )
+		{
+			_standsLook = true;
+			_speed.Style.Set( "display", "none" );
+			_fuel.Style.Set( "display", "none" );
+			_height.Style.Set( "display", "none" );
+			_appliedSpeed = string.Empty;
+			_appliedFuel = string.Empty;
+			_appliedHeight = string.Empty;
+		}
+
+		const string hint = "Spectating · Space / E stand up";
+		if ( hint == _appliedHint )
+			return;
+
+		_appliedHint = hint;
+		_hint.Text = hint;
 	}
 }

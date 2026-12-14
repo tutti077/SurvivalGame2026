@@ -51,6 +51,7 @@ public sealed class FarmPlant : Component
 	}
 
 	double _growthStart;
+	bool _growthStartSet;
 	int _appliedStage = -1;
 	string _appliedSeedId;
 	GameObject _visual;
@@ -81,8 +82,11 @@ public sealed class FarmPlant : Component
 	protected override void OnStart()
 	{
 		base.OnStart();
-		if ( _growthStart <= 0 )
+		if ( !_growthStartSet )
+		{
 			_growthStart = Time.NowDouble;
+			_growthStartSet = true;
+		}
 		ApplyVisualIfChanged();
 	}
 
@@ -92,6 +96,23 @@ public sealed class FarmPlant : Component
 		SeedId = ResourceCatalog.NormalizeResourceId( seedId ) ?? string.Empty;
 		StageIndex = (int)FarmPlantStage.FreshlySown;
 		_growthStart = Time.NowDouble;
+		_growthStartSet = true;
+	}
+
+	/// <summary>Host: seconds this plant has been growing (world save). Play time only: the world does not grow while nobody is in it.</summary>
+	public double GrowthSeconds => Math.Max( 0.0, Time.NowDouble - _growthStart );
+
+	/// <summary>
+	/// World load, host (<see cref="WorldLooseSave"/>): a saved plant's seed, stage and how long it had grown, before
+	/// NetworkSpawn. The start can land before this session began (growth longer than the session so far), so it is flagged
+	/// as set rather than tested against zero.
+	/// </summary>
+	public void HostRestore( string seedId, int stageIndex, double growthSeconds )
+	{
+		SeedId = ResourceCatalog.NormalizeResourceId( seedId ) ?? string.Empty;
+		StageIndex = Math.Clamp( stageIndex, 0, FarmPlantData.StageCount - 1 );
+		_growthStart = Time.NowDouble - Math.Max( 0.0, growthSeconds );
+		_growthStartSet = true;
 	}
 
 	/// <summary>

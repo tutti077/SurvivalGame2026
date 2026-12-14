@@ -22,7 +22,6 @@
         "Flags": 0,
         "HitsPerSection": 5,
         "RequireMineTool": true,
-        "PersistBreaks": true,
         "GroundedSections": [
           0
         ],

@@ -10,7 +10,7 @@ namespace Survival;
 public static partial class TerrainDevCommands
 {
 	[ConCmd( "world_find" )]
-	public static void ConCmdWorldFind( string kind = "spire", float radiusMeters = 1500f, string park = "" )
+	public static void ConCmdWorldFind( string kind = "boulder", float radiusMeters = 1500f, string park = "" )
 	{
 		var scene = global::Sandbox.Game.ActiveScene;
 		var manager = scene.IsValid() ? scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault() : null;

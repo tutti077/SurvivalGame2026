@@ -52,12 +52,6 @@ public sealed class ChopableTree : Component
 	[Property, Group( "Chop" ), Title( "Require Axe" )]
 	public bool RequireAxe { get; set; } = true;
 
-	/// <summary>Broken for good: the break is written to the world save (<see cref="MinedRockSave"/>, keyed by the scatter
-	/// identity), so a scattered object chopped or undermined into wood does not come back on chunk reload or the next session.
-	/// The fallen logs (<see cref="FallenLog"/>, Mark 2026-12-02).</summary>
-	[Property, Group( "Chop" ), Title( "Gone Persists In The World Save" )]
-	public bool PersistGone { get; set; }
-
 	[Property, Group( "Felling" ), Title( "Stump Model" )]
 	public Model StumpModel { get; set; }
 
@@ -475,8 +469,6 @@ public sealed class ChopableTree : Component
 			PlayerQuests.FindOnAttacker( attacker )?.HostReport( QuestEventIds.LogChopped );
 
 		BroadcastStage( StageGone );
-		if ( PersistGone && Components.Get<WorldScatterIdentity>( FindMode.EverythingInSelfAndAncestors ) is { StableKey: { Length: > 0 } key } )
-			MinedRockSave.HostRecord( key, StageGone, true );
 
 		EntityNoiseBus.Emit( scene, GameObject.WorldPosition, EntityNoiseKind.ChopTree, ignore );
 	}

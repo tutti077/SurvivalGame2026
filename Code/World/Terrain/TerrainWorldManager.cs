@@ -89,13 +89,22 @@ public sealed partial class TerrainWorldManager : Component
 		/// <summary>The chunk left the tree object range: the far ring draws its trees again and the objects go a few frames later.</summary>
 		public bool TreesLeaving;
 		public int TreesLeaveFrame;
+		/// <summary>Held for a remote player's ground (TerrainWorldManager.RemoteGround.cs): full detail, collider, trees, props, pickups kept live.</summary>
+		public bool RemoteGround;
+		/// <summary>Held ONLY for a remote player (outside the host's own keep ring): tagged out of the host camera, the far tiers draw the spot.</summary>
+		public bool GroundOnly;
+		/// <summary>The saplings / pickups' hidden state matches RemoteGround (hidden ones enabled and tagged out of sight, or switched off).</summary>
+		public bool SaplingsLive, PickupsLive;
 	}
 
 	[Property, Group( "World" )] public string WorldName { get; set; } = "TestWorld";
 	/// <summary>The save's permanent game ID (world.json <c>worldId</c>): read on the host after the recipe is written, synced to clients by <see cref="WorldNetworkSession"/>. Map pins are filed under it.</summary>
 	public string WorldId { get; private set; } = "";
-	[Property, Group( "World" ), Title( "Scratch World (wipe save on play)" ), Description( "terrainTest: every play starts clean — voxel digs, pod serials, day number and map markup in WorldSaves/<name>/ are wiped (terrain settings stay). Off in main.scene, where the save is the player's world. Skipped when the world came from the main menu." )]
+	[Property, Group( "World" ), Title( "Scratch World (wipe save on play)" ), Description( "terrainTest: every play starts clean — voxel digs, pod serials, felled trees, mined rocks, picked bushes, day number, time of day, weather and map markup in WorldSaves/<name>/ are wiped (terrain settings stay). Off in main.scene, where the save is the player's world. Skipped when the world came from the main menu." )]
 	public bool ScratchWorld { get; set; }
+	/// <summary>How often the host writes the world save while playing (<see cref="WorldSave"/>). It also saves on quit to menu, quit to desktop and when the scene closes.</summary>
+	[Property, Group( "Save" ), Title( "Autosave Minutes" ), Description( "Real minutes between world saves while playing (the time of day, weather, felled trees, picked bushes). 0 = only when quitting. world_save in the console saves now." )]
+	public float AutosaveMinutes { get; set; } = 5f;
 	[Property, Group( "World" )] public float WorldDiameterMeters { get; set; } = 40000f;
 	[Property, Group( "World" ), Title( "Ocean Ring Width (m)" ), Description( "Flat water band outside land disk. Total world = land + 2× ring (default 25 km)." )]
 	public float OceanRingWidthMeters { get; set; } = 2500f;
@@ -500,6 +509,7 @@ public sealed partial class TerrainWorldManager : Component
 		try
 		{
 			OnUpdateInner();
+			WorldSave.HostTickAutosave( AutosaveMinutes, IsLoadScreenUp );
 			if ( _worldFieldsTask is not null )
 				return;   // the world fields are building on a worker: the water below samples them (it would wait on their lock)
 			TickVoxelColumns();   // voxel columns: land meshes, swap in for their dug chunk
@@ -552,6 +562,7 @@ public sealed partial class TerrainWorldManager : Component
 		}
 
 		phase.Restart();
+		TickRemoteGround();   // host, networked: the ground around every other player (TerrainWorldManager.RemoteGround.cs)
 		TryRefreshStreamChunks();
 		MarkPhase( ref Stats.RefreshMs, phase );
 		TickChunkUnloads();
@@ -741,11 +752,13 @@ public sealed partial class TerrainWorldManager : Component
 		// Vertical LOD: climbing/diving changes 3D distances without crossing a chunk in XY.
 		var elevationChanged =
 			MathF.Abs( streamPosMeters.z - _lastStreamRefreshElevationMeters ) > chunkSize * 0.75f;
+		// Another player's ground needs other chunks (TickRemoteGround): refresh even though the host stood still.
+		var remoteChanged = ConsumeRemoteRefresh();
 
 		// Uniform radius: only refresh when the player moves to a new chunk (look direction irrelevant).
 		if ( !UseForwardConeStreaming )
 		{
-			if ( chunk == _lastStreamRefreshChunk && !elevationChanged )
+			if ( chunk == _lastStreamRefreshChunk && !elevationChanged && !remoteChanged )
 				return;
 
 			_lastStreamRefreshChunk = chunk;
@@ -767,7 +780,8 @@ public sealed partial class TerrainWorldManager : Component
 		var headingBucket = (int)MathF.Floor( (headingDegrees + 180f) / 60f );
 		if ( chunk == _lastStreamRefreshChunk
 			&& headingBucket == _lastStreamRefreshHeadingBucket
-			&& !elevationChanged )
+			&& !elevationChanged
+			&& !remoteChanged )
 			return;
 
 		_lastStreamRefreshChunk = chunk;
@@ -783,6 +797,9 @@ public sealed partial class TerrainWorldManager : Component
 		HideLoadScreen();
 		SetStreamerInputEnabled( true );
 		WorldScatterIdentity.RockGone -= OnScatterRockGone;
+		// The scene closes (quit to menu, another save loads): save the world before the unload forgets it
+		WorldSave.HostSaveNow( "world closed", sceneClosing: true );
+		WorldSave.HostForget();
 		UnloadAll();
 		base.OnDestroy();
 	}
@@ -1243,9 +1260,9 @@ public sealed partial class TerrainWorldManager : Component
 		EnemyCampCatalog.Reload();
 		PoiCatalog.Reload();
 		PipeSystemCatalog.Reload();   // also drops the planned routes: the settings of this load decide them
-		// Mined spires stay mined: the host reads the world's record into the scatter memory before any chunk plants
-		if ( !Networking.IsActive || Networking.IsHost )
-			MinedRockSave.Load( WorldName );
+		// The world save: the host reads the world's play state (felled trees, mined rocks, picked bushes into the scatter
+		// memory; the time of day, weather and wind) before any chunk plants
+		WorldSave.HostLoad( WorldName );
 
 		SetStreamerInputEnabled( false );
 
@@ -1484,10 +1501,12 @@ public sealed partial class TerrainWorldManager : Component
 				_streamSortScratch.Add( coord );
 		}
 
+		// Nearest first — to the host or to another player whose ground this is (AuthorityDistance), so a remote player's
+		// ground is not left waiting behind the far edge of the host's own ring.
 		_streamSortScratch.Sort( ( a, b ) =>
 		{
-			var da = ChunkDistanceMeters( a, streamPos, worldRadius, chunkSize );
-			var db = ChunkDistanceMeters( b, streamPos, worldRadius, chunkSize );
+			var da = AuthorityDistance( a, ChunkDistanceMeters( a, streamPos, worldRadius, chunkSize ) );
+			var db = AuthorityDistance( b, ChunkDistanceMeters( b, streamPos, worldRadius, chunkSize ) );
 			return da.CompareTo( db );
 		} );
 
@@ -1705,6 +1724,10 @@ public sealed partial class TerrainWorldManager : Component
 		TerrainPreviewHeightDiagnostics.TryLogSpawnPipelineTrace( _loadSettings, 0f, 0f );
 		EnsureChunksAroundStream();
 
+		// Bases come back once the ground around the stream point is in and before the player spawns (the settle below
+		// also covers their nav bakes). Pieces far out keep their saved grounded state until their chunk loads.
+		WorldSave.HostRestoreBases( Scene );
+
 		// Keep the screen up until the frame time settles: the first seconds after load are nav bakes and
 		// first-draw stalls, and a lagging first look at the world looks bad (Mark 2026-10-13). TickSettle ends it.
 		_settling = true;
@@ -1798,6 +1821,11 @@ public sealed partial class TerrainWorldManager : Component
 		var sw = Stopwatch.StartNew();
 		CollectStreamChunks( streamPos, viewRotation, settings, chunkSize, _streamNeeded );
 		CollectStreamKeepChunks( streamPos, viewRotation, settings, chunkSize, _streamKeep );
+		var hostNeededCount = _streamNeeded.Count;
+		// The ground around every other player joins the stream sets (host, networked; empty otherwise), then each
+		// loaded chunk learns whether it is held for them and whether the host still draws it.
+		MergeRemoteGroundIntoStreamSets();
+		ApplyRemoteGroundFlags();
 
 		_unloadScratch.Clear();
 		foreach ( var coord in _loaded.Keys )
@@ -1824,7 +1852,7 @@ public sealed partial class TerrainWorldManager : Component
 		RebuildStreamLoadQueue( streamPos, settings, chunkSize );
 		MarkPhase( ref Stats.RefreshQueueMs, sw );
 
-		LoadedChunkCount = _streamNeeded.Count;
+		LoadedChunkCount = hostNeededCount;
 		MeshedChunkCount = _loaded.Count;
 		UpdateChunkColliders( streamPos, settings, chunkSize );
 		MarkPhase( ref Stats.RefreshCollidersMs, sw );
@@ -1849,12 +1877,14 @@ public sealed partial class TerrainWorldManager : Component
 			if ( entry.GameObject is null || !entry.GameObject.IsValid() )
 				continue;
 
-			// Horizontal for colliders/entities; 3D (altitude counts) for mesh LOD.
-			var distance = ChunkDistanceMeters( entry.Coord, streamPosMeters, worldRadius, chunkSize );
+			// Horizontal for colliders/entities; 3D (altitude counts) for mesh LOD. A chunk held for another player's
+			// ground reads the nearer of the two distances (AuthorityDistance) and is full detail.
+			var hostDistance = ChunkDistanceMeters( entry.Coord, streamPosMeters, worldRadius, chunkSize );
+			var distance = AuthorityDistance( entry.Coord, hostDistance );
 			var lodDistance = ChunkLodDistanceMeters( entry.Coord, streamPosMeters, settings, chunkSize );
 			var desiredVerts = ResolveChunkVerticesPerSide( lodDistance, chunkSize, useStreamLod: true, entry.Coord );
 			// Vegetation keeps the distance rule (a water chunk's extra mesh detail must not pull trees in further out)
-			var wantVegetation = ShouldScatterVegetation( ResolveChunkVerticesPerSide( lodDistance, chunkSize, useStreamLod: true ) );
+			var wantVegetation = ShouldScatterVegetation( VegetationDetailVerts( entry.Coord, lodDistance, chunkSize ) );
 
 			// Remesh in place — never destroy/respawn trees when LOD changes (that was the "2nd layer").
 			// Distance-based both ways, with hysteresis: promote inside the priority radius, demote
@@ -1898,13 +1928,15 @@ public sealed partial class TerrainWorldManager : Component
 				else if ( entry.TreesLeaving && distance <= VegetationObjectRangeMeters )
 					entry.TreesLeaving = false;   // came straight back: the objects never went
 
-				if ( !entry.HasProps && distance <= VegetationPropRangeMeters )
+				// Rocks and sticks are what a remote player mines and picks: their whole ground gets them.
+				if ( !entry.HasProps && (distance <= VegetationPropRangeMeters || entry.RemoteGround) )
 					ScatterPropsOnChunk( entry, settings, desiredVerts );
 			}
 
-			if ( ShouldScatterEntityPopulation( desiredVerts, distance, chunkSize ) && !entry.HasEntityPopulation )
+			var populationDistance = PopulationDistance( entry.Coord, hostDistance );
+			if ( ShouldScatterEntityPopulation( desiredVerts, populationDistance, chunkSize ) && !entry.HasEntityPopulation )
 			{
-				TryPopulateEntitiesOnChunk( entry, settings, distance, chunkSize );
+				TryPopulateEntitiesOnChunk( entry, settings, populationDistance, chunkSize );
 			}
 		}
 	}
@@ -1990,7 +2022,7 @@ public sealed partial class TerrainWorldManager : Component
 		{
 			entry.Collider.Model = built.Model;
 			entry.Collider.Static = true;
-			var near = ShouldKeepChunkColliderEnabled( entry, distance, ChunkSizeMeters );
+			var near = ShouldKeepChunkColliderEnabled( entry, AuthorityDistance( entry.Coord, distance ), ChunkSizeMeters );
 			if ( entry.VegetationNear != near )
 				SetVegetationNear( entry, near );
 			entry.Collider.Enabled = near && entry.Voxel is not { Swapped: true };
@@ -2041,7 +2073,8 @@ public sealed partial class TerrainWorldManager : Component
 
 			var center = TerrainChunkStreaming.GetChunkCenterWorld( entry.Coord, worldRadius, chunkSize );
 			var distance = new Vector3( center.x - streamPos.x, center.y - streamPos.y, 0f ).Length;
-			var near = ShouldKeepChunkColliderEnabled( entry, distance, chunkSize );
+			// Collision follows the host OR another player's ground (AuthorityDistance); shadows stay the host's own.
+			var near = ShouldKeepChunkColliderEnabled( entry, AuthorityDistance( entry.Coord, distance ), chunkSize );
 			var wantEnabled = near && entry.Voxel is not { Swapped: true };   // a voxel column's own chunks carry the collision
 			var wasEnabled = entry.Collider.Enabled;
 			if ( wantEnabled && !wasEnabled )
@@ -2069,7 +2102,7 @@ public sealed partial class TerrainWorldManager : Component
 				if ( bounds.Size.LengthSquared < 1f )
 					bounds = BBox.FromPositionAndSize( entry.GameObject.WorldPosition, chunkSize * 50f );
 				BuildNavMeshSync.NotifyTerrainChunkLoaded( GameObject.Scene, bounds );
-				TryPopulateEntitiesOnChunk( entry, settings, distance, chunkSize );
+				TryPopulateEntitiesOnChunk( entry, settings, PopulationDistance( entry.Coord, distance ), chunkSize );
 			}
 		}
 	}
@@ -2180,7 +2213,7 @@ public sealed partial class TerrainWorldManager : Component
 		var collider = go.Components.Create<ModelCollider>();
 		collider.Model = built.Model;
 		collider.Static = true;
-		collider.Enabled = IsChunkInCollisionRange( distance, chunkSize );
+		collider.Enabled = IsChunkInCollisionRange( AuthorityDistance( coord, distance ), chunkSize );   // another player's ground: on at once
 
 		TryBuildRiverWater( go, coord, settings, chunkMinX, chunkMinY, ChunkSizeMeters );
 		TryBuildSeaVolume( go, settings, built.HeightsZ, ChunkSizeMeters );
@@ -2201,9 +2234,10 @@ public sealed partial class TerrainWorldManager : Component
 			VegetationNear = collider.Enabled,
 		};
 		_loaded[coord] = entry;
+		ApplyRemoteGroundFlags( entry );   // held for another player only: tagged out of the host camera before anything is planted on it
 		MarkPhase( ref Stats.FinishModelMs, finish );
 
-		if ( ShouldScatterVegetation( ResolveChunkVerticesPerSide( ChunkLodDistanceMeters( coord, streamPos, settings, chunkSize ), chunkSize, useStreamLod: true ) ) )
+		if ( ShouldScatterVegetation( VegetationDetailVerts( coord, ChunkLodDistanceMeters( coord, streamPos, settings, chunkSize ), chunkSize ) ) )
 			ScatterVegetationOnChunk( entry, settings, verticesPerSide );
 		MarkPhase( ref Stats.FinishScatterMs, finish );
 
@@ -2222,7 +2256,7 @@ public sealed partial class TerrainWorldManager : Component
 				chunkOriginEngine + built.LocalBounds.Maxs );
 			BuildNavMeshSync.NotifyTerrainChunkLoaded( GameObject.Scene, chunkBounds );
 			MarkPhase( ref Stats.FinishNavMs, tail );
-			TryPopulateEntitiesOnChunk( _loaded[coord], settings, distance, chunkSize );
+			TryPopulateEntitiesOnChunk( _loaded[coord], settings, PopulationDistance( coord, distance ), chunkSize );
 			MarkPhase( ref Stats.FinishPopulateMs, tail );
 		}
 		MarkPhase( ref Stats.FinishGrassNavMs, finish );
@@ -2253,8 +2287,9 @@ public sealed partial class TerrainWorldManager : Component
 		var distance = ChunkDistanceMeters( entry.Coord, _loadStreamPos, settings.TotalWorldRadiusMeters, Math.Max( 32f, ChunkSizeMeters ) );
 		if ( TryGetStreamTransform( out var streamPosEngine, out _ ) )
 			distance = ChunkDistanceMeters( entry.Coord, TerrainWorldUnits.EngineToMeters( streamPosEngine ), settings.TotalWorldRadiusMeters, Math.Max( 32f, ChunkSizeMeters ) );
+		distance = AuthorityDistance( entry.Coord, distance );   // another player's ground plants as if the host stood there
 		var largeTrees = distance <= VegetationObjectRangeMeters;
-		var props = distance <= VegetationPropRangeMeters;
+		var props = distance <= VegetationPropRangeMeters || IsRemoteGround( entry.Coord );
 		TerrainVegetationScatter.PopulateChunk(
 			entry.GameObject,
 			entry.Coord,
@@ -2337,20 +2372,36 @@ public sealed partial class TerrainWorldManager : Component
 			var cx = -worldRadius + ((entry.Coord.X + 0.5f) * chunkSize) - cam.x;
 			var cy = -worldRadius + ((entry.Coord.Y + 0.5f) * chunkSize) - cam.y;
 			var chunkDistSq = (cx * cx) + (cy * cy);
+			// On another player's ground a hidden sapling / pickup stays enabled (the host finds it by key when they chop or
+			// pick it) and is tagged out of the host camera instead (TerrainWorldManager.RemoteGround.cs).
+			var keepLive = entry.RemoteGround;
 			if ( entry.Saplings.Count > 0 )
-				entry.SaplingsAllHidden = TickRangeVisibility( entry.Saplings, entry.SaplingsAllHidden, cam, chunkDistSq, saplingRange, chunkSize, step );
+				entry.SaplingsAllHidden = TickRangeVisibility( entry.Saplings, entry.SaplingsAllHidden, cam, chunkDistSq, saplingRange, chunkSize, step, keepLive, ref entry.SaplingsLive );
 			if ( entry.Pickups.Count > 0 )
-				entry.PickupsAllHidden = TickRangeVisibility( entry.Pickups, entry.PickupsAllHidden, cam, chunkDistSq, pickupRange, chunkSize, step );
+				entry.PickupsAllHidden = TickRangeVisibility( entry.Pickups, entry.PickupsAllHidden, cam, chunkDistSq, pickupRange, chunkSize, step, keepLive, ref entry.PickupsLive );
 		}
 	}
 
-	/// <summary>One chunk's list (saplings or pickups): each fades toward shown inside <paramref name="range"/> metres, hidden past it. Returns whether all are hidden.</summary>
-	static bool TickRangeVisibility( List<SaplingState> list, bool allHidden, Vector3 cam, float chunkDistSq, float range, float chunkSize, float step )
+	/// <summary>
+	/// One chunk's list (saplings or pickups): each fades toward shown inside <paramref name="range"/> metres, hidden past it.
+	/// Returns whether all are hidden. Hidden = switched off, or with <paramref name="keepLive"/> (another player's ground)
+	/// enabled and tagged <see cref="GroundOnlyTag"/>; <paramref name="liveApplied"/> records which of the two the hidden ones are.
+	/// </summary>
+	static bool TickRangeVisibility( List<SaplingState> list, bool allHidden, Vector3 cam, float chunkDistSq, float range, float chunkSize, float step, bool keepLive, ref bool liveApplied )
 	{
 		var chunkReach = range + (chunkSize * 0.75f);
 		var far = chunkDistSq > chunkReach * chunkReach;
+		var applyLive = liveApplied != keepLive;
+		liveApplied = keepLive;
 		if ( far && allHidden )
+		{
+			if ( applyLive )
+			{
+				foreach ( var item in list )
+					HideRangeItem( item, keepLive );
+			}
 			return true;
+		}
 
 		var rangeSq = range * range;
 		var anyShown = false;
@@ -2362,17 +2413,14 @@ public sealed partial class TerrainWorldManager : Component
 			var target = !far && (item.PosMeters - cam).LengthSquared <= rangeSq ? 1f : 0f;
 			if ( item.Fade == target )
 			{
+				if ( applyLive && target <= 0f )
+					HideRangeItem( item, keepLive );
 				anyShown |= target > 0f;
 				continue;
 			}
-			if ( !go.Enabled )
-			{
-				go.Enabled = true;
-				// a harvest / break that arrived while it was off registered nowhere: put it back on the object
-				var identity = go.Components.Get<WorldScatterIdentity>();
-				if ( identity is not null )
-					WorldScatterIdentity.ReapplyRemembered( identity, replanted: false );
-			}
+			EnableRangeItem( item );
+			if ( keepLive || applyLive )
+				go.Tags.Remove( GroundOnlyTag );   // fading in (or out) in front of the host camera
 			item.Fade = target > item.Fade ? Math.Min( target, item.Fade + step ) : Math.Max( target, item.Fade - step );
 			foreach ( var renderer in item.Renderers )
 			{
@@ -2380,10 +2428,38 @@ public sealed partial class TerrainWorldManager : Component
 					renderer.Attributes.Set( "TreeFade", item.Fade );
 			}
 			if ( item.Fade <= 0f )
-				go.Enabled = false;
+				HideRangeItem( item, keepLive );
 			anyShown |= item.Fade > 0f;
 		}
 		return !anyShown;
+	}
+
+	static void EnableRangeItem( SaplingState item )
+	{
+		var go = item.Go;
+		if ( go is null || !go.IsValid() || go.Enabled )
+			return;
+		go.Enabled = true;
+		// a harvest / break that arrived while it was off registered nowhere: put it back on the object
+		var identity = go.Components.Get<WorldScatterIdentity>();
+		if ( identity is not null )
+			WorldScatterIdentity.ReapplyRemembered( identity, replanted: false );
+	}
+
+	/// <summary>Out of range: off — or, on another player's ground, still on (registered, collidable) and tagged out of the host camera.</summary>
+	static void HideRangeItem( SaplingState item, bool keepLive )
+	{
+		var go = item.Go;
+		if ( go is null || !go.IsValid() )
+			return;
+		if ( keepLive )
+		{
+			EnableRangeItem( item );
+			go.Tags.Add( GroundOnlyTag );
+			return;
+		}
+		go.Tags.Remove( GroundOnlyTag );
+		go.Enabled = false;
 	}
 
 	/// <summary>A freshly spawned rock / stick starts fully dithered out and fades in (no LODs, so a fade is allowed).</summary>
@@ -2734,6 +2810,10 @@ public sealed partial class TerrainWorldManager : Component
 		// neighbours too, so the border between them can keep its full detail (ResolveFineBorderSides).
 		if ( waterCheck is { } wc && _loadSettings is not null && ChunkOrNeighbourTouchesWater( wc, _loadSettings, chunkSize ) )
 			return fullDetail;
+		// Another player's ground is full detail: the ground the host's physics holds their building and drops on is the
+		// mesh they stand on (their own camera meshes it at full detail too).
+		if ( waterCheck is { } rc && IsRemoteGround( rc ) )
+			return fullDetail;
 
 		var priorityRadius = chunkSize * Math.Clamp( StreamHighPriorityRadiusChunks, 1f, 4f );
 		if ( distanceMeters <= priorityRadius )
@@ -2928,6 +3008,7 @@ public sealed partial class TerrainWorldManager : Component
 		DestroyFarTreeCards();
 		_streamNeeded.Clear();
 		_streamKeep.Clear();
+		ClearRemoteGround();
 		_streamLoadQueue.Clear();
 		_unloadScratch.Clear();
 		LoadedChunkCount = 0;

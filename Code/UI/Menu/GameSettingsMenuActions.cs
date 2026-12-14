@@ -17,8 +17,10 @@ public static class GameSettingsMenuActions
 			Log.Warning( "[GameSettings] Quit to menu failed — is scenes/mainmenu.scene present?" );
 	}
 
+	/// <summary>The game closes without unloading the scene, so the world is saved here first.</summary>
 	public static void QuitToDesktop()
 	{
+		WorldSave.HostSaveNow( "quit to desktop" );
 		Sandbox.Game.Close();
 	}
 }

@@ -30,7 +30,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// <summary>Usually matches <see cref="PlayerController.AltMoveButton"/> when <c>RunByDefault</c> is off.</summary>
 	[Property, Group( "Stamina - Sprint" )] public string SprintInputAction { get; set; } = "run";
 
-	[Property, Group( "Stamina - Sprint" )] public float SprintStaminaPerSecond { get; set; } = 4f;
+	/// <summary>The one sprint drain (Mark 2026-12-14: "should only be 1 definition and 2/s"): the player prefab no longer overrides it (it said 10).</summary>
+	[Property, Group( "Stamina - Sprint" )] public float SprintStaminaPerSecond { get; set; } = 2f;
 
 	/// <summary>
 	/// Stamina at or below this counts as "exhausted" (sprint blocked). Keep this above tiny per-frame regen to avoid flicker around zero.
@@ -1209,7 +1210,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		var hammer = Components.Get<PlayerEquipment>()?.GetActiveTool<ToolBuildHammer>();
-		var buildOwnsWheel = hammer is not null && hammer.IsPreviewingPlacePiece;
+		var buildOwnsWheel = (hammer is not null && hammer.IsPreviewingPlacePiece) || GrappleOwnsMouseWheel;
 
 		var min = MathF.Min( CameraZoomMinDistance, CameraZoomMaxDistance );
 		var max = MathF.Max( CameraZoomMinDistance, CameraZoomMaxDistance );

@@ -14,7 +14,7 @@ namespace Survival;
 /// **Vegetation - Clover — Scatter Rocks**. Each log lies on the ground's slope
 /// (<see cref="TerrainVegetationScatter.PropClusterOptions.AlignToGround"/>, the plane through four samples 3.3 m out) and
 /// 0.15 m (× scale) into it. Static collider, no rigidbody; the axe chops it into 4-6 wood and digging the ground under it
-/// (<see cref="FallenLog"/>) does the same; either way it is gone for good (<see cref="ChopableTree.PersistGone"/>).
+/// (<see cref="FallenLog"/>) does the same; either way it is gone for good (<see cref="WorldScatterSave"/>).
 /// Models, textures and prefabs: Blender/scripts/create_fallen_logs.py.
 /// </summary>
 public sealed partial class TerrainWorldManager

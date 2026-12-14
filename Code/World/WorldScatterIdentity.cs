@@ -41,18 +41,35 @@ public sealed class WorldScatterIdentity : Component
 		GoneKeys.Clear();
 	}
 
-	/// <summary>World load (<see cref="MinedRockSave"/>): a rock mined in an earlier session.</summary>
-	public static void RememberBroken( string stableKey, int mask )
+	/// <summary>World load (<see cref="WorldScatterSave"/>): a tree felled (its stage) or a rock mined (its section mask) in an earlier session.</summary>
+	public static void RememberBroken( string stableKey, int stageOrMask )
 	{
 		if ( !string.IsNullOrWhiteSpace( stableKey ) )
-			BrokenStages[stableKey] = mask;
+			BrokenStages[stableKey] = stageOrMask;
 	}
 
-	/// <summary>World load (<see cref="MinedRockSave"/>): a rock brought down in an earlier session.</summary>
+	/// <summary>World load (<see cref="WorldScatterSave"/>): a rock brought down in an earlier session.</summary>
 	public static void RememberGone( string stableKey )
 	{
 		if ( !string.IsNullOrWhiteSpace( stableKey ) )
 			GoneKeys.Add( stableKey );
+	}
+
+	/// <summary>World load (<see cref="WorldScatterSave"/>): a node picked in an earlier session at this game hour (NaN = no clock).</summary>
+	public static void RememberPicked( string stableKey, double pickedAtHour )
+	{
+		if ( !string.IsNullOrWhiteSpace( stableKey ) )
+			DepletedAtHour[stableKey] = pickedAtHour;
+	}
+
+	/// <summary>World save (<see cref="WorldScatterSave"/>): copy the scatter memory out.</summary>
+	public static void CopyRemembered( Dictionary<string, int> broken, List<string> gone, Dictionary<string, double> pickedAtHour )
+	{
+		foreach ( var (key, stage) in BrokenStages )
+			broken[key] = stage;
+		gone.AddRange( GoneKeys );
+		foreach ( var (key, hour) in DepletedAtHour )
+			pickedAtHour[key] = hour;
 	}
 
 	/// <summary>Main thread: is the rock with this scatter key mined away completely?</summary>

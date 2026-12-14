@@ -75,11 +75,17 @@ public partial class PlayerCombat
 	EntityVitals _entityVitals;
 	bool _entityVitalsSearched;
 
-	/// <summary>The combat stamina regen delay (after an attack / after a block), from <see cref="VitalsAuthority"/>.</summary>
+	/// <summary>A creature's combat stamina regen delay (after an attack / after a block), from <see cref="VitalsAuthority"/>.
+	/// Players use the player delays plus <see cref="HostHoldsStaminaRegen"/> instead.</summary>
 	static float CombatRegenDelaySeconds( bool afterBlock ) =>
 		VitalsAuthority.Instance is { } a
-			? (afterBlock ? a.StaminaRegenDelayAfterBlockSeconds : a.StaminaRegenDelayAfterAttackSeconds)
+			? (afterBlock ? a.CreatureStaminaRegenDelayAfterBlockSeconds : a.CreatureStaminaRegenDelayAfterAttackSeconds)
 			: (afterBlock ? 0.3f : 0.6f);
+
+	/// <summary>Host: this pawn is mid-action, so its stamina does not regen yet: a swing from windup through release
+	/// (<c>_serverMeleeAttack</c>), its recovery or a hit reaction (<see cref="IsCombatActionLocked"/>). Regen resumes the
+	/// frame the action ends (Mark 2026-12-14: regen starts right after an action).</summary>
+	public bool HostHoldsStaminaRegen => _serverMeleeAttack is not null || IsCombatActionLocked;
 
 	/// <summary>Host: a click is stored to fire later (a chain waiting for the recovery end, or a buffered press).</summary>
 	internal bool HostHasPendingSwing => _hostHasPending;

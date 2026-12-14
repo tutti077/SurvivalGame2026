@@ -497,7 +497,6 @@
         "SneakInputAction": "Duck",
         "SneakStaminaPerSecond": 1.25,
         "SprintInputAction": "run",
-        "SprintStaminaPerSecond": 4,
         "StaminaRegenDelayOverrideSeconds": -1,
         "SteepSlopeAngleDegrees": 46,
         "SteepSlopeSlideMetersPerSecond": 5,

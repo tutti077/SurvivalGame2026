@@ -19,6 +19,8 @@ public static class ConsoleHelp
 		new( "World", "underground_info", "[reload]", "The underground (data/underground.json): the layers and their pickaxe tiers, the loot rooms of the 64 m chunk under the camera, how deep its voxel column reaches and how many rooms were found in this world; reload re-reads the JSON.", "underground_info" ),
 		new( "World", "pipe_info", "[radius m|reload]", "Pipe systems (data/pipe_systems.json): the systems in the cells round the camera, nearest first - where each meets the ground, where its crushed tip and its cement cube are buried, and a terrain_cam line; reload re-reads the JSON. world_find pipe [radius] park flies to the nearest.", "pipe_info 6000" ),
 		new( "World", "weather", "[id|auto|reload]", "The weather (data/weather.json: clear, breezy, overcast, thunderstorm): no argument lists the states, an id makes the host switch now (a thunderstorm = wind 1.0 under the storm sky: the sea's biggest swell), auto flips the automatic cycle, reload re-reads the JSON.", "weather thunderstorm" ),
+		new( "World", "world_save", "", "Host: write the whole world save now (time of day, weather, wind, felled trees, mined rocks, picked bushes, bases, vehicles, storage, ground piles, corpse bags, crops, your position) - what the autosave and the quit buttons do. WorldSaves/<world>/world.sav (packed + checksummed).", "world_save" ),
+		new( "World", "world_save_export", "[world]", "Writes every part of a world's packed save (world.sav) as readable JSON to WorldSaves/<world>/save_export/ - the loaded world when no name is given.", "world_save_export" ),
 		new( "World", "atmosphere", "[reload]", "The air of the biome the camera stands in (data/biome_atmosphere.json: mist + shade per biome, on top of the distance fog): no argument prints the live mix, reload re-reads the file.", "atmosphere reload" ),
 		new( "World", "wind_base", "[0-1]", "Host: the steady wind (0 calm, 0.25 default, 1 storm) in a scene WITHOUT a WeatherSystem; with one the weather owns the wind (use weather). No argument prints it.", "wind_base 1" ),
 		new( "World", "wind_toggle", "", "Scene wind on / off live (trees + grass stand still when off).", "wind_toggle" ),
@@ -85,7 +87,7 @@ public static class ConsoleHelp
 
 		// ---- terrain
 		new( "Terrain", "terrain_cam", "<x> <y> <z> [pitch] [yaw]", "Park the fly camera at world metres looking along pitch / yaw (pitch + = down).", "terrain_cam 0 0 300 10 0" ),
-		new( "Terrain", "world_find", "<kind> [radius m] [park]", "Nearest generated wheat / spire / boulder / rock / levite (vein sites) / any forage kind, camp sites, poi (the structures of data/pois.json) or crashed_pod, from the camera (the scatter's own planner, read-only); park = fly camera to the nearest.", "world_find spire 1500 park" ),
+		new( "Terrain", "world_find", "<kind> [radius m] [park]", "Nearest generated wheat / boulder / rock / levite (vein sites) / any forage kind, camp sites, poi (the structures of data/pois.json) or crashed_pod, from the camera (the scatter's own planner, read-only); park = fly camera to the nearest.", "world_find spire 1500 park" ),
 		new( "Terrain", "terrain_fly", "[m/s] [seconds]", "Fly the fly camera level along its heading at a fixed speed (default 55 m/s ≈ 120 mph for 20 s) — perf runs; terrain_fly 0 stops.", "terrain_fly 55 30" ),
 		new( "Nav", "nav_stream_request", "0|1", "Streamed terrain chunk nav bakes: 1 = incremental RequestTilesGeneration (default, no hitch), 0 = synchronous GenerateTiles from physics (A/B).", "nav_stream_request 0" ),
 		new( "Terrain", "terrain_horizon", "0|1", "Hide / show the horizon tier (the whole-world coarse terrain past Far View Distance).", "terrain_horizon 0" ),
@@ -125,6 +127,7 @@ public static class ConsoleHelp
 		new( "Voxel", "voxel_reset", "", "voxelTest: forget every saved edit and reseed the field; terrainTest: drop every voxel column and put the heightfield chunks back.", "voxel_reset" ),
 		new( "Terrain", "terrain_dump_chunk", "[x] [y]", "Write the chunk under the point (or the camera) as an OBJ-style text file to the data folder.", "terrain_dump_chunk 0 0" ),
 		new( "Terrain", "terrain_ledge_diagonals", "0|1", "Toggle the ledge-aware triangulation for A/B dumps.", "terrain_ledge_diagonals 0" ),
+		new( "Terrain", "terrain_remote_ground", "", "Host: list remote players' ground anchors and the state of the chunks loaded around them.", "terrain_remote_ground" ),
 
 		// ---- perf
 		new( "Perf", "perf_bench", "[label]", "Start a timed benchmark run; perf_bench_stop prints the report.", "perf_bench grass300" ),
@@ -216,6 +219,8 @@ public static class ConsoleHelp
 		new( "Hub", "hub", "", "Host: go to the hub (spawned 3 km above the world the first time) as if through a portal where you stand; the fountain brings you back here.", "hub" ),
 		new( "Hub", "hub_tokens", "[amount]", "Host: set your hub tokens (the betting currency); no argument prints your tokens, arena record and stratagem best.", "hub_tokens 500" ),
 		new( "Hub", "stratagem_reload", "", "Re-read data/stratagems.json (the Stratagem Hero codes).", "stratagem_reload" ),
+		new( "Hub", "arena_layout", "[id|clear|reload]", "Host: list the arena layouts (data/arena_layouts.json) and what stands; an id stands that layout up on the arena floor now, clear takes it down, reload re-reads the file.", "arena_layout forts" ),
+		new( "Hub", "arena_stands_info", "", "Host: the coliseum stands' rows, seats, how many are seated / waiting, and whether a match is live (spectators are seated only then).", "arena_stands_info" ),
 
 		new( "Tests", "combat_test","", "Automated melee regression suite (play mode, testscene1): scripted fights, PASS/FAIL per case.", "combat_test" ),
 		new( "Tests", "block_demo", "[time scale] [rounds] [hold s]", "Blocked-swing showcase (play mode, any scene): two scripted pawns 300 m up, the defender guarding each blow's side while the attacker throws right, left and overhead into it - the blade stops at the guard and springs back to the waist. Side camera BlockDemo_Camera for Tools/sbox_film.py; 0.25 = quarter speed; hold = seconds the guard stays held after each swing (1.6), longer to watch the held guard drop for Guard recovery after a block and rise again. Not a test.", "block_demo 0.25 1 6" ),

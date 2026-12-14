@@ -463,6 +463,9 @@ public sealed class PlayerHandHarvest : Component
 		ServerTryHandHarvest( nodeKey, clientViewPos, clientLookDir );
 	}
 
+	/// <summary>Plant models already warned about (once each per session: sticks and pebbles would warn on every pick).</summary>
+	static readonly HashSet<string> _unlistedPlantModelsWarned = new( StringComparer.OrdinalIgnoreCase );
+
 	void ServerTryHandHarvest( string nodeKey, Vector3 viewPos, Vector3 lookDir )
 	{
 		if ( !TryResolveHarvestNode( nodeKey, out var node ) )
@@ -499,10 +502,15 @@ public sealed class PlayerHandHarvest : Component
 		if ( result.Success )
 		{
 			var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
-			// The plant's own model and size go with the drop, so what lands is what was standing there
+			// The plant's own model, rotation and size go with the drop, so what lands is what was standing there. The transform
+			// is the renderer's object: it is the plant root on every scatter prefab today, and a child that carries its own
+			// scale or turn still hands over what is drawn.
 			var plant = node.GameObject.Components.Get<ModelRenderer>( FindMode.EnabledInSelfAndDescendants );
-			HeldStackWorldDrop.SpawnLootBurst( scene, result.Loot, node.GameObject.WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.4f ), node.GameObject,
-				sourceModelPath: plant?.Model?.ResourcePath, sourceScale: node.GameObject.WorldScale.x );
+			var plantObject = plant is not null && plant.IsValid() ? plant.GameObject : node.GameObject;
+			var plantModelPath = plant?.Model?.ResourcePath;
+			if ( !HeldStackWorldDrop.SpawnHandPicked( scene, result.Loot, plantObject, plantModelPath ) && !string.IsNullOrWhiteSpace( plantModelPath )
+			     && _unlistedPlantModelsWarned.Add( plantModelPath ) )
+				Log.Warning( $"[PlayerHandHarvest] '{plantModelPath}' is not listed under any of this harvest's items in data/item_world_models.json, so the picked item drops as its catalog model and size, not as this plant." );
 			EmitHarvestNoise( node );
 		}
 

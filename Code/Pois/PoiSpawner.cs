@@ -40,28 +40,14 @@ public static class PoiSpawner
 		BuildNavMeshSync.EnsureBuildTraversalSettings( scene );
 
 		var ground = FindGround( scene, origin );
-		var facing = Rotation.FromYaw( yawDegrees );
 		for ( var i = 0; i < layout.Pieces.Count; i++ )
 		{
 			var piece = layout.Pieces[i];
 			if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) )
 				continue;
 
-			var rotation = Rotation.FromYaw( yawDegrees + piece.YawDegrees );
-			var position = ground + ToWorldOffset( piece.X, piece.Y, piece.Z, facing );
-			// z is where the piece's underside sits: lift its centre the same way a hammer-placed piece sits on terrain
-			position += Vector3.Up * BuildModuleDimensions.GetGroundSitHalfExtent( piece.PieceId, rotation );
-
-			if ( !BuildAuthority.HostPlacePiece( scene, piece.PieceId, new Transform( position, rotation ), blueprint: false, out var spawned ) )
-			{
-				Log.Warning( $"[PoiSpawner] Layout '{layout.Id}': failed to place piece '{piece.PieceId}'." );
+			if ( !HostPlaceLayoutPiece( scene, piece, ground, yawDegrees, $"Layout '{layout.Id}' piece {i}", out var spawned ) )
 				continue;
-			}
-			if ( !spawned.IsValid() )
-			{
-				Log.Warning( $"[PoiSpawner] Layout '{layout.Id}': piece {i} '{piece.PieceId}' collapsed (nothing under it?)." );
-				continue;
-			}
 
 			pieces.Add( spawned );
 			// drawn out to the far version's distance (PoiFarView), which hides once these stand
@@ -73,6 +59,40 @@ public static class PoiSpawner
 
 		Log.Info( $"[PoiSpawner] '{layout.Id}' at {ground}: {pieces.Count}/{layout.Pieces.Count} pieces." );
 		return pieces;
+	}
+
+	/// <summary>
+	/// Host: one layout row stood up in the world - the shared step of a POI structure and an arena layout
+	/// (<see cref="ArenaLayoutStamper"/>). <paramref name="ground"/> is the layout origin on the ground, the row's x / y / z are
+	/// metres in the layout's frame (<paramref name="yawDegrees"/>), z = where the piece's underside sits. Goes through
+	/// <see cref="BuildAuthority.HostPlacePiece"/>, so it is network-spawned, nav-baked and structurally solved like a hammer
+	/// placement (no cost, not in the world save). False (logged under <paramref name="what"/>) when nothing stands.
+	/// </summary>
+	public static bool HostPlaceLayoutPiece( Scene scene, PoiPieceData piece, Vector3 ground, float yawDegrees, string what, out GameObject spawned )
+	{
+		spawned = null;
+		if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) )
+			return false;
+
+		var rotation = Rotation.FromYaw( yawDegrees + piece.YawDegrees );
+		var position = ground + ToWorldOffset( piece.X, piece.Y, piece.Z, Rotation.FromYaw( yawDegrees ) );
+		// z is where the piece's underside sits: lift its centre the same way a hammer-placed piece sits on terrain
+		position += Vector3.Up * BuildModuleDimensions.GetGroundSitHalfExtent( piece.PieceId, rotation );
+
+		if ( !BuildAuthority.HostPlacePiece( scene, piece.PieceId, new Transform( position, rotation ), blueprint: false, out spawned ) )
+		{
+			Log.Warning( $"[PoiSpawner] {what}: failed to place piece '{piece.PieceId}'." );
+			spawned = null;
+			return false;
+		}
+		if ( !spawned.IsValid() )
+		{
+			Log.Warning( $"[PoiSpawner] {what}: '{piece.PieceId}' collapsed (nothing under it?)." );
+			spawned = null;
+			return false;
+		}
+
+		return true;
 	}
 
 	/// <summary>

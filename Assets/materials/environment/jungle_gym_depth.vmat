@@ -1,6 +1,14 @@
+// testscene1 jungle gym (JungleGymParent, 1729 dev boxes tagged "grapple"; Mark 2026-12-14: "cleaned up with a better
+// texture"). Was the unlit dev noise shader (shaders/environment/jungle_gym_depth.shader, removed); now the hub's
+// world-projected surface with its dark metal tile - the boxes are scaled dev cubes, so mesh UVs would stretch.
 Layer0
 {
-	shader "shaders/environment/jungle_gym_depth.shader"
+	shader "shaders/hub_surface.shader"
 
-	g_flBlobSize "280.000"
+	HubTileMeters "2.000"
+	HubGlow "0.000"
+	HubRoughness "0.450"
+	HubMetalness "0.500"
+	TextureColor "materials/hub/hub_col_metal.png"
+	TextureGlow "materials/hub/hub_black.png"
 }

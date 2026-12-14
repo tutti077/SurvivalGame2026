@@ -71,8 +71,7 @@
         "WoodDropMin": 4,
         "WoodDropMax": 6,
         "FiberDropMin": 0,
-        "FiberDropMax": 0,
-        "PersistGone": true
+        "FiberDropMax": 0
       },
       {
         "__type": "Survival.FallenLog",

@@ -356,7 +356,7 @@
           "Flags": 0,
           "HealthRegenDelayAfterDamageSeconds": 10,
           "HealthRegenEnabled": true,
-          "HealthRegenPerSecond": 2,
+          "HealthRegenPerSecond": 1,
           "LogStaminaRegenDebug": false,
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
@@ -364,11 +364,11 @@
           "OnComponentFixedUpdate": null,
           "OnComponentStart": null,
           "OnComponentUpdate": null,
-          "StaminaRegenDelayAfterAttackSeconds": 1,
-          "StaminaRegenDelayAfterBlockSeconds": 1,
-          "StaminaRegenDelaySeconds": 0.6,
-          "StaminaRegenIdlePerSecond": 30,
-          "StaminaRegenMovingPerSecond": 25
+          "StaminaRegenDelayAfterAttackSeconds": 0,
+          "StaminaRegenDelayAfterBlockSeconds": 0,
+          "StaminaRegenDelaySeconds": 0,
+          "StaminaRegenIdlePerSecond": 20,
+          "StaminaRegenMovingPerSecond": 15
         },
         {
           "__type": "Survival.BackgroundMusic",

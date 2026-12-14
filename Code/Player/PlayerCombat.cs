@@ -44,9 +44,9 @@ public partial class PlayerCombat : Component
 		EventNoCombat = on;
 	}
 
-	/// <summary>Hands off combat: driving a vehicle, inside the stasis pod, or <see cref="EventNoCombat"/>.</summary>
+	/// <summary>Hands off combat: driving a vehicle, sitting in the arena stands, inside the stasis pod, or <see cref="EventNoCombat"/>.</summary>
 	bool IsHandsOffCombat =>
-		EventNoCombat || Components.Get<PlayerMovement>() is { IsSeatedDriver: true } or { PodLocked: true };
+		EventNoCombat || Components.Get<PlayerMovement>() is { IsSeatedHandsOff: true } or { PodLocked: true };
 
 	// --- Debug (inspector toggles at top) ---
 

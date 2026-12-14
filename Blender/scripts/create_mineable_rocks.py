@@ -698,7 +698,7 @@ def write_prefab(name, family, section_models, grounded, links, piece_models, wh
 		whole = renderer_json(rel + "/whole", whole_model)
 		components.append(whole)
 	mine.update({
-		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True, "PersistBreaks": family in ("spire", "spirelet"),
+		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True,
 		"GroundedSections": grounded, "SectionLinks": links,
 		"StoneResourceId": "resource_stone", "StoneMin": t["StoneMin"], "StoneMax": t["StoneMax"],
 		"CollapseStoneMin": t["CollapseStoneMin"], "CollapseStoneMax": t["CollapseStoneMax"],

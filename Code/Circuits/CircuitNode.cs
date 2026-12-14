@@ -174,6 +174,19 @@ public sealed class CircuitNode : Component
 		return true;
 	}
 
+	/// <summary>
+	/// Host (world save only): replace every wire at once, with targets already remapped to the
+	/// restored pieces' new ids by <see cref="WorldBaseSave"/>.
+	/// </summary>
+	public void HostRestoreLinks( IReadOnlyList<CircuitLink> links )
+	{
+		if ( !HasHostAuthority || IsPreviewGhost )
+			return;
+
+		LinksEncoded = CircuitLink.Encode( links );
+		CircuitRegistry.MarkDirty();
+	}
+
 	/// <summary>Host: drop wires whose target no longer exists (called from the solve, never per frame).</summary>
 	public void HostPruneLinks( Func<Guid, bool> targetExists )
 	{

@@ -16,6 +16,12 @@ namespace Survival;
 /// cleared my seat". No move / jump / roll / grapple / augment while seated; the driver also
 /// loses Attack1 / Attack2 (passengers keep them — <see cref="PlayerCombat"/> gates the driver too).
 /// Same shape as the snare hold (<see cref="IsSnared"/>).
+/// <para>The hub coliseum's stands seat spectators through the same state (Mark 2026-12-14): <see cref="SeatedVehicleId"/>
+/// is then the <see cref="ArenaStands"/> object, <see cref="SeatedSeatIndex"/> its seat and <see cref="SeatedInStands"/>
+/// true. A stand seat is not an object (the seats are worked out from the stand rows), so the owner pins the root to the
+/// seat's world transform each frame instead of parenting it; everything else (colliders off, keyframed body, input off,
+/// the chair sit in PlayerAnimation.Vehicle, E to get up) is the vehicle path. Jump also stands a spectator up
+/// (<see cref="OwnerRequestStandUp"/>), and a spectator is hands-off combat like a driver (<see cref="IsSeatedHandsOff"/>).</para>
 /// </summary>
 public sealed partial class PlayerMovement
 {
@@ -27,9 +33,16 @@ public sealed partial class PlayerMovement
 	[Sync( SyncFlags.FromHost )]
 	public int SeatedSeatIndex { get; private set; } = -1;
 
+	/// <summary>Host-synced: the seat is in the arena stands (<see cref="SeatedVehicleId"/> = the <see cref="ArenaStands"/> object), not a vehicle.</summary>
+	[Sync( SyncFlags.FromHost )]
+	public bool SeatedInStands { get; private set; }
+
 	public bool IsSeated => SeatedVehicleId != Guid.Empty;
-	public bool IsSeatedDriver => IsSeated && SeatedSeatIndex == 0;
-	public bool IsSeatedPassenger => IsSeated && SeatedSeatIndex > 0;
+	public bool IsSeatedDriver => IsSeated && !SeatedInStands && SeatedSeatIndex == 0;
+	public bool IsSeatedPassenger => IsSeated && !SeatedInStands && SeatedSeatIndex > 0;
+	public bool IsSeatedInStands => IsSeated && SeatedInStands;
+	/// <summary>No swing, bow, bola or shove: driving a vehicle, or sitting in the arena stands.</summary>
+	public bool IsSeatedHandsOff => IsSeatedDriver || IsSeatedInStands;
 
 	Vehicle _seatedVehicle;
 	Guid _seatedVehicleCacheId;
@@ -48,12 +61,18 @@ public sealed partial class PlayerMovement
 	bool _seatSavedUseAnimator = true;
 	Rotation _seatSavedRootRotation = Rotation.Identity;
 	GameObject _seatBodyObject;
+	/// <summary>Owner: seated by pinning the root to <see cref="_seatPin"/> (a stand seat) rather than parenting it under a seat object.</summary>
+	bool _seatPinned;
+	Transform _seatPin;
+	ArenaStands _seatedStands;
+	Guid _seatedStandsCacheId;
+	double _nextStandUpRequestAt;
 
 	public Vehicle SeatedVehicle
 	{
 		get
 		{
-			if ( !IsSeated )
+			if ( !IsSeated || SeatedInStands )
 				return null;
 
 			if ( _seatedVehicle is { IsValid: true } && _seatedVehicleCacheId == SeatedVehicleId )
@@ -65,15 +84,48 @@ public sealed partial class PlayerMovement
 		}
 	}
 
-	/// <summary>Host: seat (vehicle + index) or unseat (null; <paramref name="exitWorldPos"/> is where the feet go).</summary>
+	/// <summary>The arena stands this pawn sits in (null = not in the stands). Any peer.</summary>
+	public ArenaStands SeatedStands
+	{
+		get
+		{
+			if ( !IsSeatedInStands )
+				return null;
+
+			if ( _seatedStands is { IsValid: true } && _seatedStandsCacheId == SeatedVehicleId )
+				return _seatedStands;
+
+			_seatedStands = Scene.Directory.FindByGuid( SeatedVehicleId )?.Components.Get<ArenaStands>();
+			_seatedStandsCacheId = SeatedVehicleId;
+			return _seatedStands;
+		}
+	}
+
+	/// <summary>Host: seat (vehicle + index) or unseat (null; <paramref name="exitWorldPos"/> is where the feet go). Unseats from the stands too.</summary>
 	public void HostSetSeated( Vehicle vehicle, int seatIndex, Vector3 exitWorldPos )
 	{
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
 		var id = vehicle is { IsValid: true } && seatIndex >= 0 ? vehicle.GameObject.Id : Guid.Empty;
+		HostWriteSeat( id, seatIndex, inStands: false, exitWorldPos );
+	}
+
+	/// <summary>Host: sit in seat <paramref name="seatIndex"/> of the arena stands. Getting up goes through <see cref="HostSetSeated"/> (null).</summary>
+	public void HostSetSeatedInStands( ArenaStands stands, int seatIndex )
+	{
+		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+			return;
+
+		var id = stands is { IsValid: true } && seatIndex >= 0 ? stands.GameObject.Id : Guid.Empty;
+		HostWriteSeat( id, seatIndex, inStands: id != Guid.Empty, default );
+	}
+
+	void HostWriteSeat( Guid id, int seatIndex, bool inStands, Vector3 exitWorldPos )
+	{
 		SeatedVehicleId = id;
 		SeatedSeatIndex = id == Guid.Empty ? -1 : seatIndex;
+		SeatedInStands = id != Guid.Empty && inStands;
 
 		ApplySeatedLocal( id, SeatedSeatIndex, exitWorldPos );
 		if ( GameObject.Network is { Active: true } )
@@ -98,10 +150,20 @@ public sealed partial class PlayerMovement
 		}
 		else
 		{
-			var vehicle = Scene.Directory.FindByGuid( vehicleId )?.Components.Get<Vehicle>();
-			var seatGo = vehicle?.GetSeatObject( seatIndex );
-			if ( seatGo is not null && seatGo.IsValid() )
-				EnterSeatLocal( seatGo, vehicleId );
+			var seatRoot = Scene.Directory.FindByGuid( vehicleId );
+			var stands = seatRoot?.Components.Get<ArenaStands>();
+			if ( stands is not null )
+			{
+				if ( stands.TryGetSeatTransform( seatIndex, out var pin ) )
+					EnterSeatLocal( null, vehicleId, pin );
+			}
+			else
+			{
+				var vehicle = seatRoot?.Components.Get<Vehicle>();
+				var seatGo = vehicle?.GetSeatObject( seatIndex );
+				if ( seatGo is not null && seatGo.IsValid() )
+					EnterSeatLocal( seatGo, vehicleId );
+			}
 		}
 
 		// Applied what was asked while the synced id still shows the state before it: the sync is in flight.
@@ -109,7 +171,8 @@ public sealed partial class PlayerMovement
 		_seatAwaitingSync = _seatAppliedVehicleId == vehicleId && SeatedVehicleId != _seatAppliedVehicleId;
 	}
 
-	void EnterSeatLocal( GameObject seatGo, Guid vehicleId )
+	/// <summary>Owner: sit. <paramref name="seatGo"/> = parent under that seat object (vehicles); null = pin the root to <paramref name="pin"/> (the stands).</summary>
+	void EnterSeatLocal( GameObject seatGo, Guid vehicleId, Transform pin = default )
 	{
 		if ( _seatAppliedLocal )
 			return;
@@ -131,6 +194,8 @@ public sealed partial class PlayerMovement
 		_seatParentRefusedFor = Guid.Empty;
 		_seatAppliedLocal = true;
 		_seatAppliedVehicleId = vehicleId;
+		_seatPinned = seatGo is null;
+		_seatPin = pin;
 		_controller ??= Components.Get<PlayerController>();
 		var body = _controller?.Body ?? Components.Get<Rigidbody>();
 
@@ -178,8 +243,18 @@ public sealed partial class PlayerMovement
 			_controller.UseAnimatorControls = false;
 		}
 
-		GameObject.LocalPosition = Vector3.Zero;
-		GameObject.LocalRotation = Rotation.Identity;
+		if ( _seatPinned )
+		{
+			GameObject.WorldPosition = _seatPin.Position;
+			GameObject.WorldRotation = _seatPin.Rotation;
+		}
+		else
+		{
+			GameObject.SetParent( seatGo, false );
+			GameObject.LocalPosition = Vector3.Zero;
+			GameObject.LocalRotation = Rotation.Identity;
+		}
+
 		GameObject.Transform.ClearInterpolation();
 		GameObject.Network?.ClearInterpolation();
 
@@ -204,7 +279,9 @@ public sealed partial class PlayerMovement
 		_controller ??= Components.Get<PlayerController>();
 		var body = _controller?.Body ?? Components.Get<Rigidbody>();
 
-		GameObject.SetParent( Scene, true );
+		if ( !_seatPinned )
+			GameObject.SetParent( Scene, true );
+		_seatPinned = false;
 		if ( exitWorldPos != default )
 			GameObject.WorldPosition = exitWorldPos;
 		GameObject.WorldRotation = _seatSavedRootRotation;
@@ -267,18 +344,30 @@ public sealed partial class PlayerMovement
 		// While the sync is in flight SeatedVehicle still answers for the state before the RPC.
 		if ( !_seatAwaitingSync )
 		{
-			var vehicle = SeatedVehicle;
-			if ( vehicle is null || !vehicle.IsValid() )
+			var seatHolderGone = _seatPinned
+				? SeatedStands is not { IsValid: true }
+				: SeatedVehicle is not { IsValid: true };
+			if ( seatHolderGone )
 			{
 				ExitSeatLocal( GameObject.WorldPosition );
 				return;
 			}
 		}
 
-		if ( GameObject.LocalPosition.LengthSquared > 0.0001f )
-			GameObject.LocalPosition = Vector3.Zero;
-		if ( GameObject.LocalRotation != Rotation.Identity )
-			GameObject.LocalRotation = Rotation.Identity;
+		if ( _seatPinned )
+		{
+			if ( (GameObject.WorldPosition - _seatPin.Position).LengthSquared > 0.0001f )
+				GameObject.WorldPosition = _seatPin.Position;
+			if ( GameObject.WorldRotation != _seatPin.Rotation )
+				GameObject.WorldRotation = _seatPin.Rotation;
+		}
+		else
+		{
+			if ( GameObject.LocalPosition.LengthSquared > 0.0001f )
+				GameObject.LocalPosition = Vector3.Zero;
+			if ( GameObject.LocalRotation != Rotation.Identity )
+				GameObject.LocalRotation = Rotation.Identity;
+		}
 		if ( _seatBodyObject is { IsValid: true } && _seatBodyObject.LocalRotation != Rotation.Identity )
 			_seatBodyObject.LocalRotation = Rotation.Identity;
 
@@ -293,6 +382,10 @@ public sealed partial class PlayerMovement
 
 	void PreInputSeated()
 	{
+		// Arena stands: Jump gets up as E does (the bed's rule), so a spectator can walk out whenever they like.
+		if ( IsSeatedInStands && !string.IsNullOrWhiteSpace( JumpInputAction ) && Input.Pressed( JumpInputAction ) )
+			OwnerRequestStandUp();
+
 		// The hover platform's driver flies on jump / sneak (Space up, Ctrl down): the Vehicle reads those
 		// actions itself, so they stay live for that one pawn. Everyone else seated loses them.
 		var flying = IsSeatedDriver && SeatedVehicle is { UsesVerticalInput: true };
@@ -312,5 +405,34 @@ public sealed partial class PlayerMovement
 		}
 
 		TickSeatedPin();
+	}
+
+	/// <summary>Owner: leave the arena stands seat (Jump while seated there). The host puts the feet down in front of the seat.</summary>
+	public void OwnerRequestStandUp()
+	{
+		if ( !IsSeatedInStands || Time.NowDouble < _nextStandUpRequestAt )
+			return;
+
+		_nextStandUpRequestAt = Time.NowDouble + 0.5;
+		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+		{
+			SeatedStands?.HostStandUp( GameObject );
+			return;
+		}
+
+		RpcHostStandUpFromStands();
+	}
+
+	[Rpc.Host]
+	void RpcHostStandUpFromStands()
+	{
+		if ( !Networking.IsHost )
+			return;
+
+		if ( GameObject.Network is { Active: true, Owner: { } owner } && Rpc.Caller is { } caller
+		     && !ConnectionIdentity.SameClient( caller, owner ) )
+			return;
+
+		SeatedStands?.HostStandUp( GameObject );
 	}
 }

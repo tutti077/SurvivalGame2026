@@ -132,9 +132,12 @@ public sealed partial class TerrainWorldManager
 	RealTimeSince _sinceFarPlanScan = 999f;
 	RealTimeSince _sinceFarPlanEvict;
 
-	/// <summary>A loaded chunk whose real trees have taken over (hand-over frame reached) and that is not on its way out: nothing far over it.</summary>
+	/// <summary>
+	/// A loaded chunk whose real trees have taken over (hand-over frame reached) and that is not on its way out: nothing far
+	/// over it. A chunk held only for another player's ground (GroundOnly, its trees hidden from the host) keeps its far trees.
+	/// </summary>
 	bool ChunkHasRealTrees( TerrainChunkCoord coord )
-		=> _loaded.TryGetValue( coord, out var entry ) && entry.FarHandoverFrame >= 0 && _frameIndex >= entry.FarHandoverFrame && !entry.Unloading && !entry.TreesLeaving;
+		=> _loaded.TryGetValue( coord, out var entry ) && entry.FarHandoverFrame >= 0 && _frameIndex >= entry.FarHandoverFrame && !entry.Unloading && !entry.TreesLeaving && !entry.GroundOnly;
 
 	/// <summary>
 	/// Hand a chunk over from the far ring to its real trees. Called when the chunk's LAST real clone has landed:
@@ -518,7 +521,7 @@ public sealed partial class TerrainWorldManager
 		var groups = new Dictionary<Model, List<Transform>>();
 		foreach ( var tree in trees )
 		{
-			// A spire mined away is gone from the far view too (MinedRockSave)
+			// A rock mined away is gone from the far view too (and stays gone: WorldScatterSave)
 			if ( WorldScatterIdentity.IsGone( tree.StableKey ) )
 				continue;
 

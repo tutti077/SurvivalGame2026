@@ -48,6 +48,23 @@ public static class BuildStructuralIntegrity
 	static readonly List<BuildPiece> NeighborScratch = new();
 	static readonly List<BuildPiece> DoomedScratch = new();
 
+	/// <summary>World save (<see cref="WorldBaseSave"/>): the piece's cached grounded state, if it has one.</summary>
+	public static bool TryGetGrounded( BuildPiece piece, out bool grounded )
+	{
+		grounded = false;
+		return piece is not null && GroundedCache.TryGetValue( piece, out grounded );
+	}
+
+	/// <summary>
+	/// World load (<see cref="WorldBaseSave"/>), host: a restored piece's grounded state as it was saved, so the solve does not
+	/// probe ground whose chunk colliders are not loaded yet (a far base would otherwise read as floating and collapse).
+	/// </summary>
+	public static void HostSeedGrounded( BuildPiece piece, bool grounded )
+	{
+		if ( piece is not null && piece.IsValid() )
+			GroundedCache[piece] = grounded;
+	}
+
 	/// <summary>Host: a piece was just placed. May destroy it again immediately (place-then-collapse).</summary>
 	public static void HostOnPlaced( BuildPiece piece )
 	{

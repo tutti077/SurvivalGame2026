@@ -89,10 +89,13 @@ public sealed partial class Vehicle : Component
 
 		CollectSeats();
 		CollectWheelVisuals();
-		HostSeedHealth();
+		// A vehicle put back by the world save keeps its saved health and pose (Vehicle.Save.cs)
+		if ( !_restoredFromSave )
+			HostSeedHealth();
 		HookFuelStorage();
 		ApplyConstructionLook();
-		HostSettleOnGround();
+		if ( !_restoredFromSave )
+			HostSettleOnGround();
 	}
 
 	/// <summary>

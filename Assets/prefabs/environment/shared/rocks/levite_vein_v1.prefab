@@ -28,7 +28,6 @@
         "OnComponentUpdate": null,
         "HitsPerSection": 5,
         "RequireMineTool": true,
-        "PersistBreaks": false,
         "GroundedSections": [
           0,
           1,

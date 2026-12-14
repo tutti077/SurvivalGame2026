@@ -10,7 +10,7 @@ namespace Survival;
 /// sets players and creatures on fire (the <c>onFire</c> status, <see cref="StatusEffects"/>).
 /// </summary>
 [Title( "Campfire" )]
-public sealed class Campfire : Component
+public sealed class Campfire : Component, IWorldSaveState
 {
 	public const string StationId = "campfire";
 	public const string FuelResourceId = "resource_woodBasic";
@@ -96,6 +96,22 @@ public sealed class Campfire : Component
 		base.OnStart();
 		_renderer = Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
 		ApplyLitVisual();
+	}
+
+	/// <summary>World save (<see cref="WorldBaseSave"/>): fuel left and how far the burning unit has gone (lit follows the fuel).</summary>
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		state["fire.fuel"] = SaveState.Of( FuelUnits );
+		state["fire.burn"] = SaveState.Of( _burnProgress );
+	}
+
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		if ( !HasHostAuthority )
+			return;
+		FuelUnits = Math.Clamp( SaveState.GetInt( state, "fire.fuel", FuelUnits ), 0, Math.Max( 0, MaxFuelUnits ) );
+		_burnProgress = Math.Max( 0f, SaveState.GetFloat( state, "fire.burn", 0f ) );
+		IsLit = FuelUnits > 0;
 	}
 
 	protected override void OnUpdate()

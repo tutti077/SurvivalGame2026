@@ -68,12 +68,22 @@ public static class ItemWorldModelCatalog
 		EnsureLoaded();
 		if ( !ByResourceId.TryGetValue( ResourceCatalog.BaseId( resourceId ), out var paths ) )
 			return false;
+		var wanted = NormalizeModelPath( modelPath );
 		foreach ( var path in paths )
 		{
-			if ( string.Equals( path, modelPath, StringComparison.OrdinalIgnoreCase ) )
+			if ( string.Equals( NormalizeModelPath( path ), wanted, StringComparison.OrdinalIgnoreCase ) )
 				return true;
 		}
 		return false;
+	}
+
+	/// <summary>One spelling for a model path: forward slashes, no leading slash, and the compiled <c>.vmdl_c</c> read as its <c>.vmdl</c>.</summary>
+	static string NormalizeModelPath( string path )
+	{
+		var p = path.Trim().Replace( '\\', '/' ).TrimStart( '/' );
+		if ( p.EndsWith( ".vmdl_c", StringComparison.OrdinalIgnoreCase ) )
+			p = p.Substring( 0, p.Length - 2 );
+		return p;
 	}
 
 	/// <summary>The file is re-read for edits at most this often (a burst of drops reads it once).</summary>

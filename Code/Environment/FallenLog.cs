@@ -12,7 +12,7 @@ namespace Survival;
 /// <para>Undermining: the host calls <see cref="HostOnGroundRemoved"/> once per voxel stroke that takes ground away (dig,
 /// pickaxe chip, rake; <c>TerrainWorldManager.HostVoxelBrush</c>). Every loaded log whose bottom line (the trunk's underside,
 /// <see cref="TrunkRadiusMeters"/> round it) the stroke reaches turns into raw wood on the spot through the chop path, so the
-/// wood drop, the broadcast and the world-save record (<see cref="ChopableTree.PersistGone"/>) are the chopped log's.</para>
+/// wood drop, the broadcast and the world-save record (<see cref="WorldScatterSave"/>, every broken scatter object) are the chopped log's.</para>
 /// </summary>
 [Title( "Fallen Log" )]
 public sealed class FallenLog : Component

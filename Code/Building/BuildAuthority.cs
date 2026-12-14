@@ -45,6 +45,10 @@ public static class BuildAuthority
 			return true;
 		}
 
+		// A player's piece (or vehicle) is part of the world save from now on
+		if ( spawned.Components.Get<BuildPiece>() is { } built )
+			built.InWorldSave = true;
+
 		// Build hammer durability: 1 tick per placement that actually stood.
 		ToolDurability.HostAddWearToActiveTool( placer );
 
@@ -118,6 +122,41 @@ public static class BuildAuthority
 		// (and anything that only stood because of intermediate state) immediately.
 		BuildStructuralIntegrity.HostOnPlaced( piece );
 		return true;
+	}
+
+	/// <summary>
+	/// Host, world load (<see cref="WorldBaseSave"/>): put a saved piece back where it stood. Unlike <see cref="HostPlacePiece"/>
+	/// it does not look for a deck under it (the save names the vehicle it rides, <paramref name="deck"/>, and the transform is
+	/// then local to it) and runs no structural solve: the save seeds every piece's grounded state and solves the batch once.
+	/// Returns null when the piece is no longer in the catalog or its prefab is missing.
+	/// </summary>
+	public static BuildPiece HostRestorePiece( Scene scene, string pieceId, Transform transform, bool blueprint, GameObject deck )
+	{
+		if ( !scene.IsValid() || string.IsNullOrWhiteSpace( pieceId ) )
+			return null;
+		if ( !BuildPieceCatalog.TryGet( pieceId, out var data ) || string.IsNullOrWhiteSpace( data.Prefab ) || data.Vehicle )
+			return null;
+
+		var onDeck = deck is not null && deck.IsValid();
+		var world = onDeck ? deck.WorldTransform.ToWorld( transform ) : transform;
+		var spawned = BuildPrefabUtility.SpawnPiece( scene, data.Prefab, pieceId, world );
+		if ( spawned is null || !spawned.IsValid() )
+		{
+			Log.Warning( $"[BuildAuthority] Missing prefab '{data.Prefab}' for saved piece '{pieceId}'." );
+			return null;
+		}
+
+		spawned.Name = $"build_{pieceId}";
+		if ( onDeck )
+			spawned.SetParent( deck, true );
+
+		var piece = spawned.Components.Get<BuildPiece>() ?? spawned.Components.Create<BuildPiece>();
+		piece.Configure( pieceId, blueprint, previewGhost: false );
+		piece.InWorldSave = true;
+		HostNetworkSpawn.TrySpawn( spawned );
+		if ( !onDeck && !blueprint )
+			BuildNavMeshSync.OnBuildPieceChanged( scene, spawned );
+		return piece;
 	}
 
 	/// <summary>Hammer repair tool: click a blueprint to finish it. Costs one hammer durability tick.</summary>
@@ -234,6 +273,10 @@ public static class BuildAuthority
 	public static bool TryDestroyBuildPiece( GameObject placer, BuildPiece target )
 	{
 		if ( !placer.IsValid() || target is null || !target.IsValid() || target.IsPreviewGhost )
+			return false;
+
+		// Arena layout cover belongs to the match, not to whoever swings a hammer; it goes when the match ends.
+		if ( ArenaLayoutStamper.IsArenaPiece( target.GameObject ) )
 			return false;
 
 		HostRemovePiece( target );

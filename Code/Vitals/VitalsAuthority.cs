@@ -15,8 +15,10 @@ public sealed class VitalsAuthority : Component
 {
 	public static VitalsAuthority Instance { get; private set; }
 
-	/// <summary>Default seconds after the last time stamina was <b>reduced</b> (negative stamina delta in <see cref="TryApplyDeltas"/>) before regen begins, in real time (<see cref="RealTime.GlobalNow"/>). Non-negative per-pawn overrides take precedence.</summary>
-	[Property, Group( "Stamina regen" )] public float StaminaRegenDelaySeconds { get; set; } = 0.6f;
+	/// <summary>Default seconds after the last time stamina was <b>reduced</b> (negative stamina delta in <see cref="TryApplyDeltas"/>) before regen begins, in real time (<see cref="RealTime.GlobalNow"/>). Non-negative per-pawn overrides take precedence.
+	/// 0 since 2026-12-14 (Mark: regen starts right after an action): regen is held while the action itself runs
+	/// (sprint / sneak, raised guard, a swing through its recovery, a hit reaction) and resumes the moment it ends.</summary>
+	[Property, Group( "Stamina regen" )] public float StaminaRegenDelaySeconds { get; set; } = 0f;
 
 	/// <summary>Stamina restored per second while the pawn stands still.</summary>
 	[Property, Group( "Stamina regen" ), Title( "Regen standing (/s)" )] public float StaminaRegenIdlePerSecond { get; set; } = 30f;
@@ -24,19 +26,29 @@ public sealed class VitalsAuthority : Component
 	/// <summary>Stamina restored per second while the pawn moves on the ground.</summary>
 	[Property, Group( "Stamina regen" ), Title( "Regen moving (/s)" )] public float StaminaRegenMovingPerSecond { get; set; } = 25f;
 
-	/// <summary>Regen delay after a swing, counted from the swing's end (no regen runs while one is in flight). 2 s until
-	/// 2026-12-09, when Mark asked for the shorter delay (stamina drained "too fast by far").</summary>
-	[Property, Group( "Stamina regen" ), Title( "Delay after an attack (s)" )] public float StaminaRegenDelayAfterAttackSeconds { get; set; } = 1f;
+	/// <summary>Extra regen delay once a swing (light, heavy, hold, feint) has ended. Regen never runs during the swing
+	/// itself (<see cref="PlayerCombat.HostHoldsStaminaRegen"/>: windup, release and recovery), so a swing held heavy
+	/// that pays the rest of its cost as the windup ends cannot regen in between. 0 = right after the action (Mark 2026-12-14).</summary>
+	[Property, Group( "Stamina regen" ), Title( "Delay after an attack (s)" )] public float StaminaRegenDelayAfterAttackSeconds { get; set; } = 0f;
 
-	/// <summary>Regen delay after a block's stamina (the same as after an attack).</summary>
-	[Property, Group( "Stamina regen" ), Title( "Delay after a block (s)" )] public float StaminaRegenDelayAfterBlockSeconds { get; set; } = 1f;
+	/// <summary>Extra regen delay after a block's stamina (the raised guard already holds regen). 0 = right after (Mark 2026-12-14).</summary>
+	[Property, Group( "Stamina regen" ), Title( "Delay after a block (s)" )] public float StaminaRegenDelayAfterBlockSeconds { get; set; } = 0f;
+
+	/// <summary>Seconds without stamina regen once a stagger ends (a landed hit, a heavy blocked). Mark 2026-12-14: "1 s after a stagger".</summary>
+	[Property, Group( "Stamina regen" ), Title( "Delay after a stagger (s)" )] public float StaminaRegenDelayAfterStaggerSeconds { get; set; } = 1f;
+
+	/// <summary>Scavs and other creatures with their own stamina bar (<see cref="EntityVitals"/>): regen delay after their attack. They have no in-action hold, so this stays longer than their windup.</summary>
+	[Property, Group( "Stamina regen" ), Title( "Creature delay after an attack (s)" )] public float CreatureStaminaRegenDelayAfterAttackSeconds { get; set; } = 0.75f;
+
+	/// <summary>Creatures: regen delay after a block's stamina.</summary>
+	[Property, Group( "Stamina regen" ), Title( "Creature delay after a block (s)" )] public float CreatureStaminaRegenDelayAfterBlockSeconds { get; set; } = 0.4f;
 
 	[Property, Group( "Stamina regen" )] public bool LogStaminaRegenDebug { get; set; }
 
 	[Property, Group( "Health regen" )] public bool HealthRegenEnabled { get; set; } = true;
 
-	/// <summary>Hit points restored per second while regen is active (flat, not ramped).</summary>
-	[Property, Group( "Health regen" )] public float HealthRegenPerSecond { get; set; } = 2f;
+	/// <summary>Hit points restored per second while regen is active (flat, not ramped). 1/s since 2026-12-14 (Mark: "Health should regen way slower, maybe it starts 10s after you last take a hit and does 1 per second by default"); food raises it.</summary>
+	[Property, Group( "Health regen" )] public float HealthRegenPerSecond { get; set; } = 1f;
 
 	/// <summary>Seconds after the last damaging health delta (<see cref="TryApplyDeltas"/> with negative health) before regen runs, in real time (<see cref="RealTime.GlobalNow"/>).</summary>
 	[Property, Group( "Health regen" )] public float HealthRegenDelayAfterDamageSeconds { get; set; } = 10f;
@@ -46,6 +58,20 @@ public sealed class VitalsAuthority : Component
 	readonly StaminaRegenDelayGate _staminaRegenGate = new();
 	readonly HealthRegenDelayGate _healthRegenGate = new();
 	readonly Dictionary<Guid, double> _lastStaminaRegenDebugLogTime = new();
+	/// <summary>Host: no stamina regen before this instant (<see cref="RealTime.GlobalNow"/>), set by <see cref="HostHoldStaminaRegen"/> (staggers).</summary>
+	readonly Dictionary<Guid, double> _staminaHoldUntil = new();
+
+	/// <summary>Host: hold this pawn's stamina regen for <paramref name="seconds"/> from now (never shortens a longer hold).</summary>
+	public void HostHoldStaminaRegen( PlayerVitals vitals, float seconds )
+	{
+		if ( !IsHostContext() || vitals is null || !vitals.GameObject.IsValid() || seconds <= 1e-4f )
+			return;
+
+		var id = vitals.GameObject.Id;
+		var until = RealTime.GlobalNow + seconds;
+		if ( !_staminaHoldUntil.TryGetValue( id, out var existing ) || existing < until )
+			_staminaHoldUntil[id] = until;
+	}
 
 	struct VitalsRecord
 	{
@@ -105,6 +131,7 @@ public sealed class VitalsAuthority : Component
 				_staminaRegenGate.Clear( id );
 				_healthRegenGate.Clear( id );
 				_lastStaminaRegenDebugLogTime.Remove( id );
+				_staminaHoldUntil.Remove( id );
 				continue;
 			}
 
@@ -118,14 +145,10 @@ public sealed class VitalsAuthority : Component
 				// not even the Parry Recharge boost.
 				var blockStaminaRegen = (vitals.GameObject.Components.Get<PlayerMovement>() is { } moveBlock
 				                         && moveBlock.ShouldBlockStaminaRegenForAuthority())
-				                        || vitals.GameObject.Components.Get<PlayerCombat>() is { IsAuthoritativeMeleeBlocking: true };
-				// A swing in flight (wind-up, strike, recovery) blocks regen too, and the after-attack delay counts from
-				// the swing's end, not from the click (Mark 2026-12-03).
-				if ( vitals.GameObject.Components.Get<PlayerCombat>() is { IsSwingInFlightForAuthority: true } )
-				{
-					blockStaminaRegen = true;
-					_staminaRegenGate.ArmNoRegenBefore( id, now, StaminaRegenDelayAfterAttackSeconds );
-				}
+				                        || vitals.GameObject.Components.Get<PlayerCombat>() is { IsAuthoritativeMeleeBlocking: true }
+				                        // Mid-action (a swing through its recovery, a hit reaction) or just staggered (2026-12-14).
+				                        || vitals.GameObject.Components.Get<PlayerCombat>() is { HostHoldsStaminaRegen: true }
+				                        || (_staminaHoldUntil.TryGetValue( id, out var holdUntil ) && now < holdUntil);
 
 				var mayRegen = !blockStaminaRegen
 				               && _staminaRegenGate.MayRegenAfterDelay( id, now, staminaDelaySeconds, armFullDelayIfMissing: true );

@@ -637,7 +637,15 @@ public partial class PlayerCombat
 		}
 
 		HostResetExchange();
+		HostHoldStaminaRegenAfterStagger( seconds );
 		return true;
+	}
+
+	/// <summary>Host: no stamina regen until <see cref="VitalsAuthority.StaminaRegenDelayAfterStaggerSeconds"/> (1 s) after the stagger ends.</summary>
+	void HostHoldStaminaRegenAfterStagger( float staggerSeconds )
+	{
+		if ( VitalsAuthority.Instance is { } auth && Components.Get<PlayerVitals>() is { } pv )
+			auth.HostHoldStaminaRegen( pv, Math.Max( 0f, staggerSeconds ) + Math.Max( 0f, auth.StaminaRegenDelayAfterStaggerSeconds ) );
 	}
 
 	/// <summary>
@@ -657,6 +665,7 @@ public partial class PlayerCombat
 
 			_lastHardStunAtSandbox = now;
 			HostApplyDefenseWindows( stun, 0f, stun );
+			HostHoldStaminaRegenAfterStagger( stun );
 			return;
 		}
 
@@ -719,6 +728,29 @@ public partial class PlayerCombat
 			ClearOwnerSwingTracking();
 			ClearQueuedAttackPress();
 		}
+	}
+
+	/// <summary>
+	/// Host → every peer: this swing was blocked or chambered and ended on contact. The strike clip is cut there and the
+	/// weapon blends back to its carry (the guard, when it is held, once the blocked lockout lets it up), for a pawn and for
+	/// a scav alike, so nobody sees the blade sweep on through the block.
+	/// </summary>
+	void HostBroadcastStrikeCutOnContact()
+	{
+		if ( GameObject.Network is { Active: true } && Networking.IsHost )
+			RpcBroadcastStrikeCutOnContact();
+		else
+			ApplyStrikeCutOnContactLocal();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable | NetFlags.SendImmediate )]
+	void RpcBroadcastStrikeCutOnContact() => ApplyStrikeCutOnContactLocal();
+
+	void ApplyStrikeCutOnContactLocal()
+	{
+		Components.Get<PlayerAnimation>()?.CutMeleeStrikeOnContact();
+		GameObject.Root.Components.Get<EntityCombat>( FindMode.EverythingInSelfAndDescendants )?.CutStrikeOnContactLocal();
+		_clientSwingTracePlayback = null;
 	}
 
 	/// <summary>Owner: the host refused / dropped a swing this machine already shows — let go of it.</summary>

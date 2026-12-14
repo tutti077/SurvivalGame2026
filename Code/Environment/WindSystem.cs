@@ -143,7 +143,22 @@ public sealed class WindSystem : Component
 			CurrentYawDegrees = _sessionYaw;
 			CurrentBaseStrength01 = Math.Clamp( BaseStrength01, 0f, 1f );
 			Log.Info( $"[Wind] heading {_sessionYaw:0}° (blows toward {Rotation.FromYaw( _sessionYaw ).Forward.WithZ( 0f ).Normal}), base {CurrentBaseStrength01:0.00}, gusts up to {GustStrength01:0.00}." );
+			HostTakeSavedHeading();   // the world save's heading, when the world load already read it (WorldClockSave)
 		}
+	}
+
+	/// <summary>The heading the wind wanders around this session (degrees). The world save keeps it (<see cref="WorldClockSave"/>).</summary>
+	public float HeadingYawDegrees => _sessionYaw;
+
+	/// <summary>World load (<see cref="WorldClockSave"/>), host: blow from the saved heading again. Taken once.</summary>
+	public void HostTakeSavedHeading()
+	{
+		if ( !IsAuthority || !WorldClockSave.TryTakeWindYaw( out var yaw ) )
+			return;
+
+		_sessionYaw = yaw;
+		CurrentYawDegrees = yaw;
+		Log.Info( $"[Wind] back to the saved heading {yaw:0}°" );
 	}
 
 	protected override void OnDisabled()

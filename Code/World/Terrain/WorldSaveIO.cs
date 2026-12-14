@@ -165,6 +165,22 @@ public static class WorldSaveIO
 		return true;
 	}
 
+	/// <summary>World load (<see cref="WorldClockSave"/>): the calendar day the world save holds, written to <c>world.json</c> so the two agree.</summary>
+	public static bool TrySetDayNumber( string worldName, int dayNumber )
+	{
+		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+		if ( recipe is null )
+			return false;
+
+		dayNumber = NormalizeDayNumber( dayNumber );
+		if ( recipe.DayNumber == dayNumber )
+			return true;
+
+		recipe.DayNumber = dayNumber;
+		WriteRecipe( recipe );
+		return true;
+	}
+
 	public static int NormalizeDayNumber( int dayNumber )
 		=> dayNumber < 1 ? 1 : dayNumber;
 
@@ -430,7 +446,7 @@ public static class WorldSaveIO
 	}
 
 	/// <summary>
-	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, mined spires, every
+	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, ground piles, corpse bags, tilled soil and crops, every
 	/// player's map markup and saved position for this world — and put the calendar back to day 1. The recipe (world.json settings),
 	/// seed and biome map stay, so the terrain itself is unchanged.
 	/// </summary>
@@ -439,7 +455,13 @@ public static class WorldSaveIO
 		var folder = GetWorldFolder( worldName );
 		DeleteFileIfExists( $"{folder}/{VoxelEditLog.FileName}" );
 		DeleteFileIfExists( $"{folder}/{StasisPodSerials.FileName}" );
-		DeleteFileIfExists( $"{folder}/{MinedRockSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldScatterSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldScatterSave.LegacyRockFileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldClockSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldBaseSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldLooseSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldSave.ArchiveFileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldSave.ArchiveTempFileName}" );
 		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
 		MapMarkupSaveStore.DeleteForAllPlayers( recipe?.WorldId, MapMarkupSaveStore.LegacyWorldKey( worldName, worldSeed ) );
 		PlayerWorldSave.DeleteForAllPlayers( recipe?.WorldId );

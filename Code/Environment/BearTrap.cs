@@ -19,7 +19,7 @@ namespace Survival;
 /// </para>
 /// </summary>
 [Title( "Bear Trap" )]
-public sealed class BearTrap : Component
+public sealed class BearTrap : Component, IWorldSaveState
 {
 	/// <summary>Polls of the trigger volume (set) or the victim's snare (holding) per second — a trap is not a hot path.</summary>
 	const float PollHz = 10f;
@@ -155,6 +155,18 @@ public sealed class BearTrap : Component
 	// ------------------------------------------------------------------
 	// Set / disarm / open (host)
 	// ------------------------------------------------------------------
+
+	/// <summary>World save (<see cref="WorldBaseSave"/>): armed or open. A creature held in it is not kept (it is part of the creature save).</summary>
+	public void HostWriteSave( Dictionary<string, string> state )
+	{
+		state["trap.armed"] = SaveState.Of( IsArmed );
+	}
+
+	public void HostReadSave( IReadOnlyDictionary<string, string> state )
+	{
+		if ( SaveState.GetBool( state, "trap.armed", false ) )
+			HostSetArmed( true, null );
+	}
 
 	/// <summary>Host: set (jaws pried open) or disarm (sprung shut, with the snap). Ignored while holding — use <see cref="HostOpen"/> for that.</summary>
 	public bool HostSetArmed( bool armed, GameObject by )

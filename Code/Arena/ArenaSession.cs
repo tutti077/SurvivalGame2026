@@ -29,6 +29,11 @@ public sealed class ArenaMatchResult
 /// crews/solos to fill teams. When every team fills, all participants teleport to the arena,
 /// fight until one crew is left alive (dead players ghost-spectate), then everyone returns to
 /// where they stood with full pools. Arena deaths drop no loot.
+/// <para>Layouts (<see cref="UseLayouts"/>, the hub coliseum; Mark 2026-12-14): every queue entry carries a map vote
+/// (<c>data/arena_layouts.json</c> id, or none). When a match fills, the vote picks one layout - most votes wins, a tie is
+/// broken at random among the tied, no votes at all = the next layout in file order after the last one played - and
+/// <see cref="ArenaLayoutStamper"/> stands its build pieces up on the floor for the betting window and the fight; they are
+/// taken down when the match ends or is voided, so the floor is bare between matches and nothing reaches the world save.</para>
 /// </summary>
 [Title( "Arena Session" )]
 public sealed class ArenaSession : Component
@@ -69,6 +74,26 @@ public sealed class ArenaSession : Component
 
 	[Property, Group( "Debug" )] public bool LogArena { get; set; }
 
+	/// <summary>Stand a <c>data/arena_layouts.json</c> layout up on the floor for each match (and offer the map vote). Off = a bare arena, no vote.</summary>
+	[Property, Group( "Layouts" ), Title( "Stamp Match Layouts" )]
+	public bool UseLayouts { get; set; }
+
+	/// <summary>Height of the arena floor's surface above the arena centre object (the layout's z = 0).</summary>
+	[Property, Group( "Layouts" ), Title( "Floor Surface Height (m)" ), Range( -5f, 5f )]
+	public float LayoutFloorOffsetMeters { get; set; }
+
+	[Property, Group( "Layouts" ), Title( "Pieces Per Frame" ), Range( 1, 64 )]
+	public int LayoutPiecesPerFrame { get; set; } = 12;
+
+	/// <summary>The layout standing on the floor right now (host → all; empty = bare floor).</summary>
+	[Sync( SyncFlags.FromHost )] public string ActiveLayoutId { get; private set; } = string.Empty;
+
+	/// <summary>A match is under way on the floor: countdown, fight or the result hold (not the betting window). Any peer.</summary>
+	public bool IsMatchLive => Phase is ArenaPhase.Countdown or ArenaPhase.Fighting or ArenaPhase.Finished;
+
+	/// <summary>Does this server offer the map vote (layouts on and at least one loaded)? Any peer.</summary>
+	public bool OffersLayoutVote => UseLayouts && ArenaLayoutCatalog.Layouts.Count > 0;
+
 	/// <summary>
 	/// The player who volunteered to film the next fight (host → all; default = nobody). First come, one per fight: they
 	/// go in with the fighters, cannot be hurt or attack, wear the referee outfit, and their view joins the bar screen's
@@ -87,13 +112,14 @@ public sealed class ArenaSession : Component
 
 	[Sync( SyncFlags.FromHost )] public ArenaPhase Phase { get; private set; } = ArenaPhase.Idle;
 
-	/// <summary>Lines of <c>crewKey|modeInt|playerCount</c> for every waiting queue entry (host → all).</summary>
+	/// <summary>Lines of <c>crewKey|modeInt|playerCount|layoutVote</c> for every waiting queue entry (host → all; vote empty = no preference).</summary>
 	[Sync( SyncFlags.FromHost )] public string QueueBlob { get; private set; } = string.Empty;
 
 	sealed class QueueEntry
 	{
 		public Guid CrewKey; // crew id, or player id for a solo queue
 		public ArenaMode Mode;
+		public string LayoutId = string.Empty; // map vote; empty = no preference
 	}
 
 	sealed class Participant
@@ -118,6 +144,8 @@ public sealed class ArenaSession : Component
 	double _announcedUntil;
 	Vector3 _cameramanReturnPos;
 	Rotation _cameramanReturnRot;
+	readonly ArenaLayoutStamper _layouts = new();
+	int _lastLayoutIndex = -1;
 
 	bool HasHostAuthority =>
 		GameObject.Network is not { Active: true } || Networking.IsHost;
@@ -136,6 +164,8 @@ public sealed class ArenaSession : Component
 
 	protected override void OnDisabled()
 	{
+		if ( HasHostAuthority )
+			HostClearLayout();
 		CrewRegistry.MembersChanged -= HostOnCrewMembersChanged;
 		if ( Instance == this )
 			Instance = null;
@@ -163,6 +193,8 @@ public sealed class ArenaSession : Component
 		if ( !HasHostAuthority )
 			return;
 
+		_layouts.HostTick( Scene );
+
 		switch ( Phase )
 		{
 			case ArenaPhase.Countdown:
@@ -188,8 +220,8 @@ public sealed class ArenaSession : Component
 
 	// ── Queue ───────────────────────────────────────────────────────────────────
 
-	/// <summary>Leader (or solo player) queues their crew for a mode.</summary>
-	public void HostTryQueue( GameObject playerRoot, ArenaMode mode )
+	/// <summary>Leader (or solo player) queues their crew for a mode, with a map vote (<paramref name="layoutId"/>; empty or unknown = no preference).</summary>
+	public void HostTryQueue( GameObject playerRoot, ArenaMode mode, string layoutId = "" )
 	{
 		if ( !HasHostAuthority || playerRoot is null || !playerRoot.IsValid() )
 			return;
@@ -219,12 +251,17 @@ public sealed class ArenaSession : Component
 			return;
 		}
 
+		var vote = UseLayouts ? ArenaLayoutCatalog.IndexOf( layoutId ) : -1;
 		var crewKey = crew?.Key ?? playerId;
 		RemoveQueueEntries( crewKey );
-		_queue.Add( new QueueEntry { CrewKey = crewKey, Mode = mode } );
+		_queue.Add( new QueueEntry
+		{
+			CrewKey = crewKey, Mode = mode, LayoutId = vote >= 0 ? ArenaLayoutCatalog.Layouts[vote].Id : string.Empty,
+		} );
 		PushQueueBlob();
 		if ( LogArena )
-			Log.Info( $"[Arena] {CrewRegistry.ResolvePawnDisplayName( playerRoot )} queued {(crew?.Name ?? "solo")} for {ArenaModeInfo.Display( mode )}." );
+			Log.Info( $"[Arena] {CrewRegistry.ResolvePawnDisplayName( playerRoot )} queued {(crew?.Name ?? "solo")} for {ArenaModeInfo.Display( mode )}" +
+			          $"{(vote >= 0 ? $", map vote {ArenaLayoutCatalog.Layouts[vote].Id}" : "")}." );
 
 		TryMatchmake();
 	}
@@ -304,6 +341,7 @@ public sealed class ArenaSession : Component
 			return;
 		}
 
+		Vehicle.HostEjectIfSeated( pawn ); // a seat (vehicle, or the stands at the last match) would pin them
 		_cameramanReturnPos = pawn.WorldPosition;
 		_cameramanReturnRot = pawn.WorldRotation;
 		pawn.Components.Get<PlayerVitals>()?.HostSetEventInvulnerable( true );
@@ -366,7 +404,8 @@ public sealed class ArenaSession : Component
 			if ( sb.Length > 0 )
 				sb.Append( '\n' );
 			sb.Append( entry.CrewKey ).Append( '|' ).Append( (int)entry.Mode )
-				.Append( '|' ).Append( HostEntrySize( entry ) );
+				.Append( '|' ).Append( HostEntrySize( entry ) )
+				.Append( '|' ).Append( entry.LayoutId ?? string.Empty );
 		}
 
 		QueueBlob = sb.ToString();
@@ -437,6 +476,160 @@ public sealed class ArenaSession : Component
 		}
 
 		return false;
+	}
+
+	/// <summary>The map vote of <paramref name="crewKey"/>'s waiting entry (empty = no preference). Host and clients.</summary>
+	public bool TryGetQueuedLayout( Guid crewKey, out string layoutId )
+	{
+		layoutId = string.Empty;
+		if ( HasHostAuthority )
+		{
+			foreach ( var entry in _queue )
+			{
+				if ( entry.CrewKey != crewKey )
+					continue;
+				layoutId = entry.LayoutId ?? string.Empty;
+				return true;
+			}
+
+			return false;
+		}
+
+		if ( string.IsNullOrEmpty( QueueBlob ) )
+			return false;
+
+		foreach ( var line in QueueBlob.Split( '\n' ) )
+		{
+			var parts = line.Split( '|' );
+			if ( parts.Length < 2 || !Guid.TryParse( parts[0], out var key ) || key != crewKey )
+				continue;
+			layoutId = parts.Length >= 4 ? parts[3] : string.Empty;
+			return true;
+		}
+
+		return false;
+	}
+
+	// ── Layouts ─────────────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// Host: the match's layout from its entries' votes. One vote per queue entry (a crew votes once, as it queues once).
+	/// Most votes wins; a tie is broken at random among the tied; no votes = the next layout after the last one played.
+	/// -1 when there are no layouts.
+	/// </summary>
+	int HostPickLayout( List<(QueueEntry Entry, int Team)> picked )
+	{
+		var layouts = ArenaLayoutCatalog.Layouts;
+		if ( layouts.Count == 0 )
+			return -1;
+
+		var votes = new int[layouts.Count];
+		var any = false;
+		foreach ( var (entry, _) in picked )
+		{
+			var index = ArenaLayoutCatalog.IndexOf( entry.LayoutId );
+			if ( index < 0 )
+				continue;
+			votes[index]++;
+			any = true;
+		}
+
+		if ( !any )
+			return (_lastLayoutIndex + 1 + layouts.Count) % layouts.Count;
+
+		var top = 0;
+		foreach ( var v in votes )
+			top = Math.Max( top, v );
+		var tied = new List<int>();
+		for ( var i = 0; i < votes.Length; i++ )
+		{
+			if ( votes[i] == top )
+				tied.Add( i );
+		}
+
+		return tied.Count == 1 ? tied[0] : tied[Math.Clamp( (int)Sandbox.Game.Random.Float( 0f, tied.Count ), 0, tied.Count - 1 )];
+	}
+
+	/// <summary>Host: stand layout <paramref name="index"/> up on the floor (clears whatever stands first).</summary>
+	void HostStampLayout( int index )
+	{
+		var layouts = ArenaLayoutCatalog.Layouts;
+		if ( index < 0 || index >= layouts.Count )
+		{
+			HostClearLayout();
+			return;
+		}
+
+		var keepClear = new List<Vector3>();
+		foreach ( var point in TeamSpawnPoints ?? new List<GameObject>() )
+		{
+			if ( point is { IsValid: true } )
+				keepClear.Add( point.WorldPosition );
+		}
+
+		if ( CameramanSpawn is { IsValid: true } cam )
+			keepClear.Add( cam.WorldPosition );
+		var centre = ArenaCenter is { IsValid: true } c ? c : GameObject;
+		_layouts.PiecesPerFrame = LayoutPiecesPerFrame;
+		_layouts.HostBegin( Scene, layouts[index],
+			centre.WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( LayoutFloorOffsetMeters ),
+			centre.WorldRotation.Yaw(), keepClear );
+		_lastLayoutIndex = index;
+		ActiveLayoutId = layouts[index].Id;
+		if ( LogArena )
+			Log.Info( $"[Arena] Layout '{layouts[index].Id}' going up ({layouts[index].Pieces.Count} pieces)." );
+	}
+
+	/// <summary>Host: take the match's layout down (safe when none stands).</summary>
+	void HostClearLayout()
+	{
+		_layouts.HostClear( Scene );
+		ActiveLayoutId = string.Empty;
+	}
+
+	/// <summary>Host dev (<c>arena_layout</c>): stand a layout up now (by id), or clear the floor (empty id). False = unknown id.</summary>
+	public bool HostDevSetLayout( string layoutId )
+	{
+		if ( !HasHostAuthority )
+			return false;
+
+		if ( string.IsNullOrWhiteSpace( layoutId ) )
+		{
+			HostClearLayout();
+			return true;
+		}
+
+		var index = ArenaLayoutCatalog.IndexOf( layoutId );
+		if ( index < 0 )
+			return false;
+
+		HostStampLayout( index );
+		return true;
+	}
+
+	/// <summary>Host dev readout for <c>arena_layout</c>.</summary>
+	public string HostDescribeLayouts()
+	{
+		var names = new List<string>();
+		foreach ( var layout in ArenaLayoutCatalog.Layouts )
+			names.Add( $"{layout.Id} ({layout.Pieces.Count})" );
+		return $"[Arena] layouts on={UseLayouts} active='{ActiveLayoutId}' standing={_layouts.StandingCount} placing={_layouts.IsPlacing} " +
+		       $"last={_lastLayoutIndex} phase={Phase} available: {string.Join( ", ", names )}";
+	}
+
+	/// <summary>Host: is <paramref name="pawn"/> fighting in (or filming) the current match?</summary>
+	public bool HostIsFighterOrCameraman( GameObject pawn )
+	{
+		if ( pawn is null || !pawn.IsValid() )
+			return false;
+
+		foreach ( var p in _participants )
+		{
+			if ( p.Root == pawn )
+				return true;
+		}
+
+		return CameramanFilming && CameramanId != default && TimeTrialSession.ResolvePlayerKey( pawn ) == CameramanId;
 	}
 
 	// ── Matchmaking ─────────────────────────────────────────────────────────────
@@ -534,6 +727,8 @@ public sealed class ArenaSession : Component
 		PushQueueBlob();
 
 		_activeMode = mode;
+		if ( UseLayouts )
+			HostStampLayout( HostPickLayout( picked ) );
 		if ( BettingWindowSeconds > 0f )
 		{
 			Phase = ArenaPhase.Announced;
@@ -559,6 +754,7 @@ public sealed class ArenaSession : Component
 
 			Log.Info( "[Arena] Announced match voided — a team lost all its players." );
 			RaiseResolved( -1 );
+			HostClearLayout();
 			_participants.Clear();
 			_teamNames.Clear();
 			Phase = ArenaPhase.Idle;
@@ -579,6 +775,8 @@ public sealed class ArenaSession : Component
 		{
 			if ( p.Root is not { IsValid: true } )
 				continue;
+			// Out of any seat first (a vehicle, or the stands while they watched the last match): a seat pins the pawn.
+			Vehicle.HostEjectIfSeated( p.Root );
 			p.ReturnPos = p.Root.WorldPosition;
 			p.ReturnRot = p.Root.WorldRotation;
 			var movement = p.Root.Components.Get<PlayerMovement>();
@@ -815,6 +1013,7 @@ public sealed class ArenaSession : Component
 		_participants.Clear();
 		_teamNames.Clear();
 		HostCameramanOut();
+		HostClearLayout();
 		Phase = ArenaPhase.Idle;
 		if ( LogArena )
 			Log.Info( "[Arena] Everyone restored — arena idle." );

@@ -163,7 +163,33 @@ public sealed class WeatherSystem : Component
 		Current = this;
 		_appliedSkyFor = null;
 		if ( IsAuthority )
+		{
 			HostEnter( WeatherCatalog.Resolve( StartWeatherId ), snapWind: true );
+			HostTakeSavedWeather();   // the world save's weather, when the world load already read it (WorldClockSave)
+		}
+	}
+
+	/// <summary>
+	/// World load (<see cref="WorldClockSave"/>), host: go back to the saved state with the time it had left. Called when the
+	/// weather starts and when the load reads the save after it started; the saved state is taken once.
+	/// </summary>
+	public void HostTakeSavedWeather()
+	{
+		if ( !IsAuthority || !WorldClockSave.TryTakeWeather( out var id, out var secondsLeft ) )
+			return;
+
+		HostEnter( WeatherCatalog.Resolve( id ), snapWind: true );
+		if ( secondsLeft > 0f )
+			_secondsLeft = secondsLeft;
+		Log.Info( $"[Weather] back to the saved {State.DisplayName}, {_secondsLeft / 60f:0.#} min left" );
+	}
+
+	/// <summary>World save (<see cref="WorldClockSave"/>), host: the state in force and the seconds it has left.</summary>
+	public bool TryGetSaveState( out string weatherId, out float secondsLeft )
+	{
+		weatherId = CurrentWeatherId;
+		secondsLeft = _secondsLeft;
+		return IsAuthority && !string.IsNullOrWhiteSpace( weatherId );
 	}
 
 	protected override void OnDisabled()

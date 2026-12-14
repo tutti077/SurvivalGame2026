@@ -118,14 +118,15 @@ public static class HeldStackWorldDrop
 		string crafterName = null,
 		int tier = 0,
 		string sourceModelPath = null,
-		float sourceScale = 1f )
+		Vector3? sourceScale = null,
+		Rotation? sourceRotation = null )
 	{
 		if ( !scene.IsValid() || string.IsNullOrWhiteSpace( resourceId ) || count <= 0 )
 			return null;
 
 		worldPosition = SnapSpawnAboveGround( scene, ignoreHierarchy, worldPosition );
 
-		var instance = SpawnDropPrefab( scene, resourceId, count, worldPosition, ignoreHierarchy, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale );
+		var instance = SpawnDropPrefab( scene, resourceId, count, worldPosition, ignoreHierarchy, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale, sourceRotation );
 		return instance is not null && instance.IsValid() ? instance : null;
 	}
 
@@ -140,7 +141,8 @@ public static class HeldStackWorldDrop
 		string crafterName = null,
 		int tier = 0,
 		string sourceModelPath = null,
-		float sourceScale = 1f )
+		Vector3? sourceScale = null,
+		Rotation? sourceRotation = null )
 	{
 		var instance = BuildPrefabUtility.GetTemplate( DropPrefabPath )?.Clone();
 		if ( instance is null || !instance.IsValid() )
@@ -156,7 +158,9 @@ public static class HeldStackWorldDrop
 		instance.Parent = scene;
 		instance.Name = $"drop_{ResourceCatalog.NormalizeResourceId( resourceId )}";
 		instance.WorldPosition = worldPosition;
-		instance.WorldRotation = Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) );
+		// A picked plant leaves at the turn it stood at (Mark 2026-12-14: "popped off the terrain in the same orientation and
+		// size that it was placed in"); everything else lands at a random yaw.
+		instance.WorldRotation = sourceRotation ?? Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) );
 
 		var scale = 0.24f + Sandbox.Game.Random.Float( 0f, 0.1f );
 		instance.LocalScale = new Vector3( scale, scale, scale );
@@ -165,6 +169,48 @@ public static class HeldStackWorldDrop
 		instance.Enabled = true;
 		HostNetworkSpawn.TrySpawn( instance );
 		return instance;
+	}
+
+	/// <summary>
+	/// World load, host (<see cref="WorldLooseSave"/>): put a saved pile back exactly where it lay, already settled (frozen in
+	/// place, so one far from the player does not fall before its ground streams in), with its look, merge rule and the
+	/// despawn time it had left (null = it never despawns).
+	/// </summary>
+	public static WorldDroppedResource HostRestoreDrop( Scene scene, InventorySlot stack, Transform at, Vector3 scale, string modelPath, bool preventMerge, float? despawnSecondsLeft )
+	{
+		if ( !scene.IsValid() || stack.IsEmpty )
+			return null;
+
+		var instance = BuildPrefabUtility.GetTemplate( DropPrefabPath )?.Clone();
+		if ( instance is null || !instance.IsValid() )
+			instance = CreateFallbackDropObject( scene, stack.ResourceId );
+		if ( instance is null || !instance.IsValid() )
+			return null;
+
+		instance.NetworkMode = NetworkMode.Object;
+		instance.Parent = scene;
+		instance.Name = $"drop_{ResourceCatalog.NormalizeResourceId( stack.ResourceId )}";
+		PrepareSpawnedDrop( instance, stack.ResourceId, stack.Count, null, false, stack.Wear, stack.CrafterName, stack.Tier, modelPath, scale, merge: false );
+
+		if ( !string.IsNullOrWhiteSpace( modelPath ) && instance.Components.Get<ModelRenderer>() is { } renderer
+		     && Model.Load( modelPath ) is { IsError: false } model )
+		{
+			renderer.Model = model;
+			renderer.MaterialOverride = null;
+			renderer.Tint = Color.White;
+		}
+
+		instance.WorldPosition = at.Position;
+		instance.WorldRotation = at.Rotation;
+		instance.LocalScale = scale;
+
+		var drop = instance.Components.Get<WorldDroppedResource>();
+		drop.PreventMerge = preventMerge;
+		drop.SetDespawnAfterSeconds( despawnSecondsLeft is float left ? Math.Max( 1f, left ) : 0f );
+		drop.Settled = true;
+		instance.Enabled = true;
+		HostNetworkSpawn.TrySpawn( instance );
+		return drop;
 	}
 
 	static GameObject CreateFallbackDropObject( Scene scene, string resourceId )
@@ -188,7 +234,8 @@ public static class HeldStackWorldDrop
 		string crafterName = null,
 		int tier = 0,
 		string sourceModelPath = null,
-		float sourceScale = 1f )
+		Vector3? sourceScale = null,
+		bool merge = true )
 	{
 		foreach ( var definition in instance.Components.GetAll<ResourceItemDefinition>( FindMode.EverythingInSelf ) )
 			definition?.Destroy();
@@ -201,12 +248,12 @@ public static class HeldStackWorldDrop
 		var hasItemModel = ApplyResourceVisual( instance, resourceId, sourceModelPath, sourceScale );
 		EnsurePhysics( instance, hasItemModel );
 		instance.Tags.Add( "worlddrop" );
-		if ( !inventoryDrop )
+		if ( !inventoryDrop && merge )
 			WorldDroppedResourceMerge.TryMergeCluster( drop );
 	}
 
 	/// <summary>True when the drop draws an item / plant model; false when it stays the tinted fallback rock.</summary>
-	static bool ApplyResourceVisual( GameObject instance, string resourceId, string sourceModelPath = null, float sourceScale = 1f )
+	static bool ApplyResourceVisual( GameObject instance, string resourceId, string sourceModelPath = null, Vector3? sourceScale = null )
 	{
 		var renderer = instance.Components.Get<ModelRenderer>();
 		if ( renderer is null )
@@ -220,7 +267,9 @@ public static class HeldStackWorldDrop
 			renderer.Model = source;
 			renderer.MaterialOverride = null;
 			renderer.Tint = Color.White;
-			instance.LocalScale = Vector3.One * Math.Clamp( sourceScale, 0.25f, 4f );
+			// The standing plant's own world scale, per axis. No 4x cap here any more (Mark 2026-12-14: mushrooms he had scaled up
+			// "were microscopic sitting on the ground" once picked); only a broken (zero or negative) scale falls back to 1.
+			instance.LocalScale = SanitizeSourceScale( sourceScale ?? Vector3.One );
 			return true;
 		}
 
@@ -240,6 +289,13 @@ public static class HeldStackWorldDrop
 		var def = ResourceCatalog.Resolve( resourceId );
 		renderer.Tint = def.FallbackColor.WithAlpha( 1f );
 		return false;
+	}
+
+	/// <summary>A source scale as a drop can use it: each axis kept as it was, a zero, negative or broken axis set to 1, the rest capped at 100x.</summary>
+	static Vector3 SanitizeSourceScale( Vector3 scale )
+	{
+		static float Axis( float v ) => float.IsFinite( v ) && v > 0.001f ? Math.Min( v, 100f ) : 1f;
+		return new Vector3( Axis( scale.x ), Axis( scale.y ), Axis( scale.z ) );
 	}
 
 	static void EnsurePhysics( GameObject root, bool hasItemModel )
@@ -357,7 +413,7 @@ public static class HeldStackWorldDrop
 	/// Host: harvest loot as single pickups tossed out around <paramref name="origin"/> (hand picking, nests):
 	/// it lands, and every pawn's magnet takes it 1 s later.
 	/// </summary>
-	public static void SpawnLootBurst( Scene scene, HarvestLootItem[] loot, Vector3 origin, GameObject ignoreHierarchy, float minRadius = 6f, float maxRadius = 20f, string sourceModelPath = null, float sourceScale = 1f )
+	public static void SpawnLootBurst( Scene scene, HarvestLootItem[] loot, Vector3 origin, GameObject ignoreHierarchy, float minRadius = 6f, float maxRadius = 20f, string sourceModelPath = null, Vector3? sourceScale = null )
 	{
 		if ( !scene.IsValid() || loot is null )
 			return;
@@ -371,11 +427,72 @@ public static class HeldStackWorldDrop
 			{
 				var outward = Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) ).Forward;
 				var at = origin + outward * Sandbox.Game.Random.Float( minRadius, maxRadius );
-				var instance = TrySpawnWorldDrop( scene, item.ResourceId, 1, at, ignoreHierarchy, sourceModelPath: sourceModelPath, sourceScale: sourceScale );
+				var instance = TrySpawnWorldDrop( scene, item.ResourceId, 1, at, ignoreHierarchy, sourceModelPath: sourceModelPath, sourceScale: sourceScale ?? Vector3.One );
 				if ( instance is not null && instance.IsValid() )
 					ApplyScatterBurst( instance, outward );
 			}
 		}
+	}
+
+	/// <summary>
+	/// Host: a plant picked by hand (mushroom, daisy, fiddlehead ...). One unit of the item the plant IS (its model is one of that
+	/// item's listed world models) pops straight up off the spot it stood on, with the plant's model, world rotation and world
+	/// scale, and no spin, so it lands as the very plant that stood there (Mark 2026-12-14: "popped off the terrain in the same
+	/// orientation and size that it was placed in"). Every other unit (a seed that comes with it, extra caps) bursts out around
+	/// it as before. Returns false when no unit matched the plant's model, so the caller can say why.
+	/// </summary>
+	public static bool SpawnHandPicked( Scene scene, HarvestLootItem[] loot, GameObject plant, string plantModelPath, float burstMinRadius = 6f, float burstMaxRadius = 20f )
+	{
+		if ( !scene.IsValid() || loot is null || plant is null || !plant.IsValid() )
+			return false;
+
+		// A hand's width up, so the drop's box does not start inside a slope the plant was sunk into.
+		var standAt = plant.WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.1f );
+		var burstOrigin = standAt + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.4f );
+		var plantScale = plant.WorldScale;
+		var plantRotation = plant.WorldRotation;
+		var matched = false;
+
+		foreach ( var item in loot )
+		{
+			if ( item.Amount <= 0 || string.IsNullOrWhiteSpace( item.ResourceId ) )
+				continue;
+
+			for ( var i = 0; i < item.Amount; i++ )
+			{
+				if ( !matched && ItemWorldModelCatalog.HasVariant( item.ResourceId, plantModelPath ) )
+				{
+					var instance = SpawnDropPrefab( scene, item.ResourceId, 1, standAt, plant, inventoryDrop: false,
+						sourceModelPath: plantModelPath, sourceScale: plantScale, sourceRotation: plantRotation );
+					if ( instance is not null && instance.IsValid() )
+					{
+						matched = true;
+						ApplyPop( instance );
+						continue;
+					}
+				}
+
+				var outward = Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) ).Forward;
+				var at = burstOrigin + outward * Sandbox.Game.Random.Float( burstMinRadius, burstMaxRadius );
+				var other = TrySpawnWorldDrop( scene, item.ResourceId, 1, at, plant, sourceModelPath: plantModelPath, sourceScale: plantScale );
+				if ( other is not null && other.IsValid() )
+					ApplyScatterBurst( other, outward );
+			}
+		}
+
+		return matched;
+	}
+
+	/// <summary>A picked plant hops straight up a little and keeps its turn (no spin), so it lands where and as it stood.</summary>
+	static void ApplyPop( GameObject instance )
+	{
+		var body = instance.Components.Get<Rigidbody>();
+		if ( body is null || !body.IsValid() )
+			return;
+
+		body.MotionEnabled = true;
+		body.Velocity = Vector3.Up * Sandbox.Game.Random.Float( 30f, 45f );
+		body.AngularVelocity = Vector3.Zero;
 	}
 
 	/// <summary>Give loot singles a short outward toss so a burst doesn’t land as one pile.</summary>

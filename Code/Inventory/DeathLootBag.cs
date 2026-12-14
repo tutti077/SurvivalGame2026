@@ -176,12 +176,32 @@ public static class DeathLootBag
 
 		var owner = pawn.Network is { Active: true, Owner: { } netOwner } ? netOwner : Connection.Local;
 		var ownerName = string.IsNullOrWhiteSpace( owner?.DisplayName ) ? "Player" : owner.DisplayName;
+		var at = new Transform( SnapToGround( scene, pawn, pawn.WorldPosition ), Rotation.FromYaw( Random.Shared.Float( 0f, 360f ) ) );
+		return SpawnBag( scene, at, slotCount, ownerName, owner?.Id ?? Guid.Empty, owner?.SteamId.ValueUnsigned ?? 0UL );
+	}
 
+	/// <summary>
+	/// World load, host (<see cref="WorldLooseSave"/>): put a saved bag back where it lay, with its contents. The owner is
+	/// found again by Steam account (the connection id belonged to the old session).
+	/// </summary>
+	public static ContainerInventory HostRestoreBag( Scene scene, Transform at, string ownerName, ulong ownerSteamId, IReadOnlyList<InventorySlot> slots )
+	{
+		if ( !scene.IsValid() || slots is null || slots.Count == 0 )
+			return null;
+
+		var bag = SpawnBag( scene, at, slots.Count, string.IsNullOrWhiteSpace( ownerName ) ? "Player" : ownerName, Guid.Empty, ownerSteamId );
+		var container = bag?.Components.Get<ContainerInventory>();
+		container?.HostLoadSlots( slots );
+		return container;
+	}
+
+	static GameObject SpawnBag( Scene scene, Transform at, int slotCount, string ownerName, Guid ownerConnectionId, ulong ownerSteamId )
+	{
 		var go = new GameObject( true, "death_loot_bag" );
 		go.NetworkMode = NetworkMode.Object;
 		go.Parent = scene;
-		go.WorldPosition = SnapToGround( scene, pawn, pawn.WorldPosition );
-		go.WorldRotation = Rotation.FromYaw( Random.Shared.Float( 0f, 360f ) );
+		go.WorldPosition = at.Position;
+		go.WorldRotation = at.Rotation;
 
 		// The model is authored at world size (0.62 m across, 0.55 m tall, origin on the ground): no scale here.
 		var model = Model.Load( CorpseBag.ModelPath );
@@ -201,8 +221,8 @@ public static class DeathLootBag
 
 		var bag = go.Components.Create<CorpseBag>();
 		bag.OwnerName = ownerName;
-		bag.OwnerConnectionId = owner?.Id ?? Guid.Empty;
-		bag.OwnerSteamId = owner?.SteamId.ValueUnsigned ?? 0UL;
+		bag.OwnerConnectionId = ownerConnectionId;
+		bag.OwnerSteamId = ownerSteamId;
 
 		HostNetworkSpawn.TrySpawn( go );
 		return go;

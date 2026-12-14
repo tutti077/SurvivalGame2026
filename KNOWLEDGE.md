@@ -15,6 +15,16 @@ out we can record it for the future instead of you having to check on it").
 
 ---
 
+## [save]
+
+- [save] - World save load order: `TerrainWorldManager.BeginWorldLoad` (in the manager's OnStart) can run before or after the day cycle's OnStart and the weather / wind OnEnabled, so a saved sky value must be pushed to a component that already runs and pulled by one that starts later, and taken once (`WorldClockSave`). A save from OnDestroy can find those components already gone, so it falls back to the last saved values. Untested in the editor yet. (2026-12-14)
+- [save] - Bases restore once at the end of the world load, but only the chunks around the stream point have colliders then, so a saved base far away would probe no ground and collapse in the structural solve. The save keeps each piece's grounded state and seeds `BuildStructuralIntegrity`'s cache before the solve. Circuit wires store target GameObject ids, which change on respawn, so the save keeps each node's old id and remaps. Untested in the editor yet. (2026-12-14)
+- [save] - The s&box whitelist blocks `Array.Clone` and does not promise `System.IO.Compression`, so the packed save
+  (`SaveArchive.cs`) uses its own LZ4 block codec and CRC-32 and copies arrays by hand. That file has no engine code and was
+  tested in a plain .NET 8 project: round trips at every size, all truncations and 4999 of 5000 bit flips refused (the one
+  accepted flip decoded to identical bytes), 20000 garbage inputs never threw, 2.3 MB of save-like JSON packed 3.4x in
+  10 ms. Not yet checked against the reference lz4 library or inside s&box. (2026-12-14)
+
 ## [model]
 
 - [model] - moss on a lofted log (`Blender/scripts/create_fallen_logs.py`): picking up-facing quads gives straight blocky stripes along the trunk; triangulate the bark first and pick per triangle with 3D noise on the threshold, then extrude the picked region 3-5 cm as one cushion (delete the originals the extrude leaves behind) - the edge zig-zags along the diagonals and reads as a layer, not paint. (2026-12-02)
@@ -1063,3 +1073,9 @@ out we can record it for the future instead of you having to check on it").
 - [vehicles] - A pawn's rigidbody weighs 500. The hover lift spring is set by frequency, so its stiffness scales with the hull's mass: the 400-mass Skiff sagged 0.7 m with one player standing on the deck, 2500 (the hover platform's mass) sags 0.1 m (measured in testscene1, 2026-12-13). Give any hover vehicle players stand on a mass of a few thousand.
 - [vehicles] - The vehicle focus ray starts at the third-person camera (`BuildViewCamera.TryGetViewRay`), about 0.7 m in front of and above the pawn's eye line, so a 3 m reach falls short of a big hull: a vehicle BLUEPRINT is traced at Blueprint Build Reach (6 m), a finished vehicle at its Use Reach (`PlayerInventoryInteraction.Vehicle.cs`, 2026-12-13).
 - [ui] - A HUD class added by a hotload is never built in a play session that started before it (`PlayerScreenHud` builds its panels once): a new HUD panel needs a fresh play start before it can be judged.
+- [harvest] A picked plant's drop takes the plant's renderer object transform (rotation and per-axis WorldScale), not a clamped float. A 4x cap on the drop scale made any plant scaled past 4x drop smaller than it stood. If a picked plant still drops the wrong size, the console warning `[PlayerHandHarvest] '...' is not listed` names the model that needs a row in data/item_world_models.json. (2026-12-14)
+- [networking][terrain] Anything the host traces or resolves by key near a client (building support, drops, chopping, mining, digging, grapple, scatter keys) needs that chunk loaded and enabled on the host; streaming must not be centred on the host camera alone. Disabled scatter unregisters from `WorldScatterIdentity.ByKey`, so hide it with a render-excluded tag, not `Enabled = false`. (2026-12-14)
+- [animation] Host melee, block and arrow logic is procedural and collider-based; don't add host gameplay that reads bones of far pawns. (2026-12-14)
+- [hub] `generate_hub.py` writes positions with `%.4g`, so anything past 1000 units (25 m) from the hub origin snaps to 10 units (≤ 12.5 cm). Sizes are exact; raise the precision if fine geometry ever misaligns. (2026-12-14)
+- [vehicles] - The world save (`WorldBaseSave`) wrote a vehicle's pose, health, hover height and storage but not its blueprint state, so a half-built Skiff came back complete after a reload. `VehicleRecord.BuiltParts` / `PaidParts` (only on a blueprint) and `Vehicle.HostApplySavedConstruction` put it back; the ground hold in `Vehicle.Save.cs` leaves a blueprint's body frozen. Checked in terrainTest: 2 of 4 parts built, save, reload, still 2 of 4 on its supports. (2026-12-14)
+- [terrain] - Testing a save and reload in terrainTest: the scene is a scratch world and wipes its save at every play start, and a `ScratchWorld = false` set on the editor scene does not reach play. Call `Survival.WorldSessionState.BeginLoadWorld( "TestWorld" )` in edit mode right before `play_start` (the main menu's path): the wipe is skipped once. `BuildAuthority.HostPlacePiece` from a script does not set `BuildPiece.InWorldSave` (only a player's placement does), so set it or the piece is not saved. (2026-12-14)

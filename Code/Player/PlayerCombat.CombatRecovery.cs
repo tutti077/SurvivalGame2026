@@ -453,6 +453,10 @@ public partial class PlayerCombat
 		var seconds = outcome.IsHeavy && !outcome.WasChambered ? t.RecoveryBlockedHeavySeconds : t.RecoveryBlockedSeconds;
 		ServerBeginCombatRecovery( seconds, CombatRecoveryAnim.Rpg2hAttackMoving );
 
+		// The strike stops where it met the guard on every screen (Mark 2026-12-14: cut the blocked strike on contact, "When
+		// the player is hit the sword should follow through though" - a landed hit never comes here).
+		HostBroadcastStrikeCutOnContact();
+
 		// The owner predicts its own swing (release + the class recovery) and keeps the guard down while it runs
 		// (CanStartBlock / IsOwnerSwingHoldingGuard). Stopped on contact, that prediction is wrong: the lockout above is all
 		// there is. Left running, a HELD guard came up ~0.7 s after the block - after the blocker's riposte had landed

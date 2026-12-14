@@ -718,8 +718,7 @@ def write_prefab(name, radius):
 		 "DamageMultiplier": 1},
 		{"__type": "Survival.ChopableTree", "__guid": guid(rel, "chop"), "__enabled": True, "Flags": 0,
 		 "RequireAxe": True, "WoodResourceId": "resource_woodBasic", "LogChop": False, "MaxHealth": CHOP_HP,
-		 "CurrentHealth": CHOP_HP, "WoodDropMin": WOOD_MIN, "WoodDropMax": WOOD_MAX, "FiberDropMin": 0, "FiberDropMax": 0,
-		 "PersistGone": True},
+		 "CurrentHealth": CHOP_HP, "WoodDropMin": WOOD_MIN, "WoodDropMax": WOOD_MAX, "FiberDropMin": 0, "FiberDropMax": 0},
 		{"__type": "Survival.FallenLog", "__guid": guid(rel, "fallen"), "__enabled": True, "Flags": 0,
 		 "TrunkRadiusMeters": radius, "GroundSlackMeters": 0.5},
 	]

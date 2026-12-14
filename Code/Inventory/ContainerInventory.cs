@@ -61,7 +61,18 @@ public sealed class ContainerInventory : Component
 
 	InventorySlot[] _slots = Array.Empty<InventorySlot>();
 	InventorySlot[] _supplyStock = Array.Empty<InventorySlot>();
-	int _lastSeenContentsVersion = -1;
+	/// <summary>Client: the newest <see cref="ContentsVersion"/> whose contents arrived (carried in the broadcast itself).</summary>
+	int _lastAppliedContentsVersion = -1;
+
+	/// <summary>Client: when the synced <see cref="ContentsVersion"/> first ran ahead of the contents we hold (-1 = it is not ahead).</summary>
+	double _versionAheadSince = -1;
+
+	/// <summary>
+	/// Client: how long the synced version may run ahead of the contents before we ask the host again. The version and the
+	/// contents travel separately ([Sync] vs a reliable RPC), so either can land first; asking at once, as before, made
+	/// every push trigger another push whenever the RPC won the race.
+	/// </summary>
+	const double ContentsResyncGraceSeconds = 1.0;
 
 	public bool HasHostAuthority =>
 		GameObject.Network is not { Active: true } || Networking.IsHost;
@@ -70,7 +81,6 @@ public sealed class ContainerInventory : Component
 	{
 		base.OnStart();
 		EnsureSlotArray();
-		_lastSeenContentsVersion = ContentsVersion;
 
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			RpcHostRequestContentsSync();
@@ -82,10 +92,22 @@ public sealed class ContainerInventory : Component
 		if ( Networking.IsHost || GameObject.Network is not { Active: true } )
 			return;
 
-		if ( ContentsVersion == _lastSeenContentsVersion )
+		if ( ContentsVersion <= _lastAppliedContentsVersion )
+		{
+			_versionAheadSince = -1;
+			return;
+		}
+
+		// The host changed the contents: the broadcast is normally already on its way, so only ask again if it never came
+		if ( _versionAheadSince < 0 )
+		{
+			_versionAheadSince = RealTime.Now;
+			return;
+		}
+		if ( RealTime.Now - _versionAheadSince < ContentsResyncGraceSeconds )
 			return;
 
-		_lastSeenContentsVersion = ContentsVersion;
+		_versionAheadSince = RealTime.Now;
 		RpcHostRequestContentsSync();
 	}
 
@@ -518,6 +540,36 @@ public sealed class ContainerInventory : Component
 		return true;
 	}
 
+	/// <summary>World save: a copy of every slot (empty ones included, in order).</summary>
+	public InventorySlot[] HostCopySlots()
+	{
+		EnsureSlotArray();
+		// Copied by hand: Array.Clone is not on the s&box whitelist.
+		var copy = new InventorySlot[_slots.Length];
+		for ( var i = 0; i < _slots.Length; i++ )
+			copy[i] = _slots[i];
+		return copy;
+	}
+
+	/// <summary>World load (<see cref="WorldBaseSave"/>), host: the slots as they were saved; anything past the slot count is dropped.</summary>
+	public void HostLoadSlots( IReadOnlyList<InventorySlot> slots )
+	{
+		if ( !HasHostAuthority || slots is null )
+			return;
+
+		EnsureSlotArray();
+		for ( var i = 0; i < _slots.Length; i++ )
+		{
+			var saved = i < slots.Count ? slots[i] : InventorySlot.Empty;
+			_slots[i] = saved.IsEmpty
+				? InventorySlot.Empty
+				: new InventorySlot { ResourceId = ResourceCatalog.NormalizeResourceId( saved.ResourceId ), Count = saved.Count, Wear = saved.Wear, CrafterName = saved.CrafterName, Tier = saved.Tier };
+		}
+
+		PushContentsToPeers();
+		ContentsChanged?.Invoke();
+	}
+
 	void PushContentsToPeers()
 	{
 		if ( !HasHostAuthority || GameObject.Network is not { Active: true } )
@@ -539,12 +591,16 @@ public sealed class ContainerInventory : Component
 		}
 
 		ContentsVersion++;
-		RpcBroadcastContents( ids, counts, wears, crafters, tiers, DisplayName ?? string.Empty, TakeOnly, SlotCount, Columns );
+		RpcBroadcastContents( ids, counts, wears, crafters, tiers, DisplayName ?? string.Empty, TakeOnly, SlotCount, Columns, ContentsVersion );
 	}
 
-	void ApplyNetworkedContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns )
+	void ApplyNetworkedContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns, int version )
 	{
 		if ( ids is null || counts is null )
+			return;
+
+		// An older broadcast that arrives late must not put back items taken since (reliable RPCs keep order, but be safe)
+		if ( version < _lastAppliedContentsVersion )
 			return;
 
 		SlotCount = Math.Max( 1, slotCount );
@@ -569,7 +625,8 @@ public sealed class ContainerInventory : Component
 		for ( var i = n; i < _slots.Length; i++ )
 			_slots[i] = InventorySlot.Empty;
 
-		_lastSeenContentsVersion = ContentsVersion;
+		_lastAppliedContentsVersion = version;
+		_versionAheadSince = -1;
 		ContentsChanged?.Invoke();
 	}
 
@@ -586,12 +643,12 @@ public sealed class ContainerInventory : Component
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
-	void RpcBroadcastContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns )
+	void RpcBroadcastContents( string[] ids, int[] counts, int[] wears, string[] crafters, int[] tiers, string displayName, bool takeOnly, int slotCount, int columns, int version )
 	{
 		if ( Networking.IsHost )
 			return;
 
-		ApplyNetworkedContents( ids, counts, wears, crafters, tiers, displayName, takeOnly, slotCount, columns );
+		ApplyNetworkedContents( ids, counts, wears, crafters, tiers, displayName, takeOnly, slotCount, columns, version );
 	}
 
 	[Rpc.Host]
@@ -605,13 +662,52 @@ public sealed class ContainerInventory : Component
 
 	// ── Client intent: slots acted on with the calling player's host cursor (PlayerInventory.HostCursor.cs) ──
 
-	/// <summary>Host, inside an RPC: the pawn inventory of the client that sent it (its cursor is the item in transit).</summary>
+	/// <summary>
+	/// Host, inside an RPC: the pawn inventory of the client that sent it (its cursor is the item in transit), or null when that
+	/// pawn is not within reach of this container. A client could otherwise move items in and out of any chest or loot bag on
+	/// the map (Mark 2026-12-14: "Yes please change that range"); a refused request re-sends the contents so the client's
+	/// screen drops whatever it showed moving.
+	/// </summary>
 	PlayerInventory ResolveCallerCursor()
 	{
 		if ( !Networking.IsHost || !GameObject.IsValid() )
 			return null;
 
-		return PlayerInventory.FindForConnection( Scene, Rpc.Caller );
+		var cursor = PlayerInventory.FindForConnection( Scene, Rpc.Caller );
+		if ( cursor is null || !cursor.IsValid() )
+			return null;
+
+		if ( GameObject.Network is { Active: true } && !IsWithinHostReach( cursor.GameObject ) )
+		{
+			PushContentsToPeers();
+			return null;
+		}
+
+		return cursor;
+	}
+
+	/// <summary>Slack over the pawn's keep-open range for the host's check (latency: the client closes its own view at that range).</summary>
+	const float HostReachSlackMeters = 1.5f;
+
+	/// <summary>
+	/// Host: is this pawn close enough to act on the container? The same reach that keeps the container open on the pawn
+	/// (<see cref="PlayerInventoryInteraction.ContainerKeepOpenMeters"/>, 4 m) plus <see cref="HostReachSlackMeters"/>,
+	/// measured from the nearest point of the container's bounds (a vehicle's: its storage box).
+	/// </summary>
+	public bool IsWithinHostReach( GameObject pawn )
+	{
+		if ( pawn is null || !pawn.IsValid() )
+			return false;
+
+		var anchor = GameObject;
+		var vehicleBox = Vehicle.FindOnHierarchy( GameObject )?.StorageBox;
+		if ( vehicleBox is { IsValid: true } )
+			anchor = vehicleBox;
+
+		var keepOpen = pawn.Components.Get<PlayerInventoryInteraction>( FindMode.EverythingInSelfAndDescendants )?.ContainerKeepOpenMeters ?? 4f;
+		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, keepOpen ) + HostReachSlackMeters );
+		var closest = anchor.GetBounds().ClosestPoint( pawn.WorldPosition );
+		return Vector3.DistanceBetween( closest, pawn.WorldPosition ) <= reach;
 	}
 
 	public void HostCursorPickupAll( PlayerInventory cursor, int slotIndex )

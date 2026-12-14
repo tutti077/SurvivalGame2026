@@ -348,13 +348,17 @@ public sealed partial class TerrainWorldManager
 		if ( _loaded.Count == 0 )
 			return _nearChunkRect = new Vector4( 0f, 0f, -1f, -1f );
 		int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
-		foreach ( var c in _loaded.Keys )
+		foreach ( var (c, entry) in _loaded )
 		{
+			if ( entry.GroundOnly )
+				continue;   // held only for another player's ground: the far tier stands at true height there
 			minX = Math.Min( minX, c.X );
 			minY = Math.Min( minY, c.Y );
 			maxX = Math.Max( maxX, c.X );
 			maxY = Math.Max( maxY, c.Y );
 		}
+		if ( minX > maxX )
+			return _nearChunkRect = new Vector4( 0f, 0f, -1f, -1f );
 		var size = Math.Max( 32f, ChunkSizeMeters );
 		var r = _loadSettings.TotalWorldRadiusMeters;
 		_nearChunkRect = new Vector4(

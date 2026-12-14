@@ -642,8 +642,10 @@ public sealed partial class TerrainWorldManager
 		if ( net is not null )
 		{
 			var taken = new HashSet<int>();
-			foreach ( var list in _riverSegmentsByChunk.Values )
+			foreach ( var (chunkCoord, list) in _riverSegmentsByChunk )
 			{
+				if ( _loaded.TryGetValue( chunkCoord, out var owner ) && owner.GroundOnly )
+					continue;   // held only for another player's ground: the far river set draws it for the host
 				foreach ( var seg in list )
 				{
 					if ( taken.Add( seg.Index ) )
