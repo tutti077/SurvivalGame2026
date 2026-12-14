@@ -163,7 +163,7 @@ public sealed partial class Vehicle
 		return true;
 	}
 
-	/// <summary>Host: death / despawn safety — if this pawn sits in any vehicle, it gets out.</summary>
+	/// <summary>Host: death / despawn safety — if this pawn sits in any vehicle (or the arena stands), it gets out.</summary>
 	public static void HostEjectIfSeated( GameObject pawn )
 	{
 		if ( pawn is null || !pawn.IsValid() )
@@ -172,6 +172,16 @@ public sealed partial class Vehicle
 		var movement = pawn.Components.Get<PlayerMovement>();
 		if ( movement is null || !movement.IsSeated )
 			return;
+
+		// Arena stands seat (E, death, teleports): the stands put the feet down in front of the seat and free it.
+		if ( movement.IsSeatedInStands )
+		{
+			if ( movement.SeatedStands is { IsValid: true } stands )
+				stands.HostStandUp( pawn );
+			else
+				movement.HostSetSeated( null, -1, pawn.WorldPosition );
+			return;
+		}
 
 		var vehicle = movement.SeatedVehicle;
 		if ( vehicle is not null && vehicle.IsValid() )

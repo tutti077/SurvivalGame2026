@@ -6,14 +6,16 @@ prefabs/build/hub_portal.prefab.
 Everything is authored here in METRES (hub-local, origin = plaza centre on the floor, +Y = north toward the coliseum)
 and converted once, on write, at 40 units per metre (CLAUDE.md commandment 5). The hub is dev boxes
 (models/dev/box.vmdl, 50 units, centred) scaled to size, each with a static BoxCollider, drawn with
-shaders/hub_surface.shader (world-projected, point-sampled tile + emissive glow), plus build-kit wall models for the
-coliseum's forts so they read as player-buildable.
+shaders/hub_surface.shader (world-projected, point-sampled tile + emissive glow). The coliseum floor itself is bare: the
+match cover (pillars / forts / walls, data/arena_layouts.json) is stood up from real build pieces by ArenaSession for each
+match and taken down after it (Mark 2026-12-14).
 
 Layout (top-down, hub-local metres, the portal fountain at the origin, +Y north; see HALL / COL_C / CUBE below):
   hall             x -620..380, y -420..580, roof at 140 m: one enclosed tron room (Mark: 1000 x 1000, everything
                    inside it is a building you can walk all the way round)
-  coliseum         150 x 100 m floor centred 270 m north; six tiers of stands, a 28 m arcade facade, one fort per side
-                   (6-wall tower + battlements), barrel piles; eight fixed feed angles for the bar's big screen
+  coliseum         150 x 100 m floor centred 270 m north; six tiers of stands (benches, aisle stairs, a tunnel in from
+                   the hall at each south corner, an invisible barrier along the front, ArenaStands seating), a 28 m
+                   arcade facade, barrel piles; eight fixed feed angles for the bar's big screen
   lobby            against the coliseum's south side: hall (fish-tank window), bar wing west (big screen, bookie,
                    commend button), games wing east (Stratagem Hero)
   trial cube       x -600..-100, y -400..100 (500 x 500 m, 100 m walls): a straight line of grapple bars between two
@@ -32,7 +34,6 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ASSETS = os.path.join(ROOT, "Assets")
 U = 40.0  # units per metre (TerrainWorldUnits.MetersToEngine / BuildModuleDimensions.UnitsPerMeter)
 BOX = "models/dev/box.vmdl"  # 50 units, centred
-KIT_WALL = "models/building/build_wood_wall.vmdl"  # 0.25 x 2 x 2 m (X thick, Y wide, Z tall), centred
 NS = uuid.UUID("6a3f0f7e-8d0b-4b8e-9c55-2f0d6f1b7a11")
 
 
@@ -384,12 +385,11 @@ def span(parent, name, x0, x1, y0, y1, z0, z1, mat, collide=True, tags=""):
 	return box(parent, name, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0), mat, collide, tags=tags)
 
 
-def kit_wall(parent, name, center, yaw, mat):
-	"""One build-kit wall piece (2 m wide, 2 m tall, 0.25 thick), its face normal along local X after `yaw`. The kit
-	model is untextured placeholder geometry, so the hub dresses it in its own material."""
-	n = Node(name, center, quat(yaw=yaw), (1, 1, 1), "", parent)
-	renderer(n, KIT_WALL, mat)
-	n.comp("Sandbox.BoxCollider", Center="0,0,0", IsTrigger=False, Scale="10,80,80", Static=True, Surface=None)
+def blocker(parent, name, x0, x1, y0, y1, z0, z1):
+	"""An invisible static wall: a collider with no renderer (the stands' front barrier)."""
+	n = Node(name, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), None, ((x1 - x0) * U / 50.0, (y1 - y0) * U / 50.0,
+			 (z1 - z0) * U / 50.0), "", parent)
+	n.comp("Sandbox.BoxCollider", Center="0,0,0", IsTrigger=False, Scale="50,50,50", Static=True, Surface=None)
 	return n
 
 
@@ -617,14 +617,38 @@ def build_hub(m, barrel):
 	span(col, "RoofEdgeW", -outer - 1, -outer + 2, ly0 - 0.5, outer_y - 2, FH, FH + 0.8, m["stone"])
 	span(col, "RoofEdgeE", outer - 2, outer + 1, ly0 - 0.5, outer_y - 2, FH, FH + 0.8, m["stone"])
 	# South side: the lobby fills the middle; stone wings either side of it out to the facade corners, a parapet above.
-	span(col, "SouthW", -outer, -LX - 0.5, ly0 - 0.5, fy0, 0, FH, m["stone"])
-	span(col, "SouthE", LX + 0.5, outer, ly0 - 0.5, fy0, 0, FH, m["stone"])
+	# Each wing has a 3 m tunnel from the hall up to the first tier (the stands' entrances, Mark 2026-12-14): a door in
+	# its south face, stairs rising north to a landing level with tier 0, which it opens onto.
+	tun_w = TD                             # tunnel width = tier depth, lined up with tier 0 (x -79..-76 on the west)
+	tun_door_h = 5.0
+	tun_head = 12.0                        # tunnel ceiling
+	tun_top = PH + 2.5                     # tier 0's walking surface
+	stair_y0, stair_y1 = ly0 + 1.0, fy0 - 6.5   # stairs from just inside the door to the landing
+	for name, sgn in (("W", -1), ("E", 1)):
+		near, far = X + 1, X + 1 + tun_w   # |x| of the tunnel's inner / outer side
+		def sx(a, b):
+			return (min(sgn * a, sgn * b), max(sgn * a, sgn * b))
+		wing = Node(f"South{name}", parent=col)
+		span(wing, "Outer", *sx(far, outer), ly0 - 0.5, fy0, 0, FH, m["stone"])
+		span(wing, "Inner", *sx(LX + 0.5, near), ly0 - 0.5, fy0, 0, FH, m["stone"])
+		span(wing, "TunnelRoof", *sx(near, far), ly0 - 0.5, fy0, tun_head, FH, m["stone"])
+		span(wing, "DoorLintel", *sx(near, far), ly0 - 0.5, ly0 + 0.5, tun_door_h, tun_head, m["stone"])
+		span(wing, "DoorTrim", *sx(near, far), ly0 - 0.55, ly0 - 0.45, tun_door_h - 0.1, tun_door_h + 0.1, m["cyan"],
+			 collide=False)
+		steps = 24                         # 0.3125 m rises (under the controller's 0.45 m step height)
+		run = (stair_y1 - stair_y0) / steps
+		for k in range(1, steps + 1):
+			span(wing, f"Stair{k:02d}", *sx(near, far), stair_y0 + run * (k - 1), fy0, 0, tun_top * k / steps, m["stone"])
+		span(wing, "Landing", *sx(near, far), stair_y1, fy0, 0, tun_top, m["stone"])
+		point_light(wing, "TunnelLight", (sgn * (near + far) / 2, (stair_y0 + fy0) / 2, tun_head - 1), "0.55,0.85,1,1", 14)
 	span(col, "ParapetS", -LX - 0.5, LX + 0.5, ly1, fy0, H + 0.5, FH * 0.6, m["stone"])
+	stands_comp = build_stands(col, m, X, PH, TIERS, TD, TR, fy0, fy1, cy)
 	# Floodlights: six high, wide lamps so the whole floor is evenly lit (low narrow ones left hard circles).
 	for i, (x, y) in enumerate([(x, cy + dy) for x in (-45, 0, 45) for dy in (-25, 25)]):
 		point_light(col, f"Flood{i}", (x, y, 55), "0.75,0.7,0.6,1", 115)
 
-	# The arena session: centre of the floor, team spawns behind the forts, players return to the hall.
+	# The arena session: centre of the floor, team spawns at the short ends (behind the forts layout's forts), players
+	# return to the hall. The match layouts (data/arena_layouts.json) stand on the floor surface (FLOOR_LIFT).
 	arena = Node("ArenaSession", (cx, cy, 0), parent=col)
 	spawn_a = Node("TeamSpawnA", (-65, cy, 0.2), quat(yaw=0), parent=col)
 	spawn_b = Node("TeamSpawnB", (65, cy, 0.2), quat(yaw=180), parent=col)
@@ -632,7 +656,9 @@ def build_hub(m, barrel):
 	arena_comp = arena.comp("Survival.ArenaSession", ArenaCenter=None, ArenaRadiusMeters=92.0,
 							TeamSpawnPoints=[spawn_a.ref(), spawn_b.ref()], ReturnPoint=hall_return.ref(),
 							CountdownBeatSeconds=1.0, FinishedHoldSeconds=6.0, BettingWindowSeconds=30.0,
-							CameramanSpawn=cam_spawn.ref(), LogArena=True)
+							CameramanSpawn=cam_spawn.ref(), LogArena=True, UseLayouts=True,
+							LayoutFloorOffsetMeters=FLOOR_LIFT, LayoutPiecesPerFrame=12)
+	stands_comp["Session"] = comp_ref(arena, arena_comp)
 	kiosk.comp("Survival.ArenaMenuButton", ReachMeters=6.0, LookConeDegrees=40.0)
 	board["Arena"] = comp_ref(arena, arena_comp)
 
@@ -655,9 +681,6 @@ def build_hub(m, barrel):
 	bar.comp("Survival.HubArenaScreen", FeedCamera=comp_ref(feed, cam_comp), Screen=comp_ref(screen, screen_comp),
 			 Arena=comp_ref(arena, arena_comp), Angles=angle_refs, SecondsPerAngle=10.0, FeedWidth=480,
 			 WatchDistanceMeters=60.0)
-
-	for side, sx, yaw in (("A", -1, 0), ("B", 1, 180)):
-		build_fort(col, side, (50 * sx, cy), yaw, m)
 
 	# Barrel piles: the big one in the middle, two smaller ones off-centre.
 	def pile(name, centre, spots, downs):
@@ -747,68 +770,83 @@ def build_hub(m, barrel):
 	return root
 
 
-def build_fort(col, side, centre, yaw, m):
-	"""One team's fort: a 6 x 6 m tower six kit walls (12 m) tall with switchback ramps inside and merlons on top,
-	plus two battlement walls (4.5 m walkway) either side of it with a ramp up the back. Authored for team A (west,
-	door facing west) and rotated 180 degrees for team B."""
-	fort = Node(f"Fort{side}", (centre[0], centre[1], 0), quat(yaw=yaw), parent=col)
+def build_stands(col, m, X, PH, TIERS, TD, TR, fy0, fy1, cy):
+	"""The coliseum stands' furniture and seating (Mark 2026-12-14: spectators sit during a match, Space / E gets them up,
+	no roaming the arena area, no way onto the fight floor):
+	  benches   0.45 m tall, 0.45 m deep, 0.45 m in front of each riser, broken at the aisles
+	  aisles    stairs up every tier but the top: west / east at the floor's mid line, north at x = +-35; eight 0.3125 m
+	            rises over the back 2 m of the tier, so the front metre stays a walkway past them
+	  barrier   an invisible wall along the stands' front edge (x = +-76, y = 321) from the podium top to 32 m: nobody
+	            drops onto the floor from the stands, and no fighter climbs into them
+	  seating   one ArenaStandRow per tier per side (its box is the spectator zone, its seats points on the bench line)
+	            under an ArenaStands node, which seats non-fighters during a match
+	Returns the ArenaStands component (its Session is wired by the caller)."""
+	stands = Node("Stands", parent=col)
+	furniture = Node("Furniture", parent=stands)
+	bench_front, bench_depth, bench_h = 2.1, 0.45, 0.45   # depth from the tier front, size
+	aisle_w, step_from, rises = 1.6, 1.0, 8
+	step_run = (TD - step_from) / rises
+	n_aisles = (-35.0, 35.0)
 
-	# Tower walls: 3 kit walls per side x 6 rows. Door: west side, middle piece, bottom row. Walkway door: north side,
-	# west piece, third row (4..6 m) onto the corner landing at 4.5 m.
-	for row in range(6):
-		z = 1 + 2 * row
-		for k, off in enumerate((-2, 0, 2)):
-			if not (row == 0 and k == 0):
-				kit_wall(fort, f"TowerW{row}{k}", (-3, off, z), 0, m["stone"])
-			kit_wall(fort, f"TowerE{row}{k}", (3, off, z), 0, m["stone"])
-			kit_wall(fort, f"TowerS{row}{k}", (off, -3, z), 90, m["stone"])
-			if not (row == 2 and k == 0):
-				kit_wall(fort, f"TowerN{row}{k}", (off, 3, z), 90, m["stone"])
-	# Merlons: 1 m blocks every other metre on the parapet.
-	for i, t in enumerate(np.arange(-2.5, 3.0, 2.0)):
-		for name, pos in (("W", (-3, t)), ("E", (3, t)), ("S", (t, -3)), ("N", (t, 3))):
-			box(fort, f"Merlon{name}{i}", (pos[0], pos[1], 12.5), (0.6, 0.6, 1.0), m["metal"])
-	# Switchback ramps round the inside walls: 8 flights of 1.5 m rise over 3.3 m, corner landings.
-	lane = 2.2
-	corners = [(-lane, -lane), (lane, -lane), (lane, lane), (-lane, lane)]
-	for k in range(8):
-		s = k % 4
-		(ax, ay), (bx, by) = corners[s], corners[(s + 1) % 4]
-		z0, z1 = 1.5 * k, 1.5 * (k + 1)
-		dx, dy = bx - ax, by - ay
-		length = math.hypot(dx, dy)
-		ux, uy = dx / length, dy / length
-		run = length - 1.1
-		slope = math.hypot(run, z1 - z0)
-		mx, my = (ax + bx) / 2, (ay + by) / 2
-		pitch = -math.degrees(math.atan2(z1 - z0, run))
-		box(fort, f"Ramp{k}", (mx, my, (z0 + z1) / 2 - 0.12), (slope, 1.1, 0.2), m["metal"],
-			rot=quat(pitch=pitch, yaw=math.degrees(math.atan2(uy, ux))))
-		cx, cy = corners[(s + 1) % 4]
-		box(fort, f"Landing{k}", (cx, cy, z1 - 0.1), (1.1, 1.1, 0.2), m["metal"])
-	# Top deck at 12 m: everything inside except the lanes of the last two flights (west and north sides), so the
-	# climb keeps its headroom.
-	span(fort, "DeckCentre", -1.65, 2.75, -2.75, 1.65, 11.8, 12.0, m["metal"])
+	def tier_top(t):
+		return PH + 2.5 + TR * t
 
-	# Battlements north and south of the tower: 2 m thick, 4.5 m to the walkway, kit-wall faces, merlons toward the
-	# middle of the arena (+X for team A), a ramp up the back (west) side.
-	for name, y0, y1, up in (("N", 3, 11, 1), ("S", -11, -3, -1)):
-		span(fort, f"Battlement{name}", -1, 1, y0, y1, 0, 4.5, m["stone"])
-		for row in range(2):
-			for k, yc in enumerate(np.arange(y0 + 1, y1, 2.0)):
-				kit_wall(fort, f"Batt{name}E{row}{k}", (1.13, float(yc), 1 + 2 * row), 0, m["stone"])
-				kit_wall(fort, f"Batt{name}W{row}{k}", (-1.13, float(yc), 1 + 2 * row), 0, m["stone"])
-		for k, yc in enumerate(np.arange(y0 + 0.5, y1, 1.5)):
-			box(fort, f"BattMerlon{name}{k}", (0.75, float(yc), 5.0), (0.5, 0.6, 1.0), m["metal"])
-		# Ramp: rises toward the tower along the back face, 1.6 m wide, from the far end of the wall to the walkway.
-		far, near = (y1, y0) if up > 0 else (y0, y1)
-		run = abs(far - near) - 0.5
-		slope = math.hypot(run, 4.5)
-		pitch = -math.degrees(math.atan2(4.5, run))
-		ry = (far + near) / 2 - up * 0.25
-		box(fort, f"BattRamp{name}", (-2.0, ry, 2.25 - 0.1), (slope, 1.6, 0.2), m["metal"],
-			rot=quat(pitch=pitch, yaw=-90 if up > 0 else 90))
-	return fort
+	# Bench + stair runs. A tier row is described by (name, t, along-axis range, front coordinate, facing sign, axis):
+	# axis "y" = the row runs along Y (west / east sides, front at x = front), "x" = along X (north side, front at y).
+	rows = []
+	for t in range(TIERS):
+		d0 = TD * t
+		rows.append(("W", t, (fy0 + 4.0, fy1 + 1 + d0), -X - 1 - d0, -1, "y", (cy,)))
+		rows.append(("E", t, (fy0 + 4.0, fy1 + 1 + d0), X + 1 + d0, 1, "y", (cy,)))
+		rows.append(("N", t, (-(X + 1 + TD * (t + 1)), X + 1 + TD * (t + 1)), fy1 + 1 + d0, 1, "x", n_aisles))
+
+	def box_at(node, name, along0, along1, depth0, depth1, z0, z1, front, sign, axis, mat):
+		# depth is measured from the tier front back toward its riser (away from the arena)
+		a, b = front + sign * depth0, front + sign * depth1
+		lo, hi = min(a, b), max(a, b)
+		if axis == "y":
+			span(node, name, lo, hi, along0, along1, z0, z1, mat)
+		else:
+			span(node, name, along0, along1, lo, hi, z0, z1, mat)
+
+	seat_root = Node("ArenaStands", parent=stands)
+	stands_comp = seat_root.comp("Survival.ArenaStands", Session=None, SeatDelaySeconds=4.0, StandUpGraceSeconds=10.0,
+								 StandUpStepMeters=0.9, TickSeconds=0.5, LogStands=True)
+	for name, t, (a0, a1), front, sign, axis, aisles in rows:
+		top = tier_top(t)
+		has_stairs = t < TIERS - 1
+		# Bench pieces between the aisles (no break on the top tier: no stairs there).
+		cuts = sorted(aisles) if has_stairs else []
+		edges = [a0] + [c for a in cuts for c in (a - aisle_w / 2 - 0.2, a + aisle_w / 2 + 0.2)] + [a1]
+		for i in range(0, len(edges), 2):
+			box_at(furniture, f"Bench{name}{t}_{i // 2}", edges[i], edges[i + 1], bench_front, bench_front + bench_depth,
+				   top, top + bench_h, front, sign, axis, m["wood"])
+		if has_stairs:
+			for j, a in enumerate(aisles):
+				for k in range(1, rises + 1):
+					box_at(furniture, f"Aisle{name}{t}_{j}_{k}", a - aisle_w / 2, a + aisle_w / 2,
+						   step_from + step_run * (k - 1), TD, top, top + TR * k / rises, front, sign, axis, m["stone"])
+		# The row: centred on the tier's depth, on its surface, local +X toward the arena floor.
+		mid_depth = front + sign * TD / 2
+		mid_along = (a0 + a1) / 2
+		if axis == "y":
+			pos, yaw = (mid_depth, mid_along, top), (0 if sign < 0 else 180)
+			# local +Y = world +Y facing +X (west), world -Y facing -X (east)
+			local_aisles = [(a - mid_along) * (1 if sign < 0 else -1) for a in cuts]
+		else:
+			pos, yaw = (mid_along, mid_depth, top), -90
+			local_aisles = [a - mid_along for a in cuts]   # facing -Y: local +Y = world +X
+		row = Node(f"Row{name}{t}", pos, quat(yaw=yaw), parent=seat_root)
+		row.comp("Survival.ArenaStandRow", LengthMeters=round(a1 - a0, 3), DepthMeters=TD, SeatSpacingMeters=1.5,
+				 SeatOffsetMeters=round(TD / 2 - bench_front, 3), AislesAlongMeters=[round(v, 3) for v in local_aisles],
+				 AisleWidthMeters=aisle_w + 0.4, StandingRoomMeters=4.0)
+
+	# Invisible barrier along the stands' front (podium top up), and over the podium's north run.
+	barrier = Node("Barrier", parent=stands)
+	blocker(barrier, "West", -X - 1.05, -X - 0.95, fy0, fy1 + 1, PH, 32)
+	blocker(barrier, "East", X + 0.95, X + 1.05, fy0, fy1 + 1, PH, 32)
+	blocker(barrier, "North", -X - 1, X + 1, fy1 + 0.95, fy1 + 1.05, PH, 32)
+	return stands_comp
 
 
 def build_portal_piece(m):

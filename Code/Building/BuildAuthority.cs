@@ -289,6 +289,10 @@ public static class BuildAuthority
 		if ( !placer.IsValid() || target is null || !target.IsValid() || target.IsPreviewGhost )
 			return false;
 
+		// Arena layout cover belongs to the match, not to whoever swings a hammer; it goes when the match ends.
+		if ( ArenaLayoutStamper.IsArenaPiece( target.GameObject ) )
+			return false;
+
 		HostRemovePiece( target );
 		return true;
 	}

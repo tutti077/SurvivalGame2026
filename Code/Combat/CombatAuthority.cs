@@ -145,9 +145,9 @@ public sealed class CombatAuthority : Component
 		if ( attacker.Network is { Active: true } net && net.Owner is { } owner && Rpc.Caller is { } caller && !ConnectionIdentity.SameClient( caller, owner ) )
 			return Fail( AttackReleaseDebugCode.RejectOwnerMismatch, $"caller [{ConnectionIdentity.Format( caller )}] ≠ owner [{ConnectionIdentity.Format( owner )}]" );
 
-		// Hands on the wheel: a vehicle driver cannot swing (passengers can).
-		if ( attacker.Components.Get<PlayerMovement>() is { IsSeatedDriver: true } )
-			return Fail( AttackReleaseDebugCode.RejectNoMeleeItemEquipped, "attacker is driving a vehicle" );
+		// Hands on the wheel: a vehicle driver cannot swing (passengers can); nor can a spectator seated in the arena stands.
+		if ( attacker.Components.Get<PlayerMovement>() is { IsSeatedHandsOff: true } )
+			return Fail( AttackReleaseDebugCode.RejectNoMeleeItemEquipped, "attacker is driving a vehicle or seated in the arena stands" );
 
 		if ( ServerAttackRateLimitSeconds > 0f
 		     && _lastAcceptedAttackByAttacker.TryGetValue( attacker.Id, out var last )

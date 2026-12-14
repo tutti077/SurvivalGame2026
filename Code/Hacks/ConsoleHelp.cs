@@ -110,6 +110,7 @@ public static class ConsoleHelp
 		new( "Voxel", "voxel_reset", "", "voxelTest: forget every saved edit and reseed the field; terrainTest: drop every voxel column and put the heightfield chunks back.", "voxel_reset" ),
 		new( "Terrain", "terrain_dump_chunk", "[x] [y]", "Write the chunk under the point (or the camera) as an OBJ-style text file to the data folder.", "terrain_dump_chunk 0 0" ),
 		new( "Terrain", "terrain_ledge_diagonals", "0|1", "Toggle the ledge-aware triangulation for A/B dumps.", "terrain_ledge_diagonals 0" ),
+		new( "Terrain", "terrain_remote_ground", "", "Host: list remote players' ground anchors and the state of the chunks loaded around them.", "terrain_remote_ground" ),
 
 		// ---- perf
 		new( "Perf", "perf_bench", "[label]", "Start a timed benchmark run; perf_bench_stop prints the report.", "perf_bench grass300" ),
@@ -193,6 +194,8 @@ public static class ConsoleHelp
 		new( "Hub", "hub", "", "Host: go to the hub (spawned 3 km above the world the first time) as if through a portal where you stand; the fountain brings you back here.", "hub" ),
 		new( "Hub", "hub_tokens", "[amount]", "Host: set your hub tokens (the betting currency); no argument prints your tokens, arena record and stratagem best.", "hub_tokens 500" ),
 		new( "Hub", "stratagem_reload", "", "Re-read data/stratagems.json (the Stratagem Hero codes).", "stratagem_reload" ),
+		new( "Hub", "arena_layout", "[id|clear|reload]", "Host: list the arena layouts (data/arena_layouts.json) and what stands; an id stands that layout up on the arena floor now, clear takes it down, reload re-reads the file.", "arena_layout forts" ),
+		new( "Hub", "arena_stands_info", "", "Host: the coliseum stands' rows, seats, how many are seated / waiting, and whether a match is live (spectators are seated only then).", "arena_stands_info" ),
 
 		new( "Tests", "combat_test","", "Automated melee regression suite (play mode, testscene1): scripted fights, PASS/FAIL per case.", "combat_test" ),
 		new( "Tests", "anim_test", "[scenario text]", "Sword animation anatomy suite (play mode): rests, shoulder swaps, look sweep, every attack; PASS/FAIL per scenario. With a text: logs every frame of the scenarios whose name contains it.", "anim_test" ),

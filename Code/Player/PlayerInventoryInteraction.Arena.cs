@@ -159,7 +159,8 @@ public sealed partial class PlayerInventoryInteraction
 		return ArenaSession.Instance is { IsValid: true } instance ? instance : null;
 	}
 
-	public void OwnerArenaQueue( ArenaMode mode )
+	/// <summary>Owner: queue the crew for <paramref name="mode"/> with a map vote (<paramref name="layoutId"/>, empty = no preference).</summary>
+	public void OwnerArenaQueue( ArenaMode mode, string layoutId = "" )
 	{
 		var session = ResolveArenaSession();
 		if ( session is null )
@@ -168,7 +169,7 @@ public sealed partial class PlayerInventoryInteraction
 			return;
 		}
 
-		SendArenaIntent( session, (int)mode, cancel: false );
+		SendArenaIntent( session, (int)mode, layoutId ?? string.Empty, cancel: false );
 	}
 
 	public void OwnerArenaCancelQueue()
@@ -177,7 +178,7 @@ public sealed partial class PlayerInventoryInteraction
 		if ( session is null )
 			return;
 
-		SendArenaIntent( session, 0, cancel: true );
+		SendArenaIntent( session, 0, string.Empty, cancel: true );
 	}
 
 	/// <summary>Owner: volunteer as (or step down from) the next fight's cameraman.</summary>
@@ -201,27 +202,27 @@ public sealed partial class PlayerInventoryInteraction
 		ArenaSession.Instance?.HostTrySetCameraman( GameObject, volunteer );
 	}
 
-	void SendArenaIntent( ArenaSession session, int modeInt, bool cancel )
+	void SendArenaIntent( ArenaSession session, int modeInt, string layoutId, bool cancel )
 	{
 		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
 		{
-			ApplyArenaIntentLocal( session, modeInt, cancel );
+			ApplyArenaIntentLocal( session, modeInt, layoutId, cancel );
 			return;
 		}
 
-		RpcHostArenaIntent( modeInt, cancel );
+		RpcHostArenaIntent( modeInt, layoutId, cancel );
 	}
 
-	void ApplyArenaIntentLocal( ArenaSession session, int modeInt, bool cancel )
+	void ApplyArenaIntentLocal( ArenaSession session, int modeInt, string layoutId, bool cancel )
 	{
 		if ( cancel )
 			session.HostTryCancelQueue( GameObject );
 		else
-			session.HostTryQueue( GameObject, (ArenaMode)modeInt );
+			session.HostTryQueue( GameObject, (ArenaMode)modeInt, layoutId );
 	}
 
 	[Rpc.Host]
-	void RpcHostArenaIntent( int modeInt, bool cancel )
+	void RpcHostArenaIntent( int modeInt, string layoutId, bool cancel )
 	{
 		if ( !Networking.IsHost )
 			return;
@@ -240,6 +241,6 @@ public sealed partial class PlayerInventoryInteraction
 			return;
 		}
 
-		ApplyArenaIntentLocal( session, modeInt, cancel );
+		ApplyArenaIntentLocal( session, modeInt, layoutId, cancel );
 	}
 }
