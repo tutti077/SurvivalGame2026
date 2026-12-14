@@ -28,6 +28,22 @@ public sealed class HubWorld : Component
 	public static bool Encloses( Vector3 worldPosition ) =>
 		Instance is { IsValid: true } hub && hub.IsInside( worldPosition );
 
+	/// <summary>
+	/// True when a point is over or under the spawned hub's floor plan, from 1 km under its floor up to its roof. The world's
+	/// fall rescue (<c>PlayerMovement.FallRescue.cs</c>) stands down there: the hub sits under the map, where the terrain
+	/// reads as solid ground, and anyone under its floor is put back by the hub's own check (<see cref="OnFixedUpdate"/>).
+	/// </summary>
+	public static bool HoldsColumn( Vector3 worldPosition ) =>
+		Instance is { IsValid: true } hub && hub.IsInColumn( worldPosition );
+
+	bool IsInColumn( Vector3 worldPosition )
+	{
+		var local = WorldTransform.PointToLocal( worldPosition );
+		var half = TerrainWorldUnits.MetersToEngine( 700f );
+		return MathF.Abs( local.x ) < half && MathF.Abs( local.y ) < half
+		       && local.z > -TerrainWorldUnits.MetersToEngine( 1000f ) && local.z < TerrainWorldUnits.MetersToEngine( 200f );
+	}
+
 	/// <summary>Where players land coming through a portal (in front of the fountain).</summary>
 	[Property] public GameObject ArrivalPoint { get; set; }
 

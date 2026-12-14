@@ -51,6 +51,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	/// <summary>The slider whose track was pressed and is still held (Attack1 down).</summary>
 	VolumeSlider _dragSlider;
 	Label _damageInfoLabel;
+	Label _hintsLabel;
+	Label _hintsResetLabel;
 	ControlsMenuPage _controlsPage;
 	Label _allCraftingLabel;
 	Label _showAllRecipesLabel;
@@ -356,6 +358,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_gameSettingButtons.Add( row );
 			_damageInfoLabel = new Label { Parent = row, Text = "" };
 			UiStyle.ButtonLabel( _damageInfoLabel, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
+
+			// First-time hints (GameHintsHud, saved per player in hints.json): on / off, and show every card once more.
+			AddDevToolHint( column, "Hints: a tool's controls the first time it is out, and the getting-started tips after the pod." ).Style.Set( "margin-top", "14px" );
+			_hintsLabel = AddGameSettingButton( column, "hints_toggle" );
+			_hintsResetLabel = AddGameSettingButton( column, "hints_reset" );
 			RefreshGameSettingLabels();
 		}
 		else if ( string.Equals( pageId, "dev_tools", StringComparison.OrdinalIgnoreCase ) )
@@ -449,6 +456,18 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	void RefreshGameSettingLabels()
 	{
 		SetLabel( _damageInfoLabel, $"Show damage information: {OnOff( CombatControlSettings.ShowDamageInfo )}" );
+		SetLabel( _hintsLabel, $"Show hints: {OnOff( GameHintsStore.Enabled )}" );
+		SetLabel( _hintsResetLabel, "Show all hints again" );
+	}
+
+	Label AddGameSettingButton( Panel column, string actionId )
+	{
+		var row = new SettingsMenuButtonPanel { Parent = column, Section = this, ActionId = actionId };
+		StyleMenuButton( row, UiButton.Default );
+		_gameSettingButtons.Add( row );
+		var label = new Label { Parent = row, Text = "" };
+		UiStyle.ButtonLabel( label, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
+		return label;
 	}
 
 	static Label AddDevToolHint( Panel parent, string text )
@@ -483,6 +502,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Guid _devPlayerId;
 	string _devPlayerStatus = "";
 	Label _devPlayerNameLabel;
+	Label _unstuckLabel;
 	Label _devPlayerPrevLabel;
 	Label _devPlayerNextLabel;
 	Label _devPlayerBringLabel;
@@ -495,6 +515,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		// Across from Show all recipes (the left column is full): opens the All items page (DevItemsPage).
 		AddDevToolHint( column, "Every item in the game: click one to get it." );
 		_showAllItemsLabel = AddDevToolButton( column, "dev_show_all_items", out _ );
+		// Anyone, host or client: your own pawn to spawn, once per world load (row 226, PlayerMovement.FallRescue.cs).
+		// No hint of its own (the column is full): the label says it.
+		_unstuckLabel = AddDevToolButton( column, "dev_unstuck", out _ );
 
 		AddDevToolHint( column, "Players (host only): pick one, then move or respawn them." ).Style.Set( "margin-top", "14px" );
 
@@ -948,6 +971,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _allCraftingLabel, (GameHacks.AllCrafting ? "Recipes: all in pocket, free" : "Recipes: stations only") + suffix );
 		SetLabel( _showAllRecipesLabel, (DevToolsSettings.ShowAllRecipes ? "Show all recipes: ON" : "Show all recipes: OFF (discovered only)") + suffix );
 		SetLabel( _showAllItemsLabel, "Show all items" );
+		var unstuckStatus = PlayerMovement.LocalUnstuckStatus;
+		SetLabel( _unstuckLabel, PlayerMovement.LocalUnstuckUsed
+			? $"Unstuck: {(string.IsNullOrEmpty( unstuckStatus ) ? "used in this world" : unstuckStatus)}"
+			: string.IsNullOrEmpty( unstuckStatus ) ? "Unstuck: back to spawn (once per world)" : $"Unstuck: {unstuckStatus}" );
+		TintDevLabel( _unstuckLabel, !PlayerMovement.LocalUnstuckUsed );
 		var wingsuit = DevToolsSettings.WingsuitLevel;
 		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
 		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{suffix}" );
@@ -1178,6 +1206,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			case "dev_show_all_items":
 				NavigateToSubPage( "dev_items" );
 				break;
+			case "dev_unstuck":
+				DevPlayerControls.RequestLocalUnstuck();
+				RefreshDevToolLabels();
+				break;
 			case "dev_stamina":
 				DevToolsSettings.HostSetInfiniteStamina( !DevToolsSettings.InfiniteStamina );
 				RefreshDevToolLabels();
@@ -1261,6 +1293,14 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			case "damage_info":
 				CombatControlSettings.SetShowDamageInfo( !CombatControlSettings.ShowDamageInfo );
 				RefreshGameSettingLabels();
+				break;
+			case "hints_toggle":
+				GameHintsStore.SetEnabled( !GameHintsStore.Enabled );
+				RefreshGameSettingLabels();
+				break;
+			case "hints_reset":
+				GameHintsStore.ResetSeen();
+				SetLabel( _hintsResetLabel, "Hints reset: each shows once more" );
 				break;
 			// Quitting asks first (Mark 2026-11-25: the quit buttons were hit by accident).
 			case "quit_menu":

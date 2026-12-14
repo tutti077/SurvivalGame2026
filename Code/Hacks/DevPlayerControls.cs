@@ -230,6 +230,31 @@ public static class DevPlayerControls
 			Log.Warning( "[DevPlayers] player_respawn: you have no pawn in the world." );
 	}
 
+	/// <summary>
+	/// Unstuck (Settings → Dev tools, row 226): this machine's own player asks the host to put it at its spawn, once per
+	/// world load. Not host-only like the rest of this class: any player may, for their own pawn
+	/// (<see cref="PlayerMovement.OwnerRequestUnstuck"/>). Returns what happened, for a log line.
+	/// </summary>
+	public static string RequestLocalUnstuck()
+	{
+		var me = FindLocal();
+		var movement = me?.Components.Get<PlayerMovement>();
+		if ( movement is null || !movement.IsValid() )
+			return "You have no pawn in the world.";
+		if ( PlayerMovement.LocalUnstuckUsed )
+			return "Unstuck is used up in this world.";
+
+		movement.OwnerRequestUnstuck();
+		return PlayerMovement.LocalUnstuckStatus;
+	}
+
+	/// <summary><c>unstuck</c>: this machine's own player to its spawn, once per world load (any player).</summary>
+	[ConCmd( "unstuck" )]
+	public static void ConCmdUnstuck()
+	{
+		Log.Info( $"[DevPlayers] unstuck: {RequestLocalUnstuck()}" );
+	}
+
 	/// <summary><c>god</c> flips this machine's own player; <c>god 1</c> / <c>god 0</c> sets it.</summary>
 	[ConCmd( "god" )]
 	public static void ConCmdGod( string value = null )

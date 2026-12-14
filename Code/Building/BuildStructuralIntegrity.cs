@@ -36,8 +36,9 @@ public static class BuildStructuralIntegrity
 
 	static bool _initialized;
 
-	// A piece's grounded state is computed once at placement. Terrain never changes at runtime; a tree
-	// or rock that does (felled, mined) drops the entries it touched through HostOnWorldAnchorChanged.
+	// A piece's grounded state is computed once at placement. Whatever changes an anchor at runtime drops the
+	// entries it touched through HostOnWorldAnchorChanged: a tree or rock felled / mined, and dug ground
+	// (TerrainWorldManager.HostVoxelBrush, once the voxel meshes - the colliders the probe reads - have landed).
 	static readonly Dictionary<BuildPiece, bool> GroundedCache = new();
 
 	// Per-solve scratch — rebuilt on each place/destroy event, never per frame.
@@ -464,18 +465,30 @@ public static class BuildStructuralIntegrity
 
 		foreach ( var hit in hits )
 		{
-			if ( !hit.Hit || !IsWorldAnchorHit( hit ) )
-				continue;
-
-			var tree = hit.GameObject.Components.Get<ChopableTree>( FindMode.EverythingInSelfAndAncestors );
-			if ( tree is not null && !tree.IsBroken )
-				return true;
-
-			if ( hit.GameObject.Components.Get<MineableRock>( FindMode.EverythingInSelfAndAncestors ) is not null )
+			if ( hit.Hit && IsWorldAnchorHit( hit ) && IsTreeOrRockAnchor( hit.GameObject ) )
 				return true;
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// A standing tree or stump (<see cref="ChopableTree"/> not broken) or a mineable rock: the world props a build may stand
+	/// on or butt against from any side, and that take their builds' support with them when felled or mined. Physics bodies
+	/// (felled logs, falling crowns) never count. Placement (<see cref="BuildPlacementUtility"/>) reads this too.
+	/// </summary>
+	public static bool IsTreeOrRockAnchor( GameObject go )
+	{
+		if ( go is null || !go.IsValid() )
+			return false;
+		if ( go.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) is not null )
+			return false;
+
+		var tree = go.Components.Get<ChopableTree>( FindMode.EverythingInSelfAndAncestors );
+		if ( tree is not null )
+			return !tree.IsBroken;
+
+		return go.Components.Get<MineableRock>( FindMode.EverythingInSelfAndAncestors ) is not null;
 	}
 
 	static bool ProbeGrounded( Scene scene, BuildPiece piece )

@@ -261,6 +261,11 @@ public static class BuildPlacementUtility
 				normal = Vector3.Up;
 
 			var slopeAngle = Vector3.GetAngle( normal, Vector3.Up );
+			// A tree trunk or a rock's steep face is a build anchor from the side (Mark 2026-12-14): the piece is stood
+			// level against it instead of refused like a cliff.
+			if ( slopeAngle > MaxGroundSlopeDegrees && BuildStructuralIntegrity.IsTreeOrRockAnchor( trace.GameObject ) )
+				return ComputeAnchorSidePlacement( data, scene, ignorePreview, rayOrigin, dir, trace.HitPosition, normal, yawDegrees, maxRange, half );
+
 			if ( slopeAngle > MaxGroundSlopeDegrees )
 			{
 				return new BuildPlacementResult
@@ -316,6 +321,59 @@ public static class BuildPlacementUtility
 			Position = position,
 			Rotation = rotation,
 			SurfaceNormal = normal,
+		};
+	}
+
+	/// <summary>Air left between a piece and the trunk / rock face it is stood against (units); the anchor probe allows 6.</summary>
+	const float AnchorSideGapUnits = 1f;
+
+	/// <summary>
+	/// The aim hit a standing tree's trunk or a rock face too steep to stand on (row 222, Mark 2026-12-14: pieces "couldn't
+	/// snap onto" trees and rocks). The piece goes level beside it: its face turned flush to the surface (the yaw snaps to
+	/// the nearest quarter turn of the surface's facing, so the turn keys still pick which face), its centre at the aim
+	/// height, <see cref="AnchorSideGapUnits"/> off the surface. That leaves it inside the contact tolerance of
+	/// <c>BuildStructuralIntegrity.TouchesTreeOrRock</c>, so the tree or rock grounds it - and takes it down when felled or
+	/// mined. Hold variants are ignored here: the face against the anchor is the held point.
+	/// </summary>
+	static BuildPlacementResult ComputeAnchorSidePlacement(
+		BuildPieceData data,
+		Scene scene,
+		GameObject ignorePreview,
+		Vector3 rayOrigin,
+		Vector3 dir,
+		Vector3 hitPosition,
+		Vector3 normal,
+		float yawDegrees,
+		float maxRange,
+		Vector3 tableFrameHalf )
+	{
+		var side = normal.WithZ( 0f );
+		if ( side.LengthSquared < 1e-4f )
+			side = (-dir).WithZ( 0f );   // an overhang's underside: back toward the builder
+		if ( side.LengthSquared < 1e-4f )
+			side = -Rotation.FromYaw( yawDegrees ).Forward;
+		side = side.Normal;
+
+		var sideYaw = MathF.Atan2( side.y, side.x ) * (180f / MathF.PI);
+		var quarterTurns = MathF.Round( (yawDegrees - sideYaw) / 90f );
+		var rotation = Rotation.FromYaw( sideYaw + (quarterTurns * 90f) );
+
+		// The collider box's reach along the facing (the frame carries the kit quarter turn and any baked pitch).
+		var frame = BuildColliderSnap.GetSnapFrame( data.Id, rotation );
+		var colliderHalf = BuildColliderSnap.GetColliderHalfForPiece( data.Id );
+		var reach = MathF.Abs( Vector3.Dot( frame * new Vector3( colliderHalf.x, 0f, 0f ), side ) )
+		            + MathF.Abs( Vector3.Dot( frame * new Vector3( 0f, colliderHalf.y, 0f ), side ) )
+		            + MathF.Abs( Vector3.Dot( frame * new Vector3( 0f, 0f, colliderHalf.z ), side ) );
+		var position = hitPosition + side * (reach + AnchorSideGapUnits);
+
+		var inRange = Vector3.DistanceBetween( rayOrigin, position ) <= maxRange;
+		return new BuildPlacementResult
+		{
+			IsValid = inRange && !OverlapsExistingPieces( scene, ignorePreview, data.Id, position, rotation, tableFrameHalf ),
+			HasSurfaceHit = true,
+			Position = position,
+			Rotation = rotation,
+			SurfaceNormal = side,
 		};
 	}
 
