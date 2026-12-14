@@ -83,3 +83,4 @@ out we can record it for the future instead of you having to check on it").
   the pawn implements `Component.IDamageable`, so the impact goes nowhere (only `EntityLocomotion` has a fall-damage rule). A
   feature that "reduces fall damage" (the level 1 drag suit) only lowers the landing speed until a player fall-damage rule
   exists. (2026-11-24)
+- [harvest] A picked plant's drop takes the plant's renderer object transform (rotation and per-axis WorldScale), not a clamped float. A 4x cap on the drop scale made any plant scaled past 4x drop smaller than it stood. If a picked plant still drops the wrong size, the console warning `[PlayerHandHarvest] '...' is not listed` names the model that needs a row in data/item_world_models.json. (2026-12-14)
