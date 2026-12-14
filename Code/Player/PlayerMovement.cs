@@ -451,6 +451,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		Transform.ClearInterpolation();
 		if ( GameObject.Network is { Active: true } )
 			Network.ClearInterpolation();
+		_fallTrackVelocity = Vector3.Zero;   // a pawn moved mid-fall (a fall rescue) lands without the fall it left behind
 
 		_controller ??= Components.Get<PlayerController>();
 		var body = _controller?.Body ?? Components.Get<Rigidbody>();
@@ -1483,6 +1484,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappleAnchorValidity();
 		HostTickGrappleGearSync();
 		TickGrappleTowPull( Time.Delta );   // host drives the towed log, whoever holds the rope
+		HostTickFallRescue();   // host: a pawn inside the ground or under the world goes back on top (PlayerMovement.FallRescue.cs)
 
 		if ( !IsLocalMovementDriver() || _ragdollFrozen )
 			return;

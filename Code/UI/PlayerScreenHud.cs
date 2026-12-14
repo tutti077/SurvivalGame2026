@@ -151,6 +151,9 @@ public sealed class PlayerScreenHud : PanelComponent
 	PlayerController _grapplePromptController;
 	bool _grapplePromptCaptureActive;
 	bool _grapplePromptSavedLook;
+	/// <summary>The grapple controls prompt was up this frame (the hint card stands down for it).</summary>
+	bool _grapplePromptOpen;
+	GameHintsHud _hints;
 
 	protected override void OnTreeFirstBuilt()
 	{
@@ -324,6 +327,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			_hubMenu.TickOpen();
 
 		using ( Prof( "grapplePrompt" ) ) TickGrappleControlPrompt();
+		using ( Prof( "hints" ) ) _hints?.Tick( IsHintScreenTaken() );
 		ProfileFrameDone();
 
 		if ( _timeTrialBanner is not null && _timeTrialBannerUntil > 0 && Time.NowDouble >= _timeTrialBannerUntil )
@@ -423,6 +427,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		_wireCableMenuHud = null;
 		_buildSnapReadout = null;
 		RestoreGrapplePromptCapture();
+		_hints?.Dispose();
+		_hints = null;
 		if ( _menuController is not null )
 		{
 			_menuController.MenuOpenChanged -= OnMenuOpenChanged;
@@ -500,6 +506,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		BuildHotbar( Panel );
 		BuildBuildMenu( Panel );
 		BuildGrappleControlPrompt( Panel );
+		BuildGameHints( Panel );
 		BuildFishingMinigame( Panel );
 
 		if ( screen is not null )
@@ -886,6 +893,22 @@ public sealed class PlayerScreenHud : PanelComponent
 		_grappleControlPrompt = new GrappleControlPromptPanel { Parent = root };
 	}
 
+	/// <summary>First-time hint cards: tool controls on first equip, getting-started tips after the pod (<see cref="GameHintsHud"/>).</summary>
+	void BuildGameHints( Panel root )
+	{
+		_movement ??= FindOnAncestors<PlayerMovement>();
+		_equipment ??= FindOnAncestors<PlayerEquipment>();
+		_hints = new GameHintsHud();
+		_hints.Build( root, _movement, _equipment, FindOnAncestors<PlayerCombat>() );
+	}
+
+	/// <summary>A menu, an event menu or the grapple controls prompt owns the screen: the hint card hides and its clock stops.</summary>
+	bool IsHintScreenTaken() =>
+		_menuController is { IsMenuOpen: true }
+		|| _grapplePromptOpen
+		|| _inventoryInteraction is { IsTimeTrialMenuOpen: true }
+		|| _inventoryInteraction is { IsArenaMenuOpen: true } or { IsHubMenuOpen: true };
+
 	void TickGrappleControlPrompt()
 	{
 		using ( Prof( "gp.find" ) )
@@ -904,6 +927,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		var want = equipped && needs && !menuOpen && !trialOpen && !arenaOpen;
 
 		using ( Prof( "gp.setOpen" ) ) _grappleControlPrompt?.SetOpen( want );
+		_grapplePromptOpen = want;
 
 		if ( want )
 			using ( Prof( "gp.apply" ) ) ApplyGrapplePromptCapture();

@@ -213,6 +213,127 @@ public sealed class ChopableTree : Component
 		BreakAndDrop( null );
 	}
 
+	/// <summary>
+	/// Host: every bit of dirt under the trunk's base was dug away (Mark 2026-12-14: "digging up a tree = removing all dirt
+	/// beneath it"; <see cref="HostUprootUndermined"/>). The tree comes down the way the axe brings it down - an elm or redwood
+	/// fells into its log, a clover tree drops its crown - and then its stump goes as raw wood too, so nothing is left
+	/// standing over the hole. Every step is the chop path's, so the drops, the broadcast, the builds it anchored
+	/// (<see cref="BuildStructuralIntegrity.HostOnWorldAnchorChanged"/>) and the world save (gone for good, like a chopped
+	/// stump) are the same. No axe, no chopper, no quest credit.
+	/// </summary>
+	public void HostUprootFromGround()
+	{
+		if ( !IsHostAuthority || _broken )
+			return;
+		if ( LogChop )
+			Log.Info( $"[ChopableTree] {GameObject.Name}: dug out from under." );
+
+		if ( CanFellCrown )
+			FellCrown( null );
+		else if ( CanFell )
+			FellToStump( null );
+
+		// The stump (or a tree with no felling) goes too; a crown tree with no stump is already gone.
+		if ( !_broken )
+			BreakAndDrop( null );
+	}
+
+	/// <summary>How far under the trunk's base the dirt is checked (m): the base itself sits on the surface.</summary>
+	const float UprootProbeDepthMeters = 0.3f;
+
+	/// <summary>
+	/// Host, just before a voxel stroke that takes ground away (<c>TerrainWorldManager.HostVoxelBrush</c>: dig, pickaxe chip,
+	/// rake): the standing trees and stumps whose base the stroke can reach and that still have dirt under their base. Null
+	/// when there are none. Hand the list to <see cref="HostUprootUndermined"/> once the stroke is applied: only a tree that
+	/// had dirt under it before this stroke and has none after is dug out, so a trunk the field already reads as hanging
+	/// (a scarp where the original mesh and the field disagree) is never pulled out by a dig that did not touch its roots.
+	/// Fallen logs have their own rule (<see cref="FallenLog"/>); felled logs and crowns are physics and never checked.
+	/// Only trees near the stroke are looked at (a physics query round it), never all of them.
+	/// </summary>
+	public static List<ChopableTree> HostFindRootedNear( Scene scene, Vector3 centreEngine, float reachEngine, Func<Vector3, bool> isGroundSolidMeters )
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+			return null;
+		if ( scene is null || !scene.IsValid() || isGroundSolidMeters is null )
+			return null;
+
+		// A stump is at most ~1.5 m across its half (redwoods): a trunk whose base is further than that past the carve is untouched.
+		var slack = TerrainWorldUnits.MetersToEngine( 2f );
+		List<ChopableTree> rooted = null;
+		foreach ( var go in scene.FindInPhysics( new Sphere( centreEngine, reachEngine + slack ) ) )
+		{
+			var tree = go?.Components.Get<ChopableTree>( FindMode.EverythingInSelfAndAncestors );
+			if ( tree is null || !tree.IsValid() || tree._broken || !tree.IsHostAuthority || (rooted?.Contains( tree ) ?? false) )
+				continue;
+			if ( tree.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) is not null
+			     || tree.Components.Get<FallenLog>( FindMode.EverythingInSelf ) is not null )
+				continue;
+
+			var radius = tree.BaseFootprintRadiusUnits();
+			var toBase = tree.WorldPosition - centreEngine;
+			if ( toBase.WithZ( 0f ).Length > reachEngine + radius + TerrainWorldUnits.MetersToEngine( 0.5f )
+			     || MathF.Abs( toBase.z ) > reachEngine + slack )
+				continue;
+
+			if ( tree.HasDirtUnderBase( radius, isGroundSolidMeters ) )
+				(rooted ??= new()).Add( tree );
+		}
+
+		return rooted;
+	}
+
+	/// <summary>
+	/// Host, right after the stroke <see cref="HostFindRootedNear"/> was asked about (the field is already changed on the host):
+	/// every tree on the list with no dirt left under its base at all - the middle and a ring at half the stump's width,
+	/// <see cref="UprootProbeDepthMeters"/> under the base - is dug out (<see cref="HostUprootFromGround"/>).
+	/// </summary>
+	public static void HostUprootUndermined( List<ChopableTree> rooted, Func<Vector3, bool> isGroundSolidMeters )
+	{
+		if ( rooted is null || isGroundSolidMeters is null )
+			return;
+
+		foreach ( var tree in rooted )
+		{
+			if ( tree is null || !tree.IsValid() || tree._broken )
+				continue;
+			if ( tree.HasDirtUnderBase( tree.BaseFootprintRadiusUnits(), isGroundSolidMeters ) )
+				continue;
+			tree.HostUprootFromGround();
+		}
+	}
+
+	/// <summary>Half the stump's narrower width (world units), clamped to 0.15-1.5 m; 0.3 m for a tree with no stump model.</summary>
+	float BaseFootprintRadiusUnits()
+	{
+		var meters = 0.3f;
+		if ( StumpModel is not null && !StumpModel.IsError )
+		{
+			var size = StumpModel.Bounds.Size;
+			var scale = MathF.Max( WorldScale.x, WorldScale.y );
+			// Half the stump's half width: the root flare and the render bounds' padding stay outside the footprint.
+			meters = TerrainWorldUnits.EngineToMeters( MathF.Min( size.x, size.y ) * 0.25f * scale );
+		}
+
+		return TerrainWorldUnits.MetersToEngine( Math.Clamp( meters, 0.15f, 1.5f ) );
+	}
+
+	/// <summary>Any ground left under the base: the middle and eight points round it, just under the trunk's origin.</summary>
+	bool HasDirtUnderBase( float radiusUnits, Func<Vector3, bool> isGroundSolidMeters )
+	{
+		var probe = WorldPosition - Vector3.Up * TerrainWorldUnits.MetersToEngine( UprootProbeDepthMeters );
+		if ( isGroundSolidMeters( TerrainWorldUnits.EngineToMeters( probe ) ) )
+			return true;
+
+		for ( var i = 0; i < 8; i++ )
+		{
+			var around = probe + Rotation.FromYaw( i * 45f ).Forward * radiusUnits;
+			if ( isGroundSolidMeters( TerrainWorldUnits.EngineToMeters( around ) ) )
+				return true;
+		}
+
+		return false;
+	}
+
 	/// <summary>Host: the tree becomes its stump and a physics log is stood on the stump top.</summary>
 	void FellToStump( Component attacker )
 	{

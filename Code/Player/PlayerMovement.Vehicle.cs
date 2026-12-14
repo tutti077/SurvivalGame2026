@@ -181,8 +181,9 @@ public sealed partial class PlayerMovement
 		// does not control. The seats are Snapshot children of the vehicle so this works; if a seat ever becomes its
 		// own host-owned network object again, stay on foot rather than zeroing LocalPosition against the scene,
 		// which put the pawn at the world origin = spawn (T-025).
+		// The stands pass no seat object (the root is pinned, never parented): skip the parent step. SetParent( null )
+		// parents to the scene, so Parent never equals null and the old check below threw on seatGo.Name (PC test 2026-12-14).
 		var rootRotationOnFoot = GameObject.WorldRotation;
-		// A stands seat has no seat object (the root is pinned to a point), so there is nothing to parent to.
 		if ( seatGo is not null )
 		{
 			GameObject.SetParent( seatGo, false );

@@ -234,6 +234,29 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		return TryHeightfieldZMeters( m.x, m.y, out var z ) && m.z < z;
 	}
 
+	/// <summary>
+	/// The fall rescue's read (<c>PlayerMovement.FallRescue.cs</c>): is a world point (m) inside the ground for sure? Like
+	/// <see cref="IsGroundSolidMeters"/>, but false (= not sure) while the world loads, where no chunk is loaded, where a dug
+	/// chunk's column is still coming back on a worker (its heightfield would read a dug tunnel as rock), and on a column
+	/// whose meshes have not taken over from the heightfield yet (the collider a player stands on is still the old ground).
+	/// </summary>
+	public bool IsSurelyInsideGroundMeters( Vector3 m )
+	{
+		if ( _isWorldLoading || _loadSettings is null )
+			return false;
+		var coord = VoxelCoordAt( m.x, m.y );
+		if ( _pendingVoxelColumns.ContainsKey( coord ) )
+			return false;
+		if ( _voxelColumns.TryGetValue( coord, out var column ) )
+		{
+			if ( !column.Swapped )
+				return false;
+			var field = column.Set.Field;
+			return m.z < field.OriginMeters.z + field.CellMeters || field.IsSolidAt( m );
+		}
+		return TryHeightfieldZMeters( m.x, m.y, out var z ) && m.z < z;
+	}
+
 	/// <summary>The highest ground top (m) at a world xy — open sky above it: the voxel column's top surface, else the meshed heightfield. NaN = not loaded.</summary>
 	public float TopSurfaceZMeters( float xMeters, float yMeters )
 	{
@@ -362,6 +385,12 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 			edit = VoxelEdit.Brush( centerMeters, r, request.BrushMode, request.Sq, Math.Clamp( request.D, 0.05f, 1f ) );
 		edit.H = (float)GameHoursNow();   // the host's clock stamps when the ground was exposed (grass regrowth)
 		EnsureVoxelEditsLoaded();
+		// The trees whose roots this stroke can reach, read BEFORE it lands: one that loses its last dirt to it is dug out below.
+		var removesGround = edit.BrushMode is VoxelBrushMode.Dig or VoxelBrushMode.Chip or VoxelBrushMode.Flatten or VoxelBrushMode.Slope;
+		var carvedMeters = edit.IsChip ? Math.Max( edit.R, edit.D ) : edit.R;
+		var rootedTrees = removesGround
+			? ChopableTree.HostFindRootedNear( Scene, TerrainWorldUnits.MetersToEngine( centerMeters ), TerrainWorldUnits.MetersToEngine( carvedMeters ), IsGroundSolidMeters )
+			: null;
 		if ( GameObject.Network is { Active: true } )
 			RpcApplyVoxelEdit( centerMeters, r, edit.Mode, edit.HasPlane, edit.PlaneZ, edit.PlaneGx, edit.PlaneGy, edit.Normal, edit.D, edit.Sq, edit.H );
 		else
@@ -373,13 +402,82 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		}
 		// ground taken away under a fallen log turns it into raw wood (Mark 2026-12-02) - once per stroke, the loaded logs only.
 		// The carved size, not ReachMeters (that adds the field's 4 m clamp shell): the brush radius, a chip's radius or depth.
-		if ( edit.BrushMode is VoxelBrushMode.Dig or VoxelBrushMode.Chip or VoxelBrushMode.Flatten or VoxelBrushMode.Slope )
-			FallenLog.HostOnGroundRemoved( TerrainWorldUnits.MetersToEngine( centerMeters ), TerrainWorldUnits.MetersToEngine( edit.IsChip ? Math.Max( edit.R, edit.D ) : edit.R ) );
+		if ( removesGround )
+		{
+			FallenLog.HostOnGroundRemoved( TerrainWorldUnits.MetersToEngine( centerMeters ), TerrainWorldUnits.MetersToEngine( carvedMeters ) );
+			// Digging up a tree = removing all dirt beneath it (Mark 2026-12-14): the field is already changed here on the host.
+			ChopableTree.HostUprootUndermined( rootedTrees, IsGroundSolidMeters );
+			// Builds standing on the dug ground re-probe it once its meshes (the colliders they probe) have landed.
+			QueueBuildGroundRelease( edit, centerMeters, carvedMeters );
+		}
 		// the nav mesh catches up with the changed ground once digging there pauses (BuildNavMeshSync.DugGroundNavDelaySeconds)
 		var navPad = TerrainWorldUnits.MetersToEngine( edit.ReachMeters + 1.5f );
 		var navCenter = TerrainWorldUnits.MetersToEngine( centerMeters );
 		BuildNavMeshSync.NotifyGroundEdited( Scene, new BBox( navCenter - new Vector3( navPad ), navCenter + new Vector3( navPad ) ) );
 		return true;
+	}
+
+	/// <summary>A dug stroke whose builds wait for the voxel meshes (their colliders) over it before they re-probe the ground.</summary>
+	sealed class PendingBuildGroundRelease
+	{
+		public BBox BoundsEngine;
+		public TerrainChunkCoord[] Columns;
+		public RealTimeSince Age;
+	}
+
+	/// <summary>Host only. Filled by <see cref="HostVoxelBrush"/>, drained by <see cref="TickPendingBuildGroundReleases"/>.</summary>
+	readonly List<PendingBuildGroundRelease> _pendingBuildGroundReleases = new();
+
+	/// <summary>A stroke's builds re-probe after this long even if the meshes over it are still building (continuous digging).</summary>
+	const float BuildGroundReleaseMaxWaitSeconds = 8f;
+
+	/// <summary>
+	/// Host: ground went from under a stroke (dig, chip, rake). Builds standing there must lose their grounding
+	/// (<see cref="BuildStructuralIntegrity.HostOnWorldAnchorChanged"/>; Mark 2026-12-14 "digging under a building = it
+	/// loses support"), but the probe reads the colliders, and the voxel meshes that carry them are built on workers a few
+	/// frames later: re-probing now would find the old ground and keep the build grounded for good. So the release waits
+	/// until every column the stroke touched is voxel ground with no mesh left to build (<see cref="VoxelChunkSet.Settled"/>),
+	/// at most <see cref="BuildGroundReleaseMaxWaitSeconds"/>.
+	/// </summary>
+	void QueueBuildGroundRelease( VoxelEdit edit, Vector3 centerMeters, float carvedMeters )
+	{
+		var horizontal = carvedMeters + 0.5f;
+		var vertical = edit.ReachMeters + 0.5f;   // a rake lowers the ground to its plane, which can sit well under the centre
+		var half = TerrainWorldUnits.MetersToEngine( new Vector3( horizontal, horizontal, vertical ) );
+		var centre = TerrainWorldUnits.MetersToEngine( centerMeters );
+		_pendingBuildGroundReleases.Add( new PendingBuildGroundRelease
+		{
+			BoundsEngine = new BBox( centre - half, centre + half ),
+			Columns = VoxelCoordsTouched( edit ).ToArray(),
+			Age = 0f,
+		} );
+	}
+
+	/// <summary>Host, every frame: the dug strokes whose meshes have all landed release the builds over them.</summary>
+	void TickPendingBuildGroundReleases()
+	{
+		for ( var i = _pendingBuildGroundReleases.Count - 1; i >= 0; i-- )
+		{
+			var pending = _pendingBuildGroundReleases[i];
+			if ( pending.Age < BuildGroundReleaseMaxWaitSeconds )
+			{
+				var landed = true;
+				foreach ( var coord in pending.Columns )
+				{
+					if ( _voxelColumns.TryGetValue( coord, out var column ) && (!column.Swapped || !column.Set.Settled) )
+					{
+						landed = false;
+						break;
+					}
+				}
+
+				if ( !landed )
+					continue;
+			}
+
+			_pendingBuildGroundReleases.RemoveAt( i );
+			BuildStructuralIntegrity.HostOnWorldAnchorChanged( Scene, pending.BoundsEngine );
+		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
@@ -770,6 +868,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		TickCliffColumns();
 		LandPendingVoxelColumns();
 		TickUndergroundRooms();
+		TickPendingBuildGroundReleases();
 		if ( _voxelColumns.Count == 0 )
 			return;
 		TickGrassRegrowth();

@@ -34,6 +34,10 @@ public static class ConsoleHelp
 		new( "World", "pawn_toggle", "", "terrainTest: the same as L — fly camera → playable pawn, pawn → fly camera.", "pawn_toggle" ),
 		new( "World", "nameplates_reload", "", "Re-read data/nameplates.json (overhead nameplate sizes, scale curve, fades, targeting range).", "nameplates_reload" ),
 		new( "UI", "ui_theme", "[id|reload]", "UI theme from data/ui_themes.json: no argument lists them, an id switches (saved per machine; menus restyle on their next build, the main menu live), reload re-reads the JSON.", "ui_theme frost" ),
+		new( "UI", "hints", "[0|1]", "First-time hint cards on / off for you (saved per player in hints.json; Settings > Game settings > Show hints). No argument prints the state and the cards you have seen.", "hints 0" ),
+		new( "UI", "hints_reset", "", "Forget which hint cards you have seen, so each shows once more: a tool card the next time that tool is out, the getting-started tips after a pod exit. Settings > Game settings > Show all hints again.", "hints_reset" ),
+		new( "UI", "hints_show", "<grapple|melee|bow|build|start>", "Show that hint card now (start = the five getting-started tips in order) without touching the seen flags.", "hints_show build" ),
+		new( "Hacks", "unstuck", "", "Any player: put your own player back at your bed / spawn, once per world load (also Settings > Dev tools > Unstuck).", "unstuck" ),
 
 		// ---- hacks
 		new( "Hacks", "hacks", "", "Print every hack flag and its value.", "hacks" ),
