@@ -172,6 +172,10 @@ public static class TerrainVegetationScatter
 		/// <summary>&gt; 0 = a wide base (metres at scale 1, × the mean scale): the member stands at the LOWEST ground of six points on this
 		/// ring round it (then <see cref="SinkMeters"/> lower), so no side of a spire hangs over a slope. Six samples once per placement.</summary>
 		public float FootprintRadiusMeters { get; init; }
+		/// <summary>Non-empty = only members drawing one of these prefabs take <see cref="FootprintRadiusMeters"/> and <see cref="SinkMeters"/>;
+		/// the rest stand at the ground under their centre. The Clover stone clusters: the pickaxe rocks (up to 2.5 m long) sit down on
+		/// a slope, the hand stones beside them (0.2 m tall, centred on their origin) are not buried by the same ring.</summary>
+		public string[] FootprintPrefabs { get; init; }
 		/// <summary>&gt; 0 = clearings only: the cluster centre and six points on a ring this wide must all lie outside the biome's forest patches (where no large tree is ever planted).</summary>
 		public float ClearingRadiusMeters { get; init; }
 		/// <summary>In (0, 1) = a cluster whose centre lies in a clearing (outside the forest patches) is kept only this often; inside a
@@ -565,7 +569,7 @@ public static class TerrainVegetationScatter
 			foreach ( var profile in profiles )
 			{
 				if ( profile.SmallPaths.Length > 0 )
-					ScatterSmallTrees( chunkRoot, coord, settings, backend, chunkSize, chunkMinX, chunkMinY, settings.WorldSeed, profile, trunks ?? [], options );
+					ScatterSmallTrees( chunkRoot, coord, settings, backend, chunkSize, chunkMinX, chunkMinY, settings.WorldSeed, profile, profiles, trunks ?? [], options );
 			}
 
 			// The clusters that ride this pass (bushes): same reach and visible range as the small trees
@@ -588,7 +592,8 @@ public static class TerrainVegetationScatter
 	/// Small-tree layer: its own jittered grid. Saplings cluster under the big elms — the full chance only
 	/// within <see cref="BiomeScatterProfile.SmallNearTrunkMeters"/> of a large trunk placed in this chunk,
 	/// <see cref="BiomeScatterProfile.SmallClearingChance01"/> anywhere else — and never inside the trunk
-	/// clearance (one list scan per candidate, chunk load only).
+	/// clearance (one list scan per candidate, chunk load only), a neighbouring chunk's trunks included
+	/// (<see cref="NeighbourTrunkNear"/>, for the few candidates that stand that close to the chunk's edge).
 	/// </summary>
 	static void ScatterSmallTrees(
 		GameObject chunkRoot,
@@ -600,6 +605,7 @@ public static class TerrainVegetationScatter
 		float chunkMinY,
 		int seed,
 		ResolvedProfile profile,
+		List<ResolvedProfile> profiles,
 		List<Vector2> trunks,
 		Options options )
 	{
@@ -642,6 +648,9 @@ public static class TerrainVegetationScatter
 
 				var localChance = nearTrunkSq > 0f && NearAnyTrunk( trunks, wx, wy, nearTrunkSq ) ? chance : clearingChance;
 				if ( TerrainPreviewNoise.Hash01( noiseSeed + 1920, coord.X * 128 + ix, coord.Y * 128 + iy ) > localChance )
+					continue;
+				// A trunk just across the chunk seam is not in this chunk's list: a sapling grew through its root flare (row 119)
+				if ( clearance > 0f && NeighbourTrunkNear( settings, backend, coord, chunkSize, chunkMinX, chunkMinY, profiles, options, wx, wy, clearance ) )
 					continue;
 
 				var sample = backend.Sample( settings, wx, wy );
@@ -713,8 +722,11 @@ public static class TerrainVegetationScatter
 	/// <summary>The shared grid plus one grid per profile with its own <see cref="BiomeScatterProfile.CellSpacingMeters"/>.</summary>
 	static List<TreeGrid> TreeGrids( List<ResolvedProfile> profiles, Options options, float chunkSize )
 	{
+		// A whole number of cells per chunk, like the profile grids below: the floored count (6 cells of 10 m on a 64 m
+		// chunk) left a 7 m strip with no trunk along every chunk seam, a straight lane through each Clover grove (sheet row 119)
 		var shared = Math.Clamp( options.CellSpacingMeters, 4f, chunkSize * 0.5f );
-		var grids = new List<TreeGrid>( 2 ) { new() { Cell = shared, Cells = Math.Max( 1, (int)MathF.Floor( chunkSize / shared ) ) } };
+		var sharedCount = Math.Max( 1, (int)MathF.Round( chunkSize / shared ) );
+		var grids = new List<TreeGrid>( 2 ) { new() { Cell = chunkSize / sharedCount, Cells = sharedCount } };
 		foreach ( var p in profiles )
 		{
 			if ( p.CellSpacingMeters <= 0f )
@@ -985,6 +997,81 @@ public static class TerrainVegetationScatter
 				StableKey = plan.StableKey,
 			} );
 		}
+	}
+
+	/// <summary>
+	/// Whether a neighbouring chunk plants a large tree within <paramref name="radiusMeters"/> of (wx, wy): the same
+	/// <see cref="TryPlanTree"/> decision its own scatter makes, run only on the neighbour cells whose jittered trunk can reach
+	/// that far (none unless the point lies within the radius of this chunk's edge). Pure and thread-safe; one terrain sample
+	/// per cell tried. Ignores the neighbour's Max Trees Per Chunk cap (a Clover chunk plants about 7 of its 40).
+	/// </summary>
+	static bool NeighbourTrunkNear(
+		TerrainPreviewSettings settings,
+		ITerrainPreviewBackend backend,
+		TerrainChunkCoord coord,
+		float chunkSize,
+		float chunkMinX,
+		float chunkMinY,
+		List<ResolvedProfile> profiles,
+		Options options,
+		float wx,
+		float wy,
+		float radiusMeters )
+	{
+		var lx = wx - chunkMinX;
+		var ly = wy - chunkMinY;
+		if ( lx >= radiusMeters && ly >= radiusMeters && lx <= chunkSize - radiusMeters && ly <= chunkSize - radiusMeters )
+			return false;
+
+		var patchWave = Math.Max( 32f, options.PatchWavelengthMeters );
+		var clumpWave = Math.Max( 24f, patchWave * 0.22f );
+		var patchThreshold = Math.Clamp( options.PatchThreshold01, 0.05f, 0.95f );
+		var spawnChance = Math.Clamp( options.SpawnChanceInPatch01, 0.05f, 1f );
+		var radiusSq = radiusMeters * radiusMeters;
+		var seed = settings.WorldSeed;
+		List<TreeGrid> grids = null;
+
+		for ( var dy = -1; dy <= 1; dy++ )
+		{
+			for ( var dx = -1; dx <= 1; dx++ )
+			{
+				if ( dx == 0 && dy == 0 )
+					continue;
+				var nMinX = chunkMinX + (dx * chunkSize);
+				var nMinY = chunkMinY + (dy * chunkSize);
+				// the disc must reach into that neighbour's square
+				if ( wx + radiusMeters < nMinX || wx - radiusMeters > nMinX + chunkSize
+				     || wy + radiusMeters < nMinY || wy - radiusMeters > nMinY + chunkSize )
+					continue;
+
+				var ncoord = new TerrainChunkCoord( coord.X + dx, coord.Y + dy );
+				grids ??= TreeGrids( profiles, options, chunkSize );
+				foreach ( var grid in grids )
+				{
+					var cell = grid.Cell;
+					// the planner jitters a trunk ±0.35 cell on the shared grid, ±0.2 on a profile's own (TryPlanTree)
+					var reach = radiusMeters + (cell * (grid.Only is null ? 0.35f : 0.2f));
+					var x0 = Math.Max( 0, (int)MathF.Ceiling( ((wx - reach - nMinX) / cell) - 0.5f ) );
+					var x1 = Math.Min( grid.Cells - 1, (int)MathF.Floor( ((wx + reach - nMinX) / cell) - 0.5f ) );
+					var y0 = Math.Max( 0, (int)MathF.Ceiling( ((wy - reach - nMinY) / cell) - 0.5f ) );
+					var y1 = Math.Min( grid.Cells - 1, (int)MathF.Floor( ((wy + reach - nMinY) / cell) - 0.5f ) );
+					for ( var cy = y0; cy <= y1; cy++ )
+					{
+						for ( var cx = x0; cx <= x1; cx++ )
+						{
+							if ( !TryPlanTree( settings, backend, ncoord, nMinX, nMinY, cell, cx + grid.KeyOffset, cy + grid.KeyOffset, seed, profiles, patchWave, clumpWave, patchThreshold, spawnChance, grid, out var plan ) )
+								continue;
+							var ddx = plan.X - wx;
+							var ddy = plan.Y - wy;
+							if ( (ddx * ddx) + (ddy * ddy) < radiusSq )
+								return true;
+						}
+					}
+				}
+			}
+		}
+
+		return false;
 	}
 
 	static bool NearAnyTrunk( List<Vector2> trunks, float wx, float wy, float radiusSq )
@@ -1474,6 +1561,7 @@ public static class TerrainVegetationScatter
 		var sink = Math.Max( 0f, props.SinkMeters ) * 0.5f * (scaleMin + scaleMax);
 		var thickness = Math.Max( 1f, props.ThicknessMul );
 		var footprint = Math.Max( 0f, props.FootprintRadiusMeters ) * 0.5f * (scaleMin + scaleMax) * thickness;
+		var footprintPaths = props.FootprintPrefabs is { Length: > 0 } ? ResolvePaths( props.FootprintPrefabs, props.BiomeId, props.KindLabel ) : null;
 		var spawned = 0;
 
 		for ( var iy = 0; iy < cells && spawned < maxPerChunk; iy++ )
@@ -1517,21 +1605,25 @@ public static class TerrainVegetationScatter
 						? 0
 						: Math.Clamp( (int)(TerrainPreviewNoise.Hash01( noiseSeed + 60 + r, coord.X * 192 + ix, coord.Y * 192 + iy ) * pickFrom.Length), 0, pickFrom.Length - 1 );
 
+					// Footprint and sink: every member, or only the listed prefabs (FootprintPrefabs)
+					var seated = footprintPaths is null || Array.IndexOf( footprintPaths, pickFrom[pick] ) >= 0;
+					var memberFootprint = seated ? footprint : 0f;
+					var memberSink = seated ? sink : 0f;
 					var groundZ = sample.HeightMeters;
-					if ( footprint > 0f && !props.AlignToGround )
+					if ( memberFootprint > 0f && !props.AlignToGround )
 					{
 						for ( var k = 0; k < 6; k++ )
 						{
 							var a = k * (MathF.PI / 3f);
-							var rim = backend.Sample( settings, wx + (MathF.Cos( a ) * footprint), wy + (MathF.Sin( a ) * footprint) );
+							var rim = backend.Sample( settings, wx + (MathF.Cos( a ) * memberFootprint), wy + (MathF.Sin( a ) * memberFootprint) );
 							if ( rim.IsInsideWorld )
 								groundZ = MathF.Min( groundZ, rim.HeightMeters );
 						}
 					}
 
 					var up = Vector3.Up;
-					if ( props.AlignToGround && footprint > 0f )
-						up = GroundNormal( settings, backend, wx, wy, footprint, sample.HeightMeters );
+					if ( props.AlignToGround && memberFootprint > 0f )
+						up = GroundNormal( settings, backend, wx, wy, memberFootprint, sample.HeightMeters );
 					var leanSink = 0f;
 					var upright = props.LeanUprightChance01 > 0f
 						&& TerrainPreviewNoise.Hash01( noiseSeed + 90 + r, coord.X * 240 + ix, coord.Y * 240 + iy ) < props.LeanUprightChance01;
@@ -1541,7 +1633,7 @@ public static class TerrainVegetationScatter
 						var lean = MathX.Lerp( Math.Max( 0f, props.LeanMinDegrees ), props.LeanMaxDegrees, leanT ) * (MathF.PI / 180f);
 						var heading = TerrainPreviewNoise.Hash01( noiseSeed + 80 + r, coord.X * 224 + ix, coord.Y * 224 + iy ) * MathF.PI * 2f;
 						up = new Vector3( MathF.Cos( heading ) * MathF.Sin( lean ), MathF.Sin( heading ) * MathF.Sin( lean ), MathF.Cos( lean ) );
-						leanSink = footprint * MathF.Sin( lean );
+						leanSink = memberFootprint * MathF.Sin( lean );
 					}
 
 					if ( !TrySpawnInstance(
@@ -1553,7 +1645,7 @@ public static class TerrainVegetationScatter
 						    chunkMinY,
 						    wx,
 						    wy,
-						    groundZ - sink - leanSink,
+						    groundZ - memberSink - leanSink,
 						    noiseSeed,
 						    coord,
 						    ix,

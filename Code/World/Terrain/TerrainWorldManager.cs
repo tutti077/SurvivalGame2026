@@ -295,7 +295,7 @@ public sealed partial class TerrainWorldManager : Component
 	[Property, Group( "Vegetation" ), Title( "Redwood — Density (0–1)" ), Range( 0.05f, 1f ), Step( 0.05f ), Description( "Chance a Redwood 15 m block (3 x 3 shared cells) holds a large tree, before the clump noise (Redwood clump floor 0.85). 0.225 ≈ one tree per ~32 m (Mark 2026-11-23, twice: 'remove like 50% of the redwood trees, far far too many', then 'get rid of another 50% of the big trees'; was 0.9); the dark under the trees comes from the biome air (data/biome_atmosphere.json), not from the tree count." )]
 	public float VegetationRedwoodDensity01 { get; set; } = 0.225f;
 
-	[Property, Group( "Vegetation" ), Title( "Forest Patch Wavelength (m)" ), Range( 64f, 1200f ), Step( 16f ), Description( "Shared forest/clearing noise for Clover Hills and Redwood Forest." )]
+	[Property, Group( "Vegetation" ), Title( "Forest Patch Wavelength (m)" ), Range( 32f, 1200f ), Step( 4f ), Description( "Size of the Clover Hills forest / clearing pattern (Redwood has no clearings). main.scene 40 (2026-12-14, sheet row 220: the widest open run between groves about 20 s; at 100 it was about 45 s)." )]
 	public float VegetationPatchWavelengthMeters { get; set; } = 380f;
 
 	[Property, Group( "Vegetation" ), Title( "Forest Patch Threshold (0–1)" ), Range( 0.15f, 0.85f ), Step( 0.05f ), Description( "Higher = more empty clearings / less forest cover. FBM mean is ~0.5 — stay near 0.42–0.48." )]
@@ -2729,6 +2729,18 @@ public sealed partial class TerrainWorldManager : Component
 					ScaleMin = 0.55f,
 					ScaleMax = 1.7f,
 					MaxPerChunk = 64,
+					// Not inside an elm's root flare (~1.6-2 m), and the pickaxe rocks sit down on a slope instead of hanging off
+					// its downhill side; the hand stones in the same clusters keep the ground under their centre (sheet row 119)
+					TrunkClearanceMeters = 3f,
+					FootprintPrefabs =
+					[
+						CloverRockFolder + "rock_break1_v1.prefab",
+						CloverRockFolder + "rock_break2_v1.prefab",
+						CloverRockFolder + "rock_break3_v1.prefab",
+						CloverRockFolder + "rock_break4_v1.prefab",
+					],
+					FootprintRadiusMeters = 0.45f,
+					SinkMeters = 0.05f,
 				},
 				// Loose stones to pick up by hand, everywhere - the middle of a field as much as under the trees (Mark
 				// 2026-11-18: "little hand-harvestable rocks can spawn in the middle of fields too ... far more of them")
@@ -2751,6 +2763,7 @@ public sealed partial class TerrainWorldManager : Component
 					ScaleMin = 0.8f,
 					ScaleMax = 1.3f,
 					MaxPerChunk = 110,
+					TrunkClearanceMeters = 2.2f,   // not hidden in a root flare (row 119)
 				},
 				new TerrainVegetationScatter.PropClusterOptions
 				{
@@ -2770,6 +2783,7 @@ public sealed partial class TerrainWorldManager : Component
 					ScaleMin = 0.8f,
 					ScaleMax = 1.25f,
 					MaxPerChunk = 40,
+					TrunkClearanceMeters = 2.2f,   // under the trees, not through the root flare (row 119)
 				},
 			], ConcatClusters( ConcatClusters( ConcatClusters( ConcatClusters( ConcatClusters( BuildStoneClusters(), BuildFallenLogClusters() ), BuildForageClusters() ), BuildRedwoodClusters() ), BuildPoiClusters() ), BuildLeviteClusters() ) ),
 		};
