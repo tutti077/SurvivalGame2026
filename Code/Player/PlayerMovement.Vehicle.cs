@@ -181,14 +181,19 @@ public sealed partial class PlayerMovement
 		// does not control. The seats are Snapshot children of the vehicle so this works; if a seat ever becomes its
 		// own host-owned network object again, stay on foot rather than zeroing LocalPosition against the scene,
 		// which put the pawn at the world origin = spawn (T-025).
+		// The stands pass no seat object (the root is pinned, never parented): skip the parent step. SetParent( null )
+		// parents to the scene, so Parent never equals null and the old check below threw on seatGo.Name (PC test 2026-12-14).
 		var rootRotationOnFoot = GameObject.WorldRotation;
-		GameObject.SetParent( seatGo, false );
-		if ( GameObject.Parent != seatGo )
+		if ( seatGo is not null )
 		{
-			if ( _seatParentRefusedFor != vehicleId )
-				Log.Warning( $"[Vehicle] {GameObject.Name}: could not parent to seat '{seatGo.Name}' (network mode {seatGo.NetworkMode}, own network object {seatGo.IsNetworkRoot}) - staying on foot." );
-			_seatParentRefusedFor = vehicleId;
-			return;
+			GameObject.SetParent( seatGo, false );
+			if ( GameObject.Parent != seatGo )
+			{
+				if ( _seatParentRefusedFor != vehicleId )
+					Log.Warning( $"[Vehicle] {GameObject.Name}: could not parent to seat '{seatGo.Name}' (network mode {seatGo.NetworkMode}, own network object {seatGo.IsNetworkRoot}) - staying on foot." );
+				_seatParentRefusedFor = vehicleId;
+				return;
+			}
 		}
 
 		_seatParentRefusedFor = Guid.Empty;
