@@ -236,6 +236,10 @@ public sealed class EntityCombat : Component
 	int _appliedPose = -1;
 	float _appliedWind = -1f;
 	bool _appliedInterrupt;
+	/// <summary>Until when the strike cut on contact holds <c>b_sword_interrupt</c> (the graph leaves the attack state).</summary>
+	double _strikeCutUntil;
+	/// <summary>When the last strike was cut on contact: a strike serial that lands just after it belongs to that swing.</summary>
+	double _strikeCutAt = double.NegativeInfinity;
 	bool _cockShown;
 	double _cockShownAt;
 	float _windFrom;
@@ -1221,6 +1225,10 @@ public sealed class EntityCombat : Component
 			_strikeSeen = StrikeSerial;
 		}
 
+		// The cut is a reliable RPC and the serial a synced value: a serial that arrives just after its own cut is not played.
+		if ( StrikeSerial != _strikeSeen && now - _strikeCutAt < StrikeCutLateSerialSeconds )
+			_strikeSeen = StrikeSerial;
+
 		if ( StrikeSerial != _strikeSeen )
 		{
 			_strikeSeen = StrikeSerial;
@@ -1253,7 +1261,7 @@ public sealed class EntityCombat : Component
 
 		var striking = now < _strikeEndsAt;
 		IsWindupShown = cocked;
-		SetInterrupt( cocked );
+		SetInterrupt( cocked || now < _strikeCutUntil );
 		if ( cocked )
 		{
 			var t = (float)((now - _cockShownAt) / Math.Max( 0.05f, SwingWindupSeconds ));
@@ -1290,6 +1298,21 @@ public sealed class EntityCombat : Component
 			return;
 		_appliedWind = wind;
 		_body.Set( "sword_wind", wind );
+	}
+
+	/// <summary>A strike serial seen this soon after a cut belongs to the cut swing (a blocked swing locks the scav out longer than this).</summary>
+	const double StrikeCutLateSerialSeconds = 0.3;
+
+	/// <summary>
+	/// Every peer (PlayerCombat's strike-cut broadcast): this scav's swing was blocked or chambered and ended on contact. The
+	/// strike clip leaves through the graph's interrupt exit and the club goes back to its carry (Mark 2026-12-14).
+	/// </summary>
+	public void CutStrikeOnContactLocal()
+	{
+		var now = Time.NowDouble;
+		_strikeCutAt = now;
+		_strikeCutUntil = now + 0.2;
+		_strikeEndsAt = Math.Min( _strikeEndsAt, now );
 	}
 
 	void SetInterrupt( bool interrupt )

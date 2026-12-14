@@ -648,6 +648,29 @@ public partial class PlayerCombat
 		}
 	}
 
+	/// <summary>
+	/// Host → every peer: this swing was blocked or chambered and ended on contact. The strike clip is cut there and the
+	/// weapon blends back to its carry (the guard, when it is held, once the blocked lockout lets it up), for a pawn and for
+	/// a scav alike, so nobody sees the blade sweep on through the block.
+	/// </summary>
+	void HostBroadcastStrikeCutOnContact()
+	{
+		if ( GameObject.Network is { Active: true } && Networking.IsHost )
+			RpcBroadcastStrikeCutOnContact();
+		else
+			ApplyStrikeCutOnContactLocal();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable | NetFlags.SendImmediate )]
+	void RpcBroadcastStrikeCutOnContact() => ApplyStrikeCutOnContactLocal();
+
+	void ApplyStrikeCutOnContactLocal()
+	{
+		Components.Get<PlayerAnimation>()?.CutMeleeStrikeOnContact();
+		GameObject.Root.Components.Get<EntityCombat>( FindMode.EverythingInSelfAndDescendants )?.CutStrikeOnContactLocal();
+		_clientSwingTracePlayback = null;
+	}
+
 	/// <summary>Owner: the host refused / dropped a swing this machine already shows — let go of it.</summary>
 	void OwnerOnSwingRejected( in AttackReleaseResult result )
 	{

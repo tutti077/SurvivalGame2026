@@ -377,7 +377,7 @@ public sealed partial class PlayerAnimation
 		// guard's side and then cross-fades over (the doubled-up blend when the mouse moved before the click).
 		if ( ResolveCombat() is { IsValid: true } guardCombat )
 			SetSwordGuardDirParam( body, guard ? guardCombat.GetActiveBlockDirection() : guardCombat.GetPendingBlockDirection() );
-		SetSwordInterruptParam( body, !guard && _swordCocked && !_swordStrikeStarted );
+		SetSwordInterruptParam( body, (!guard && _swordCocked && !_swordStrikeStarted) || now < _swordCutUntilSandbox );
 		SetSwordPoseParam( body, ResolveSwordPose( now ) );
 	}
 
@@ -501,6 +501,25 @@ public sealed partial class PlayerAnimation
 
 		_appliedSwordAttack = attack;
 		body.Set( "sword_attack", attack );
+	}
+
+	/// <summary>How long <c>b_sword_interrupt</c> is held after a strike is cut on contact: long enough for the graph to leave the attack state.</summary>
+	const float StrikeCutHoldSeconds = 0.2f;
+
+	double _swordCutUntilSandbox;
+
+	/// <summary>
+	/// Every peer: the host stopped this swing on a block / chamber. The strike clip leaves the attack state through the
+	/// graph's interrupt exit (0.12 s) and the weapon goes back to its carry, so the blade stops where it met the guard
+	/// (Mark 2026-12-14). A landed hit never comes here and still follows through.
+	/// </summary>
+	public void CutMeleeStrikeOnContact()
+	{
+		if ( !_swordCocked && !_swordStrikeScheduled && !_swordStrikeStarted )
+			return;
+
+		EndMeleeSwing( "blocked on contact" );
+		_swordCutUntilSandbox = Time.NowDouble + StrikeCutHoldSeconds;
 	}
 
 	/// <summary>Clear the swing state and give the body its playback rate back; the graph returns to the rest pose on its own.</summary>
