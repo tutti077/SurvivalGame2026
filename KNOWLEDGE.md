@@ -19,6 +19,11 @@ out we can record it for the future instead of you having to check on it").
 
 - [save] - World save load order: `TerrainWorldManager.BeginWorldLoad` (in the manager's OnStart) can run before or after the day cycle's OnStart and the weather / wind OnEnabled, so a saved sky value must be pushed to a component that already runs and pulled by one that starts later, and taken once (`WorldClockSave`). A save from OnDestroy can find those components already gone, so it falls back to the last saved values. Untested in the editor yet. (2026-12-14)
 - [save] - Bases restore once at the end of the world load, but only the chunks around the stream point have colliders then, so a saved base far away would probe no ground and collapse in the structural solve. The save keeps each piece's grounded state and seeds `BuildStructuralIntegrity`'s cache before the solve. Circuit wires store target GameObject ids, which change on respawn, so the save keeps each node's old id and remaps. Untested in the editor yet. (2026-12-14)
+- [save] - The s&box whitelist blocks `Array.Clone` and does not promise `System.IO.Compression`, so the packed save
+  (`SaveArchive.cs`) uses its own LZ4 block codec and CRC-32 and copies arrays by hand. That file has no engine code and was
+  tested in a plain .NET 8 project: round trips at every size, all truncations and 4999 of 5000 bit flips refused (the one
+  accepted flip decoded to identical bytes), 20000 garbage inputs never threw, 2.3 MB of save-like JSON packed 3.4x in
+  10 ms. Not yet checked against the reference lz4 library or inside s&box. (2026-12-14)
 
 ## [model]
 

@@ -460,6 +460,8 @@ public static class WorldSaveIO
 		DeleteFileIfExists( $"{folder}/{WorldClockSave.FileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldBaseSave.FileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldLooseSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldSave.ArchiveFileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldSave.ArchiveTempFileName}" );
 		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
 		MapMarkupSaveStore.DeleteForAllPlayers( recipe?.WorldId, MapMarkupSaveStore.LegacyWorldKey( worldName, worldSeed ) );
 		PlayerWorldSave.DeleteForAllPlayers( recipe?.WorldId );
