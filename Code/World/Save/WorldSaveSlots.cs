@@ -37,8 +37,9 @@ public sealed class WorldSaveSlot
 /// <summary>
 /// Save files of a world (Mark 2026-12-14): every autosave and every manual save is a snapshot of the whole world save in
 /// <c>WorldSaves/&lt;world&gt;/saves/</c>, packed like <c>world.sav</c> (<see cref="SaveArchive"/>). A snapshot holds the
-/// sections of <c>world.sav</c> (time of day, weather, wind, scatter, bases, vehicles, storage, loose things) plus the files
-/// the game writes live beside it - the voxel edit log, the pod serial counter and every player's position in this world -
+/// sections of <c>world.sav</c> (time of day, weather, wind, scatter, bases, vehicles, storage, loose things, generated loot,
+/// pods and the pod serial counter) plus the files the game writes live beside it - the voxel edit log and every player's
+/// position in this world -
 /// and a small <c>slot.json</c>. The world folder's own files stay the live save the game plays from; picking a save file
 /// on the main menu copies it over them before the world loads (<see cref="HostRestore"/>, from
 /// <see cref="WorldSessionState.HostRestorePendingSlot"/>), and "Continue" loads them as they are (a world from before save
@@ -68,6 +69,7 @@ public static class WorldSaveSlots
 	public const string MetaSection = "slot.json";
 	/// <summary>The live files beside world.sav, kept whole.</summary>
 	public const string VoxelSection = "files/" + VoxelEditLog.FileName;
+	/// <summary>The pod serial counter's own file in save files written before it moved into world.sav (loot.json): put back so the load reads it once.</summary>
 	public const string PodSerialSection = "files/" + StasisPodSerials.FileName;
 	/// <summary>One section per player: <c>players/&lt;player folder&gt;</c> = their <see cref="PlayerWorldSave"/> file for this world.</summary>
 	public const string PlayerSectionPrefix = "players/";
@@ -335,7 +337,6 @@ public static class WorldSaveSlots
 			sections.Add( new( MetaSection, Encoding.UTF8.GetBytes( JsonSerializer.Serialize( meta, WorldSaveRecipe.JsonOptions ) ) ) );
 
 			AddFileSection( sections, VoxelSection, $"{WorldSaveIO.GetWorldFolder( sanitized )}/{VoxelEditLog.FileName}" );
-			AddFileSection( sections, PodSerialSection, $"{WorldSaveIO.GetWorldFolder( sanitized )}/{StasisPodSerials.FileName}" );
 			if ( !string.IsNullOrWhiteSpace( worldId ) && FileSystem.Data.DirectoryExists( QuestSaveStore.PlayersFolder ) )
 			{
 				foreach ( var player in FileSystem.Data.FindDirectory( QuestSaveStore.PlayersFolder ) )
@@ -417,8 +418,9 @@ public static class WorldSaveSlots
 
 	/// <summary>
 	/// Host / offline, before the world loads (nothing has read its save yet): the save file's sections become the world's
-	/// live files - world.sav (its world parts), the voxel edit log and pod serial counter (deleted when the save file has
-	/// none: the world had none then) and the position file of every player it holds (players it does not hold keep theirs).
+	/// live files - world.sav (its world parts), the voxel edit log (deleted when the save file has none: the world had none
+	/// then), the old pod serial file (only a save file from before the counter moved into world.sav has one; otherwise it is
+	/// deleted, the counter is in world.sav) and the position file of every player it holds (players it does not hold keep theirs).
 	/// </summary>
 	public static bool HostRestore( string worldName, IReadOnlyDictionary<string, byte[]> sections, out string error )
 	{

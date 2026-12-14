@@ -891,7 +891,6 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 	{
 		TickCliffColumns();
 		LandPendingVoxelColumns();
-		TickUndergroundRooms();
 		TickPendingBuildGroundReleases();
 		if ( _voxelColumns.Count == 0 )
 			return;

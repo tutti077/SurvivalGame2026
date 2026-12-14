@@ -24,9 +24,15 @@ out we can record it for the future instead of you having to check on it").
   tested in a plain .NET 8 project: round trips at every size, all truncations and 4999 of 5000 bit flips refused (the one
   accepted flip decoded to identical bytes), 20000 garbage inputs never threw, 2.3 MB of save-like JSON packed 3.4x in
   10 ms. Not yet checked against the reference lz4 library or inside s&box. (2026-12-14)
+- [save] - Generated camps, POI structures and underground chests are re-stamped from the seed every session, so their
+  saved state (`WorldLootSave`) is keyed by generation (site / cell / room + layout row) and handed to the piece right after
+  the generator places it; the generator must skip its own loot roll when the save had contents (an empty list means
+  looted). A generated piece that went invalid is counted as gone, which is only right because camp and POI pieces stay for
+  the whole session and are destroyed only by `UnloadAll` (no save runs between that and the next load's `Forget`). If those
+  pieces ever unload with their chunk, the save has to tell an unload from a break. Untested in the editor yet. (2026-12-14)
 - [save] - Save files (`WorldSaveSlots.cs`) are snapshots, not a second save system: the world folder stays the live save,
   every autosave / manual save also packs world.sav's sections plus the live files the game appends outside it (voxel log,
-  pod serials, players' position files) into `saves/<name>.sav`. Loading one copies it back over the live files in
+  players' position files) into `saves/<name>.sav`. Loading one copies it back over the live files in
   `TerrainWorldManager.OnAwake` of the new scene, never on the menu click: the world being left still writes its last save
   (GameSceneLoader's autosave, then OnDestroy's world.sav and WorldPlayerSpawn's position files) and would overwrite a
   restore made earlier. The file is read into memory when it is picked, because that leaving autosave can prune it. Relies on

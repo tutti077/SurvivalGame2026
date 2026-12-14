@@ -450,7 +450,7 @@ public static class WorldSaveIO
 	}
 
 	/// <summary>
-	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, ground piles, corpse bags, tilled soil and crops, the save files (saves/), every
+	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, ground piles, corpse bags, tilled soil and crops, looted generated chests and camp / structure pieces, cleared camps, stasis pods, the save files (saves/), every
 	/// player's map markup and saved position for this world — and put the calendar back to day 1. The recipe (world.json settings),
 	/// seed and biome map stay, so the terrain itself is unchanged.
 	/// </summary>
@@ -459,6 +459,7 @@ public static class WorldSaveIO
 		var folder = GetWorldFolder( worldName );
 		DeleteFileIfExists( $"{folder}/{VoxelEditLog.FileName}" );
 		DeleteFileIfExists( $"{folder}/{StasisPodSerials.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldLootSave.LegacyRoomsFileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldScatterSave.FileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldScatterSave.LegacyRockFileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldClockSave.FileName}" );

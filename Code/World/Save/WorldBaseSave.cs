@@ -305,10 +305,10 @@ public static class WorldBaseSave
 	}
 
 	/// <summary>
-	/// The object's own storage. A vehicle's hold sits on the hull or a child of it; pieces riding the deck are children too,
+	/// The object's own storage (also a generated piece's, <see cref="WorldLootSave"/>). A vehicle's hold sits on the hull or a child of it; pieces riding the deck are children too,
 	/// so the search stops at any child that is its own build piece.
 	/// </summary>
-	static ContainerInventory ContainerOf( GameObject root )
+	internal static ContainerInventory ContainerOf( GameObject root )
 	{
 		var own = root.Components.Get<ContainerInventory>();
 		if ( own is not null && own.IsValid() )
@@ -327,7 +327,7 @@ public static class WorldBaseSave
 	}
 
 	/// <summary>Every <see cref="IWorldSaveState"/> part of the object (not of pieces riding it); null when none wrote anything.</summary>
-	static Dictionary<string, string> CopyState( GameObject root )
+	internal static Dictionary<string, string> CopyState( GameObject root )
 	{
 		var state = new Dictionary<string, string>( StringComparer.Ordinal );
 		foreach ( var part in StateParts( root ) )
@@ -335,7 +335,7 @@ public static class WorldBaseSave
 		return state.Count > 0 ? state : null;
 	}
 
-	static void LoadState( GameObject root, Dictionary<string, string> state )
+	internal static void LoadState( GameObject root, Dictionary<string, string> state )
 	{
 		if ( state is null || state.Count == 0 )
 			return;

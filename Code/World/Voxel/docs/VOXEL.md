@@ -318,8 +318,8 @@ ORIGINAL surface, so nothing about the ground itself is saved). World side: `Ter
   neighbour's column) and 12 m inside its layer, walls on the half-metre lattice. It is carved (`VoxelField.CarveBox`, a box
   signed distance written with min, like a dig) as soon as the column's field reaches 2 m under its floor - always before a
   digger gets there. The host puts the build system's `chest` piece on the floor and fills it from the layer's `loot` list
-  (the first stack is always the first entry: gold coins). A chest spawns once per session; a room a player has stood within
-  6 m of is written to `WorldSaves/<World>/underground_rooms.json` and gets no chest in later sessions.
+  (the first stack is always the first entry: gold coins). A chest spawns once per session and is part of the world save
+  (`WorldLootSave`, key `room:<room key>`): it comes back with what was left in it, and one broken up never comes back.
 - Console: `underground_info [reload]` - the layers, the rooms of the chunk under the camera, how deep its column reaches.
 - **Pipe systems** (2026-11-19, `AGENTS.md` *Pipe systems*): the buried ends of a pipe - the crushed end ~2-6 m down, the cement cube
   20 m down - are static props inside the ground, not part of the field. Nothing carves round them; a chip stops on them because

@@ -23,9 +23,12 @@ public static class PoiSpawner
 	/// <summary>
 	/// Spawn <paramref name="layoutId"/> with its origin dropped onto the ground under <paramref name="origin"/>. Returns the
 	/// pieces that stand (empty = nothing was spawned). <paramref name="seedKey"/> seeds the chest loot: the same key gives
-	/// the same contents.
+	/// the same contents. <paramref name="worldSite"/>: a generated site (<see cref="PoiSites"/>, <paramref name="seedKey"/> is
+	/// its site key): each layout row is a piece of the world save (<see cref="WorldLootSave"/>) - one broken or taken down
+	/// earlier is not placed, and one the save holds gets its saved storage (looted stays looted), parts and hit points
+	/// instead of a fresh loot roll.
 	/// </summary>
-	public static List<GameObject> TrySpawn( Scene scene, string layoutId, Vector3 origin, float yawDegrees, string seedKey )
+	public static List<GameObject> TrySpawn( Scene scene, string layoutId, Vector3 origin, float yawDegrees, string seedKey, bool worldSite = false )
 	{
 		var pieces = new List<GameObject>();
 		if ( !scene.IsValid() )
@@ -46,6 +49,10 @@ public static class PoiSpawner
 			if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) )
 				continue;
 
+			var saveKey = worldSite && !string.IsNullOrWhiteSpace( seedKey ) ? WorldLootSave.PoiKey( seedKey, i ) : null;
+			if ( saveKey is not null && WorldLootSave.IsGone( saveKey ) )
+				continue;
+
 			if ( !HostPlaceLayoutPiece( scene, piece, ground, yawDegrees, $"Layout '{layout.Id}' piece {i}", out var spawned ) )
 				continue;
 
@@ -53,7 +60,8 @@ public static class PoiSpawner
 			// drawn out to the far version's distance (PoiFarView), which hides once these stand
 			if ( spawned.Components.Get<BuildPiece>() is { } buildPiece )
 				buildPiece.WorldPoiPiece = true;
-			if ( !string.IsNullOrWhiteSpace( piece.Loot ) )
+			var fromSave = saveKey is not null && WorldLootSave.HostAdoptGenerated( saveKey, spawned );
+			if ( !fromSave && !string.IsNullOrWhiteSpace( piece.Loot ) )
 				FillLoot( spawned, layout, piece.Loot, StableHash( $"{seedKey ?? layout.Id}:{i}" ) );
 		}
 

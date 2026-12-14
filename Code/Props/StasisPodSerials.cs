@@ -1,6 +1,4 @@
 using System;
-using System.Text.Json;
-using Sandbox;
 
 namespace Survival;
 
@@ -8,75 +6,31 @@ namespace Survival;
 /// Pod serial numbers, one world-wide counter the host owns. Mark 2026-11-09: "some huge number and all players
 /// that spawn after that point get the next number in line ... somewhere in the 100k ranges, 885922 etc so then
 /// eventually we can make the players find pod #1 and it'll mean something." The first pod a world hands out is
-/// <see cref="FirstSerial"/>; the next free one persists in <c>WorldSaves/&lt;world&gt;/pod_serials.json</c>
-/// (<see cref="FileSystem.Data"/>, beside world.json) so serials keep counting across sessions.
+/// <see cref="FirstSerial"/>; the next free one is kept in the world save (<see cref="WorldLootSave"/>, loot.json in
+/// world.sav: set at the world load, written with every save) so serials keep counting across sessions. A scene without a
+/// world save counts from <see cref="FirstSerial"/> each session. Before 2026-12-14 the counter was its own file,
+/// <see cref="FileName"/>, written on every pod; a world without the loot part reads it once.
 /// </summary>
 public static class StasisPodSerials
 {
 	public const long FirstSerial = 885922;
+
+	/// <summary>The counter's old file beside world.json (read once by <see cref="WorldLootSave"/>, deleted by the scratch wipe).</summary>
 	public const string FileName = "pod_serials.json";
 
-	sealed class SerialFile
-	{
-		public long NextSerial { get; set; } = FirstSerial;
-	}
+	static long _next = FirstSerial;
 
-	/// <summary>Host: take the next serial for the world this scene plays, and advance the saved counter.</summary>
-	public static long HostNext( Scene scene )
+	/// <summary>Host: take the next serial for this world, and advance the counter.</summary>
+	public static long HostNext()
 	{
-		var worldName = ResolveWorldName( scene );
-		var path = $"{WorldSaveIO.GetWorldFolder( worldName )}/{FileName}";
-		var file = Read( path );
-		var serial = Math.Max( FirstSerial, file.NextSerial );
-		file.NextSerial = serial + 1;
-		try
-		{
-			WorldSaveIO.EnsureWorldDirectory( worldName );
-			FileSystem.Data.WriteAllText( path, JsonSerializer.Serialize( file, WorldSaveRecipe.JsonOptions ) );
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"[StasisPodSerials] could not save {path}: {e.Message} - serials restart at {FirstSerial} next session." );
-		}
-
+		var serial = Math.Max( FirstSerial, _next );
+		_next = serial + 1;
 		return serial;
 	}
 
 	/// <summary>The next serial a pod would get, without taking it.</summary>
-	public static long Peek( Scene scene )
-	{
-		var worldName = ResolveWorldName( scene );
-		var file = Read( $"{WorldSaveIO.GetWorldFolder( worldName )}/{FileName}" );
-		return Math.Max( FirstSerial, file.NextSerial );
-	}
+	public static long Peek() => Math.Max( FirstSerial, _next );
 
-	static SerialFile Read( string path )
-	{
-		try
-		{
-			if ( FileSystem.Data.FileExists( path ) )
-				return JsonSerializer.Deserialize<SerialFile>( FileSystem.Data.ReadAllText( path ), WorldSaveRecipe.JsonOptions ) ?? new SerialFile();
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"[StasisPodSerials] could not read {path}: {e.Message}" );
-		}
-
-		return new SerialFile();
-	}
-
-	/// <summary>The world folder the counter lives in: the terrain world's name, else DefaultWorld.</summary>
-	public static string ResolveWorldName( Scene scene )
-	{
-		if ( scene is { IsValid: true } )
-		{
-			foreach ( var manager in scene.GetAllComponents<TerrainWorldManager>() )
-			{
-				if ( manager is { IsValid: true } && !string.IsNullOrWhiteSpace( manager.WorldName ) )
-					return manager.WorldName.Trim();
-			}
-		}
-
-		return "DefaultWorld";
-	}
+	/// <summary>World save: the counter as saved (world load), or back to the start (the world closed).</summary>
+	internal static void HostSetNext( long next ) => _next = Math.Max( FirstSerial, next );
 }

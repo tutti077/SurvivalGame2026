@@ -12,7 +12,8 @@ namespace Survival;
 /// (<see cref="EnemyCampSites.TryPlanCell"/>: up to four seeded points against the open / flat / dry / clearing site
 /// rules) names its site, and <see cref="LayoutFor"/> picks which of the row's layouts stands there. Pure and seeded, so
 /// every chunk agrees which chunk owns a site; that chunk's population pass (host, inside Collision Range, collider up)
-/// stamps it once per session through <see cref="PoiSpawner"/>. The pieces stay for the session and go with the world
+/// stamps it once per session through <see cref="PoiSpawner"/>; what players did to it (a looted chest, a broken wall, a lit
+/// fire) is kept by the world save (<see cref="WorldLootSave"/>, keyed by the site key). The pieces stay for the session and go with the world
 /// (<see cref="ClearWorldPois"/>). Before that, from <see cref="PoiFarView.DrawMeters"/> in, <see cref="PoiFarView"/> draws a
 /// render-only far version of the same layout at the same site.
 /// </summary>
@@ -70,7 +71,7 @@ public static class PoiSites
 						continue;
 
 					var origin = TerrainWorldUnits.MetersToEngine( new Vector3( site.X, site.Y, site.HeightMeters ) );
-					var pieces = PoiSpawner.TrySpawn( chunkRoot.Scene, site.LayoutId, origin, site.YawDegrees, site.Key );
+					var pieces = PoiSpawner.TrySpawn( chunkRoot.Scene, site.LayoutId, origin, site.YawDegrees, site.Key, worldSite: true );
 					if ( pieces.Count == 0 )
 						continue;
 					Stamped[site.Key] = pieces;

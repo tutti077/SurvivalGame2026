@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Survival;
 
 /// <summary>
@@ -15,8 +13,8 @@ namespace Survival;
 /// <item><b>Loot rooms.</b> Each 64 m chunk may hold one room per layer (<see cref="Underground.TryRoom"/>, a pure function of
 /// the world seed). A room is carved into a column's field once the field reaches under its floor - always before a digger
 /// can get there - and the host puts a chest on its floor (the build system's chest piece, filled from the layer's loot).
-/// A chest is spawned once per session; a room a player has stood in is written to <c>underground_rooms.json</c> in the world
-/// save and gets no chest in later sessions (no container contents are saved anywhere yet, so "found" is the record).</item>
+/// A chest is spawned once per session and is part of the world save (<see cref="WorldLootSave.RoomKey"/>): it comes back
+/// with what was left in it (looted stays looted), and one broken up never comes back.</item>
 /// </list>
 /// </summary>
 public sealed partial class TerrainWorldManager
@@ -32,16 +30,8 @@ public sealed partial class TerrainWorldManager
 	const float UndergroundBedrockSlackMeters = 8f;
 	/// <summary>With no layers in the data (no bedrock) a column still stops growing this far under its lowest ground.</summary>
 	const float UndergroundMaxDepthMeters = 512f;
-	/// <summary>A player this close to a room's chest has found the room.</summary>
-	const float UndergroundRoomFoundMeters = 6f;
-	const string UndergroundRoomsFileName = "underground_rooms.json";
-
-	/// <summary>Rooms found in this world (keys from <see cref="UndergroundRoom.Key"/>): no chest again.</summary>
-	readonly HashSet<string> _undergroundFoundRooms = new();
-	string _undergroundRoomsWorld;
-	/// <summary>Host: the chests standing in rooms this session, by room key.</summary>
+	/// <summary>Host: the chests placed in rooms this session, by room key (one stays in the list once broken, so it is not placed again).</summary>
 	readonly Dictionary<string, GameObject> _undergroundChests = new();
-	float _undergroundRoomTimer;
 
 	int? UndergroundSeedOrNull => UndergroundEnabled && _loadSettings is not null ? _loadSettings.WorldSeed : null;
 
@@ -131,53 +121,16 @@ public sealed partial class TerrainWorldManager
 		return dirty;
 	}
 
-	void EnsureUndergroundRoomsLoaded()
-	{
-		if ( _undergroundRoomsWorld == WorldName )
-			return;
-		_undergroundRoomsWorld = WorldName;
-		_undergroundFoundRooms.Clear();
-		var path = $"{WorldSaveIO.GetWorldFolder( WorldName )}/{UndergroundRoomsFileName}";
-		try
-		{
-			if ( FileSystem.Data.FileExists( path ) && JsonSerializer.Deserialize<UndergroundRoomsFile>( FileSystem.Data.ReadAllText( path ) ) is { Found: { } found } )
-				_undergroundFoundRooms.UnionWith( found );
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"[Underground] could not read {path}: {e.Message}" );
-		}
-	}
-
-	void SaveUndergroundRooms()
-	{
-		var path = $"{WorldSaveIO.GetWorldFolder( WorldName )}/{UndergroundRoomsFileName}";
-		try
-		{
-			WorldSaveIO.EnsureWorldDirectory( WorldName );
-			FileSystem.Data.WriteAllText( path, JsonSerializer.Serialize( new UndergroundRoomsFile { Found = _undergroundFoundRooms.ToList() } ) );
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"[Underground] could not write {path}: {e.Message}" );
-		}
-	}
-
-	sealed class UndergroundRoomsFile
-	{
-		public List<string> Found { get; set; } = new();
-	}
-
-	/// <summary>Host: a chest on the floor of every carved room of this column that has none this session and was not found in an earlier one.</summary>
+	/// <summary>Host: a chest on the floor of every carved room of this column that had none yet this session and whose chest was not broken in an earlier one.</summary>
 	void HostSpawnRoomChests( VoxelColumn column )
 	{
 		if ( column.Rooms.Count == 0 || !IsWorldAuthority() )
 			return;
-		EnsureUndergroundRoomsLoaded();
 		foreach ( var carved in column.Rooms )
 		{
 			var room = carved.Room;
-			if ( _undergroundFoundRooms.Contains( room.Key ) || (_undergroundChests.TryGetValue( room.Key, out var standing ) && standing.IsValid()) )
+			var saveKey = WorldLootSave.RoomKey( room.Key );
+			if ( _undergroundChests.ContainsKey( room.Key ) || WorldLootSave.IsGone( saveKey ) )
 				continue;
 			var rotation = Rotation.FromYaw( (room.Seed & 3) * 90f );
 			var position = TerrainWorldUnits.MetersToEngine( new Vector3( room.CenterXy.x, room.CenterXy.y, carved.FloorZ ) );
@@ -190,6 +143,8 @@ public sealed partial class TerrainWorldManager
 			chest.Name = $"underground_chest_{room.Key}";
 			chest.Flags |= GameObjectFlags.NotSaved;
 			_undergroundChests[room.Key] = chest;
+			if ( WorldLootSave.HostAdoptGenerated( saveKey, chest ) )
+				continue;   // what was left in it when the world was saved
 			var container = chest.Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
 			if ( container is null )
 				continue;
@@ -198,47 +153,6 @@ public sealed partial class TerrainWorldManager
 			if ( VoxelLogEdits )
 				Log.Info( $"[Underground] room {room.Key} (layer {room.Layer}, {room.SizeMeters.x:0.#}×{room.SizeMeters.y:0.#}×{room.SizeMeters.z:0.#} m) floor {carved.FloorZ:0.#} m at {room.CenterXy.x:0.#},{room.CenterXy.y:0.#}: chest placed" );
 		}
-	}
-
-	/// <summary>Host, once a second: a room whose chest a player stands beside is found - written to the world save, no chest in later sessions.</summary>
-	void TickUndergroundRooms()
-	{
-		if ( _undergroundChests.Count == 0 )
-			return;
-		_undergroundRoomTimer -= Time.Delta;
-		if ( _undergroundRoomTimer > 0f )
-			return;
-		_undergroundRoomTimer = 1f;
-		if ( !IsWorldAuthority() )
-			return;
-		var reach = TerrainWorldUnits.MetersToEngine( UndergroundRoomFoundMeters );
-		List<string> gone = null;
-		var changed = false;
-		foreach ( var (key, chest) in _undergroundChests )
-		{
-			if ( !chest.IsValid() )
-			{
-				(gone ??= new()).Add( key );   // broken up or removed: found
-				changed |= _undergroundFoundRooms.Add( key );
-				continue;
-			}
-			if ( _undergroundFoundRooms.Contains( key ) )
-				continue;
-			foreach ( var pawn in Scene.GetAllComponents<PlayerTerraform>() )
-			{
-				if ( (pawn.WorldPosition - chest.WorldPosition).Length > reach )
-					continue;
-				changed |= _undergroundFoundRooms.Add( key );
-				break;
-			}
-		}
-		if ( gone is not null )
-		{
-			foreach ( var key in gone )
-				_undergroundChests.Remove( key );
-		}
-		if ( changed )
-			SaveUndergroundRooms();
 	}
 
 	/// <summary>The world is unloading: this session's room chests go with it.</summary>
@@ -250,7 +164,6 @@ public sealed partial class TerrainWorldManager
 				chest.Destroy();
 		}
 		_undergroundChests.Clear();
-		_undergroundRoomsWorld = null;
 	}
 
 	public UndergroundPoint UndergroundAt( Vector3 pointEngine )
@@ -273,7 +186,7 @@ public sealed partial class TerrainWorldManager
 		return Underground.InBiome( Underground.Sample( seed, m.x, m.y, m.z, groundZ - m.z ), weights );
 	}
 
-	/// <summary>Usage: <c>underground_info</c> — the layers, the column under the camera (depth, rooms carved) and the rooms found in this world; <c>underground_info reload</c> re-reads data/underground.json first.</summary>
+	/// <summary>Usage: <c>underground_info</c> — the layers, the column under the camera (depth, rooms carved, room chests broken in this world) and the chests standing; <c>underground_info reload</c> re-reads data/underground.json first.</summary>
 	[ConCmd( "underground_info" )]
 	public static void ConCmdUndergroundInfo( string arg = "" )
 	{
@@ -288,7 +201,6 @@ public sealed partial class TerrainWorldManager
 		var world = Sandbox.Game.ActiveScene?.GetAllComponents<TerrainWorldManager>().FirstOrDefault();
 		if ( world is null || !world.VoxelReady || !world.TryGetStreamTransform( out var streamEngine, out _ ) )
 			return;
-		world.EnsureUndergroundRoomsLoaded();
 		var p = TerrainWorldUnits.EngineToMeters( streamEngine );
 		var coord = world.VoxelCoordAt( p.x, p.y );
 		var cs = world.VoxelChunkSize;
@@ -297,11 +209,11 @@ public sealed partial class TerrainWorldManager
 		for ( var layer = 0; layer < Underground.Layers.Count; layer++ )
 		{
 			if ( Underground.TryRoom( world._loadSettings.WorldSeed, coord.X, coord.Y, layer, minX, minY, cs, out var room ) )
-				Log.Info( $"[Underground] chunk {coord} layer {layer}: room {room.Key} at {room.CenterXy.x:0.#},{room.CenterXy.y:0.#}, floor {room.FloorDepthMeters:0} m under the surface, {room.SizeMeters.x:0.#}×{room.SizeMeters.y:0.#}×{room.SizeMeters.z:0.#} m{(world._undergroundFoundRooms.Contains( room.Key ) ? " (found)" : "")}" );
+				Log.Info( $"[Underground] chunk {coord} layer {layer}: room {room.Key} at {room.CenterXy.x:0.#},{room.CenterXy.y:0.#}, floor {room.FloorDepthMeters:0} m under the surface, {room.SizeMeters.x:0.#}×{room.SizeMeters.y:0.#}×{room.SizeMeters.z:0.#} m{(WorldLootSave.IsGone( WorldLootSave.RoomKey( room.Key ) ) ? " (chest broken)" : "")}" );
 			else
 				Log.Info( $"[Underground] chunk {coord} layer {layer}: no room" );
 		}
 		if ( world._voxelColumns.TryGetValue( coord, out var column ) )
-			Log.Info( $"[Underground] column {coord}: floor {column.Set.Field.OriginMeters.z:0.#} m ({column.MinGroundZ - column.Set.Field.OriginMeters.z:0.#} m under its lowest ground), {column.Rooms.Count} rooms carved, {world._undergroundChests.Count} chests standing, {world._undergroundFoundRooms.Count} rooms found in this world" );
+			Log.Info( $"[Underground] column {coord}: floor {column.Set.Field.OriginMeters.z:0.#} m ({column.MinGroundZ - column.Set.Field.OriginMeters.z:0.#} m under its lowest ground), {column.Rooms.Count} rooms carved, {world._undergroundChests.Values.Count( c => c.IsValid() )} chests standing in this world" );
 	}
 }
