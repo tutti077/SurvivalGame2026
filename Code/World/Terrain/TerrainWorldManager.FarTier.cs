@@ -431,7 +431,7 @@ public sealed partial class TerrainWorldManager
 				{
 					for ( var ix = 0; ix < perSide; ix++ )
 					{
-						if ( !_loaded.ContainsKey( new TerrainChunkCoord( near0.X + ix, near0.Y + iy ) ) )
+						if ( !IsNearChunkDrawn( new TerrainChunkCoord( near0.X + ix, near0.Y + iy ) ) )   // ground held only for another player does not draw
 						{
 							covered = false;
 							break;

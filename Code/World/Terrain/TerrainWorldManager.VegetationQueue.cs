@@ -84,12 +84,13 @@ public sealed partial class TerrainWorldManager
 		var chunkSize = Math.Max( 32f, ChunkSizeMeters );
 		var worldRadius = BuildGenerationSettings().TotalWorldRadiusMeters;
 
-		// Nearest chunk first: the trees around the player land before the ones at the edge of the ring.
+		// Nearest chunk first: the trees around the player land before the ones at the edge of the ring. Another player's
+		// ground counts by its distance to them (AuthorityDistance), so it is not left behind the host's far ring.
 		if ( _spawnPending.Count > 1 )
 		{
 			_spawnPending.Sort( ( a, b ) =>
-				ChunkDistanceMeters( a.Coord, streamPos, worldRadius, chunkSize )
-					.CompareTo( ChunkDistanceMeters( b.Coord, streamPos, worldRadius, chunkSize ) ) );
+				AuthorityDistance( a.Coord, ChunkDistanceMeters( a.Coord, streamPos, worldRadius, chunkSize ) )
+					.CompareTo( AuthorityDistance( b.Coord, ChunkDistanceMeters( b.Coord, streamPos, worldRadius, chunkSize ) ) ) );
 		}
 
 		var budgetMs = Math.Clamp( VegetationSpawnBudgetMs, 0.5f, 8f );
@@ -119,12 +120,16 @@ public sealed partial class TerrainWorldManager
 				if ( instance is not null && instance.IsValid() )
 				{
 					if ( plan.Sapling )
+					{
 						entry.Saplings.Add( new SaplingState { Go = instance, PosMeters = TerrainWorldUnits.EngineToMeters( instance.WorldPosition ), Renderers = instance.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).ToArray() } );
+						entry.SaplingsLive = false;   // spawned off: the visibility tick makes it live on another player's ground
+					}
 					else if ( IsPickupPlan( plan ) )
 					{
 						// hidden until the visibility tick finds the camera within Pickup Visible Range (m), then it fades in
 						instance.Enabled = false;
 						entry.Pickups.Add( new SaplingState { Go = instance, PosMeters = TerrainWorldUnits.EngineToMeters( instance.WorldPosition ), Renderers = instance.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).ToArray() } );
+						entry.PickupsLive = false;
 					}
 					else if ( plan.Kind != "tree" )
 						BeginSmallFadeIn( instance );   // boulders, spires, beehives: no LODs, so they may fade in (Mark 2026-10-20)

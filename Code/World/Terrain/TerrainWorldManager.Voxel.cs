@@ -622,6 +622,8 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		var root = new GameObject( true, $"VoxelColumn {entry.Coord}" );
 		root.Flags |= GameObjectFlags.NotSaved;
 		root.Parent = GameObject;
+		if ( entry.GroundOnly )
+			root.Tags.Add( GroundOnlyTag );   // dug ground held only for another player: not drawn for the host (RemoteGround.cs)
 		var samples = seed.Samples;
 		var weights = seed.Weights;
 		var splats = seed.Splats;
@@ -723,8 +725,9 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		var stream = TerrainWorldUnits.EngineToMeters( streamEngine );
 		var cs = VoxelChunkSize;
 		var radius = _loadSettings.TotalWorldRadiusMeters;
+		// The nearer of the host and another player whose ground this is: a cliff ledge they build on exists on the host too.
 		float Distance( TerrainChunkCoord c )
-			=> new Vector2( -radius + ((c.X + 0.5f) * cs) - stream.x, -radius + ((c.Y + 0.5f) * cs) - stream.y ).Length;
+			=> AuthorityDistance( c, new Vector2( -radius + ((c.X + 0.5f) * cs) - stream.x, -radius + ((c.Y + 0.5f) * cs) - stream.y ).Length );
 
 		_cliffWanted.Clear();
 		foreach ( var (coord, entry) in _loaded )
