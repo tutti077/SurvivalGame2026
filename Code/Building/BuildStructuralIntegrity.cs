@@ -690,8 +690,11 @@ public static class BuildStructuralIntegrity
 		}
 	}
 
-	/// <summary>Destroy one collapsed piece with the bookkeeping every removal needs.</summary>
-	public static void HostDestroyCollapsed( Scene scene, BuildPiece piece )
+	/// <summary>
+	/// Destroy one collapsed piece with the bookkeeping every removal needs. <paramref name="rebakeNav"/> false: the caller
+	/// removes a whole group (an arena layout) and rebakes the nav for all of it at once (<see cref="BuildNavMeshSync.OnStructureGroupChanged"/>).
+	/// </summary>
+	public static void HostDestroyCollapsed( Scene scene, BuildPiece piece, bool rebakeNav = true )
 	{
 		if ( piece is null || !piece.IsValid() )
 			return;
@@ -699,7 +702,7 @@ public static class BuildStructuralIntegrity
 		var bounds = piece.GameObject.GetBounds();
 		piece.GameObject.Destroy();
 		GroundedCache.Remove( piece );
-		if ( scene.IsValid() )
+		if ( scene.IsValid() && rebakeNav )
 			BuildNavMeshSync.OnBuildPieceBoundsChanged( scene, bounds );
 
 		BuildSnapPlacement.InvalidatePieceCache();

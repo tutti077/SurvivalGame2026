@@ -246,6 +246,8 @@ public static class BuildNavMeshSync
 	const double LiveNavPawnWaitSeconds = 15d;
 	static readonly Dictionary<Scene, bool> _streamedScene = new();
 	static double _fullRegenStartedAt = -1d;
+	/// <summary>What <see cref="TickFullRegenTiming"/> reports: a tile rebake used to log as "full regenerate finished".</summary>
+	static string _regenKind = "full regenerate";
 
 	/// <summary>
 	/// Drop scenes that have ended from the static per-scene tables. They used to be kept forever: every play session
@@ -260,6 +262,8 @@ public static class BuildNavMeshSync
 			_streamedScene.Remove( dead );
 		foreach ( var dead in _pendingLocalBakes.Keys.Where( s => s is null || !s.IsValid() ).ToList() )
 			_pendingLocalBakes.Remove( dead );
+		foreach ( var dead in _pendingGroupBakes.Keys.Where( s => s is null || !s.IsValid() ).ToList() )
+			_pendingGroupBakes.Remove( dead );
 		if ( _tileVerifyScene is not null && !_tileVerifyScene.IsValid() )
 			_tileVerifyScene = null;
 		if ( _bakeTickScene is not null && !_bakeTickScene.IsValid() )
@@ -321,6 +325,7 @@ public static class BuildNavMeshSync
 		var unload = unloadBounds ?? bounds;
 		MarkSolidCollidersStaticInBounds( scene, unload );
 		_fullRegenStartedAt = Time.NowDouble;
+		_regenKind = "full regenerate";
 		Log.Info( $"[BuildNav] regenerate from physics ({why}) — dropping tiles around {unload.Center} size {unload.Size}" );
 		navMesh.UnloadTiles( unload );
 		navMesh.Generate( physics );
@@ -370,7 +375,7 @@ public static class BuildNavMeshSync
 		if ( navMesh is not null && navMesh.IsGenerating )
 			return;
 
-		Log.Info( $"[BuildNav] full regenerate finished in {Time.NowDouble - _fullRegenStartedAt:0.00}s" );
+		Log.Info( $"[BuildNav] {_regenKind} finished in {Time.NowDouble - _fullRegenStartedAt:0.00}s" );
 		_fullRegenStartedAt = -1d;
 		NotifyEnemiesNavUpdated( scene );
 	}
@@ -667,6 +672,7 @@ public static class BuildNavMeshSync
 
 		TickDeferredRemovalBakes( scene );
 		TickDugGroundBake( scene );
+		TickGroupBakes( scene );
 
 		if ( !_pendingLocalBakes.TryGetValue( scene, out var pending ) )
 			return;
@@ -691,7 +697,17 @@ public static class BuildNavMeshSync
 			}
 
 			// One regenerate at a time — a request that lands mid-generate simply waits its turn.
-			var local = ClampBakeBounds( pending.Bounds );
+			// Only the part inside the nav XY bounds: no nav generates outside them, so baking there gave an empty area, the
+			// tile verify read that as a broken rebake and switched the session to full regenerates (the hub arena, 3 km
+			// under the map and past the nav bubble: ~0.55 s on every layout stamp and clear).
+			if ( !TryClipToNavXY( navMesh, ClampBakeBounds( pending.Bounds ), out var local ) )
+			{
+				_pendingLocalBakes.Remove( scene );
+				LogOutsideNav( navMesh, $"structure change around {pending.Bounds.Center}" );
+				NotifyEnemiesNavUpdated( scene );
+				return;
+			}
+
 			EnsureNavBoundsCover( navMesh, local );
 			switch ( RebakeMode )
 			{
@@ -700,6 +716,7 @@ public static class BuildNavMeshSync
 						return;
 					MarkSolidCollidersStaticInBounds( scene, local );
 					_fullRegenStartedAt = Time.NowDouble;
+					_regenKind = "tile regenerate";
 					Log.Info( $"[BuildNav] tile regenerate (unload + GenerateTiles) around {local.Center} size {local.Size}" );
 					navMesh.UnloadTiles( local );
 					navMesh.GenerateTiles( physics, local );
@@ -711,6 +728,7 @@ public static class BuildNavMeshSync
 				case StructureRebakeMode.Request:
 					MarkSolidCollidersStaticInBounds( scene, local );
 					_fullRegenStartedAt = Time.NowDouble;
+					_regenKind = "tile request";
 					Log.Info( $"[BuildNav] tile request (unload + RequestTilesGeneration) around {local.Center} size {local.Size}" );
 					navMesh.UnloadTiles( local );
 					navMesh.RequestTilesGeneration( local );
@@ -727,7 +745,12 @@ public static class BuildNavMeshSync
 		}
 
 		_pendingLocalBakes.Remove( scene );
-		var bounds = ClampBakeBounds( pending.Bounds );
+		if ( !TryClipToNavXY( navMesh, ClampBakeBounds( pending.Bounds ), out var bounds ) )
+		{
+			LogOutsideNav( navMesh, $"rebake around {pending.Bounds.Center}" );
+			return;
+		}
+
 		RememberRecentBake( bounds );
 		MarkSolidCollidersStaticInBounds( scene, bounds );
 		EnsureNavBoundsCover( navMesh, bounds );
@@ -749,7 +772,8 @@ public static class BuildNavMeshSync
 	/// <summary>
 	/// Raise the nav ceiling so tiles regenerated around a tall structure include it. Only the
 	/// vertical extent grows: the tile grid is laid out from the XY bounds, and moving those would
-	/// orphan every existing tile. Structures outside the XY bounds are logged, not fixed here.
+	/// orphan every existing tile. Structure bakes are clipped to the XY bounds before they get here (<see cref="TryClipToNavXY"/>);
+	/// the warning below is left for the dug-ground bake.
 	/// </summary>
 	static void EnsureNavBoundsCover( NavMesh navMesh, BBox bake )
 	{
@@ -809,6 +833,9 @@ public static class BuildNavMeshSync
 		if ( IsNavGenerating( scene ) )
 			return true;
 
+		if ( _pendingGroupBakes.ContainsKey( scene ) )
+			return true;
+
 		return _pendingLocalBakes.TryGetValue( scene, out var pending ) && pending.Structural;
 	}
 
@@ -826,6 +853,7 @@ public static class BuildNavMeshSync
 		var bounds = new BBox( center - new Vector3( halfExtent ), center + new Vector3( halfExtent ) );
 		MarkSolidCollidersStaticInBounds( scene, bounds );
 		_fullRegenStartedAt = Time.NowDouble;
+		_regenKind = "local tile regenerate";
 		Log.Info( $"[BuildNav] local tile regenerate (unload + GenerateTiles) around {center} ±{halfExtent:0}" );
 		navMesh.UnloadTiles( bounds );
 		navMesh.GenerateTiles( physics, bounds );
@@ -1000,6 +1028,198 @@ public static class BuildNavMeshSync
 			FirstRequestedAt = now,
 			Structural = structural
 		};
+	}
+
+	/// <summary>
+	/// <paramref name="bake"/> cut down to the nav mesh's XY bounds (Z untouched). False when it lies wholly outside them: no nav
+	/// generates there, so there is nothing to rebake. Only fixed (<see cref="NavMesh.CustomBounds"/>) bounds clip: a hand-built
+	/// scene's bubble (<see cref="EnsureLiveNavOnce"/>) or bounds <see cref="EnsureNavBoundsCover"/> already pinned. Engine-computed
+	/// bounds (a streamed world that never pinned them) and bounds not set up yet leave the bake as it is, as before.
+	/// </summary>
+	static bool TryClipToNavXY( NavMesh navMesh, BBox bake, out BBox clipped )
+	{
+		clipped = bake;
+		var nav = navMesh.Bounds;
+		if ( !navMesh.CustomBounds || nav.Size.LengthSquared < 1f )
+			return true;
+
+		var minX = Math.Max( bake.Mins.x, nav.Mins.x );
+		var minY = Math.Max( bake.Mins.y, nav.Mins.y );
+		var maxX = Math.Min( bake.Maxs.x, nav.Maxs.x );
+		var maxY = Math.Min( bake.Maxs.y, nav.Maxs.y );
+		if ( minX >= maxX || minY >= maxY )
+			return false;
+
+		clipped = new BBox( new Vector3( minX, minY, bake.Mins.z ), new Vector3( maxX, maxY, bake.Maxs.z ) );
+		return true;
+	}
+
+	static void LogOutsideNav( NavMesh navMesh, string what ) =>
+		Log.Info( $"[BuildNav] {what} lies outside the nav XY bounds {navMesh.Bounds.Mins}..{navMesh.Bounds.Maxs} — no nav there, nothing to rebake" );
+
+	// ── Group bakes ─────────────────────────────────────────────────────────────────────────────────
+
+	/// <summary>A group of pieces placed or removed together (an arena layout): its own areas, baked in one tick.</summary>
+	sealed class PendingGroupBake
+	{
+		public readonly List<BBox> Areas = new();
+		public readonly List<string> What = new();
+		public double ExecuteAt;
+	}
+
+	static readonly Dictionary<Scene, PendingGroupBake> _pendingGroupBakes = new();
+	/// <summary>A removal's destroys land at the end of its frame — the group bake runs a few frames later.</summary>
+	const double GroupBakeDelaySeconds = 0.15;
+
+	/// <summary>
+	/// Host: a whole group of build pieces went in or came out at once (an <see cref="ArenaLayoutStamper"/> layout stood up or
+	/// cleared) — instead of one bake per piece. Each piece box is padded like a single placement and overlapping boxes merge,
+	/// so the tiles rebuilt are exactly those under the pieces (a layout spread over 100 m is never one giant box, and never
+	/// cut down to <see cref="MaxLocalBakeHalfExtent"/> either, which dropped the outer pieces of a coalesced bake). Areas
+	/// outside the nav XY bounds are skipped. Runs in the mode the session uses (<see cref="RebakeMode"/>; a group in
+	/// <c>nav_mode full</c> is one full regenerate). <paramref name="what"/> names the group in the log.
+	/// </summary>
+	public static void OnStructureGroupChanged( Scene scene, IReadOnlyList<BBox> pieceBounds, string what )
+	{
+		if ( !scene.IsValid() || !IsNavAuthority() || pieceBounds is null || pieceBounds.Count == 0 )
+			return;
+
+		EnsureBuildTraversalSettings( scene );
+		if ( !_pendingGroupBakes.TryGetValue( scene, out var group ) )
+		{
+			group = new PendingGroupBake();
+			_pendingGroupBakes[scene] = group;
+		}
+
+		foreach ( var bounds in pieceBounds )
+		{
+			if ( bounds.Size.LengthSquared >= 1f )
+				MergeArea( group.Areas, BuildPieceNavPolicy.ExpandForLocalBake( bounds ) );
+		}
+
+		group.What.Add( what );
+		group.ExecuteAt = Time.NowDouble + GroupBakeDelaySeconds;
+		NotifyEnemiesStructureChanged( scene );
+	}
+
+	/// <summary>Add <paramref name="area"/> to <paramref name="areas"/>, merging it with every area it overlaps (and those with each other).</summary>
+	static void MergeArea( List<BBox> areas, BBox area )
+	{
+		var merged = true;
+		while ( merged )
+		{
+			merged = false;
+			for ( var i = 0; i < areas.Count; i++ )
+			{
+				if ( !BoundsOverlap( areas[i], area ) )
+					continue;
+
+				area = UnionBounds( areas[i], area );
+				areas.RemoveAt( i );
+				merged = true;
+				break;
+			}
+		}
+
+		areas.Add( area );
+	}
+
+	/// <summary>The XY of <paramref name="bounds"/> as a full-height column (as <see cref="ClampBakeBounds"/>, without its XY cap).</summary>
+	static BBox ToBakeColumn( BBox bounds )
+	{
+		var center = (bounds.Mins + bounds.Maxs) * 0.5f;
+		var half = (bounds.Maxs - bounds.Mins) * 0.5f;
+		half = half.WithZ( Math.Max( half.z, MaxLocalBakeHalfExtent ) );
+		return new BBox( center - half, center + half );
+	}
+
+	/// <summary>Executes a pending group bake once its deadline passes and no generate is running. Ticked from <see cref="TickPendingLocalBakes"/>.</summary>
+	static void TickGroupBakes( Scene scene )
+	{
+		if ( !_pendingGroupBakes.TryGetValue( scene, out var group ) || Time.NowDouble < group.ExecuteAt )
+			return;
+
+		var navMesh = scene.NavMesh;
+		if ( navMesh is null || !navMesh.IsEnabled )
+		{
+			_pendingGroupBakes.Remove( scene );
+			return;
+		}
+
+		if ( navMesh.IsGenerating )
+			return;
+
+		_pendingGroupBakes.Remove( scene );
+		var what = string.Join( " + ", group.What );
+		var areas = new List<BBox>( group.Areas.Count );
+		var outside = 0;
+		foreach ( var area in group.Areas )
+		{
+			if ( TryClipToNavXY( navMesh, ToBakeColumn( area ), out var clipped ) )
+				areas.Add( clipped );
+			else
+				outside++;
+		}
+
+		if ( areas.Count == 0 )
+		{
+			LogOutsideNav( navMesh, $"{what}: all {outside} area(s)" );
+			NotifyEnemiesNavUpdated( scene );
+			return;
+		}
+
+		var union = areas[0];
+		for ( var i = 1; i < areas.Count; i++ )
+			union = UnionBounds( union, areas[i] );
+
+		MarkSolidCollidersStaticInBounds( scene, union );
+		EnsureNavBoundsCover( navMesh, union );
+
+		var physics = scene.PhysicsWorld;
+		var skipped = outside > 0 ? $"; {outside} area(s) outside the nav XY bounds skipped" : "";
+		if ( physics is not null && !IsStreamedScene( scene ) && RebakeMode == StructureRebakeMode.Full )
+		{
+			// nav_mode full (by hand, or after a failed tile verify): one regenerate for the whole group, never one per piece.
+			Log.Info( $"[BuildNav] {what}: {areas.Count} area(s) in one full regenerate (nav_mode full){skipped}" );
+			RegenerateFullFromPhysics( scene, navMesh, physics, what, unloadBounds: union );
+			return;
+		}
+
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		string how;
+		if ( physics is not null && !IsStreamedScene( scene ) )
+		{
+			var request = RebakeMode == StructureRebakeMode.Request;
+			how = request ? "unload + RequestTilesGeneration" : "unload + GenerateTiles";
+			foreach ( var area in areas )
+			{
+				navMesh.UnloadTiles( area );
+				if ( request )
+					navMesh.RequestTilesGeneration( area );
+				else
+					navMesh.GenerateTiles( physics, area );
+			}
+
+			_tileVerifyBounds = union;
+			_tileVerifyScene = scene;
+			_tileVerifyAt = Time.NowDouble + TileVerifyDelaySeconds;
+		}
+		else
+		{
+			var incremental = StreamedChunksUseRequest || physics is null;
+			how = incremental ? "RequestTilesGeneration" : "GenerateTiles";
+			foreach ( var area in areas )
+			{
+				RememberRecentBake( area );
+				if ( incremental )
+					navMesh.RequestTilesGeneration( area );
+				else
+					navMesh.GenerateTiles( physics, area );
+			}
+		}
+
+		Log.Info( $"[BuildNav] {what}: tiles under {areas.Count} area(s) rebuilt ({how}) in {watch.Elapsed.TotalMilliseconds:0.0} ms{skipped}" );
+		NotifyEnemiesNavUpdated( scene );
 	}
 
 	static BBox ClampBakeBounds( BBox bounds )
