@@ -54,6 +54,78 @@ GameMainMenu
 		gap: 14px;
 	}
 
+	// Load page: the saves on the left, the selected save's files + autosave settings on the right
+	.card.wide
+	{
+		width: 72%;
+		max-width: 1180px;
+	}
+
+	.load-columns
+	{
+		flex-direction: row;
+		gap: 18px;
+	}
+
+	.load-column
+	{
+		flex: 1;
+		flex-direction: column;
+		gap: 8px;
+		min-width: 0;
+	}
+
+	// Fixed height so selecting a save with more or fewer files never moves the buttons below
+	.slot-list
+	{
+		flex-direction: column;
+		gap: 6px;
+		height: 30vh;
+		overflow: scroll;
+	}
+
+	.slot-row
+	{
+		padding: 10px 14px;
+		flex-direction: column;
+		gap: 2px;
+		flex-shrink: 0;
+	}
+
+	.setting-row
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.setting-label
+	{
+		flex-grow: 1;
+	}
+
+	.setting-value
+	{
+		width: 170px;
+		justify-content: center;
+		text-align: center;
+	}
+
+	.menu-button.step
+	{
+		width: 52px;
+		height: 52px;
+		padding: 0;
+		justify-content: center;
+		align-items: center;
+	}
+
+	.hint-left
+	{
+		width: 100%;
+		white-space: normal;
+	}
+
 	.title
 	{
 		width: 100%;
@@ -107,6 +179,7 @@ GameMainMenu
 		padding: 12px 14px;
 		flex-direction: column;
 		gap: 3px;
+		flex-shrink: 0;
 	}
 
 	.save-name

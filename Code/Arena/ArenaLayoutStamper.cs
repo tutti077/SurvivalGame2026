@@ -14,12 +14,15 @@ namespace Survival;
 /// <item>The pieces stand on the arena floor (a static collider), so the structural solve grounds them; layouts are listed
 /// bottom-up and stay well inside the wood budget (16 straight up), so nothing collapses. No decay system exists.</item>
 /// <item>A few pieces a frame (<see cref="PiecesPerFrame"/>), so a 70-piece layout never lands as one hitch.</item>
+/// <item>Nav: no piece queues its own bake. Once the whole layout stands, and once it is cleared, the layout's piece boxes go to
+/// <see cref="BuildNavMeshSync.OnStructureGroupChanged"/> as one batch: only the tiles under the pieces are rebuilt, and nothing at
+/// all where the nav mesh does not reach (a hand-built scene's nav bubble ends long before the hub, 3 km under the map).</item>
 /// <item>A piece whose footprint comes within <see cref="ArenaLayoutCatalog.SpawnClearanceMeters"/> of a team or cameraman
 /// spawn is skipped (logged), whatever the JSON says.</item>
 /// <item>Pieces carry <see cref="PieceTag"/>; <see cref="BuildAuthority.TryDestroyBuildPiece"/> refuses those, so a hammer
 /// cannot take arena cover down.</item>
 /// <item>Removal destroys every piece with the bookkeeping a collapse uses (<see cref="BuildStructuralIntegrity.HostDestroyCollapsed"/>:
-/// network destroy, grounded cache, nav, snap cache) and, one frame later when the destroys have landed, re-solves the
+/// network destroy, grounded cache, snap cache; nav as one batch, above) and, one frame later when the destroys have landed, re-solves the
 /// layout's bounds once, so anything a player built against the cover falls instead of floating.</item>
 /// </list>
 /// </summary>
@@ -109,15 +112,25 @@ public sealed class ArenaLayoutStamper
 				continue;
 			}
 
-			if ( !PoiSpawner.HostPlaceLayoutPiece( scene, row, _floor, _yaw, $"Arena layout '{_layoutId}' piece {index}", out var spawned ) )
+			if ( !PoiSpawner.HostPlaceLayoutPiece( scene, row, _floor, _yaw, $"Arena layout '{_layoutId}' piece {index}", out var spawned, rebakeNav: false ) )
 				continue;
 
 			spawned.Tags.Add( PieceTag );
 			_pieces.Add( spawned );
 		}
 
-		if ( !IsPlacing )
-			Log.Info( $"[Arena] Layout '{_layoutId}' stands: {_pieces.Count}/{_pending.Count} pieces." );
+		if ( IsPlacing )
+			return;
+
+		Log.Info( $"[Arena] Layout '{_layoutId}' stands: {_pieces.Count}/{_pending.Count} pieces." );
+		var standing = new List<BBox>( _pieces.Count );
+		foreach ( var go in _pieces )
+		{
+			if ( go is not null && go.IsValid() )
+				standing.Add( go.GetBounds() );
+		}
+
+		BuildNavMeshSync.OnStructureGroupChanged( scene, standing, $"arena layout '{_layoutId}' stood up" );
 	}
 
 	/// <summary>Host: take the layout down (match over, voided, or the session going away). Safe when nothing stands.</summary>
@@ -131,6 +144,7 @@ public sealed class ArenaLayoutStamper
 
 		var bounds = default( BBox );
 		var any = false;
+		var removedBounds = new List<BBox>( _pieces.Count );
 		foreach ( var go in _pieces )
 		{
 			if ( go is null || !go.IsValid() )
@@ -139,9 +153,10 @@ public sealed class ArenaLayoutStamper
 			var pieceBounds = go.GetBounds();
 			bounds = any ? bounds.AddBBox( pieceBounds ) : pieceBounds;
 			any = true;
+			removedBounds.Add( pieceBounds );
 			var piece = go.Components.Get<BuildPiece>();
 			if ( piece is not null && scene.IsValid() )
-				BuildStructuralIntegrity.HostDestroyCollapsed( scene, piece );
+				BuildStructuralIntegrity.HostDestroyCollapsed( scene, piece, rebakeNav: false );
 			else
 				go.Destroy();
 		}
@@ -150,6 +165,9 @@ public sealed class ArenaLayoutStamper
 		_pieces.Clear();
 		if ( !any )
 			return;
+
+		if ( scene.IsValid() )
+			BuildNavMeshSync.OnStructureGroupChanged( scene, removedBounds, $"arena layout '{_layoutId}' cleared" );
 
 		_resolvePending = true;
 		_resolveBounds = bounds;

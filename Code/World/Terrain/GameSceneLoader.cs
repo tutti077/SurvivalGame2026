@@ -28,8 +28,9 @@ public static class GameSceneLoader
 			return false;
 		}
 
-		// Leaving a world (quit to menu, another save): the host saves it while every part is still running
-		WorldSave.HostSaveNow( $"leaving for {scenePath}" );
+		// Leaving a world (quit to menu, another save): the host saves it while every part is still running, as an autosave
+		// file too (Mark 2026-12-14: quitting writes an autosave). Nothing happens when no world is loaded (the main menu).
+		WorldSave.HostSaveNow( $"leaving for {scenePath}", WorldSaveKind.Autosave );
 		return Sandbox.Game.ChangeScene( options );
 	}
 }

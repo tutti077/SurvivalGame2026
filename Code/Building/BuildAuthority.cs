@@ -67,8 +67,10 @@ public static class BuildAuthority
 	/// no durability: this is the shared tail of hammer placement and world-authored structures
 	/// (enemy camps). Returns false when the piece could not be spawned at all; returns true with an
 	/// invalid <paramref name="spawned"/> when the structural solver collapsed it immediately.
+	/// <paramref name="rebakeNav"/> false: the caller places a whole group (an arena layout) and rebakes the nav for all of it at
+	/// once afterwards (<see cref="BuildNavMeshSync.OnStructureGroupChanged"/>), so no per-piece bake is queued here.
 	/// </summary>
-	public static bool HostPlacePiece( Scene scene, string pieceId, Transform transform, bool blueprint, out GameObject spawned )
+	public static bool HostPlacePiece( Scene scene, string pieceId, Transform transform, bool blueprint, out GameObject spawned, bool rebakeNav = true )
 	{
 		spawned = null;
 		if ( !scene.IsValid() || string.IsNullOrWhiteSpace( pieceId ) )
@@ -115,7 +117,7 @@ public static class BuildAuthority
 		BuildSnapPlacement.InvalidatePieceCache();
 		// Nothing on a moving deck is nav-walkable for entities; the world bake leaves vehicles alone.
 		// A blueprint is not an obstacle yet either — its bake comes when it is built.
-		if ( deck is null && !blueprint )
+		if ( deck is null && !blueprint && rebakeNav )
 			BuildNavMeshSync.OnBuildPieceChanged( scene, spawned );
 
 		// Valheim-style: placement always succeeds, then the solver may collapse the piece

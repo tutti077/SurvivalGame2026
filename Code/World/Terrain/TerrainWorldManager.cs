@@ -102,9 +102,6 @@ public sealed partial class TerrainWorldManager : Component
 	public string WorldId { get; private set; } = "";
 	[Property, Group( "World" ), Title( "Scratch World (wipe save on play)" ), Description( "terrainTest: every play starts clean — voxel digs, pod serials, felled trees, mined rocks, picked bushes, day number, time of day, weather and map markup in WorldSaves/<name>/ are wiped (terrain settings stay). Off in main.scene, where the save is the player's world. Skipped when the world came from the main menu." )]
 	public bool ScratchWorld { get; set; }
-	/// <summary>How often the host writes the world save while playing (<see cref="WorldSave"/>). It also saves on quit to menu, quit to desktop and when the scene closes.</summary>
-	[Property, Group( "Save" ), Title( "Autosave Minutes" ), Description( "Real minutes between world saves while playing (the time of day, weather, felled trees, picked bushes). 0 = only when quitting. world_save in the console saves now." )]
-	public float AutosaveMinutes { get; set; } = 5f;
 	[Property, Group( "World" )] public float WorldDiameterMeters { get; set; } = 40000f;
 	[Property, Group( "World" ), Title( "Ocean Ring Width (m)" ), Description( "Flat water band outside land disk. Total world = land + 2× ring (default 25 km)." )]
 	public float OceanRingWidthMeters { get; set; } = 2500f;
@@ -457,6 +454,9 @@ public sealed partial class TerrainWorldManager : Component
 		base.OnAwake();
 		if ( ScratchWorld && !Scene.IsEditor && !WorldSessionState.HasPendingWorld && (!Networking.IsActive || Networking.IsHost) )
 			WipeScratchSave();
+		// A save file picked on the main menu (or world_load) becomes the world's live save here, before anything reads it
+		if ( !Scene.IsEditor && WorldSessionState.HasPendingWorld && !GameSceneIdentity.IsMainMenu( Scene ) && (!Networking.IsActive || Networking.IsHost) )
+			WorldSessionState.HostRestorePendingSlot();
 	}
 
 	void WipeScratchSave()
@@ -510,7 +510,7 @@ public sealed partial class TerrainWorldManager : Component
 		try
 		{
 			OnUpdateInner();
-			WorldSave.HostTickAutosave( AutosaveMinutes, IsLoadScreenUp );
+			WorldSave.HostTickAutosave( IsLoadScreenUp );   // the world's own Autosave Every (world.json, main menu Load page)
 			if ( _worldFieldsTask is not null )
 				return;   // the world fields are building on a worker: the water below samples them (it would wait on their lock)
 			TickVoxelColumns();   // voxel columns: land meshes, swap in for their dug chunk

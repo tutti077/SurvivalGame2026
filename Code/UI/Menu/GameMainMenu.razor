@@ -7,7 +7,7 @@
 	<div class="backdrop">
 		<div class="art" @ref="_art"></div>
 		<div class="vignette ui-backdrop"></div>
-		<div class="card ui-frame">
+		<div class="card ui-frame @(Page == MenuPage.Load ? "wide" : "")">
 			<div class="ui-corner tl"></div>
 			<div class="ui-corner tr"></div>
 			<div class="ui-corner br"></div>
@@ -26,31 +26,71 @@
 			{
 				<div class="title ui-title">Load World</div>
 				<div class="rule ui-divider"></div>
-				@if ( SaveEntries.Count == 0 )
-				{
-					<div class="hint ui-secondary">No saves in WorldSaves yet — create a world first.</div>
-				}
-				else
-				{
-					<div class="save-list">
-						@foreach ( var save in SaveEntries )
+				<div class="load-columns">
+					<div class="load-column">
+						<div class="field-label ui-header">Saves</div>
+						@if ( SaveEntries.Count == 0 )
 						{
-							<div class="save-row ui-row @(IsSelected(save.WorldName) ? "selected" : "")"
-								 onclick="@(() => SelectWorld(save.WorldName))">
-								<div class="save-name ui-value">@save.WorldName</div>
-								<div class="save-meta ui-secondary">Seed @save.WorldSeed</div>
-								<div class="save-meta ui-muted">First generated: @FormatTimestamp( save.FirstGeneratedUtc )</div>
-								<div class="save-meta ui-muted">Last loaded: @FormatTimestamp( save.LastLoadedUtc )</div>
+							<div class="hint ui-secondary">No saves in WorldSaves yet — create a world first.</div>
+						}
+						else
+						{
+							<div class="save-list">
+								@foreach ( var save in SaveEntries )
+								{
+									<div class="save-row ui-row @(IsSelected(save.WorldName) ? "selected" : "")"
+										 onclick="@(() => SelectWorld(save.WorldName))">
+										<div class="save-name ui-value">@save.WorldName</div>
+										<div class="save-meta ui-secondary">Seed @save.WorldSeed</div>
+										<div class="save-meta ui-muted">First generated: @FormatTimestamp( save.FirstGeneratedUtc )</div>
+										<div class="save-meta ui-muted">Last loaded: @FormatTimestamp( save.LastLoadedUtc )</div>
+									</div>
+								}
 							</div>
 						}
 					</div>
+					<div class="load-column">
+						<div class="field-label ui-header">Save files</div>
+						<div class="slot-list">
+							@if ( HasSelection )
+							{
+								<div class="slot-row ui-row @(IsSlotSelected("") ? "selected" : "")" onclick="@(() => SelectSlot(""))">
+									<div class="save-name ui-value">Continue</div>
+									<div class="save-meta ui-muted">Where you left off</div>
+								</div>
+								@foreach ( var slot in SlotEntries )
+								{
+									<div class="slot-row ui-row @(IsSlotSelected(slot.FileName) ? "selected" : "")" onclick="@(() => SelectSlot(slot.FileName))">
+										<div class="save-name ui-value">@slot.Label</div>
+									</div>
+								}
+							}
+						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Autosave every</div>
+							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosaveMinutes(-1))">-</div>
+							<div class="setting-value ui-value">@(HasSelection ? WorldSaveSlots.DescribeMinutes( AutosaveMinutes ) : "—")</div>
+							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosaveMinutes(1))">+</div>
+						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Autosaves kept</div>
+							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosavesKept(-1))">-</div>
+							<div class="setting-value ui-value">@(HasSelection ? AutosavesKept.ToString() : "—")</div>
+							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosavesKept(1))">+</div>
+						</div>
+					</div>
+				</div>
+
+				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+				{
+					<div class="hint ui-secondary">@StatusText</div>
 				}
 
 				@if ( LoadPrompt != LoadPromptKind.None )
 				{
 					<div class="prompt-panel ui-raised">
 						<div class="field-label ui-header">@PromptTitle</div>
-						<TextEntry class="text-field ui-field" Value:bind="@PromptWorldName" Placeholder="World name" />
+						<TextEntry class="text-field ui-field" Value:bind="@PromptWorldName" Placeholder="Save name" />
 						<div class="prompt-actions">
 							<div class="menu-button ui-button primary" onclick="@ConfirmPrompt">Confirm</div>
 							<div class="menu-button ui-button" onclick="@CancelPrompt">Cancel</div>
@@ -72,10 +112,15 @@
 			{
 				<div class="title ui-title">Create World</div>
 				<div class="rule ui-divider"></div>
-				<div class="field-label ui-header">World name</div>
-				<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My World" />
+				<div class="field-label ui-header">Save name</div>
+				<div class="hint-left ui-secondary">Name your save. Every save file of this world - its autosaves and the saves you make from the pause menu - is named after it.</div>
+				<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My Save" />
 				<div class="field-label ui-header">Seed</div>
 				<TextEntry class="text-field ui-field" Value:bind="@NewWorldSeedText" Placeholder="1337" />
+				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+				{
+					<div class="hint ui-secondary">@StatusText</div>
+				}
 				<div class="menu-button ui-button primary" onclick="@CreateWorld">Create</div>
 				<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
 			}
@@ -110,8 +155,23 @@
 	public string PromptWorldName { get; set; } = "";
 	public string NewWorldName { get; set; } = "New World";
 	public string NewWorldSeedText { get; set; } = "1337";
+	/// <summary>The selected world's save files, newest first (<see cref="WorldSaveSlots"/>), filled by the host.</summary>
+	public List<WorldSaveSlot> SlotEntries { get; set; } = new();
+	/// <summary>The save file Load opens; "" = Continue (the world's live save, as before save files).</summary>
+	public string SelectedSlotFile { get; set; } = "";
+	/// <summary>The selected world's autosave settings (world.json), filled by the host.</summary>
+	public float AutosaveMinutes { get; set; } = WorldSaveSlots.DefaultAutosaveMinutes;
+	public int AutosavesKept { get; set; } = WorldSaveSlots.DefaultAutosavesKept;
+	/// <summary>One line under the lists (a save file that could not be read, a save name already taken).</summary>
+	public string StatusText { get; set; } = "";
 
-	public Action<string> OnLoadWorld { get; set; }
+	/// <summary>World name, save file ("" = Continue).</summary>
+	public Action<string, string> OnLoadWorld { get; set; }
+	/// <summary>A world was selected: the host fills <see cref="SlotEntries"/> and the settings.</summary>
+	public Action<string> OnWorldSelected { get; set; }
+	/// <summary>World name, step direction (-1 / +1).</summary>
+	public Action<string, int> OnStepAutosaveMinutes { get; set; }
+	public Action<string, int> OnStepAutosavesKept { get; set; }
 	public Action<string> OnDeleteWorld { get; set; }
 	public Action<string, string> OnCopyWorld { get; set; }
 	public Action<string, string> OnRenameWorld { get; set; }
@@ -224,6 +284,7 @@
 	{
 		Page = MenuPage.Main;
 		LoadPrompt = LoadPromptKind.None;
+		StatusText = "";
 		StateHasChanged();
 	}
 
@@ -231,14 +292,17 @@
 	{
 		OnRefreshSaves?.Invoke();
 		LoadPrompt = LoadPromptKind.None;
+		StatusText = "";
 		Page = MenuPage.Load;
 		EnsureSelection();
+		OnWorldSelected?.Invoke( SelectedWorldName );
 		StateHasChanged();
 	}
 
 	void ShowCreatePage()
 	{
 		Page = MenuPage.Create;
+		StatusText = "";
 		StateHasChanged();
 	}
 
@@ -256,8 +320,33 @@
 	void SelectWorld( string worldName )
 	{
 		SelectedWorldName = worldName;
+		SelectedSlotFile = "";
+		StatusText = "";
 		LoadPrompt = LoadPromptKind.None;
+		OnWorldSelected?.Invoke( worldName );
 		StateHasChanged();
+	}
+
+	bool IsSlotSelected( string fileName )
+		=> string.Equals( SelectedSlotFile ?? "", fileName ?? "", StringComparison.OrdinalIgnoreCase );
+
+	void SelectSlot( string fileName )
+	{
+		SelectedSlotFile = fileName ?? "";
+		StatusText = "";
+		StateHasChanged();
+	}
+
+	void StepAutosaveMinutes( int direction )
+	{
+		if ( HasSelection )
+			OnStepAutosaveMinutes?.Invoke( SelectedWorldName, direction );
+	}
+
+	void StepAutosavesKept( int direction )
+	{
+		if ( HasSelection )
+			OnStepAutosavesKept?.Invoke( SelectedWorldName, direction );
 	}
 
 	void TryLoadSelected()
@@ -265,7 +354,7 @@
 		if ( !HasSelection )
 			return;
 
-		OnLoadWorld?.Invoke( SelectedWorldName );
+		OnLoadWorld?.Invoke( SelectedWorldName, SelectedSlotFile );
 	}
 
 	void TryDeleteSelected()
@@ -344,5 +433,7 @@
 	}
 
 	protected override int BuildHash()
-		=> HashCode.Combine( (int)Page, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, NewWorldName, NewWorldSeedText, UiTheme.Version );
+		=> HashCode.Combine(
+			HashCode.Combine( (int)Page, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, NewWorldName, NewWorldSeedText, UiTheme.Version ),
+			HashCode.Combine( SlotEntries.Count, SlotEntries.Count > 0 ? SlotEntries[0].FileName : "", SelectedSlotFile, AutosaveMinutes, AutosavesKept, StatusText ) );
 }

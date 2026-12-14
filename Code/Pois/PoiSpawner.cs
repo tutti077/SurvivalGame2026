@@ -67,8 +67,9 @@ public static class PoiSpawner
 	/// metres in the layout's frame (<paramref name="yawDegrees"/>), z = where the piece's underside sits. Goes through
 	/// <see cref="BuildAuthority.HostPlacePiece"/>, so it is network-spawned, nav-baked and structurally solved like a hammer
 	/// placement (no cost, not in the world save). False (logged under <paramref name="what"/>) when nothing stands.
+	/// <paramref name="rebakeNav"/> false leaves the nav bake to the caller (one bake for the whole layout).
 	/// </summary>
-	public static bool HostPlaceLayoutPiece( Scene scene, PoiPieceData piece, Vector3 ground, float yawDegrees, string what, out GameObject spawned )
+	public static bool HostPlaceLayoutPiece( Scene scene, PoiPieceData piece, Vector3 ground, float yawDegrees, string what, out GameObject spawned, bool rebakeNav = true )
 	{
 		spawned = null;
 		if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) )
@@ -79,7 +80,7 @@ public static class PoiSpawner
 		// z is where the piece's underside sits: lift its centre the same way a hammer-placed piece sits on terrain
 		position += Vector3.Up * BuildModuleDimensions.GetGroundSitHalfExtent( piece.PieceId, rotation );
 
-		if ( !BuildAuthority.HostPlacePiece( scene, piece.PieceId, new Transform( position, rotation ), blueprint: false, out spawned ) )
+		if ( !BuildAuthority.HostPlacePiece( scene, piece.PieceId, new Transform( position, rotation ), blueprint: false, out spawned, rebakeNav ) )
 		{
 			Log.Warning( $"[PoiSpawner] {what}: failed to place piece '{piece.PieceId}'." );
 			spawned = null;
