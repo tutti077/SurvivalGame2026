@@ -20,6 +20,14 @@ partial class PlayerMovement
 	[Property, Group( "Grapple PvP" ), Title( "Victim Re-grapple Cooldown (s)" ), Range( 0f, 10f ), Step( 0.25f )]
 	public float GrappleVictimCooldownSeconds { get; set; } = 3f;
 
+	/// <summary>
+	/// Seconds a block or a hit taken locks this pawn's grapple (Mark 2026-12-03: "blocking an attack or taking damage
+	/// triggers a brief cooldown (around 3 seconds) that locks you out of using your grappling hook to prevent instant
+	/// escapes mid-fight"). Shares the re-grapple lockout with being hooked: the longer one wins.
+	/// </summary>
+	[Property, Group( "Grapple PvP" ), Title( "Combat Lockout (s)" ), Range( 0f, 10f ), Step( 0.25f )]
+	public float CombatGrappleLockoutSeconds { get; set; } = 3f;
+
 	/// <summary>Longest a hook on another player holds before the host breaks it.</summary>
 	[Property, Group( "Grapple PvP" ), Title( "Player Tether (s)" ), Range( 0.1f, 5f ), Step( 0.1f )]
 	public float PlayerTetherSeconds { get; set; } = 1f;
@@ -38,7 +46,7 @@ partial class PlayerMovement
 	[Sync( SyncFlags.FromHost )] public Vector3 GrappleAttachLocalOffset { get; private set; }
 
 	/// <summary>Host-synced sandbox time after which this pawn may grapple again after being hooked.</summary>
-	[Sync( SyncFlags.FromHost )] double GrappleVictimCooldownEndsAt { get; set; }
+	[Sync( SyncFlags.FromHost )] double GrappleLockoutEndsAt { get; set; }
 
 	/// <summary>Host-synced attacker pawn id while this pawn is on someone else's hook; empty = free.</summary>
 	[Sync( SyncFlags.FromHost )] public Guid GrappledByPlayerId { get; private set; }
@@ -49,10 +57,10 @@ partial class PlayerMovement
 	/// <summary>On someone's hook right now. Blocks firing our own rope — the holder has control.</summary>
 	public bool IsHeldByPlayerGrapple => GrappledByPlayerId != Guid.Empty;
 
-	public bool IsGrappleVictimCooldownActive() => Time.NowDouble < GrappleVictimCooldownEndsAt;
+	public bool IsGrappleLockedOut() => Time.NowDouble < GrappleLockoutEndsAt;
 
-	public float GrappleVictimCooldownRemainingSeconds =>
-		Math.Max( 0f, (float)( GrappleVictimCooldownEndsAt - Time.NowDouble ) );
+	public float GrappleLockoutRemainingSeconds =>
+		Math.Max( 0f, (float)( GrappleLockoutEndsAt - Time.NowDouble ) );
 
 	/// <summary>World attach point — static from sync, or recomputed each frame from a hooked player, towed log or ridden body.</summary>
 	Vector3 ResolveGrappleAttachWorldPoint()
@@ -193,14 +201,25 @@ partial class PlayerMovement
 		return true;
 	}
 
-	void ApplyGrappledByPlayerCooldown( float seconds )
+	void ApplyGrappleLockout( float seconds )
 	{
 		if ( seconds <= 0f )
 			return;
 
 		var end = Time.NowDouble + seconds;
-		if ( end > GrappleVictimCooldownEndsAt )
-			GrappleVictimCooldownEndsAt = end;
+		if ( end > GrappleLockoutEndsAt )
+			GrappleLockoutEndsAt = end;
+	}
+
+	/// <summary>Host: a block or a hit taken - no grapple for <see cref="CombatGrappleLockoutSeconds"/>.</summary>
+	internal void HostApplyCombatGrappleLockout( string why )
+	{
+		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+			return;
+
+		ApplyGrappleLockout( CombatGrappleLockoutSeconds );
+		if ( LogGrapple )
+			Log.Info( $"[PlayerMovement.Grapple] {GameObject.Name}: grapple locked {CombatGrappleLockoutSeconds:0.##}s ({why})." );
 	}
 
 	/// <summary>Host-only: victim loses their rope, gets the re-grapple lockout, and learns who holds them.</summary>
@@ -213,7 +232,7 @@ partial class PlayerMovement
 			ServerDetach( "grappled by player" );
 
 		GrappledByPlayerId = attackerId;
-		ApplyGrappledByPlayerCooldown( GrappleVictimCooldownSeconds );
+		ApplyGrappleLockout( GrappleVictimCooldownSeconds );
 	}
 
 	/// <summary>Host-only: attacker's rope on this pawn is gone — stop the pull (lockout keeps ticking).</summary>

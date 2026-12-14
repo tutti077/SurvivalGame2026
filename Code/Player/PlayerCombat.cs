@@ -86,6 +86,13 @@ public partial class PlayerCombat : Component
 	[Property, Group( "Input" )] public string PrimaryAttackAction { get; set; } = "Attack1";
 	[Property, Group( "Input" )] public string BlockAction { get; set; } = "Attack2";
 
+	/// <summary>The feint action (<see cref="ControlActions"/>; right click by default, shared with Block). Not a [Property]:
+	/// prefab instances saved before it existed would load it empty.</summary>
+	public const string FeintAction = "Feint";
+
+	/// <summary>The heavy morph action (right click by default, shared with Block and Feint). Not a [Property], as above.</summary>
+	public const string MorphAction = "Morph";
+
 	[Property, Group( "Combat — Server validation" )] public float ServerEyeHeight { get; set; } = 64f;
 
 	/// <summary>Scene <see cref="CombatAuthority"/> (e.g. on your network manager). If unset, <see cref="CombatAuthority.Instance"/> is used when enabled.</summary>
@@ -128,6 +135,25 @@ public partial class PlayerCombat : Component
 	float _timingsFrameStamp = -1f;
 	MeleeWeaponTimings _timingsThisFrame;
 
+	/// <summary>
+	/// The weapon in hand as this machine knows it: the host and the owner read the pawn's own slots; any other peer has no
+	/// slots for it and reads the host's synced main-hand id - without it a client resolved every other pawn to the fallback
+	/// class, so its slash ribbon (and the red marker's reach) ignored the weapon's own reach. An entity (scav) has no
+	/// equipment slots: its weapon is the one its EntityCombat holds - without this a scav swung the bare class reach (1.54 m)
+	/// around a 0.68 m club.
+	/// </summary>
+	string ResolveMeleeEquippedId()
+	{
+		var equippedId = GameObject.Network is { Active: true } && GameObject.IsProxy && !Networking.IsHost
+			? Components.Get<PlayerEquipment>()?.NetworkedMainHandResourceId ?? string.Empty
+			: string.Empty;
+		if ( string.IsNullOrWhiteSpace( equippedId ) )
+			equippedId = Components.Get<PlayerEquippedItem>()?.EquippedResourceId ?? string.Empty;
+		if ( string.IsNullOrWhiteSpace( equippedId ) )
+			equippedId = EntityWeaponProfileId();
+		return equippedId;
+	}
+
 	public MeleeWeaponTimings GetMeleeWeaponTimings()
 	{
 		// Hot path: called per arc sample during a swing (hundreds/frame). Resolve at most once per
@@ -135,18 +161,7 @@ public partial class PlayerCombat : Component
 		if ( _timingsFrameStamp == Time.Now )
 			return _timingsThisFrame;
 
-		// The weapon in hand as this machine knows it: the host and the owner read the pawn's own slots; any other peer
-		// has no slots for it and reads the host's synced main-hand id - without it a client resolved every other pawn
-		// to the fallback class, so its slash ribbon (and the red marker's reach) ignored the weapon's own reach.
-		var equippedId = GameObject.Network is { Active: true } && GameObject.IsProxy && !Networking.IsHost
-			? Components.Get<PlayerEquipment>()?.NetworkedMainHandResourceId ?? string.Empty
-			: string.Empty;
-		if ( string.IsNullOrWhiteSpace( equippedId ) )
-			equippedId = Components.Get<PlayerEquippedItem>()?.EquippedResourceId ?? string.Empty;
-		// An entity (scav) has no equipment slots: its weapon is the one its EntityCombat holds, so its reach is that
-		// item's - without this a scav swung the bare class arc (1.54 m) around a 0.68 m club.
-		if ( string.IsNullOrWhiteSpace( equippedId ) )
-			equippedId = EntityWeaponProfileId();
+		var equippedId = ResolveMeleeEquippedId();
 
 		// Inspector library present → resolve LIVE every call so play-mode tuning hits the next
 		// swing immediately. The cache only serves the JSON-file path.
@@ -205,11 +220,19 @@ public partial class PlayerCombat : Component
 	public float GetMeleeActiveSeconds() =>
 		GetMeleeWeaponTimings().ActiveSeconds;
 
-	/// <summary>Blade reach in engine units for this attack type — class meters converted once per pawn (BodyHeight/1.8).</summary>
+	/// <summary>
+	/// Reach in engine units for this attack type. A weapon with a measurable held model: derived from its blade
+	/// (<see cref="SwordStrikeBlade.ReachUnitsForBlade"/>), the same length the strike tip uses. Anything else (fists, a
+	/// torch): the class meters, converted once per pawn (BodyHeight/1.8).
+	/// </summary>
 	public float GetMeleeAttackRangeUnits( byte attackType )
 	{
+		GetMeleeBladeUnits();
+		if ( _bladeMeasured )
+			return SwordStrikeBlade.ReachUnitsForBlade( _bladeUnits, GetPawnUnitsPerMeter() );
+
 		var t = GetMeleeWeaponTimings();
-		var meters = attackType == MeleeAttackTypes.Forward
+		var meters = attackType is MeleeAttackTypes.Forward or MeleeAttackTypes.Stab
 			? t.ReachForwardMeters
 			: t.ReachLateralMeters;
 		return meters * GetPawnUnitsPerMeter();
@@ -231,99 +254,88 @@ public partial class PlayerCombat : Component
 	[Property, Group( "Combat — Melee (attack action)" ), Title( "Max targets hit" )]
 	public int MeleeMaxTargetsHit { get; set; } = 1;
 
-	/// <summary>Lateral slash span (°) — from the weapon class (`lateralArcDegrees` in melee_weapon_classes.json).</summary>
-	public float GetMeleeLateralArcDegrees() => GetMeleeWeaponTimings().LateralArcDegrees;
-
-	/// <summary>Overhead arc span (°) — from the weapon class (`forwardArcTotalDegrees`).</summary>
-	public float GetMeleeForwardArcTotalDegrees() => GetMeleeWeaponTimings().ForwardArcTotalDegrees;
-
-	/// <summary>Overhead arc start angle (°, 0 = forward, 90 = up) — from the weapon class (`forwardArcStartDegrees`).</summary>
-	public float GetMeleeForwardArcStartDegrees() => GetMeleeWeaponTimings().ForwardArcStartDegrees;
-
 	/// <summary>
-	/// Spacing along the attack path and per degree of body turn (1 = one ray every 1° along the arc; 150° → ~151 samples).
-	/// Drives core path sampling; overlay lines use <see cref="MeleeDebugDrawEnabled"/>.
+	/// Debug overlay density along the attack path and per degree of body turn (1 = 15 rays between two baked clip frames,
+	/// <see cref="MeleeAttackPath.GetArcPathSampleCount"/>; one ray per degree of turn). Overlay lines use <see cref="MeleeDebugDrawEnabled"/>.
 	/// </summary>
 	[Property, Group( "Combat — Melee (attack action)" ), Title( "Attack arc degree step" )]
 	public float MeleeAttackArcDegreeStep { get; set; } = 1f;
 
 	internal float GetMeleeAttackArcDegreeStep() => Math.Max( 1f, MeleeAttackArcDegreeStep );
 
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Tilt left (° start→end drop only)" )]
-	public float MeleeAttackTiltDegreesLeft { get; set; } = 25f;
-
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Tilt right (° start→end drop only)" )]
-	public float MeleeAttackTiltDegreesRight { get; set; } = 25f;
-
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Tilt forward (° right-plane offset)" )]
-	public float MeleeAttackTiltDegreesForward { get; set; } = 10f;
-
-	/// <summary>Baseline offset along combat-basis up from <see cref="ServerEyeHeight"/> for L/R slashes (basis pitch tips the whole arc).</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Side slash start height" )]
+	/// <summary>The swing's pitch pivot (shoulder height) as an offset from <see cref="ServerEyeHeight"/>: the camera pitch
+	/// tips the whole baked strike path about it (<see cref="MeleeAttackPath.GetPitchPivotHeightLocal"/>).</summary>
+	[Property, Group( "Combat — Melee (attack action)" ), Title( "Swing pivot height (from eye)" )]
 	public float MeleeAttackZaxisStart { get; set; } = -10f;
 
-	/// <summary>Max forward local reach as a fraction of the class forward reach.</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward max reach (× attackRangeForward)" )]
-	public float MeleeAttackForwardMaxReachFraction { get; set; } = 1f;
+	/// <summary>Runtime only: raises (+) or lowers the whole hit path and its pivot, units - an entity aiming its swing at a
+	/// shorter or taller target (<see cref="EntityCombat"/>, <see cref="TrainingDummyAttackTelegraph"/>). The clip is not moved.</summary>
+	public float MeleeAttackPathVerticalOffset { get; set; }
 
-	/// <summary>Scales overhead +X reach vs lateral-matched path (1 = same; lower = shorter forward).</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward path reach scale" )]
-	public float MeleeAttackForwardPathReachScale { get; set; } = 0.94f;
-
-	/// <summary>Cos scale at windup; ramps to <see cref="MeleeAttackForwardArcForwardScale"/> by mid-stroke.</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward arc forward scale (start)" )]
-	public float MeleeAttackForwardArcForwardScaleStart { get; set; } = 1f;
-
-	/// <summary>Cos scale at mid-stroke; <see cref="MeleeAttackForwardArcForwardScaleStart"/> ramps into this. Read every overhead swing by <c>MeleeAttackPath</c>.</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward arc forward scale" )]
-	public float MeleeAttackForwardArcForwardScale { get; set; } = 1f;
-
-	/// <summary>Scales sin (up/down) component — higher exaggerates up-then-down.</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward arc vertical scale" )]
-	public float MeleeAttackForwardArcVerticalScale { get; set; } = 1.02f;
-
-
-	/// <summary>Overhead arc pivot: combat-local +X from body origin at stroke start (head/shoulder, not weapon reach).</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward pivot forward local (start)" )]
-	public float MeleeAttackForwardPivotForwardLocal { get; set; } = 8f;
-
-	/// <summary>Overhead arc pivot forward at stroke end (lerps with start over the swing).</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward pivot forward local (end)" )]
-	public float MeleeAttackForwardPivotForwardLocalEnd { get; set; } = 10f;
-
-	/// <summary>Added to <see cref="ServerEyeHeight"/> for arc pivot height (0 = eye level; negative ≈ neck/shoulder beside head).</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward pivot up from eye" )]
-	public float MeleeAttackForwardPivotUpFromEye { get; set; } = 0f;
-
-	/// <summary>Combat-local right offset for arc pivot only (blade still uses plane right offset).</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward pivot right offset" )]
-	public float MeleeAttackForwardPivotRightOffset { get; set; } = 0f;
-
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward reach start multiplier" )]
-	public float MeleeAttackForwardReachStartMultiplier { get; set; } = 1f;
-
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward reach active multiplier" )]
-	public float MeleeAttackForwardReachActiveMultiplier { get; set; } = 1f;
-
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward reach end multiplier" )]
-	public float MeleeAttackForwardReachEndMultiplier { get; set; } = 1f;
-
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Forward plane right offset" )]
-	public float MeleeAttackForwardPlaneRightOffset { get; set; } = 12f;
-
-	float _meleeSwingForwardOffsetMeters = 0.2f;
-
-	/// <summary>Pushes every melee arc away from the body along the swing basis forward. Designer meters → pawn units via BodyHeight/1.8.</summary>
-	[Property, Group( "Combat — Melee (attack action)" ), Title( "Swing forward offset (m)" )]
-	public float MeleeSwingForwardOffsetMeters
+	/// <summary>
+	/// The held weapon's blade beyond the fist, units: the equipped item's <c>heldModel</c> measured by
+	/// <see cref="HeldModelFit"/>, held <see cref="PlayerAnimation.MeleeDemoStickGripAlongLength"/> up from the butt (an
+	/// entity: <see cref="EntityCombat.SwordGripAlongLength"/>). The strike tip sits this far along the clip's blade.
+	/// </summary>
+	public float GetMeleeBladeUnits()
 	{
-		get => _meleeSwingForwardOffsetMeters;
-		set
+		var id = ResolveMeleeEquippedId();
+		if ( _bladeUnitsResolved && string.Equals( _bladeUnitsEquippedId, id, StringComparison.OrdinalIgnoreCase ) )
+			return _bladeUnits;
+
+		var model = EquipmentCatalog.TryGet( id, out var profile ) ? profile?.HeldModel : null;
+		if ( !IsEntityFighter )
 		{
-			_meleeSwingForwardOffsetMeters = value;
-			_meleeSwingForwardOffsetUnitsCache = float.NaN;
+			// A player: the blade the player model draws (PlayerStrikeBlade: the model's length less the handle below the
+			// grip bone; a fist is its own blade). Fists and model-less items keep the class reach for AI / tooltips.
+			var classId = GetMeleeWeaponTimings().ClassId ?? "";
+			var ok = PlayerStrikeBlade.TryBladeUnits( classId, model, out _bladeUnits );
+			_bladeMeasured = ok && PlayerStrikeBlade.WeaponSet( classId, model ) != 5;
+			if ( !ok )
+				_bladeUnits = SwordStrikeBlade.FallbackBladeUnits;
 		}
+		else
+		{
+			_bladeMeasured = SwordStrikeBlade.TryHeldBladeUnits( model, GetMeleeGripAlong(), out _bladeUnits );
+			if ( !_bladeMeasured )
+				_bladeUnits = SwordStrikeBlade.FallbackBladeUnits;
+		}
+
+		_bladeUnitsEquippedId = id;
+		_bladeUnitsResolved = true;
+		return _bladeUnits;
 	}
+
+	/// <summary>The held weapon butt to head, in pawn units (the blade plus the handle below the fist): keyed shaft moves.</summary>
+	public float GetMeleeWeaponLengthUnits() => GetMeleeBladeUnits() / MathF.Max( 0.1f, 1f - GetMeleeGripAlong() );
+
+	float GetMeleeGripAlong() =>
+		Components.Get<PlayerAnimation>() is { } anim ? anim.MeleeDemoStickGripAlongLength : EntityCombat.SwordGripAlongLength;
+
+	/// <summary>The equipped melee item's held model path ("" for bare hands and model-less items).</summary>
+	internal string MeleeHeldModelPath =>
+		EquipmentCatalog.TryGet( ResolveMeleeEquippedId(), out var profile ) ? profile?.HeldModel ?? "" : "";
+
+	/// <summary>The equipped item's damaging head, units back from the tip (0: none set - the class's heel fraction).</summary>
+	internal float MeleeStrikeHeadUnits =>
+		EquipmentCatalog.TryGet( ResolveMeleeEquippedId(), out var profile ) && profile is { StrikeHeadMeters: > 0f }
+			? profile.StrikeHeadMeters * GetPawnUnitsPerMeter()
+			: 0f;
+
+	/// <summary>Reach in meters an item would have in this pawn's hand (the tooltip): from its held model when that
+	/// measures, else <paramref name="classReachMeters"/>.</summary>
+	public float GetMeleeReachMetersForModel( string heldModel, float classReachMeters )
+	{
+		var unitsPerMeter = GetPawnUnitsPerMeter();
+		return unitsPerMeter > 0f && SwordStrikeBlade.TryHeldBladeUnits( heldModel, GetMeleeGripAlong(), out var blade )
+			? SwordStrikeBlade.ReachUnitsForBlade( blade, unitsPerMeter ) / unitsPerMeter
+			: classReachMeters;
+	}
+
+	float _bladeUnits;
+	bool _bladeMeasured;
+	string _bladeUnitsEquippedId;
+	bool _bladeUnitsResolved;
 
 	[Property, Group( "Combat — Melee (attack action)" ), Title( "Swing min pitch (° look-up cap)" )]
 	public float MeleeSwingMinPitchDegrees { get; set; } = -50f;
@@ -331,8 +343,34 @@ public partial class PlayerCombat : Component
 	[Property, Group( "Combat — Melee (attack action)" ), Title( "Swing max pitch (° look-down cap)" )]
 	public float MeleeSwingMaxPitchDegrees { get; set; } = 50f;
 
+	/// <summary>
+	/// How fast a committed swing's pitch follows the look up / down through the windup and the strike (Mark 2026-12-02:
+	/// "attacks should be able to move up/down as you swing in the 200ms chunk so you can look at people as they move").
+	/// Capped so a mouse flick tilts the arc, never sweeps it; the recovery keeps the pitch the strike ended on. 0 = the
+	/// pitch stays where the click put it.
+	/// </summary>
+	/// <summary>
+	/// The look pitch (degrees, + down) the chase camera rests at most of the time: the middle of the band that throws the
+	/// standard swing. "Level" for a swing is this, not a camera level with the world (Mark 2026-12-13: "it doesnt know
+	/// what level is" - the camera he plays at looks about 20 degrees down on the player).
+	/// </summary>
+	[Property, Group( "Combat — Melee (attack action)" ), Title( "Resting look pitch (° down)" ), Range( -30f, 60f ), Step( 1f )]
+	public float MeleeNeutralLookDegrees { get; set; } = 20f;
+
+	/// <summary>
+	/// A look within this many degrees of <see cref="MeleeNeutralLookDegrees"/> throws the standard swing, as the clip has
+	/// it; every degree past that tips the swing one degree (Mark 2026-12-13: "minimal variation" near the usual camera,
+	/// angling up or down only once the look is well off it). The crosshair is for the grapple, not the blade.
+	/// </summary>
+	[Property, Group( "Combat — Melee (attack action)" ), Title( "Standard swing band (° either side)" ), Range( 0f, 60f ), Step( 1f )]
+	public float MeleeLevelLookDegrees { get; set; } = 12f;
+
+	[Property, Group( "Combat — Melee (attack action)" ), Title( "Swing pitch follow (°/s)" ), Range( 0f, 720f ), Step( 10f )]
+	public float MeleeSwingPitchFollowDegreesPerSecond { get; set; } = 180f;
 
 
+
+	/// <summary>Strikes: the swept heel sits this share of the blade up from the fist (the tip is the other capsule).</summary>
 	[Property, Group( "Combat — Melee (attack action)" )] public float MeleeBladeHeelFraction { get; set; } = 0.22f;
 
 	/// <summary>Filled when the host finishes the phased sweep (after windup/active/recovery).</summary>
@@ -425,6 +463,8 @@ public partial class PlayerCombat : Component
 	Vector2 _blockLookAccum;
 	bool _wasBlockButtonDownLastFrame;
 	bool _wasBlockInputDownLastFrame;
+	bool _wasFeintInputDownLastFrame;
+	bool _wasMorphInputDownLastFrame;
 
 	/// <summary>Live L/R/U from mouse evidence — block preview uses screen-aligned cardinals; attack stores mirrored L/R for combat.</summary>
 	byte _primaryLiveSwingDir = SwingDirs.Up;
@@ -465,19 +505,23 @@ public partial class PlayerCombat : Component
 	double _queuedAttackPressedAtSandbox;
 	byte _queuedAttackSwingDir;
 
-	// Owner: the swing this client last clicked — held past the light windup it turns heavy (owner predicts the
-	// longer hang; the host decides from whether the release reached it before its own windup ended).
+	// Owner: the swing this client last clicked — held past the light windup it charges and strikes on release, held to
+	// the heavy windup it turns heavy (owner predicts the hang; the host decides from when the release reached it).
 	bool _primaryWasDownLastFrame;
 	bool _ownerSwingTracking;
 	ushort _ownerSwingSeq;
 	double _ownerSwingClickAt;
 	bool _ownerSwingHolding;
+	/// <summary>Owner: the light windup ran out with the button still down - the swing charges and strikes on release (a heavy at the heavy windup).</summary>
+	bool _ownerSwingCharging;
 	bool _ownerSwingHeavy;
 	bool _ownerHeavyFlashPlayed;
 
 	// Host: the last swing whose owner let go before the light windup ended (that swing stays light).
 	ushort _hostReleasedSeq;
 	bool _hostReleasedValid;
+	/// <summary>Host: when the newest button release reached it (a charged light's damage is read at that moment).</summary>
+	internal double HostPrimaryAttackReleasedAtSandbox { get; private set; }
 	/// <summary>Owner expects the host melee action to still be running (online clients without local runtime).</summary>
 	bool _ownerExpectsHostMeleeBusy;
 
@@ -496,6 +540,12 @@ public partial class PlayerCombat : Component
 	float _meleeSwingBodyYaw0 = float.NaN;
 	bool _meleeIntentPitchCaptured;
 	float _meleeIntentStartPitchDegrees;
+	/// <summary>Synced eye pitch when the swing committed; NaN on pawns without a <see cref="PlayerController"/>.</summary>
+	float _meleeSwingEyePitch0 = float.NaN;
+	/// <summary>Rate-capped pitch the swing has followed the look by since the click (added to the committed pitch).</summary>
+	float _meleeSwingPitchFollow;
+	float _meleeSwingPitchFollowTime;
+	bool _meleeSwingPitchFrozen;
 
 	bool _windupTelegraphActive;
 	byte _windupTelegraphAttackType;
@@ -574,9 +624,6 @@ public partial class PlayerCombat : Component
 		if ( InputSuppressedForTests )
 			return;
 
-		// Dev: console `swing` / `block` hold the attack / block action for a few frames (GameHacks) — same path as a real press.
-		GameHacks.ApplySimulatedInput( PrimaryAttackAction, BlockAction );
-
 		var menuController = Components.Get<PlayerGameMenuController>();
 		if ( menuController is not null && menuController.IsMenuOpen )
 		{
@@ -585,9 +632,24 @@ public partial class PlayerCombat : Component
 			return;
 		}
 
+		// A vehicle seat or the pod retracts the Wrist Blade (PlayerCombat.WristBlade.cs).
+		OwnerTickWristBlade();
+
 		// Vehicle driver: hands on the wheel, no attacks or blocks (passengers keep everything). Same for the arena
 		// cameraman (EventNoCombat).
 		if ( IsHandsOffCombat )
+		{
+			CancelBowCharge();
+			_bowAdsActive = false;
+			return;
+		}
+
+		// Downward Strike dive: the held overhead is the only attack until it lands (PlayerCombat.DownwardStrike.cs).
+		if ( _ownerDownwardStrike )
+			return;
+
+		// Acrobatic Shot: the leap looses its own arrow and the landing is a lockout — no draw, swing or guard meanwhile.
+		if ( Components.Get<PlayerMovement>() is { IsAcrobaticShotActive: true } )
 		{
 			CancelBowCharge();
 			_bowAdsActive = false;
@@ -603,12 +665,11 @@ public partial class PlayerCombat : Component
 		TickOwnerRangedInput();
 		TickOwnerBolaInput();
 
-		// Everything past here is the sword and the shield: swing input, block, telegraphs. A melee weapon in
-		// the main hand opens both; a shield in the offhand (`Block` action) opens the guard on its own
-		// (Mark 2026-11-02: "shield blocks alone"), so the swing paths below stay behind `hasMeleeWeapon`.
+		// Everything past here is the melee weapon: swing input, block, telegraphs. Only a melee weapon in the
+		// main hand opens them (shields were removed 2026-12-06, Mark: "Delete the shield item").
 		var equipped = Components.Get<PlayerEquippedItem>();
 		var hasMeleeWeapon = equipped is null || equipped.HasAction( EquippedItemActions.PrimaryMelee );
-		if ( !hasMeleeWeapon && !HasOffhandBlockItem() )
+		if ( !hasMeleeWeapon )
 			return;
 
 		_combatNetDiag = $"netActive={GameObject.Network is { Active: true }} isHost={Networking.IsHost}";
@@ -620,8 +681,9 @@ public partial class PlayerCombat : Component
 			// swing runs chains (last part of the release) or waits in the input buffer (PlayerCombat.Exchange.cs).
 			// The click is the button going down (a rising edge of Input.Down): the same as Input.Pressed for a real
 			// mouse, and correct for the `swing` dev hold, whose Input.SetAction reports Pressed on every held frame.
-			var primaryDown = Input.Down( PrimaryAttackAction );
-			var clicked = primaryDown && !_primaryWasDownLastFrame;
+			var primaryDown = GameInput.Down( PrimaryAttackAction );
+			// Wrist Blade: the held button is the flurry - a jab each time one is due (PlayerCombat.WristBlade.cs).
+			var clicked = (primaryDown && !_primaryWasDownLastFrame) || OwnerWristBladeAutoJab( primaryDown );
 			_primaryWasDownLastFrame = primaryDown;
 			// Fluid block: attack pressed on a held guard is the block pivot - it holds the guard's side
 			// (IsGuardSideHeld); it is not a swing and stores none.
@@ -643,16 +705,24 @@ public partial class PlayerCombat : Component
 
 		_block.Step( BlockAction, CanStartBlock, CanContinueBlock, GetViewDirectionForIntent, GetCameraPositionForIntent, GetBlockRules(), OnOwnerValidBlockRelease, allowHeldStart: true );
 
-		var blockButtonPressed = Input.Down( BlockAction ) && !_wasBlockInputDownLastFrame;
-		_wasBlockInputDownLastFrame = Input.Down( BlockAction );
-		// The guard button on a held heavy starts its morph; during the early windup (or a light still held) it feints the
-		// swing; any stored click is dropped either way.
-		if ( blockButtonPressed )
-		{
-			if ( !OwnerTryBeginHeavyMorph() )
-				OwnerTryFeint();
+		var blockButtonPressed = GameInput.Down( BlockAction ) && !_wasBlockInputDownLastFrame;
+		_wasBlockInputDownLastFrame = GameInput.Down( BlockAction );
+		var feintDown = GameInput.Down( FeintAction );
+		var feintButtonPressed = feintDown && !_wasFeintInputDownLastFrame;
+		_wasFeintInputDownLastFrame = feintDown;
+		var morphDown = GameInput.Down( MorphAction );
+		var morphButtonPressed = morphDown && !_wasMorphInputDownLastFrame;
+		_wasMorphInputDownLastFrame = morphDown;
+		// Mark 2026-11-25: feint and morph are their own actions, right click like the guard by default. The Morph press on a
+		// held heavy starts its morph; otherwise the Feint press feints a swing at any point of its windup (Mark 2026-12-02:
+		// tapped or held, up until it is a fully charged heavy - from then on the shared right click is the Morph press), or
+		// (Feint bound apart from Morph) a held heavy. On the shared key a heavy feints by letting go of the attack button
+		// with right click still down (TickOwnerHeavyHold). Any stored click is dropped by any of the three.
+		var morphed = morphButtonPressed && OwnerTryBeginHeavyMorph();
+		if ( feintButtonPressed && !morphed )
+			OwnerTryFeint();
+		if ( blockButtonPressed || feintButtonPressed || morphButtonPressed )
 			ClearQueuedAttackPress();
-		}
 
 		var blockStartedThisFrame = _block.Down && !_wasBlockButtonDownLastFrame;
 		if ( blockStartedThisFrame )
@@ -726,7 +796,7 @@ public partial class PlayerCombat : Component
 			ApplyLiveSwingFromEvidence( _blockSwingEvidence, ref _blockLiveSwingDir, ref _blockLastFlipRealSeconds );
 		}
 
-		if ( Input.Down( BlockAction ) )
+		if ( GameInput.Down( BlockAction ) )
 			_blockLookAccum += rawFrame;
 	}
 
@@ -783,7 +853,7 @@ public partial class PlayerCombat : Component
 
 	/// <summary>
 	/// Owner: commit one swing now — cocked pose on screen at once, release predicted one windup later (the chained /
-	/// counter / class windup, PlayerCombat.Exchange.cs), intent to the host (which re-validates once and owns the damage).
+	/// riposte / class windup, PlayerCombat.Exchange.cs), intent to the host (which re-validates once and owns the damage).
 	/// </summary>
 	bool TryFirePrimaryAttack( byte swingDir, string source, bool chained )
 	{
@@ -801,9 +871,11 @@ public partial class PlayerCombat : Component
 			return false;
 		}
 
-		var windup = OwnerWindupFor( chained );
+		// After a parry: a heavy from the start, nothing to hold (PlayerCombat.ParryWindow.cs). Read before the timeline clears the window.
+		var counter = !chained && CounterWindowOpen && !IsWristBladeOut;
 		var comboStep = (byte)(chained ? Math.Min( 250, _ownerSwingStep + 1 ) : 1);
 		var intent = BuildPrimaryAttackIntent( swingDir, GetViewDirectionForIntent(), GetCameraPositionForIntent(), comboStep );
+		var windup = OwnerWindupFor( chained, intent.AttackType, out var directionScale );
 
 		var animation = Components.Get<PlayerAnimation>();
 		animation?.BeginMeleeSwingSnap( intent.AttackType );
@@ -817,20 +889,36 @@ public partial class PlayerCombat : Component
 		LogCombatDiag( "CLIENT / OWNER",
 			$"{CombatClientLogVersion} — {source} seq={intent.IntentSequence} dir={SwingDirs.Letter( intent.SwingDir )} step={comboStep} wind={windup:0.###}s — dispatch now" );
 
-		BeginOwnerSwingTimeline( intent.IntentSequence, windup, chained );
+		BeginOwnerSwingTimeline( intent.IntentSequence, windup, chained, directionScale );
+		if ( counter )
+		{
+			// Committed like a special: a heavy already, never held - no charge, morph, feint or heavy-ready glint.
+			_ownerSwingHeavy = true;
+			_ownerSwingRiposte = false;
+			_ownerSwingCounter = true;
+			_ownerSwingHolding = false;
+			_ownerHeavyFlashPlayed = true;
+			PlayHeavyReadyFlashLocal();
+			DispatchPrimaryAttackReleaseToAuthority( intent );
+			SubmitPrimaryAttackReleased( _ownerSwingSeq );
+			return true;
+		}
+
 		BeginOwnerHeavyMorphTracking( intent.AttackType );
 		DispatchPrimaryAttackReleaseToAuthority( intent );
 
 		// A buffered / chained click fires later: it is only a heavy if the button is (still / again) held when it fires.
-		_ownerSwingHolding = Input.Down( PrimaryAttackAction );
+		// Wrist Blade jabs never hold: the held button is the flurry, each jab let go at once.
+		_ownerSwingHolding = GameInput.Down( PrimaryAttackAction ) && !IsWristBladeOut;
 		if ( !_ownerSwingHolding )
 			SubmitPrimaryAttackReleased( _ownerSwingSeq );
 		return true;
 	}
 
 	/// <summary>
-	/// Owner: the button came up. Before the light windup ended the swing stays light; on a heavy it is the strike
-	/// (never earlier than the heavy windup, nor before a morphed weapon settled). A heavy is never let go by itself
+	/// Owner: the button came up. Before the light windup ended the swing stays a plain light; on a charging light or a
+	/// heavy it is the strike (a morphed heavy never before its weapon settled). Held to the heavy windup a charging light
+	/// turns heavy (a bar that cannot pay the heavy keeps charging: a fully charged light on release). A heavy is never let go by itself
 	/// (Mark 2026-11-16) - only an empty stamina bar does, as on the host. Either way the host hears it.
 	/// </summary>
 	void TickOwnerHeavyHold()
@@ -838,7 +926,24 @@ public partial class PlayerCombat : Component
 		if ( !_ownerSwingTracking )
 			return;
 
-		var letGo = _ownerSwingHolding && (!Input.Down( PrimaryAttackAction ) || (_ownerSwingHeavy && OwnerHeavyHoldOutOfStamina()));
+		var buttonUp = !GameInput.Down( PrimaryAttackAction );
+		if ( _ownerSwingCharging && _ownerSwingHolding && !buttonUp
+		     && Time.NowDouble >= _ownerSwingClickAt + OwnerHeavyWindupSeconds )
+		{
+			// A bar that cannot pay the heavy keeps charging: a fully charged light, struck on release like any held swing.
+			if ( Components.Get<PlayerVitals>() is not { } chargeVitals || chargeVitals.CanAffordStamina( GetHeavyExtraStaminaCost() ) )
+			{
+				_ownerSwingCharging = false;
+				_ownerSwingHeavy = true;
+			}
+		}
+
+		// Heavy feint (Mark 2026-11-27): the attack button let go while Feint (right click by default) is held drops the
+		// heavy instead of striking - morphed or not, however long right click was held.
+		if ( _ownerSwingHolding && _ownerSwingHeavy && buttonUp && GameInput.Down( FeintAction ) && OwnerTryFeint() )
+			return;
+
+		var letGo = _ownerSwingHolding && (buttonUp || (_ownerSwingHeavy && OwnerHeavyHoldOutOfStamina()));
 		if ( letGo )
 		{
 			OwnerLetGoOfSwing();
@@ -850,6 +955,7 @@ public partial class PlayerCombat : Component
 		if ( _ownerSwingHeavy && _ownerSwingHolding && !_ownerHeavyFlashPlayed && Time.NowDouble >= OwnerHeavyArmedAt() )
 		{
 			_ownerHeavyFlashPlayed = true;
+			_ownerHeavyFlashAt = Time.NowDouble;
 			PlayHeavyReadyFlashLocal();
 		}
 
@@ -860,6 +966,15 @@ public partial class PlayerCombat : Component
 	{
 		_ownerSwingHolding = false;
 		EndOwnerHeavyMorph();
+		// A charging light strikes the moment it is let go.
+		if ( _ownerSwingCharging )
+		{
+			_ownerSwingCharging = false;
+			_ownerStrikeAt = Time.NowDouble;
+			Components.Get<PlayerAnimation>()?.RescheduleOwnerStrike( _ownerStrikeAt );
+			return;
+		}
+
 		if ( !_ownerSwingHeavy )
 			return;
 
@@ -910,21 +1025,17 @@ public partial class PlayerCombat : Component
 	}
 
 	/// <summary>
-	/// Owner prediction, asked by <see cref="PlayerAnimation"/> the moment the light strike would fire: still holding
-	/// (and able to pay the heavy's extra stamina) → this swing is heavy and the cocked pose keeps hanging until the
-	/// release (<see cref="TickOwnerHeavyHold"/> moves the strike there); <paramref name="strikeAtSandbox"/> is "never".
+	/// Owner prediction, asked by <see cref="PlayerAnimation"/> the moment the light strike would fire: still holding →
+	/// this swing charges and the draw keeps creeping back until the release (<see cref="TickOwnerHeavyHold"/> moves the
+	/// strike there, and turns it heavy at the heavy windup); <paramref name="strikeAtSandbox"/> is "never".
 	/// </summary>
-	internal bool TryExtendOwnerSwingToHeavy( out double strikeAtSandbox )
+	internal bool TryHoldOwnerSwingPastWindup( out double strikeAtSandbox )
 	{
 		strikeAtSandbox = 0;
-		if ( !_ownerSwingTracking || _ownerSwingHeavy || !_ownerSwingHolding || !IsLocalCombatDriver() )
+		if ( !_ownerSwingTracking || _ownerSwingHeavy || _ownerSwingCharging || !_ownerSwingHolding || !IsLocalCombatDriver() )
 			return false;
 
-		var vitals = Components.Get<PlayerVitals>();
-		if ( vitals is not null && !vitals.CanAffordStamina( GetHeavyExtraStaminaCost() ) )
-			return false;
-
-		_ownerSwingHeavy = true;
+		_ownerSwingCharging = true;
 		strikeAtSandbox = double.MaxValue;
 		_ownerStrikeAt = strikeAtSandbox;
 		return true;
@@ -959,6 +1070,7 @@ public partial class PlayerCombat : Component
 
 		_hostReleasedSeq = seq;
 		_hostReleasedValid = true;
+		HostPrimaryAttackReleasedAtSandbox = Time.NowDouble;
 	}
 
 	/// <summary>
@@ -967,10 +1079,6 @@ public partial class PlayerCombat : Component
 	/// </summary>
 	internal bool HostWasPrimaryAttackReleased( ushort seq ) =>
 		_hostReleasedValid && (ushort)(_hostReleasedSeq - seq) < 0x8000;
-
-	/// <summary>A shield (or any OffHand item with the <see cref="EquippedItemActions.Block"/> action) opens the guard without a melee weapon out.</summary>
-	bool HasOffhandBlockItem() =>
-		Components.Get<PlayerEquipment>() is { } equipment && equipment.OffHandHasAction( EquippedItemActions.Block );
 
 	/// <summary>Block and attack are mutually exclusive — holding guard rejects new/ongoing primary attack intents.</summary>
 	bool IsBlockPreventingAttack() =>
@@ -984,7 +1092,7 @@ public partial class PlayerCombat : Component
 	/// still an attack waiting for the guard to drop.
 	/// </summary>
 	bool IsBlockPivotInput() =>
-		CombatControlSettings.FluidBlock && Input.Down( BlockAction ) && Input.Down( PrimaryAttackAction ) && LocalBlockInputActive();
+		CombatControlSettings.FluidBlock && GameInput.Down( BlockAction ) && GameInput.Down( PrimaryAttackAction ) && LocalBlockInputActive();
 
 	/// <summary>
 	/// Owner: mouse flicks may not move the raised guard to another side right now - the block pivot holds it, or fluid
@@ -1000,21 +1108,22 @@ public partial class PlayerCombat : Component
 		       && _localGuardUpSince > 0 && Time.NowDouble - _localGuardUpSince >= Math.Max( 0f, BlockActivationSeconds );
 	}
 
-	/// <summary>The guard is up as this peer sees it: the owner's held block, or the host-confirmed block on other peers. Drives the shield raise (<c>PlayerAnimation.Shield.cs</c>).</summary>
+	/// <summary>The guard is up as this peer sees it: the owner's held block, or the host-confirmed block on other peers..</summary>
 	public bool IsGuardShown => IsBlockPreventingAttack();
 
 	// Consumed-awaiting-release stays a hard gate: a broken/eaten block requires an actual release
 	// before re-guarding — held-start must not bypass that, only the cooldown/recovery wait.
-	/// <summary>The guard rises only with the arm free: no recovery / stagger, no swing of its own in flight, stamina not exhausted.</summary>
+	/// <summary>The guard rises only with the arm free: no recovery / stun, no swing of its own in flight, stamina not exhausted.</summary>
 	protected virtual bool CanStartBlock() =>
-		!IsCombatActionLocked && !_meleeBlockConsumedAwaitingRelease && !IsOwnerSwingHoldingGuard() && !IsStaminaExhausted;
+		!IsWristBladeOut && !IsCombatActionLocked && !_meleeBlockConsumedAwaitingRelease && !IsGuardRecovering && !IsOwnerSwingHoldingGuard() && !IsStaminaExhausted;
 
 	protected virtual bool CanContinueBlock() =>
-		!IsCombatActionLocked && !_meleeBlockConsumedAwaitingRelease;
+		!IsCombatActionLocked && !_meleeBlockConsumedAwaitingRelease && !IsGuardRecovering;
 
-	/// <summary>Owner: the guard is up — the button is held, or it was let go inside the minimum hold.</summary>
+	/// <summary>Owner: the guard is up — the button is held, or it was let go inside the minimum hold. A blocked blow's
+	/// guard recovery holds it down; a held button raises it again when that ends (<see cref="HostLowerGuardAfterBlock"/>).</summary>
 	bool LocalBlockInputActive() =>
-		IsLocalCombatDriver() && !_meleeBlockConsumedAwaitingRelease
+		IsLocalCombatDriver() && !_meleeBlockConsumedAwaitingRelease && !IsGuardRecovering
 		&& (_block.Down || _testGuardHeld || (_localGuardUpSince > 0 && Time.NowDouble - _localGuardUpSince < Math.Max( 0f, BlockMinHoldSeconds )));
 
 	/// <summary>
@@ -1132,13 +1241,13 @@ public partial class PlayerCombat : Component
 	}
 
 	/// <summary>
-	/// Decayed pixel-evidence vector → L / R / U. Requires a **clear** dominant axis (<see cref="SwingLiveAxisWinRatio"/>) and
-	/// |evidence| above a small floor; otherwise returns <paramref name="current"/> to limit flicker.
+	/// Decayed pixel-evidence vector → L / R / U (there is no down side: a downward flick falls to the nearer side).
+	/// Requires a **clear** dominant axis (<see cref="SwingLiveAxisWinRatio"/>) and |evidence| above a small floor; otherwise returns
+	/// <paramref name="current"/> to limit flicker.
 	/// Input is the time-decayed accumulator (screen pixels, y positive = mouse moved down), not a single frame's delta.
 	/// </summary>
 	byte ClassifyLiveSwingFrame( Vector2 mouseDelta, byte current )
 	{
-		// No down side (no stab): a downward flick falls to the nearer side.
 		var down = mouseDelta.x > 0f ? SwingDirs.Right : SwingDirs.Left;
 		// Combat sensitivity scales every pixel gate: the floor here and the commit threshold (SwingFlipCommitThreshold).
 		var min = Math.Max( SwingLiveMicroMotionPixels, SwingAxisDeadzone * 0.25f ) * CombatControlSettings.DirectionFlipPixelScale;
@@ -1258,7 +1367,7 @@ public partial class PlayerCombat : Component
 	{
 		byte swingPreview;
 		var mirrorTeardropForAttack = false;
-		if ( Input.Down( BlockAction ) )
+		if ( GameInput.Down( BlockAction ) )
 		{
 			swingPreview = _blockLiveSwingDir;
 		}
@@ -1316,57 +1425,124 @@ public partial class PlayerCombat : Component
 		return WorldRotation.Angles().pitch;
 	}
 
-	/// <summary>Swing pitch clamped to the up/down caps — aims the arc so the blade crosses exactly where the crosshair sits.</summary>
+	/// <summary>
+	/// The pitch a swing takes from a look pitch (+ down): 0 - the standard swing - while the look is within
+	/// <see cref="MeleeLevelLookDegrees"/> of the resting camera (<see cref="MeleeNeutralLookDegrees"/>), then one degree
+	/// for every degree the look goes past that band. No jump at the band's edge.
+	/// </summary>
+	internal float MeleeLookPitchDegrees( float lookPitchDegrees )
+	{
+		if ( float.IsNaN( lookPitchDegrees ) )
+			return 0f;
+
+		var off = lookPitchDegrees - MeleeNeutralLookDegrees;
+		return MathF.Sign( off ) * Math.Max( 0f, MathF.Abs( off ) - Math.Max( 0f, MeleeLevelLookDegrees ) );
+	}
+
+	/// <summary>Swing pitch clamped to the up/down caps: the committed swing's, or the one a click would throw now.</summary>
 	public float GetMeleeSwingPitchDegrees( byte attackType )
 	{
 		if ( _meleeIntentPitchCaptured )
-			return _meleeIntentStartPitchDegrees;
+			return ClampMeleeSwingPitchDegrees( _meleeIntentStartPitchDegrees + AdvanceSwingPitchFollow() );
 
-		return ClampMeleeSwingPitchDegrees( GetMeleeCursorAlignedPitchDegrees( attackType ) );
+		return ClampMeleeSwingPitchDegrees( MeleeLookPitchDegrees( GetCameraPitchDegrees() ) );
 	}
-
-	float _meleeCursorPitchCacheDegrees;
-	float _meleeCursorPitchCacheTime = -1f;
-	byte _meleeCursorPitchCacheAttackType;
 
 	/// <summary>
-	/// Pitch that puts the mid-swing blade tip ON the camera ray: intersects the crosshair ray with the sphere of
-	/// swing reach around the pitch pivot (cached per frame), so the tip projects onto the crosshair pixel in first
-	/// and third person alike. Ray outside reach = closest approach; no camera = raw camera pitch.
+	/// The committed swing's pitch follows how far the synced eye pitch has moved since the click, at
+	/// <see cref="MeleeSwingPitchFollowDegreesPerSecond"/> — the yaw's pattern (the body turn carries the arc), read the
+	/// same on the owner, the host and every replay, so the painted arc and the damage stay one basis. Advanced lazily
+	/// once per frame by whoever reads it first; frozen for the recovery (<see cref="FreezeMeleeSwingPitchFollow"/>).
+	/// Reads <c>EyeAngles</c> only, never writes it.
 	/// </summary>
-	public float GetMeleeCursorAlignedPitchDegrees( byte attackType )
+	float AdvanceSwingPitchFollow()
 	{
-		var cam = IsLocalCombatDriver() ? ResolveIntentCamera() : default;
-		if ( !cam.IsValid() )
-			return GetCameraPitchDegrees();
+		if ( _meleeSwingPitchFrozen || float.IsNaN( _meleeSwingEyePitch0 ) )
+			return _meleeSwingPitchFollow;
 
-		if ( _meleeCursorPitchCacheTime == Time.Now && _meleeCursorPitchCacheAttackType == attackType )
-			return _meleeCursorPitchCacheDegrees;
+		var now = Time.Now;
+		var dt = now - _meleeSwingPitchFollowTime;
+		if ( dt <= 0f )
+			return _meleeSwingPitchFollow;
+		_meleeSwingPitchFollowTime = now;
 
-		var pivotWorld = WorldPosition + Vector3.Up * MeleeAttackPath.GetPitchPivotHeightLocal( this, attackType );
-		var radius = MeleeAttackPath.GetMidSwingTipRadius( this, attackType );
+		var eye = SwingEyePitchDegrees();
+		if ( float.IsNaN( eye ) )
+			return _meleeSwingPitchFollow;
 
-		var camPos = cam.WorldPosition;
-		var dir = cam.WorldRotation.Forward;
-		var toCam = camPos - pivotWorld;
-		var b = Vector3.Dot( toCam, dir );
-		var disc = b * b - (toCam.LengthSquared - radius * radius);
-
-		// Far ray-sphere intersection when the crosshair ray crosses the reach sphere; closest approach otherwise.
-		var along = disc >= 0f ? -b + MathF.Sqrt( disc ) : MathF.Max( 0f, -b );
-		var toAim = camPos + dir * along - pivotWorld;
-
-		var pitch = along > 1e-3f && toAim.LengthSquared > 1e-6f
-			? Rotation.LookAt( toAim.Normal ).Angles().pitch
-			: GetCameraPitchDegrees();
-
-		_meleeCursorPitchCacheTime = Time.Now;
-		_meleeCursorPitchCacheAttackType = attackType;
-		_meleeCursorPitchCacheDegrees = pitch;
-		return pitch;
+		// in swing pitch, not look pitch: a look that stays near level leaves the standard swing alone
+		var want = MeleeLookPitchDegrees( eye ) - MeleeLookPitchDegrees( _meleeSwingEyePitch0 );
+		var step = Math.Max( 0f, MeleeSwingPitchFollowDegreesPerSecond ) * Math.Min( dt, 0.1f );
+		_meleeSwingPitchFollow += Math.Clamp( want - _meleeSwingPitchFollow, -step, step );
+		return _meleeSwingPitchFollow;
 	}
 
-	float _meleeSwingForwardOffsetUnitsCache = float.NaN;
+	/// <summary>The strike is over: the recovery keeps the pitch the swing ended on.</summary>
+	internal void FreezeMeleeSwingPitchFollow()
+	{
+		AdvanceSwingPitchFollow();
+		_meleeSwingPitchFrozen = true;
+	}
+
+	float SwingEyePitchDegrees() =>
+		Components.Get<PlayerController>( FindMode.EverythingInSelf ) is { } controller ? controller.EyeAngles.pitch : float.NaN;
+
+	/// <summary>
+	/// The turn a player's strike path takes about the body's vertical axis, and the drawn upper body with it
+	/// (PlayerAnimation.OwnModelTilt.cs): the strike's own turn onto the body's centre line (<see cref="MeleeAttackPath.Landing"/>).
+	/// The camera sits on that line, so there is no further turn onto the crosshair.
+	/// </summary>
+	internal float GetMeleeAimYawDegrees( byte attackType ) =>
+		_meleeLandingScan ? 0f : GetMeleeLanding( attackType ).YawDegrees;   // the landing scan reads the path as the clip has it
+
+	readonly Dictionary<(byte Attack, bool Heavy), MeleeAttackPath.Landing> _meleeLandings = new();
+	(string Item, float Blade, int Table) _meleeLandingsFor = (null, 0f, -1);
+	bool? _meleePathHeavyOverride;
+	bool _meleeLandingScan;
+
+	/// <summary>The animation's word on whether the swing it draws is a heavy: what a machine that does not run the swing
+	/// (a client) reads the strike path with.</summary>
+	internal bool DrawnSwingHeavy { get; set; }
+
+	/// <summary>Light or heavy strike path: the host's swing in flight where there is one, else the swing as drawn.</summary>
+	internal bool MeleePathIsHeavy => _meleePathHeavyOverride ?? (_serverMeleeAttack is { } swing ? swing.IsHeavy : DrawnSwingHeavy);
+
+	/// <summary>Where the swing in flight lands (<see cref="MeleeAttackPath.Landing"/>).</summary>
+	internal MeleeAttackPath.Landing GetMeleeLanding( byte attackType ) => GetMeleeLanding( attackType, MeleePathIsHeavy );
+
+	/// <summary>Where the current weapon's light or heavy strike of this type lands, worked out once per weapon.</summary>
+	internal MeleeAttackPath.Landing GetMeleeLanding( byte attackType, bool heavy )
+	{
+		if ( _meleeLandingScan )
+			return default;                                  // the scan itself reads the path without a turn
+
+		var stamp = (ResolveMeleeEquippedId(), GetMeleeBladeUnits(), PlayerStrikeBlade.Version);
+		if ( stamp != _meleeLandingsFor )
+		{
+			_meleeLandingsFor = stamp;
+			_meleeLandings.Clear();
+		}
+
+		if ( _meleeLandings.TryGetValue( (attackType, heavy), out var landing ) )
+			return landing;
+
+		var before = _meleePathHeavyOverride;
+		_meleePathHeavyOverride = heavy;
+		_meleeLandingScan = true;
+		try
+		{
+			landing = MeleeAttackPath.ComputeLanding( this, attackType );
+		}
+		finally
+		{
+			_meleePathHeavyOverride = before;
+			_meleeLandingScan = false;
+		}
+
+		_meleeLandings[(attackType, heavy)] = landing;
+		return landing;
+	}
+
 	float _pawnUnitsPerMeterCache = float.NaN;
 
 	/// <summary>Pawn-space units per designer meter (BodyHeight/1.8 — Citizen 72 ≈ 40 u/m). Cached once per pawn.</summary>
@@ -1382,15 +1558,6 @@ public partial class PlayerCombat : Component
 		}
 
 		return _pawnUnitsPerMeterCache;
-	}
-
-	/// <summary>Engine-unit forward push for melee arcs — <see cref="MeleeSwingForwardOffsetMeters"/> converted once per pawn (BodyHeight/1.8).</summary>
-	public float GetMeleeSwingForwardOffsetUnits()
-	{
-		if ( float.IsNaN( _meleeSwingForwardOffsetUnitsCache ) )
-			_meleeSwingForwardOffsetUnitsCache = Math.Max( 0f, _meleeSwingForwardOffsetMeters ) * GetPawnUnitsPerMeter();
-
-		return _meleeSwingForwardOffsetUnitsCache;
 	}
 
 	float ClampMeleeSwingPitchDegrees( float rawPitchDegrees )
@@ -1413,12 +1580,18 @@ public partial class PlayerCombat : Component
 		_meleeIntentStartPitchDegrees = ClampMeleeSwingPitchDegrees( ResolveIntentViewPitchDegrees( intent ) );
 		_meleeIntentPitchCaptured = true;
 		_meleeSwingBodyYaw0 = SwingBodyYawUnwrapped();
+		_meleeSwingEyePitch0 = SwingEyePitchDegrees();
+		_meleeSwingPitchFollow = 0f;
+		_meleeSwingPitchFollowTime = Time.Now;
+		_meleeSwingPitchFrozen = false;
 	}
 
 	internal void ClearMeleeAttackBasisFromIntent()
 	{
 		_meleeIntentBasisYawOverride = null;
 		_meleeIntentPitchCaptured = false;
+		_meleeSwingEyePitch0 = float.NaN;
+		_meleeSwingPitchFollow = 0f;
 		_meleeSwingBodyYaw0 = float.NaN;
 	}
 
@@ -1535,7 +1708,7 @@ public partial class PlayerCombat : Component
 			SwingDir = swingDir,
 			AttackType = attackType,
 			CombatBasisYawDegrees = GetMeleeCombatBasisYaw( attackType ),
-			CombatBasisPitchDegrees = GetMeleeCursorAlignedPitchDegrees( attackType ),
+			CombatBasisPitchDegrees = MeleeLookPitchDegrees( GetCameraPitchDegrees() ),
 			ComboStep = comboStep
 		};
 	}
@@ -1795,7 +1968,7 @@ public partial class PlayerCombat : Component
 			size: 12f );
 		y += 16f;
 		DebugOverlay.ScreenText( new Vector2( debugScreenX, y ),
-			$"swing blk: {SwingDirs.Letter( _blockLiveSwingDir )}  held={Input.Down( BlockAction )}  accum=({_blockLookAccum.x:F2},{_blockLookAccum.y:F2})  mouseΔ=({Input.MouseDelta.x:F2},{Input.MouseDelta.y:F2})",
+			$"swing blk: {SwingDirs.Letter( _blockLiveSwingDir )}  held={GameInput.Down( BlockAction )}  accum=({_blockLookAccum.x:F2},{_blockLookAccum.y:F2})  mouseΔ=({Input.MouseDelta.x:F2},{Input.MouseDelta.y:F2})",
 			size: 12f );
 		y += 16f;
 		DebugOverlay.ScreenText( new Vector2( debugScreenX, y ),
@@ -1877,9 +2050,9 @@ public partial class PlayerCombat : Component
 		{
 			_onValidRelease = onValidRelease;
 
-			var wantsDown = Input.Down( actionName );
-			var pressed = Input.Pressed( actionName );
-			var released = Input.Released( actionName );
+			var wantsDown = GameInput.Down( actionName );
+			var pressed = GameInput.Pressed( actionName );
+			var released = GameInput.Released( actionName );
 
 			// allowHeldStart: a press swallowed by cooldown/recovery is not lost — keep holding and
 			// the channel begins the first frame the gates open (block/attack start as fast as the

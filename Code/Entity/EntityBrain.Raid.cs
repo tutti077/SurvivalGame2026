@@ -267,7 +267,7 @@ public sealed partial class EntityBrain
 		}
 
 		// Telegraph / swing / recovery: hold feet and yaw, keep the piece as the aim.
-		if ( EntityCombat is { IsMovementLocked: true } )
+		if ( EntityCombat is { IsMovementLocked: true } && !IsDigging )
 		{
 			Agent?.Stop();
 			if ( Alive( _breachPiece ) )
@@ -275,7 +275,7 @@ public sealed partial class EntityBrain
 			return;
 		}
 
-		if ( now >= _nextRaidAggroCheckAt )
+		if ( now >= _nextRaidAggroCheckAt && EntityCombat is not { IsMovementLocked: true } )
 		{
 			_nextRaidAggroCheckAt = now + RaidAggroCheckSeconds;
 			// A finisher is done with the raid's rules — normal perception takes over once it wanders.
@@ -295,6 +295,13 @@ public sealed partial class EntityBrain
 				EnterState( EnemyAiState.Chasing, player );
 				return;
 			}
+		}
+
+		// Digging to a buried bed (EntityBrain.Dig.cs): its own tick until the bed is reached, falls or nav reaches it.
+		if ( IsDigging )
+		{
+			TickDigging();
+			return;
 		}
 
 		// Our piece came down: hold while the mesh rebakes — the hole may be the way to the bed.
@@ -329,9 +336,15 @@ public sealed partial class EntityBrain
 			}
 
 			var flatToBed = Vector3.DistanceBetween( GameObject.WorldPosition.WithZ( 0f ), bed.GameObject.WorldPosition.WithZ( 0f ) );
+			var far = flatToBed > RaidPlanRange;
+			var approachBlocked = far && IsRaidApproachBlocked( bed, flatToBed );
+			// A bed under the ground that nav does not reach: dig to it (player there or not — it's a raid).
+			if ( (!far || approachBlocked) && TickRaidDigDecision( bed ) )
+				return;
+
 			// Far out: just run at the bed. A raider whose route ends short of the base (partial
 			// path, no progress) plans anyway — the piece between it and the bed is what is in the way.
-			if ( flatToBed > RaidPlanRange && !IsRaidApproachBlocked( bed, flatToBed ) )
+			if ( far && !approachBlocked )
 			{
 				RaidMoveTo( GetRaidApproachGoal( bed ), run: true );
 				return;

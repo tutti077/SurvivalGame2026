@@ -40,13 +40,13 @@ public sealed partial class PlayerInventoryInteraction
 				return;
 			}
 
-			if ( !IsAugmentStationWithinKeepOpenRange() || Input.Pressed( ContainerUseAction ) )
+			if ( !IsAugmentStationWithinKeepOpenRange() || GameInput.Pressed( ContainerUseAction ) )
 				_menu.SetMenuOpen( false );
 
 			return;
 		}
 
-		if ( menuOpen || !Input.Pressed( ContainerUseAction ) )
+		if ( menuOpen || !GameInput.Pressed( ContainerUseAction ) )
 			return;
 
 		if ( IsBuildHammerPreviewing() )

@@ -72,6 +72,9 @@ import struct
 import zlib
 
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 
 # --- kit contract ---
 MODULE = 2.0
@@ -1312,7 +1315,7 @@ def export_piece_fbx( objects, name: str, directory: str ) -> str:
 		obj.select_set( True )
 	bpy.context.view_layer.objects.active = objects[0]
 
-	bpy.ops.export_scene.fbx(
+	blend_beside.export_fbx(
 		filepath=path,
 		use_selection=True,
 		apply_unit_scale=True,

@@ -27,7 +27,10 @@ public sealed partial class Vehicle
 	[Sync( SyncFlags.FromHost )]
 	public int FuelUnits { get; private set; }
 
-	public bool HasFuel => FuelUnits > 0;
+	/// <summary>A vehicle with no <see cref="FuelResourceId"/> needs none (the Skiff: its rotor is cranked, not fed).</summary>
+	public bool UsesFuel => !string.IsNullOrWhiteSpace( FuelResourceId );
+
+	public bool HasFuel => !UsesFuel || FuelUnits > 0;
 
 	ContainerInventory _storage;
 	float _burnAccumulatorSeconds;
@@ -37,6 +40,8 @@ public sealed partial class Vehicle
 	void HookFuelStorage()
 	{
 		_storage = Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
+		if ( _storage is null && !UsesFuel )
+			return;
 		if ( _storage is null || !_storage.IsValid() )
 		{
 			Log.Warning( $"[Vehicle] {GameObject.Name}: no ContainerInventory on the prefab — no storage, no fuel." );
@@ -68,7 +73,7 @@ public sealed partial class Vehicle
 	/// <summary>Simulating machine: accumulate throttle time; each full unit is requested from the host.</summary>
 	void TickFuelBurn( float dt, bool throttleHeld )
 	{
-		if ( !throttleHeld || !HasFuel )
+		if ( !throttleHeld || !UsesFuel || !HasFuel )
 			return;
 
 		_burnAccumulatorSeconds += dt;

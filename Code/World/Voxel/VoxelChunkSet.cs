@@ -19,6 +19,21 @@ public sealed class VoxelChunkSet
 		public bool Dirty;
 		public bool Building;
 		public int Vertices;
+		/// <summary>The <see cref="VoxelSkyLight"/> version its current mesh was lit with (-1 = none yet).</summary>
+		public int SkyVersion = -1;
+	}
+
+	/// <summary>
+	/// The engine's <see cref="Vertex"/> plus TEXCOORD4: x = 1 − the sky light share (<see cref="VoxelMesher.MeshData.SkyDark"/>).
+	/// pixel_lit reads it as <c>vSkyDark</c>; meshes without the stream (heightfield chunks, every model) read 0 = full sky.
+	/// </summary>
+	[System.Runtime.InteropServices.StructLayout( System.Runtime.InteropServices.LayoutKind.Sequential )]
+	struct SkyVertex
+	{
+		public Vertex Base;
+		public Vector4 Sky;
+
+		public static readonly VertexAttribute[] Layout = Vertex.Layout.Append( new VertexAttribute( VertexAttributeType.TexCoord, VertexAttributeFormat.Float32, 4, 4 ) ).ToArray();
 	}
 
 	const int BuildsInFlight = 6;
@@ -37,6 +52,8 @@ public sealed class VoxelChunkSet
 	readonly Dictionary<(int, int, int), Chunk> _chunks = new();
 	readonly Queue<Chunk> _dirtyQueue = new();
 	readonly List<(Chunk Chunk, Task<VoxelMesher.MeshData> Task)> _building = new();
+	/// <summary>Chunks whose sky light changed (<see cref="VoxelSkyLight.TakeRelitChunks"/>), with the light version they need.</summary>
+	readonly Dictionary<(int, int, int), int> _relit = new();
 
 	public float LastMainThreadMs { get; private set; }
 	public float LastBuildMs { get; private set; }
@@ -105,11 +122,13 @@ public sealed class VoxelChunkSet
 		{
 			chunk.Coord = (chunk.Coord.X, chunk.Coord.Y, chunk.Coord.Z + extraChunks);
 			moved[chunk.Coord] = chunk;
+			chunk.SkyVersion = -1;   // the deeper field counts its own light versions
 		}
 		_chunks.Clear();
 		foreach ( var (coord, chunk) in moved )
 			_chunks[coord] = chunk;
 		Field = deeper;
+		_relit.Clear();
 		for ( var z = 0; z < extraChunks; z++ )
 		{
 			for ( var y = 0; y < deeper.ChunksY; y++ )
@@ -174,6 +193,7 @@ public sealed class VoxelChunkSet
 			if ( chunk.Dirty )
 				StartBuild( chunk );
 		}
+		QueueRelit();
 		while ( _building.Count < BuildsInFlight && _dirtyQueue.Count > 0 )
 		{
 			var chunk = _dirtyQueue.Dequeue();
@@ -182,6 +202,40 @@ public sealed class VoxelChunkSet
 			StartBuild( chunk );
 		}
 		LastMainThreadMs = (float)sw.Elapsed.TotalMilliseconds;
+	}
+
+	/// <summary>
+	/// Mesh again the chunks a light recompute changed (a tunnel's mouth opened far from its end): once each, after any build
+	/// in flight lands, and not at all when its mesh already carries that light (it was dug in the same stroke).
+	/// </summary>
+	void QueueRelit()
+	{
+		if ( Field.SkyLight.TakeRelitChunks() is { } taken )
+		{
+			foreach ( var (coord, version) in taken )
+				_relit[coord] = _relit.TryGetValue( coord, out var had ) ? Math.Max( had, version ) : version;
+		}
+		if ( _relit.Count == 0 )
+			return;
+		List<(int, int, int)> done = null;
+		foreach ( var (coord, version) in _relit )
+		{
+			if ( !_chunks.TryGetValue( coord, out var chunk ) )
+			{
+				(done ??= new()).Add( coord );
+				continue;
+			}
+			if ( chunk.Building )
+				continue;
+			if ( chunk.SkyVersion < version )
+				MarkDirty( chunk );
+			(done ??= new()).Add( coord );
+		}
+		if ( done is not null )
+		{
+			foreach ( var coord in done )
+				_relit.Remove( coord );
+		}
 	}
 
 	void StartBuild( Chunk chunk )
@@ -208,6 +262,7 @@ public sealed class VoxelChunkSet
 			return;
 		TotalVertices += data.VertexCount - chunk.Vertices;
 		chunk.Vertices = data.VertexCount;
+		chunk.SkyVersion = data.SkyVersion;
 		if ( data.VertexCount == 0 || data.Indices.Length == 0 )
 		{
 			chunk.Renderer.Enabled = false;
@@ -215,11 +270,10 @@ public sealed class VoxelChunkSet
 			return;
 		}
 		var mesh = new Mesh( _material, MeshPrimitiveType.Triangles );
-		mesh.CreateVertexBuffer<Vertex>( data.VertexCount );
 		mesh.CreateIndexBuffer( data.Indices.Length );
 		var min = new Vector3( float.MaxValue );
 		var max = new Vector3( float.MinValue );
-		mesh.LockVertexBuffer<Vertex>( vertices =>
+		var vertices = new SkyVertex[data.VertexCount];
 		{
 			for ( var i = 0; i < data.VertexCount; i++ )
 			{
@@ -227,18 +281,22 @@ public sealed class VoxelChunkSet
 				min = Vector3.Min( min, p );
 				max = Vector3.Max( max, p );
 				var n = data.Normals[i];
-				vertices[i] = new Vertex
+				vertices[i].Sky = new Vector4( data.SkyDark[i], 0f, 0f, 0f );
+				vertices[i].Base = new Vertex
 				{
 					Position = p,
 					Normal = n,
 					Tangent = Tangent( n ),
 					// terrain_ground.vmat (pixel_lit F_TERRAIN_SPLAT): the same vertex contract as the heightfield chunks
 					TexCoord0 = data.Extras[i],
-					TexCoord1 = new Vector2( data.Tilled[i], 0f ),   // x: the hoe's tilled soil (the shader's darkening channel, brown over sand)
+					// x: the hoe's tilled soil (the shader's darkening channel, brown over sand / dirt); y: the tier slot (0 = near),
+					// which voxel ground carries the dirt tile in as a negative (pixel_lit: dirt = -y; the tier is only read > 1.5)
+					TexCoord1 = new Vector2( data.Tilled[i], -data.Dirt[i] ),
 					Color = data.Colors[i],
 				};
 			}
-		} );
+		}
+		mesh.CreateVertexBuffer<SkyVertex>( data.VertexCount, SkyVertex.Layout, vertices.AsSpan() );
 		mesh.LockIndexBuffer( indices =>
 		{
 			for ( var i = 0; i < data.Indices.Length; i++ )
@@ -277,6 +335,7 @@ public sealed class VoxelChunkSet
 		_chunks.Clear();
 		_dirtyQueue.Clear();
 		_building.Clear();
+		_relit.Clear();
 		TotalVertices = 0;
 	}
 }

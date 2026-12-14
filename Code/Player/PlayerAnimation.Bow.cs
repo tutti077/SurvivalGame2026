@@ -21,7 +21,7 @@ namespace Survival;
 /// Both arms are bone overrides from the shared two-bone solve (<see cref="SolveTwoBoneArm"/>) after the animation.
 /// Bow model axes in the ENGINE (the item generator's OBJ comes in with its +X along engine +Y — measured
 /// 2026-11-06, simple_bow bounds 0..50 on Y): +Y tip to tip, +Z the belly (toward the target), the string at -Z;
-/// the grip is the middle of the belly. Hidden in the hit reaction, ledge mantle, dodge roll,
+/// the grip is the middle of the belly. Rides the clip's fist in the Acrobatic Shot. Hidden in the hit reaction, ledge mantle,
 /// seated and wingsuit poses.
 /// </summary>
 public sealed partial class PlayerAnimation
@@ -126,7 +126,7 @@ public sealed partial class PlayerAnimation
 	bool BowPoseBlocked()
 	{
 		_seatMovement ??= Components.Get<PlayerMovement>();
-		return _hitReactionPoseActive || _ledgeMantlePoseActive || _dodgeRollPoseActive
+		return _hitReactionPoseActive || _ledgeMantlePoseActive || _acroPoseActive
 		       || _seatMovement is { IsSeated: true } || _seatMovement is { IsWingsuitDeployed: true };
 	}
 
@@ -191,6 +191,15 @@ public sealed partial class PlayerAnimation
 		_bowNockValid = false;
 		var profile = ResolvePresentationBowProfile();
 		var body = ResolveBody();
+		// Acrobatic Shot: the bow rides the flip clip's fist (PlayerAnimation.AcrobaticShot.cs).
+		if ( _acroPoseActive && profile is not null && ShowHeldBow && body is { IsValid: true } && !_hitReactionPoseActive )
+		{
+			EnsureHeldBow( profile.HeldModel.Trim() );
+			if ( _bowProp is { IsValid: true } )
+				TickAcrobaticShotBow( body );
+			return;
+		}
+
 		if ( profile is null || !ShowHeldBow || BowPoseBlocked() || body is null || !body.IsValid() )
 		{
 			DestroyHeldBow();
@@ -440,6 +449,9 @@ public sealed partial class PlayerAnimation
 		var renderer = ArrowProjectile.AttachArrowVisual( _nockedArrow, ammoId,
 			ArrowProjectile.ShaftLengthMeters * u, ArrowProjectile.ShaftThicknessMeters * u );
 		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		// a fire arrow is lit on the string (its flames stand still here: the arrow does not travel)
+		if ( ArrowProjectile.AttachArrowFlames( _nockedArrow, ammoId, ArrowProjectile.ShaftLengthMeters * u ) is { } flames )
+			flames.Follow01 = 1f;
 	}
 
 	void HideNockedArrow()

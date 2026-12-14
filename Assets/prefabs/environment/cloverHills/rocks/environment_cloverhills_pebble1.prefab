@@ -64,7 +64,7 @@
         "Harvestable": true,
         "HarvestTicksUntilGone": 1,
         "HideModelWhenDepleted": true,
-        "Icon": "ui/items/resource_stone.jpg",
+        "Icon": "ui/items/resource_stone.png",
         "LogHarvest": false,
         "MaxStack": 20,
         "MinimumToolTier": 0,

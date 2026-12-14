@@ -78,19 +78,29 @@ def resin(rng):
 
 @item("plant_fiber")
 def plant_fiber(rng):
-	cells = [P.leaf_green(), P.leaf_dark(), P.rope()]
+	cells = [P.leaf_green(), P.leaf_dark(), P.stem_green()]
+	# three cut palm fronds lying on the ground, stems crossing at one end: a rib with leaflets down both sides.
+	# Over a metre across so the pickup reads from a distance.
 	m = Mesh()
-	n = 16
-	for i in range(n):
-		L = 0.26 + rng.random() * 0.12
-		lf = leaf(rng, length=L, width=0.03 + rng.random() * 0.025, mat=i % 2, bend=0.25 + rng.random() * 0.35, segments=5)
-		yaw = 360 * i / n + (rng.random() - 0.5) * 25
-		pitch = 50 + rng.random() * 32  # a sheaf: mostly upright, fanning out at the tips
-		lf.rotate("z", (rng.random() - 0.5) * 40).rotate("x", pitch).rotate("z", yaw)
-		lf.translate(0.012 * math.cos(math.radians(yaw)), 0.012 * math.sin(math.radians(yaw)), 0.0)
-		m.add(lf)
-	tie = lathe([(0.04, 0.05), (0.047, 0.06), (0.047, 0.078), (0.04, 0.088)], segs=9, mat=2, rng=rng, jitter=0.2)
-	m.add(tie)
+	for k, (yaw, L) in enumerate(((-38, 0.72), (4, 0.86), (41, 0.66))):
+		fr = Mesh()
+		arch = 0.05 + 0.02 * rng.random()
+		rib = np.array([(t * L, 0, arch * math.sin(math.pi * t)) for t in np.linspace(0, 1, 7)])
+		fr.add(path_tube(rng, rib, radius=0.011, segs=5, radius_fn=lambda t: 1.2 - 0.85 * t, mat=2))
+		pairs = 10
+		for i in range(pairs):
+			t = 0.16 + 0.84 * i / (pairs - 1)
+			ll = 0.23 * math.sin(math.pi * (0.14 + 0.8 * t)) + 0.05
+			for side in (-1, 1):
+				lf = leaf(rng, length=ll * (0.9 + 0.2 * rng.random()), width=0.04 + 0.012 * rng.random(), mat=(i + (side > 0)) % 2,
+						  bend=0.12 + 0.12 * rng.random(), segments=3)
+				ang = 52 + 12 * rng.random() - 22 * t  # leaflets sweep forward toward the tip
+				lf.rotate("y", side * (10 + 14 * rng.random()))
+				lf.rotate("z", -90 + side * ang)
+				lf.translate(t * L, 0, arch * math.sin(math.pi * t) + 0.004)
+				fr.add(lf)
+		fr.rotate("x", (rng.random() - 0.5) * 10).rotate("z", yaw).translate(0, 0, 0.012 * k)
+		m.add(fr)
 	return ground(m), cells
 
 
@@ -208,34 +218,95 @@ def deer_hide(rng):
 	return ground(m), cells
 
 
-@item("jay_feather")
-def jay_feather(rng):
-	cells = [P.feather_blue(), P.feather_white(), P.black(), P.bone()]
-	L = 0.22
+def _feather(rng, L, width, paint):
+	"""One flight feather lying on the ground, quill along +x. Cells: 0 = vane, 1 / 2 = markings, 3 = quill.
+	`paint(m, isvane, u)` recolours vane triangles by u, their share of the length from the quill end."""
+	k = L / 0.22
 	m = Mesh()
-	# quill: thin tube along +x with a slight upward bow
-	path = np.array([(t * L, 0, 0.02 * math.sin(math.pi * t)) for t in np.linspace(0, 1, 6)])
-	m.add(path_tube(rng, path, radius=0.004, segs=5, radius_fn=lambda t: 1.2 - 0.8 * t, mat=3))
-	# vanes: two strips either side of the quill, barred blue/white/black along the length
+	bow = 0.09 * L
+	path = np.array([(t * L, 0, bow * math.sin(math.pi * t)) for t in np.linspace(0, 1, 6)])
+	m.add(path_tube(rng, path, radius=0.004 * k, segs=5, radius_fn=lambda t: 1.2 - 0.8 * t, mat=3))
 	ns = 9
 	for side in (-1, 1):
 		rows = []
-		for i, t in enumerate(np.linspace(0.18, 1.0, ns)):
-			w = 0.03 * math.sin(math.pi * (0.15 + 0.85 * (t - 0.18) / 0.82)) + 0.004
+		for t in np.linspace(0.18, 1.0, ns):
+			w = width * math.sin(math.pi * (0.15 + 0.85 * (t - 0.18) / 0.82)) + 0.004 * k
 			x = t * L
-			z = 0.02 * math.sin(math.pi * t)
-			rows.append([(x, 0, z), (x + 0.012, side * w * 0.6, z + 0.002), (x + 0.02, side * w, z - 0.004)])
+			z = bow * math.sin(math.pi * t)
+			rows.append([(x, 0, z), (x + 0.055 * L, side * w * 0.6, z + 0.009 * L), (x + 0.09 * L, side * w, z - 0.018 * L)])
 		g = from_quads_grid(np.array(rows), mat=0)
 		g.add(g.copy().flip())
 		m.add(g)
-	# colour bands along the vane: white near the quill base, black bars at intervals
 	c = m.centroids()
-	isvane = m.mat == 0
-	band = ((c[:, 0] / L) * 7).astype(int)
-	m.mat[isvane & (band % 3 == 2)] = 2
-	m.mat[isvane & (c[:, 0] < L * 0.38)] = 1
+	paint(m, m.mat == 0, c[:, 0] / L)
 	m.rotate("z", 20)
-	return ground(m), cells
+	return ground(m)
+
+
+def _vane(rgb, noise=0.08):
+	return P.Cell(rgb, noise=noise, tones=[tuple(max(0, v - 14) for v in rgb), rgb, tuple(min(255, v + 16) for v in rgb)],
+				  streak="y", streak_amt=0.2)
+
+
+def _paint_jay(m, isvane, u):
+	# white near the quill base, black bars at intervals
+	m.mat[isvane & ((u * 7).astype(int) % 3 == 2)] = 2
+	m.mat[isvane & (u < 0.38)] = 1
+
+
+def _paint_raven(m, isvane, u):
+	# black with a blue-black sheen toward the tip
+	m.mat[isvane & (u > 0.55) & ((u * 9).astype(int) % 2 == 0)] = 1
+	m.mat[isvane & (u < 0.3)] = 2
+
+
+def _paint_vulture(m, isvane, u):
+	# dark brown, a paler downy base, a darker tip
+	m.mat[isvane & (u < 0.36)] = 1
+	m.mat[isvane & (u > 0.8)] = 2
+
+
+def _paint_eagle(m, isvane, u):
+	# white with a dark brown end, a near-black bar where they meet
+	m.mat[isvane & (u > 0.6)] = 1
+	m.mat[isvane & (u > 0.54) & (u <= 0.62)] = 2
+
+
+def _paint_albatross(m, isvane, u):
+	# long and narrow: white running to grey, then a black tip
+	m.mat[isvane & (u > 0.58)] = 1
+	m.mat[isvane & (u > 0.8)] = 2
+
+
+def _paint_parrot(m, isvane, u):
+	# macaw: red, a yellow band, a blue end
+	m.mat[isvane & (u > 0.46)] = 1
+	m.mat[isvane & (u > 0.68)] = 2
+
+
+# One row per bird: ground-item length and vane half-width (m), the four texture cells (vane, two markings, quill), the
+# marking painter, vmat roughness. The headdress's worn feathers (items_wearables.py) wear the same cells and markings.
+FEATHERS = {
+	"jay": (0.33, 0.045, lambda: [P.feather_blue(), P.feather_white(), P.black(), P.bone()], _paint_jay, 0.9),
+	"raven": (0.42, 0.052, lambda: [_vane((34, 34, 42)), _vane((52, 56, 78)), P.black(), _vane((70, 68, 70))], _paint_raven, 0.55),
+	"vulture": (0.56, 0.072, lambda: [_vane((78, 60, 46)), _vane((134, 112, 90)), _vane((50, 40, 34)), P.bone_dirty()], _paint_vulture, 0.9),
+	"eagle": (0.5, 0.075, lambda: [P.feather_white(), _vane((66, 48, 34)), _vane((40, 32, 28)), P.bone()], _paint_eagle, 0.9),
+	"albatross": (0.6, 0.046, lambda: [P.feather_white(), _vane((92, 96, 104)), _vane((44, 46, 52)), P.bone()], _paint_albatross, 0.9),
+	"parrot": (0.45, 0.05, lambda: [_vane((204, 44, 38)), _vane((236, 192, 44)), _vane((44, 92, 200)), P.bone()], _paint_parrot, 0.9),
+}
+
+
+def _register_feather(bird):
+	length, width, cells, paint, rough = FEATHERS[bird]
+
+	@item(bird + "_feather", roughness=rough)
+	def build(rng):
+		return _feather(rng, length, width, paint), cells()
+	return build
+
+
+for _bird in FEATHERS:
+	_register_feather(_bird)
 
 
 @item("rope")
@@ -269,14 +340,19 @@ def rope(rng):
 @item("bone_glue", roughness=0.5)
 def bone_glue(rng):
 	cells = [P.white(), P.Cell((240, 120, 40), noise=0.06), P.blue_dark(), P.bone()]
-	prof = [(0.045, 0.0), (0.056, 0.012), (0.06, 0.05), (0.058, 0.13), (0.05, 0.16), (0.036, 0.175), (0.036, 0.2)]
-	body = lathe(prof, segs=10, mat=0, rng=rng, jitter=0.08)
-	# label band: triangles in the lower-middle height band
-	c = body.centroids()
-	body.mat[(c[:, 2] > 0.025) & (c[:, 2] < 0.065)] = 2
-	cap = lathe([(0.038, 0.2), (0.04, 0.215), (0.032, 0.235), (0.012, 0.25), (0.012, 0.27), (0.006, 0.285)], segs=8, mat=1, rng=rng, jitter=0.08)
-	body.add(cap)
-	return ground(body), cells
+	# a flat school-glue bottle: wide front and back, thin sides, sloped shoulders, an orange twist cap
+	hw, hd, ch = 0.056, 0.024, 0.012
+	out = [(-hw + ch, -hd), (hw - ch, -hd), (hw, -hd + ch), (hw, hd - ch), (hw - ch, hd), (-hw + ch, hd), (-hw, hd - ch), (-hw, -hd + ch)]
+	m = prism(out, 0.035, mat=0, side_mat=0, rng=rng, jitter=0.002)
+	label = prism(out, 0.085, z0=0.035, mat=0, side_mat=0)
+	label.mat[np.abs(label.normals()[:, 1]) > 0.5] = 2  # the label on the two flat faces
+	m.add(label)
+	m.add(prism(out, 0.03, z0=0.12, mat=0, side_mat=0, rng=rng, jitter=0.002))
+	m.add(prism(out, 0.04, z0=0.15, mat=0, side_mat=0, taper=0.42))
+	m.add(lathe([(0.021, 0.188), (0.024, 0.194), (0.024, 0.206), (0.017, 0.214), (0.012, 0.244), (0.007, 0.262), (0.0, 0.264)],
+				segs=8, mat=1, rng=rng, jitter=0.05))
+	m.scale(1.35)
+	return ground(m), cells
 
 
 @item("leather")

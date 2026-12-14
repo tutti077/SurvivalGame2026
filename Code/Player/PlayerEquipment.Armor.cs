@@ -41,6 +41,18 @@ public sealed partial class PlayerEquipment
 	[Sync( SyncFlags.FromHost )]
 	public string NetworkedWornClothing { get; set; } = string.Empty;
 
+	/// <summary>
+	/// Host→all peers: <c>|</c>-joined item ids (with their variant, so a headdress carries its feathers) of the worn
+	/// pieces drawn as a model on the head (profile <c>wornModel</c>).
+	/// </summary>
+	[Sync( SyncFlags.FromHost )]
+	public string NetworkedWornModels { get; set; } = string.Empty;
+
+	/// <summary>Host→all peers: <c>|</c>-joined model paths of the worn pieces as drawn on the project's own player body
+	/// (profile <c>ownBodyModel</c>; <c>PlayerAnimation.OwnModel.cs</c>).</summary>
+	[Sync( SyncFlags.FromHost )]
+	public string NetworkedWornBodyModels { get; set; } = string.Empty;
+
 	bool _armorSetReported;
 
 	/// <summary>Worn pieces of the given set (tooltip "3/6").</summary>
@@ -72,6 +84,8 @@ public sealed partial class PlayerEquipment
 		var armor = 0f;
 		List<(string SetId, int Count)> sets = null;
 		List<string> clothing = null;
+		List<string> wornModels = null;
+		List<string> bodyModels = null;
 
 		for ( var i = 0; i < SlotCount; i++ )
 		{
@@ -108,6 +122,18 @@ public sealed partial class PlayerEquipment
 				clothing ??= new List<string>();
 				clothing.Add( profile.Clothing.Trim() );
 			}
+
+			if ( !string.IsNullOrWhiteSpace( profile.OwnBodyModel ) )
+			{
+				bodyModels ??= new List<string>();
+				bodyModels.Add( profile.OwnBodyModel.Trim() );
+			}
+
+			if ( !string.IsNullOrWhiteSpace( profile.WornModel ) )
+			{
+				wornModels ??= new List<string>();
+				wornModels.Add( stack.ResourceId.Trim() );
+			}
 		}
 
 		TotalArmor = armor;
@@ -130,7 +156,11 @@ public sealed partial class PlayerEquipment
 		ArmorSetPieces = bestCount;
 
 		if ( HasHostAuthority )
+		{
 			NetworkedWornClothing = clothing is null ? string.Empty : string.Join( "|", clothing );
+			NetworkedWornModels = wornModels is null ? string.Empty : string.Join( "|", wornModels );
+			NetworkedWornBodyModels = bodyModels is null ? string.Empty : string.Join( "|", bodyModels );
+		}
 
 		ReportArmorSetQuest();
 	}

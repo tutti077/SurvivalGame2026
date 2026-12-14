@@ -42,13 +42,13 @@ public sealed partial class PlayerInventoryInteraction
 		if ( menuOpen || IsBuildHammerPreviewing() )
 			return;
 
-		if ( Input.Pressed( VehicleStowAction ) && FocusedVehicle is { IsValid: true } focused && focused.CanStow( GameObject ) )
+		if ( GameInput.Pressed( VehicleStowAction ) && FocusedVehicle is { IsValid: true } focused && focused.CanStow( GameObject ) )
 		{
 			OwnerStowVehicle( focused );
 			return;
 		}
 
-		if ( Input.Pressed( VehicleDeployAction ) )
+		if ( GameInput.Pressed( VehicleDeployAction ) )
 			OwnerTryDeployActiveHotbarVehicle();
 	}
 

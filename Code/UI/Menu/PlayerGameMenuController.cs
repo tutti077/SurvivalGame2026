@@ -75,6 +75,29 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 	public bool IsTextCaptureActive => IsMenuOpen && TextCaptureProbe?.Invoke() == true;
 
+	/// <summary>This is the menu of the pawn the local player drives (the one Escape opens).</summary>
+	public bool IsLocalMenu => IsLocalInputOwnedPawn();
+
+	/// <summary>
+	/// An Escape nobody else took this frame (<see cref="MenuEscapeSystem"/>): opens the settings page, where Quit lives. A
+	/// screen that owns the cursor (time trial / arena / hub menus, the grapple scheme prompt) keeps it instead.
+	/// </summary>
+	public void OpenFromEscape()
+	{
+		if ( IsMenuOpen || IsEnginePauseBlockingGameplay() || IsTextCaptureActive )
+			return;
+
+		_modalInteraction ??= Components.Get<PlayerInventoryInteraction>();
+		if ( _modalInteraction is { IsTimeTrialMenuOpen: true } or { IsArenaMenuOpen: true } or { IsHubMenuOpen: true } )
+			return;
+
+		_cursorGateMovement ??= Components.Get<PlayerMovement>();
+		if ( GrappleControlSchemeStore.NeedsChoice && _cursorGateMovement is not null && _cursorGateMovement.HasGrappleEquipped() )
+			return;
+
+		OpenPage( MenuPageIds.Settings );
+	}
+
 	/// <summary>Escape with the menu open: let the page consume it first, otherwise close.</summary>
 	public void RequestCloseFromEscape()
 	{
@@ -108,12 +131,12 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 		var fromMenuScrollAction = false;
 		if ( MathF.Abs( scroll.y ) < 0.01f && MathF.Abs( scroll.x ) < 0.01f )
 		{
-			if ( Input.Pressed( "MenuScrollUp" ) )
+			if ( GameInput.Pressed( "MenuScrollUp" ) )
 			{
 				scroll = new Vector2( 0f, -1f ); // panel convention: negative = up
 				fromMenuScrollAction = true;
 			}
-			else if ( Input.Pressed( "MenuScrollDown" ) )
+			else if ( GameInput.Pressed( "MenuScrollDown" ) )
 			{
 				scroll = new Vector2( 0f, 1f );
 				fromMenuScrollAction = true;
@@ -376,10 +399,17 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 
 
-	/// <summary>The map page stays shut while the pawn rides / wakes from its stasis pod (<see cref="PlayerMovement.MapDiscoveryLocked"/>).</summary>
+	/// <summary>
+	/// The map page stays shut while the pawn rides / wakes from its stasis pod (<see cref="PlayerMovement.MapDiscoveryLocked"/>),
+	/// and until the quest that unlocks the map tab is done (<see cref="QuestUnlocks.MapTab"/>, Mark 2026-11-30).
+	/// </summary>
 	bool IsPageLocked( string pageId )
 	{
-		return pageId == MenuPageIds.Map && Components.Get<PlayerMovement>() is { IsValid: true, MapDiscoveryLocked: true };
+		if ( pageId != MenuPageIds.Map )
+			return false;
+
+		return !QuestTracker.IsUnlocked( QuestUnlocks.MapTab )
+		       || Components.Get<PlayerMovement>() is { IsValid: true, MapDiscoveryLocked: true };
 	}
 
 	void HandlePageHotkey( string pageId )
@@ -453,7 +483,7 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 
 
-	bool IsActivePage( string pageId ) =>
+	public bool IsActivePage( string pageId ) =>
 
 		!string.IsNullOrWhiteSpace( pageId )
 
@@ -479,52 +509,25 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 	/// <summary>
 	/// Tab is shared with the augment wheel: a tap (released before <see cref="PlayerAugments.WheelHoldSeconds"/>)
-	/// toggles the inventory menu, a longer hold is the radial and does nothing here. The Score fallback stays a plain press.
+	/// toggles the inventory menu, a longer hold is the radial and does nothing here.
 	/// </summary>
 	bool WasInventoryTapReleased()
 	{
-		if ( !string.IsNullOrWhiteSpace( InventoryMenuAction ) )
-		{
-			if ( Input.Pressed( InventoryMenuAction ) )
-				_inventoryKeyDownAtReal = RealTime.GlobalNow;
+		if ( string.IsNullOrWhiteSpace( InventoryMenuAction ) )
+			return false;
 
-			if ( Input.Released( InventoryMenuAction ) )
-			{
-				var tap = _inventoryKeyDownAtReal > 0d && RealTime.GlobalNow - _inventoryKeyDownAtReal < PlayerAugments.WheelHoldSeconds;
-				_inventoryKeyDownAtReal = 0d;
-				if ( tap )
-					return true;
-			}
-		}
+		if ( GameInput.Pressed( InventoryMenuAction ) )
+			_inventoryKeyDownAtReal = RealTime.GlobalNow;
 
-		return !string.Equals( InventoryMenuAction, "Score", StringComparison.OrdinalIgnoreCase ) && Input.Pressed( "Score" );
+		if ( !GameInput.Released( InventoryMenuAction ) )
+			return false;
+
+		var tap = _inventoryKeyDownAtReal > 0d && RealTime.GlobalNow - _inventoryKeyDownAtReal < PlayerAugments.WheelHoldSeconds;
+		_inventoryKeyDownAtReal = 0d;
+		return tap;
 	}
 
-	bool WasActionPressed( string actionName )
-
-	{
-
-		if ( !string.IsNullOrWhiteSpace( actionName ) && Input.Pressed( actionName ) )
-
-			return true;
-
-
-
-		if ( string.Equals( actionName, "InventoryMenu", StringComparison.OrdinalIgnoreCase ) )
-
-		{
-
-			if ( !string.Equals( InventoryMenuAction, "Score", StringComparison.OrdinalIgnoreCase ) && Input.Pressed( "Score" ) )
-
-				return true;
-
-		}
-
-
-
-		return false;
-
-	}
+	static bool WasActionPressed( string actionName ) => !string.IsNullOrWhiteSpace( actionName ) && GameInput.Pressed( actionName );
 
 
 

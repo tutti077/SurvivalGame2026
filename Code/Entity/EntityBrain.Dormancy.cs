@@ -62,7 +62,7 @@ public sealed partial class EntityBrain
 		if ( !viewerNear && !isDead && CanDespawnToMemory() && TryDespawnToMemory() )
 			return true;
 
-		var wantSleep = !IsRaider && !IsStunned && !isDead && !viewerNear;
+		var wantSleep = !IsRaider && !IsStunned && !IsKnockedDown && !isDead && !viewerNear;
 		if ( wantSleep != IsDormant )
 			SetDormant( wantSleep );
 		return IsDormant;
@@ -71,7 +71,7 @@ public sealed partial class EntityBrain
 	/// <summary>Far away and nothing holds it here: not tracking a player, not stunned, not a raider (the raid session owns its stragglers), not a boss (its own abandon rule).</summary>
 	bool CanDespawnToMemory()
 	{
-		if ( string.IsNullOrWhiteSpace( SourcePrefabPath ) || IsStunned || IsTrackingPlayer || IsRaider || _wasRaider )
+		if ( string.IsNullOrWhiteSpace( SourcePrefabPath ) || IsStunned || IsKnockedDown || IsTrackingPlayer || IsRaider || _wasRaider )
 			return false;
 
 		return Components.Get<BossEntity>() is null;

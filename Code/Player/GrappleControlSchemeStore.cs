@@ -1,55 +1,53 @@
 using System;
-using System.Text.Json;
-using Sandbox;
 
 namespace Survival;
 
 public enum GrappleControlScheme
 {
-	Unset = 0,
 	Pro = 1,
 	TrainingWheels = 2,
 }
 
 /// <summary>
-/// Client-local Pro vs Training Wheels grapple winch binds.
-/// A choice is requested every time the hook is equipped (playtest-friendly); last pick is still saved for Settings.
+/// Pro vs Training Wheels grapple winch: a preset over the <c>GrappleRetract</c> / <c>GrappleDetract</c> bindings
+/// (Mark 2026-11-25: "that menu will override the entry in the player's game"). Pro = reel in E, pay out Q; Training
+/// Wheels = reel in Space, pay out Ctrl. Picking one writes those keys into <see cref="ControlBindings"/>; the controls
+/// page can change them again afterwards. A choice is still requested every time the hook is equipped (playtest-friendly).
 /// </summary>
 public static class GrappleControlSchemeStore
 {
-	const string FileName = "grapple_control_scheme.json";
+	public const string RetractAction = "GrappleRetract";
+	public const string DetractAction = "GrappleDetract";
 
-	static GrappleControlScheme _cached;
-	static bool _loaded;
 	static bool _choicePending;
 
 	public static event Action Changed;
 
-	public static GrappleControlScheme Current
+	public static bool NeedsChoice => _choicePending;
+
+	/// <summary>
+	/// Reel in shares a key with Jump (Training Wheels' Space): the winch eats the jump while hooked and there is no Space ledge
+	/// grab — read from the bindings, so a hand-made binding behaves the same as the preset.
+	/// </summary>
+	public static bool IsTrainingWheels
 	{
 		get
 		{
-			EnsureLoaded();
-			return _cached;
+			foreach ( var retract in ControlBindings.KeysOf( RetractAction ) )
+			{
+				foreach ( var jump in ControlBindings.KeysOf( "Jump" ) )
+				{
+					if ( string.Equals( retract, jump, StringComparison.OrdinalIgnoreCase ) )
+						return true;
+				}
+			}
+
+			return false;
 		}
 	}
-
-	public static bool NeedsChoice
-	{
-		get
-		{
-			EnsureLoaded();
-			return _choicePending;
-		}
-	}
-
-	public static bool IsTrainingWheels => Current == GrappleControlScheme.TrainingWheels;
-
-	public static bool IsPro => Current == GrappleControlScheme.Pro;
 
 	public static void RequestChoice()
 	{
-		EnsureLoaded();
 		if ( _choicePending )
 			return;
 
@@ -57,70 +55,21 @@ public static class GrappleControlSchemeStore
 		Changed?.Invoke();
 	}
 
+	/// <summary>Writes the preset's keys over both grapple length actions (both slots) and closes the equip prompt.</summary>
 	public static void Set( GrappleControlScheme scheme )
 	{
-		if ( scheme == GrappleControlScheme.Unset )
-			return;
-
-		EnsureLoaded();
 		_choicePending = false;
-		if ( _cached != scheme )
+		if ( scheme == GrappleControlScheme.TrainingWheels )
 		{
-			_cached = scheme;
-			Save();
+			ControlBindings.SetBoth( RetractAction, "SPACE", null );
+			ControlBindings.SetBoth( DetractAction, "CTRL", null );
+		}
+		else
+		{
+			ControlBindings.SetBoth( RetractAction, "E", null );
+			ControlBindings.SetBoth( DetractAction, "Q", null );
 		}
 
 		Changed?.Invoke();
-	}
-
-	static void EnsureLoaded()
-	{
-		if ( _loaded )
-			return;
-
-		_loaded = true;
-		_cached = GrappleControlScheme.Unset;
-
-		try
-		{
-			if ( !FileSystem.Data.FileExists( FileName ) )
-				return;
-
-			var json = FileSystem.Data.ReadAllText( FileName );
-			var data = JsonSerializer.Deserialize<SchemeFile>( json );
-			if ( data is null )
-				return;
-
-			_cached = data.Scheme == GrappleControlScheme.Pro || data.Scheme == GrappleControlScheme.TrainingWheels
-				? data.Scheme
-				: GrappleControlScheme.Unset;
-		}
-		catch ( Exception ex )
-		{
-			Log.Warning( $"[GrappleControl] Failed to load: {ex.Message}" );
-		}
-	}
-
-	static void Save()
-	{
-		try
-		{
-			var json = JsonSerializer.Serialize( new SchemeFile { Scheme = _cached }, JsonOptions );
-			FileSystem.Data.WriteAllText( FileName, json );
-		}
-		catch ( Exception ex )
-		{
-			Log.Warning( $"[GrappleControl] Failed to save: {ex.Message}" );
-		}
-	}
-
-	static readonly JsonSerializerOptions JsonOptions = new()
-	{
-		WriteIndented = true
-	};
-
-	sealed class SchemeFile
-	{
-		public GrappleControlScheme Scheme { get; set; }
 	}
 }

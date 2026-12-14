@@ -11,14 +11,16 @@ namespace Survival;
 /// (Mark 2026-11-17: "the players 'weapon equipped but idle' position has the weapon by their waist ... When we change
 /// from left right overhead dont change the pose or position of the weapon, that only happens when we actually initiate
 /// an attack"); a click switches it to the aimed side's wind-up clip (waist → wind → cocked), whose playhead is
-/// <c>sword_wind</c> = the windup's progress, so the weapon keeps drawing up through the whole windup and is fully cocked
-/// as the strike fires (Mark 2026-11-16: "the windup should be moving through the whole thing, right now its just
+/// <c>sword_wind</c> = the draw by hold time (<see cref="WindDraw01"/>, Mark 2026-11-28 from Last Oasis): 70 % of the way
+/// back fast, then creeping to the cocked frame at the heavy windup - a tapped light fires on the way, a held one keeps
+/// drawing (Mark 2026-11-16: "the windup should be moving through the whole thing, right now its just
 /// snapping to poses mostly"); a click out of a strike's follow-through or the guard starts the draw on the wind frame
 /// (<see cref="WindUpStartOutOfStrike"/>). A held heavy hangs at the cocked frame; morphed across the face it passes the
 /// swap pose (sword up in front). When the host's
 /// damage window opens <c>b_attack</c> plays the strike clip picked by <c>sword_attack</c> — every strike clip starts
-/// on its cocked frame and sweeps the path over 0.30 s (slower than the 0.18 s damage window: "slower strike phase",
-/// the combat timings stay), then settles back to rest. A new
+/// on its cocked frame and sweeps the path over 0.20 s - the one-handed light release, so the host's damage sweep
+/// (<see cref="SwordStrikeBlade"/>, read by clip time) rides on the visible blade - then settles into the on-guard
+/// stance (Sword_Combat_Ready), which stays the carry for <see cref="CombatStanceSeconds"/> before the waist again. A new
 /// click sets <c>b_sword_interrupt</c> (0.12 s cut into the next cocked pose) and a raised guard sets
 /// <c>b_sword_guard</c>, which both cuts a settling strike and switches the graph's guard selector to the
 /// guard pose in 0.15 s (at a steady rate, the same as moving a held guard, 2026-11-17); <c>sword_guard_dir</c> (= the guard's <see cref="SwingDirs"/>: Sword_Block_L / _R / _Up) picks
@@ -28,7 +30,7 @@ namespace Survival;
 /// </summary>
 public sealed partial class PlayerAnimation
 {
-	[Property, Group( "Animation" ), Title( "Strike clip length (s)" ), Description( "Wall-clock length of the authored strike clips (Sword_Attack_*: cocked → 0.30 s swoop → follow-through held → settle → rest, create_sword_anims.py STRIKE_END). A follow-up click or a block interrupts the follow-through." ), Range( 0.2f, 1.5f ), Step( 0.01f )]
+	[Property, Group( "Animation" ), Title( "Strike clip length (s)" ), Description( "Wall-clock length of the authored strike clips (Sword_Attack_*: cocked → 0.20 s swoop → follow-through held → settle → rest, create_sword_anims.py STRIKE_END). A follow-up click or a block interrupts the follow-through." ), Range( 0.2f, 1.5f ), Step( 0.01f )]
 	public float MeleeStrikeClipSeconds { get; set; } = StrikeClipLengthSeconds;
 
 	/// <summary>The authored strike clips' length (create_sword_anims.py STRIKE_END); scavs present on it too (<see cref="EntityCombat"/>).</summary>
@@ -45,7 +47,34 @@ public sealed partial class PlayerAnimation
 		public const int CockedR = 2;
 		public const int CockedOver = 3;
 		public const int SwapMid = 4;
+		/// <summary>The stab's draw (Mark 2026-12-02): the fist pulled back to the hip, point at the target.</summary>
+		public const int CockedStab = 5;
+		/// <summary>On guard: the carry while <see cref="IsCombatStanceShown"/> </summary>
+		public const int CombatReady = 6;
 	}
+
+	/// <summary>
+	/// On guard (Mark 2026-12-01: "For 5 seconds after swinging our sword or getting hit by an attack our player should
+	/// remain in 'combat' animation mode where theyre just kinda on-guard but not blocking or attacking"): the carry is
+	/// the on-guard pose (Sword_Combat_Ready: sword out in front, point down) instead of the waist for this long after a
+	/// swing, a hit reaction or a raised guard ended. The strike clips settle into it. Presentation only, per machine.
+	/// </summary>
+	[Property, Group( "Animation" ), Title( "Combat stance after a swing / hit (s)" ), Range( 0f, 15f ), Step( 0.5f ), Description( "After a swing, a hit or the guard the sword stays on guard in front for this long before it drops back to the waist carry." )]
+	public float CombatStanceSeconds { get; set; } = CombatStanceDefaultSeconds;
+
+	/// <summary>The on-guard time (Mark 2026-12-03: it "hangs for far too long, 1s at most after an attack"; it was 5).</summary>
+	public const float CombatStanceDefaultSeconds = 1f;
+
+	double _combatStanceUntil = double.NegativeInfinity;
+
+	/// <summary>The carry is the on-guard pose, not the waist (a swing, a hit or the guard within <see cref="CombatStanceSeconds"/>).</summary>
+	public bool IsCombatStanceShown => Time.NowDouble < _combatStanceUntil;
+
+	/// <summary>The graph <c>sword_pose</c> of the carry right now: on guard or the waist.</summary>
+	internal int CarrySwordPose => IsCombatStanceShown ? SwordPose.CombatReady : SwordPose.Rest;
+
+	/// <summary>Drop the on-guard stance now (anim_test: the waist is its neutral reference).</summary>
+	internal void EndCombatStance() => _combatStanceUntil = double.NegativeInfinity;
 
 	/// <summary>
 	/// A held heavy morphed across the face (right / overhead ↔ left) stops up in front (Sword_Swap_Mid) this long before
@@ -71,6 +100,7 @@ public sealed partial class PlayerAnimation
 		public const int R = 0;
 		public const int L = 1;
 		public const int Over = 2;
+		public const int Stab = 3;
 	}
 
 	/// <summary>The cocked pose is applied and the strike has not fired yet (click → windup).</summary>
@@ -80,6 +110,8 @@ public sealed partial class PlayerAnimation
 	bool _swordStrikeStarted;
 	double _swordStrikeAtSandbox;
 	byte _swordAttackType;
+	/// <summary>This swing is a counter (PlayerCombat.ParryWindow.cs): the draw reaches the cocked frame at its windup's end.</summary>
+	bool _swordFullDraw;
 
 	/// <summary>
 	/// The wind-up pose is on this body on this machine and its strike has not started (any peer): what an opponent
@@ -98,7 +130,7 @@ public sealed partial class PlayerAnimation
 	int _appliedSwordAttack = -1;
 	int _appliedSwordGuardDir = -1;
 
-	/// <summary>The wind-up draw: sword_wind runs 0 → 1 from <see cref="_windStartAt"/> to <see cref="_windEndAt"/> and never goes back.</summary>
+	/// <summary>The wind-up draw: it starts at <see cref="_windStartAt"/>, a tapped light fires at <see cref="_windEndAt"/>; sword_wind never goes back.</summary>
 	double _windStartAt;
 	double _windEndAt;
 	float _windFrom;
@@ -126,6 +158,7 @@ public sealed partial class PlayerAnimation
 	{
 		MeleeAttackTypes.Left => SwordPose.CockedL,
 		MeleeAttackTypes.Forward => SwordPose.CockedOver,
+		MeleeAttackTypes.Stab => SwordPose.CockedStab,
 		_ => SwordPose.CockedR
 	};
 
@@ -133,16 +166,107 @@ public sealed partial class PlayerAnimation
 	{
 		MeleeAttackTypes.Left => SwordAttack.L,
 		MeleeAttackTypes.Forward => SwordAttack.Over,
+		MeleeAttackTypes.Stab => SwordAttack.Stab,
 		_ => SwordAttack.R
 	};
+
+	/// <summary>The cocked pose of the swing on screen.</summary>
+	int CockedPoseForSwing() => SwingMoveUsesStabClip( _swordAttackType ) ? SwordPose.CockedStab : CockedPoseFor( _swordAttackType );
+
+	/// <summary>The strike clip of the swing on screen.</summary>
+	int StrikeForSwing() => SwingMoveUsesStabClip( _swordAttackType ) ? SwordAttack.Stab : StrikeFor( _swordAttackType );
 
 	/// <summary>A left wind-up sits on the other side of the face from a right / overhead one.</summary>
 	static bool CocksOnLeft( byte attackType ) => attackType == MeleeAttackTypes.Left;
 
-	/// <summary>The draw starts at the waist from the idle carry; out of a strike still settling or the guard it starts on the wind frame.</summary>
-	float WindUpStartProgress() => _swordStrikeStarted || _appliedSwordGuard ? Math.Clamp( WindUpStartOutOfStrike, 0f, 0.9f ) : 0f;
+	/// <summary>
+	/// The draw starts at the waist from the idle carry; out of a strike still settling, the guard or the on-guard stance it
+	/// starts on the wind frame; out of a feint still lowering it picks up where the lowering is (the same side: the very pose on screen).
+	/// </summary>
+	float WindUpStartProgress( byte attackType )
+	{
+		if ( _swordLowering )
+		{
+			var lowered = _appliedSwordWind < 0f ? 0f : _appliedSwordWind;
+			return CockedPoseFor( attackType ) == _lowerPose ? lowered : Math.Min( lowered, Math.Clamp( WindUpStartOutOfStrike, 0f, 0.9f ) );
+		}
 
-	float StrikePresentationSeconds() => Math.Max( 0.2f, MeleeStrikeClipSeconds );
+		return _swordStrikeStarted || _appliedSwordGuard || IsCombatStanceShown ? Math.Clamp( WindUpStartOutOfStrike, 0f, 0.9f ) : 0f;
+	}
+
+	/// <summary>
+	/// A cancelled windup (a feint, a swing the host refused or cut) runs its own draw back down to the waist instead of
+	/// cross-fading the cocked pose to the carry in one selector blend (Mark 2026-11-27: "i dont want snapping to
+	/// positions"). Fully cocked it takes this long; a shallower draw takes its share. The wind clips start on the waist
+	/// carry (create_sword_anims.py wind_up: REST_WAIST at 0), so the switch to <see cref="SwordPose.Rest"/> at the end shows nothing.
+	/// On guard (<see cref="IsCombatStanceShown"/>: every cancelled draw, the swing started the stance) it lowers to the wind
+	/// frame only and the selector blends from there to the on-guard pose - the sword never dips to the waist on the way.
+	/// </summary>
+	public const float SwordLowerSeconds = 0.25f;
+
+	/// <summary>The sword_pose selector's cross-fade (make_human_sword_assets.py POSE_BLEND_SECONDS).</summary>
+	public const float SwordPoseBlendSeconds = 0.125f;
+
+	bool _swordLowering;
+	int _lowerPose;
+	float _lowerFrom;
+	float _lowerTo;
+	double _lowerStartAt;
+	double _lowerEndAt;
+
+	void StartSwordLower( int pose, float fromWind )
+	{
+		_lowerFrom = Math.Clamp( fromWind, 0f, 1f );
+		_lowerTo = IsCombatStanceShown ? Math.Clamp( WindUpStartOutOfStrike, 0f, 0.9f ) : 0f;
+		if ( _lowerFrom - _lowerTo < 0.01f )
+			return;
+
+		_swordLowering = true;
+		_lowerPose = pose;
+		_lowerStartAt = Time.NowDouble;
+		_lowerEndAt = _lowerStartAt + Math.Max( 0.06f, SwordLowerSeconds * (_lowerFrom - _lowerTo) );
+	}
+
+	/// <summary>sword_wind while lowering: from the shown draw down to the waist (on guard: the wind frame), easing off and settling like the draw itself.</summary>
+	float LowerProgress( double now )
+	{
+		var span = _lowerEndAt - _lowerStartAt;
+		var t = span > 1e-3 ? Math.Clamp( (float)((now - _lowerStartAt) / span), 0f, 1f ) : 1f;
+		if ( t >= 1f )
+		{
+			_swordLowering = false;
+			return _lowerTo;
+		}
+
+		var a = MathF.Pow( t, WindDrawEase );
+		var eased = a / (a + MathF.Pow( 1f - t, WindDrawEase ));
+		return _lowerFrom + (_lowerTo - _lowerFrom) * eased;
+	}
+
+	/// <summary>
+	/// How long a held heavy's cocked pose takes to reach <paramref name="toType"/>'s side from <paramref name="fromType"/>'s:
+	/// one selector blend, or across the face the hold up in front plus one blend (<see cref="MorphCockedSwing"/>). The
+	/// combat morph settle never strikes sooner (PlayerCombat.HeavyMorphSettleFor), or the strike clip cut in from halfway.
+	/// </summary>
+	internal float MorphTravelSeconds( byte fromType, byte toType )
+	{
+		// a player shows the player model, whose pose selector fades slower than the engine human's (ferals)
+		var blend = ResolveCombat() is { IsValid: true, IsEntityFighter: false } ? OwnPoseBlendSeconds : SwordPoseBlendSeconds;
+		return CocksOnLeft( fromType ) != CocksOnLeft( toType )
+			? Math.Max( 0.04f, SwordSwapMidSeconds ) + blend
+			: blend;
+	}
+
+	float StrikePresentationSeconds() => Math.Max( 0.2f, MeleeStrikeClipSeconds ) * _strikeTempo;
+
+	/// <summary>
+	/// Tempo of the strike on screen (1 = the authored pace): a staggered pawn's swing releases slower by its swing's scale
+	/// (PlayerCombat.Stagger.cs - Mark 2026-12-02: "sword movement speed during active damage phase as well"), so its clip
+	/// plays at 1 / tempo. Latched when the strike fires, put back when the swing ends.
+	/// </summary>
+	float _strikeTempo = 1f;
+	/// <summary>The body's playback rate this strike set (0: none) - put back only if nothing else changed it since.</summary>
+	float _strikeRateSet;
 
 	/// <summary>Share of the strike clip after which the pose under it is the waist rest (the clip's settle: create_sword_anims.py FOLLOW_HOLD 0.47 of 0.64, less the 0.125 s selector blend).</summary>
 	const float StrikeRestFromShare = 0.7f;
@@ -159,12 +283,15 @@ public sealed partial class PlayerAnimation
 			return;
 		}
 
-		var drawFrom = WindUpStartProgress();
+		ReleaseSwordDeflect();   // a new swing takes the arm from a blocked swing's rebound
+		var drawFrom = WindUpStartProgress( attackType );
+		_swordLowering = false;
 		_swordCocked = true;
 		_swordStrikeScheduled = false;
 		_swordStrikeStarted = false;
 		_swordStrikeAtSandbox = double.MaxValue;
 		_swordAttackType = attackType;
+		_swordFullDraw = false;
 		_cockViaMid = false;
 		_meleeAttackAnimBusyUntilSandbox = 0;
 		// The draw runs over the class windup until the strike is scheduled with the real one.
@@ -210,19 +337,30 @@ public sealed partial class PlayerAnimation
 
 		var crosses = CocksOnLeft( attackType ) != CocksOnLeft( _swordAttackType );
 		_swordAttackType = attackType;
+		// A second morph while the first still travels across the face keeps going up in front only if it crosses again.
 		_cockViaMid = crosses;
 		_cockMidUntil = Time.NowDouble + Math.Max( 0.04f, SwordSwapMidSeconds );
 		Components.Get<PlayerCombat>()?.LogMeleeAnimStart( "graph cocked pose (heavy morph)",
 			$"type={MeleeAttackTypes.Label( attackType )} sword_pose={CockedPoseFor( attackType )}" );
 	}
 
-	/// <summary>Drop the cocked pose / pending strike (block, shove, hit reaction).</summary>
+	/// <summary>
+	/// Drop the cocked pose / pending strike (feint, block, shove, hit reaction, a refused swing). A windup that has not
+	/// struck lowers back down its draw to the waist (<see cref="SwordLowerSeconds"/>) instead of cutting to the carry.
+	/// </summary>
 	public void CancelMeleeSwingSnap()
 	{
+		ReleaseSwordDeflect();
 		if ( !_swordCocked && !_swordStrikeScheduled )
 			return;
 
+		var drawn = _swordCocked && !_swordStrikeStarted;
+		var pose = CockedPoseForSwing();
+		var wind = _appliedSwordWind < 0f ? _windShown : _appliedSwordWind;
+		_cockViaMid = false;
 		EndMeleeSwing( "cancel" );
+		if ( drawn )
+			StartSwordLower( pose, wind );
 	}
 
 	/// <summary>
@@ -285,9 +423,15 @@ public sealed partial class PlayerAnimation
 		// A strike that already fired is the PREVIOUS swing still settling: this is the next swing (a
 		// follow-up click fires the moment the damage swoop ends), so it re-cocks and schedules fresh.
 		var drawing = _swordCocked && !_swordStrikeStarted;
-		var drawFrom = WindUpStartProgress();
+		if ( _swordDeflect.IsFrozen )
+			ReleaseSwordDeflect();
+		var drawFrom = WindUpStartProgress( attackType );
+		_swordLowering = false;
 		if ( !drawing )
+		{
 			_cockViaMid = false;
+			_swordFullDraw = false;
+		}
 		_swordStrikeStarted = false;
 		var onCue = windupRemainingSeconds < 0f;
 		var remaining = Math.Max( 0f, windupRemainingSeconds );
@@ -323,10 +467,19 @@ public sealed partial class PlayerAnimation
 		                && !_hitReactionPoseActive && !_ledgeMantlePoseActive;
 		var now = Time.NowDouble;
 
-		// The driving owner is still holding the button as the light strike comes due: it turns heavy, and the
-		// cocked pose keeps hanging to the heavy windup (PlayerCombat decides; the host confirms the same way).
+		// On guard: a swing (drawn, feinted or struck), a hit reaction or the raised guard keeps the stance, and it stays
+		// CombatStanceSeconds after the last of them.
+		if ( _swordCocked || _swordStrikeScheduled || _swordStrikeStarted || IsHitReactionActive || IsGuardStanceShown() )
+			_combatStanceUntil = now + Math.Max( 0f, CombatStanceSeconds );
+
+		// The counter after a parry is a heavy from the start: drawn fully back over its own windup.
+		if ( _swordCocked && !_swordStrikeStarted && ResolveCombat() is { IsValid: true, IsCounterSwing: true } )
+			_swordFullDraw = true;
+
+		// The driving owner is still holding the button as the light strike comes due: the swing charges - the draw keeps
+		// creeping back and the strike waits for the release (PlayerCombat decides; the host confirms the same way).
 		if ( _swordCocked && _swordStrikeScheduled && !_swordStrikeStarted && now >= _swordStrikeAtSandbox
-		     && ResolveCombat() is { IsValid: true } heavyCheck && heavyCheck.TryExtendOwnerSwingToHeavy( out var heavyAt )
+		     && ResolveCombat() is { IsValid: true } heavyCheck && heavyCheck.TryHoldOwnerSwingPastWindup( out var heavyAt )
 		     && heavyAt > now )
 		{
 			_swordStrikeAtSandbox = heavyAt;
@@ -340,23 +493,35 @@ public sealed partial class PlayerAnimation
 			_cockViaMid = false;
 			// The slash ribbon's replay on this machine starts with the strike it shows.
 			ResolveCombat()?.OnSwingStrikeShown( _swordAttackType );
+			OnSwordStrikeShown( now );
+			_strikeTempo = Math.Clamp( ResolveCombat()?.ShownSwingTempo ?? 1f, 1f, 4f );
+			if ( _strikeTempo > 1.001f )
+			{
+				_strikeRateSet = 1f / _strikeTempo;
+				body.PlaybackRate = _strikeRateSet;
+				_meleeAttackAnimBusyUntilSandbox = Math.Max( _meleeAttackAnimBusyUntilSandbox, now + StrikePresentationSeconds() );
+			}
 			if ( meleeHold )
 			{
 				SetSwordInterruptParam( body, false );
 				SetSwordGuardParam( body, false );
-				SetSwordAttackParam( body, StrikeFor( _swordAttackType ) );
+				SetSwordAttackParam( body, StrikeForSwing() );
 				body.Set( "b_attack", true );
 			}
 
 			Components.Get<PlayerCombat>()?.LogMeleeAnimStart(
 				"graph STRIKE (b_attack)",
-				$"type={MeleeAttackTypes.Label( _swordAttackType )} sword_attack={StrikeFor( _swordAttackType )}" );
+				$"type={MeleeAttackTypes.Label( _swordAttackType )} sword_attack={StrikeForSwing()}" );
 		}
 
 		// A heavy held on the host keeps the remote cocked pose up however long it hangs (no max charge since 2026-11-16).
 		if ( !_swordStrikeStarted && _swordStrikeScheduled && _swordStrikeAtSandbox == double.MaxValue
 		     && ResolveCombat() is { IsValid: true, HeavyHoldShown: true } holder && !holder.IsLocalCombatDriver() )
 			_meleeAttackAnimBusyUntilSandbox = now + StrikeCueTimeoutSeconds;
+
+		// A blocked swing's rebound owns the sword parameters until it is back at the waist (PlayerAnimation.SwingDeflect.cs).
+		if ( TickSwordDeflectGraph( body, now, meleeHold ) )
+			return;
 
 		if ( _swordStrikeStarted && now >= _meleeAttackAnimBusyUntilSandbox )
 			EndMeleeSwing( "strike clip done" );
@@ -369,6 +534,8 @@ public sealed partial class PlayerAnimation
 
 		if ( _swordCocked && !_swordStrikeStarted )
 			SetSwordWindParam( body, WindUpProgress( now ) );
+		else if ( _swordLowering )
+			SetSwordWindParam( body, LowerProgress( now ) );
 
 		// A cocked pose waiting for its strike, or a raised guard, cuts a settling strike clip short.
 		var guard = IsGuardStanceShown();
@@ -383,26 +550,32 @@ public sealed partial class PlayerAnimation
 
 	/// <summary>
 	/// The aimed side's wind-up while a press / pending strike holds it (up in front first after a heavy morph across the
-	/// face); otherwise the waist carry, whatever side the cursor aims. Under a raised guard (b_sword_guard shows the
-	/// block pose over this selector) the rest just holds.
+	/// face); otherwise the carry, whatever side the cursor aims: on guard for <see cref="CombatStanceSeconds"/> after a
+	/// swing, a hit or the guard, else the waist. Under a raised guard (b_sword_guard shows the block pose over this
+	/// selector) the carry just holds.
 	/// </summary>
 	int ResolveSwordPose( double now )
 	{
 		// Under a strike the selector keeps the strike's cocked pose (its wind-up clip stays on the cocked frame) until the
 		// settle: a guard raised out of the strike cross-fades from this hidden pose, and the waist dragged the hand
 		// through the blend (anim_test "block out of a strike"); the cocked poses sit by the guards. The strike clip
-		// itself settles to the waist, so the rest is there when it ends.
+		// itself settles to the on-guard pose, which is the carry when it ends.
 		if ( _swordStrikeStarted && now < _swordStrikeAtSandbox + StrikePresentationSeconds() * StrikeRestFromShare )
-			return CockedPoseFor( _swordAttackType );
+			return CockedPoseForSwing();
+
+		// A feint lowering its draw keeps that clip, under a guard raised out of it too: the guard cross-fades from the
+		// moving sword, and when it drops the clip has reached the waist (= the rest; on guard the wind frame).
+		if ( _swordLowering && !_swordCocked )
+			return _lowerPose;
 
 		if ( IsGuardStanceShown() || !_swordCocked )
-			return SwordPose.Rest;
+			return CarrySwordPose;
 
 		if ( _cockViaMid && now < _cockMidUntil )
 			return SwordPose.SwapMid;
 
 		_cockViaMid = false;
-		return CockedPoseFor( _swordAttackType );
+		return CockedPoseForSwing();
 	}
 
 	/// <summary>The guard is up on this peer (owner's held block or the host-confirmed block): sword rests left, shield raised.</summary>
@@ -454,27 +627,93 @@ public sealed partial class PlayerAnimation
 		_windEndAt = end;
 		_windFrom = Math.Clamp( from, 0f, 1f );
 		_windShown = _windFrom;
+		// The side's own heavy windup (the class row's left / right / overhead scale).
+		_windHeavySeconds = ResolveCombat() is { IsValid: true } combat
+			? combat.GetMeleeWeaponTimings().HeavyWindupSeconds * combat.DirectionWindupScale( _swordAttackType )
+			: 0.9f;
 	}
 
-	/// <summary><see cref="_windFrom"/> at the press, 1 when the strike fires; never goes back (a light held into a heavy hangs cocked).</summary>
+	/// <summary>The class heavy windup of the swing being drawn: the draw is fully cocked there (<see cref="WindDraw01"/>).</summary>
+	float _windHeavySeconds = 0.9f;
+
+	/// <summary>
+	/// <see cref="_windFrom"/> at the press, most of the way back when a tapped light fires, fully cocked at the heavy
+	/// windup; never goes back (a held heavy hangs cocked). A counter draws fully over its own windup.
+	/// </summary>
 	float WindUpProgress( double now )
 	{
-		var span = _windEndAt - _windStartAt;
-		var t = span > 1e-3 ? (float)((now - _windStartAt) / span) : 1f;
-		t = _windFrom + (1f - _windFrom) * WindDrawCurve( t );
-		_windShown = Math.Max( _windShown, t );
+		var light = (float)(_windEndAt - _windStartAt);
+		var elapsed = (float)(now - _windStartAt);
+		var share = _swordFullDraw
+			? FullWindDrawShare( _windFrom, light > 1e-3f ? elapsed / light : 1f )
+			: WindDrawShare( _swordAttackType, _windFrom, elapsed, light, _windHeavySeconds );
+		_windShown = Math.Max( _windShown, share );
 		return _windShown;
 	}
 
 	/// <summary>
-	/// Time → draw along the wind-up clip: ease-out, so the weapon comes up out of the carry quickly and slows into the cocked
-	/// frame, which it reaches as the strike fires (Mark 2026-11-17: "it just looks like the player is moving in slow motion
-	/// for the opener windup" - the even draw spread the whole motion over the windup). Scavs use it too (EntityCombat).
+	/// Ease of a counter's draw and of a cancelled draw going back down (<see cref="FullWindDrawShare"/>,
+	/// <see cref="LowerProgress"/>): 1 = one even speed, higher lifts off and settles more slowly (peak speed = this x the average).
 	/// </summary>
-	public static float WindDrawCurve( float t )
+	public const float WindDrawEase = 1.25f;
+
+	/// <summary>The fast part of the draw covers this share of the tip's way back …</summary>
+	public const float WindFastDrawShare = 0.7f;
+
+	/// <summary>… in this share of the light windup; the rest creeps back until the heavy windup.</summary>
+	public const float WindFastTimeShare = 0.7f;
+
+	/// <summary>The creep eases out into the cocked frame (1 = one even speed to the end).</summary>
+	const float WindCreepEase = 1.5f;
+
+	/// <summary>
+	/// The draw by hold time (Mark 2026-11-28, from Last Oasis: "it does like 70% of the windup pretty fast then slowly
+	/// continues to pull the sword back for the remainder of the time to the heavy attack"): 0 → 1 share of the tip's way
+	/// from the carry to the cocked frame, <paramref name="elapsed"/> s after the click. <see cref="WindFastDrawShare"/> of
+	/// it is done <see cref="WindFastTimeShare"/> into <paramref name="lightWindup"/> (a gentle lift-off, then arriving at
+	/// the creep's own pace so nothing stops in between); the rest creeps back and is fully cocked at
+	/// <paramref name="heavyWindup"/>. A tapped light fires on the way (about 85 % drawn, one-handed); a held one keeps drawing.
+	/// </summary>
+	public static float WindDraw01( float elapsed, float lightWindup, float heavyWindup )
 	{
-		var u = 1f - Math.Clamp( t, 0f, 1f );
-		return 1f - u * u;
+		var fastEnd = Math.Max( 0.02f, WindFastTimeShare * lightWindup );
+		var creepSpan = Math.Max( 0.02f, heavyWindup - fastEnd );
+		if ( elapsed >= fastEnd )
+		{
+			var u = Math.Clamp( (elapsed - fastEnd) / creepSpan, 0f, 1f );
+			return WindFastDrawShare + (1f - WindFastDrawShare) * (1f - MathF.Pow( 1f - u, WindCreepEase ));
+		}
+
+		// Cubic from a standstill to the creep's starting speed (in this segment's own units).
+		var t = Math.Max( 0f, elapsed / fastEnd );
+		var outSpeed = Math.Min( 3f, WindCreepEase * (1f - WindFastDrawShare) / WindFastDrawShare * fastEnd / creepSpan );
+		var t2 = t * t;
+		var t3 = t2 * t;
+		return WindFastDrawShare * (3f * t2 - 2f * t3 + outSpeed * (t3 - t2));
+	}
+
+	/// <summary>
+	/// <c>sword_wind</c> (clip share) of <paramref name="attackType"/>'s wind-up clip <paramref name="elapsed"/> s after
+	/// the click, from <paramref name="fromClip"/> (0 = the waist, <see cref="WindFrameShare"/> out of a strike / guard)
+	/// toward the cocked frame (<see cref="WindDraw01"/>). The curve runs over the tip's distance (<see cref="SwordWindArc"/>),
+	/// not clip time: weapons have weight (Mark 2026-11-25: "the speed they windup should be slower than the speed the sword
+	/// is when its in the damage phase") - an ease on clip time threw the tip out of the carry at ~22 m/s, faster than the
+	/// 8.5 m/s strike path. Scavs use it too (EntityCombat).
+	/// </summary>
+	public static float WindDrawShare( byte attackType, float fromClip, float elapsed, float lightWindup, float heavyWindup )
+	{
+		var from = SwordWindArc.DistanceAt( attackType, fromClip );
+		return SwordWindArc.ClipAt( attackType, from + (1f - from) * WindDraw01( elapsed, lightWindup, heavyWindup ) );
+	}
+
+	/// <summary>A counter's draw: the same lift-off / settle ease as <see cref="WindDrawShare"/>, over clip time, fully drawn at
+	/// the windup's end.</summary>
+	static float FullWindDrawShare( float fromClip, float t )
+	{
+		t = Math.Clamp( t, 0f, 1f );
+		var a = MathF.Pow( t, WindDrawEase );
+		var eased = a / (a + MathF.Pow( 1f - t, WindDrawEase ));
+		return fromClip + (1f - fromClip) * eased;
 	}
 
 	/// <summary>The weapon class windup, for a draw whose real windup is not known yet.</summary>
@@ -512,8 +751,21 @@ public sealed partial class PlayerAnimation
 		_swordStrikeStarted = false;
 		_swordStrikeAtSandbox = double.MaxValue;
 		_meleeAttackAnimBusyUntilSandbox = 0;
+		RestoreStrikeTempo();
 
 		if ( wasActive )
 			Components.Get<PlayerCombat>()?.LogMeleeAnimStopIfAny( $"end swing ({reason})" );
+	}
+
+	/// <summary>A staggered strike slowed the body: back to the authored pace (unless another clip took the rate since).</summary>
+	void RestoreStrikeTempo()
+	{
+		_strikeTempo = 1f;
+		if ( _strikeRateSet <= 0f )
+			return;
+		var body = ResolveBody();
+		if ( body is not null && body.IsValid() && Math.Abs( body.PlaybackRate - _strikeRateSet ) < 1e-4f )
+			body.PlaybackRate = 1f;
+		_strikeRateSet = 0f;
 	}
 }

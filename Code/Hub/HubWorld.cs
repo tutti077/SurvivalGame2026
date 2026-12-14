@@ -7,7 +7,8 @@ namespace Survival;
 
 /// <summary>
 /// Root of the hub prefab (<c>prefabs/hub/hub.prefab</c>, built by <c>Tools/hub/generate_hub.py</c>). For now the hub
-/// lives inside the host's own world, far above it (Mark 2026-11-10: the world keeps running and guests can stay),
+/// lives inside the host's own world, 3 km under it (Mark 2026-11-10: the world keeps running and guests can stay;
+/// 2026-11-30: "sink the arena way below the map" - it used to float 3 km up),
 /// spawned by the first <see cref="HubPortal"/> anyone walks through. Later the same prefab moves onto company servers.
 /// Host-side it remembers, per player, the portal each one came through so the fountain sends them back there.
 /// </summary>
@@ -15,6 +16,17 @@ namespace Survival;
 public sealed class HubWorld : Component
 {
 	public static HubWorld Instance { get; private set; }
+
+	/// <summary>Where the hub is spawned, metres (hub-local origin = the fountain): far below the map's 200 m bedrock.</summary>
+	public static readonly Vector3 DefaultPositionMeters = new( 0f, 0f, -3000f );
+
+	/// <summary>
+	/// True when a point is inside the spawned hub. World effects keyed to height or to the water above a spot (the
+	/// aerial perspective's height fog, the underwater view, wet / doused checks) stand down there: the hub is enclosed,
+	/// and 3 km under the map the height fog is ~12x as thick as at sea level and every lake above would read as 3 km deep.
+	/// </summary>
+	public static bool Encloses( Vector3 worldPosition ) =>
+		Instance is { IsValid: true } hub && hub.IsInside( worldPosition );
 
 	/// <summary>Where players land coming through a portal (in front of the fountain).</summary>
 	[Property] public GameObject ArrivalPoint { get; set; }
@@ -37,8 +49,8 @@ public sealed class HubWorld : Component
 	double _nextFallCheckAt;
 
 	/// <summary>
-	/// Host, once a second: the hub floats 3 km up, so anyone who ends up under its floor (over a wall, through a
-	/// gap) is put back at the fountain instead of falling to their death in the world below.
+	/// Host, once a second: the hub sits 3 km under the map with nothing below it, so anyone who ends up under its floor
+	/// (over a wall, through a gap) is put back at the fountain instead of falling forever.
 	/// </summary>
 	protected override void OnFixedUpdate()
 	{

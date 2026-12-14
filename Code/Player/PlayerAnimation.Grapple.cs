@@ -134,9 +134,20 @@ public sealed partial class PlayerAnimation
 			body.SceneModel?.ClearBoneOverrides();
 	}
 
-	/// <summary>OnPreRender, last: gauntlet on the forearm, arm down the rope, rope and hook.</summary>
+	/// <summary>The gear exists this frame and <see cref="PlaceGrappleGear"/> has to place it.</summary>
+	bool _grappleGearLive;
+	bool _grappleAttachedNow;
+
+	/// <summary>True for the gauntlet, the hook and the rope segments: the props the player model's sweep must leave drawn
+	/// (<see cref="HideEngineBody"/> hides every other renderer of the pawn).</summary>
+	bool IsGrappleGearObject( GameObject go )
+		=> go.IsValid() && (go == _grappleGauntlet || go == _grappleHook || _grappleRopeSegments.Contains( go ));
+
+	/// <summary>OnPreRender, after the other arm solves: the gear's props and the engine body's arm down the rope.
+	/// The props are placed by <see cref="PlaceGrappleGear"/> once the body that is drawn has its final pose.</summary>
 	void TickGrappleGear()
 	{
+		_grappleGearLive = false;
 		_seatMovement ??= Components.Get<PlayerMovement>();
 		var move = _seatMovement;
 		var body = ResolveBody();
@@ -153,6 +164,8 @@ public sealed partial class PlayerAnimation
 			return;
 
 		var attached = move.GrappleAttached && !move.IsLedgePulling;
+		_grappleAttachedNow = attached;
+		_grappleGearLive = true;
 		if ( attached )
 		{
 			_grappleAnchor = move.GrappleRopeAnchorWorld;
@@ -165,13 +178,25 @@ public sealed partial class PlayerAnimation
 		_grappleAim01 = Math.Clamp( _grappleAim01 + (aimWanted ? Time.Delta / raise : -Time.Delta / (raise * 2f)), 0f, 1f );
 		if ( _grappleAim01 > 1e-3f && _grappleAnchorValid )
 			SolveGrappleArm( body, _grappleAnchor, _grappleAim01 * _grappleAim01 * (3f - 2f * _grappleAim01) );
+	}
 
-		if ( !PlaceGrappleGauntlet( body, out var muzzle, out var muzzleDir ) )
+	/// <summary>
+	/// OnPreRender, last (after <see cref="TickOwnModel"/>): gauntlet on the left forearm of the body that is DRAWN, then
+	/// the hook and the rope from its muzzle. A player shows the player model, so the forearm is that model's
+	/// (<see cref="TryGetOwnLeftForearm"/>); a feral, and the owner in first person, keep the engine body's.
+	/// </summary>
+	void PlaceGrappleGear()
+	{
+		if ( !_grappleGearLive || !_grappleGauntlet.IsValid() )
+			return;
+
+		var body = ResolveBody();
+		if ( !body.IsValid() || !PlaceGrappleGauntlet( body, out var muzzle, out var muzzleDir ) )
 			return;
 
 		_grappleMuzzleWorld = muzzle;
 		_grappleMuzzleValid = true;
-		PlaceGrappleRope( move, attached, muzzle, muzzleDir );
+		PlaceGrappleRope( _seatMovement, _grappleAttachedNow, muzzle, muzzleDir );
 	}
 
 	/// <summary>Left arm straight at the anchor, blended in by <paramref name="weight"/> from the animated hand.</summary>
@@ -224,15 +249,20 @@ public sealed partial class PlayerAnimation
 	{
 		muzzle = default;
 		muzzleDir = default;
-		if ( !TryGetFirstAnimationBoneTransform( body, DemoStickLeftBoneCandidates, out var handTx ) )
-			return false;
-
 		var unitsPerMeter = ResolvePawnUnitsPerMeter();
 		var bodyRot = body.GameObject.WorldRotation;
-		var hand = handTx.Position;
-		var elbow = TryGetFirstAnimationBoneTransform( body, LeftForearmBoneCandidates, out var elbowTx )
-			? elbowTx.Position
-			: hand + bodyRot.Up * (0.26f * unitsPerMeter);
+		// the player model's forearm as drawn this frame; it has no arm solve of this component on it
+		var onOwnModel = TryGetOwnLeftForearm( out var hand, out var elbow );
+		if ( !onOwnModel )
+		{
+			if ( !TryGetFirstAnimationBoneTransform( body, DemoStickLeftBoneCandidates, out var handTx ) )
+				return false;
+			hand = handTx.Position;
+			elbow = TryGetFirstAnimationBoneTransform( body, LeftForearmBoneCandidates, out var elbowTx )
+				? elbowTx.Position
+				: hand + bodyRot.Up * (0.26f * unitsPerMeter);
+		}
+
 		var forearmUp = elbow - hand;
 		forearmUp = forearmUp.LengthSquared < 1e-4f ? bodyRot.Up : forearmUp.Normal;
 		var outward = bodyRot.Left - forearmUp * Vector3.Dot( bodyRot.Left, forearmUp );
@@ -242,7 +272,7 @@ public sealed partial class PlayerAnimation
 		// Model +X (forward) = up the forearm, model +Z (up) = the outer side.
 		var rot = Rotation.LookAt( forearmUp, outward );
 
-		if ( _leftArmSolveTime == Time.NowDouble )
+		if ( !onOwnModel && _leftArmSolveTime == Time.NowDouble )
 		{
 			pos = _leftArmSolveElbow + _leftArmSolveDelta * (pos - _leftArmSolveAnimElbow);
 			rot = _leftArmSolveDelta * rot;
@@ -412,6 +442,7 @@ public sealed partial class PlayerAnimation
 		_grappleHook = null;
 		_grappleGauntletModelPath = string.Empty;
 		_grappleMuzzleValid = false;
+		_grappleGearLive = false;
 		_grappleRopeOut01 = 0f;
 		_grappleAnchorValid = false;
 	}

@@ -28,6 +28,7 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import create_elm_tree as elm   # guarded main(): importing builds nothing
 import elm_felling as fell
 
@@ -49,7 +50,7 @@ WOOD_TRIS = 2200
 CARD_LEN = 0.55
 STICK_R = 0.02       # every branch and the trunk above its base: one thickness (before height scaling)
 BASE_R = 0.032       # slightly thicker at the very bottom of the trunk
-HP, WOOD, FIBER = 12, (1, 2), (1, 2)   # half wood, half plant fiber (Mark 2026-11-19)
+HP, WOOD, FIBER = 12, (1, 2), (2, 4)   # wood + plant fiber (Mark 2026-11-19; fiber doubled 2026-12-02)
 # LOD chain, same format as create_elm_tree.TREE_LODS: (switch_threshold, wood tris, cards kept, card scale)
 SAPLING_LODS = [
 	(0.0, None, 1.0, 1.0),
@@ -452,7 +453,7 @@ def main():
 		for o in merged + [phys]:
 			o.select_set(True)
 		bpy.context.view_layer.objects.active = merged[0]
-		bpy.ops.export_scene.fbx(filepath=os.path.join(MODEL_DIR, name + ".fbx"), use_selection=True,
+		blend_beside.export_fbx(filepath=os.path.join(MODEL_DIR, name + ".fbx"), use_selection=True,
 								 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 								 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 		with open(os.path.join(MODEL_DIR, name + ".vmdl"), "w", newline="\n") as f:

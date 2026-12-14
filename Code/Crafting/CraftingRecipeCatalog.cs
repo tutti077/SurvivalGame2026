@@ -157,7 +157,7 @@ public static class CraftingRecipeCatalog
 		if ( string.IsNullOrWhiteSpace( recipeId ) )
 			return null;
 
-		recipeId = ResourceCatalog.NormalizeResourceId( recipeId );
+		recipeId = ResourceCatalog.BaseId( recipeId );
 		for ( var i = 0; i < Recipes.Count; i++ )
 		{
 			if ( string.Equals(

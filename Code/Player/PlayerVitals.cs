@@ -384,11 +384,11 @@ public sealed partial class PlayerVitals : Component
 		if ( string.IsNullOrWhiteSpace( action ) )
 			return false;
 
-		if ( !Input.Pressed( action ) && !Input.Down( action ) )
+		if ( !GameInput.Pressed( action ) && !GameInput.Down( action ) )
 			return false;
 
-		Input.SetAction( action, false );
-		Input.ReleaseAction( action );
+		GameInput.Suppress( action );
+		GameInput.Release( action );
 		return true;
 	}
 
@@ -463,10 +463,6 @@ public sealed partial class PlayerVitals : Component
 		var afterArmor = ArmorMitigation.Apply( incoming, armor );
 		if ( LogDamageAppliedToConsole && armor > 0f && incoming > 1e-4f )
 			Log.Info( $"[Armor] {GameObject.Name}: {incoming:0.#} incoming → {afterArmor:0.#} through {armor:0.#} armor" );
-
-		// Dodge roll i-frames: the whole hit is ignored while the authority's roll window holds.
-		if ( Components.Get<PlayerMovement>() is { IsDodgeRollInvulnerable: true } )
-			return 0f;
 
 		// An event made this pawn untouchable (the hub's arena cameraman).
 		if ( EventInvulnerable || DevGodMode )
@@ -672,9 +668,8 @@ public sealed partial class PlayerVitals : Component
 			Log.Info( $"[Death] {GameObject.Name} died (death #{_deathCount})" );
 
 		_pendingDeathRespawnHost = false;
+		// Clearing the stack ends a snare too: it does not follow you to the spawn point, and neither does a vehicle seat or the bed you lay in.
 		HostClearStatusEffects();
-		// A bear trap does not follow you to the spawn point, and neither does a vehicle seat or the bed you lay in.
-		Components.Get<PlayerMovement>()?.HostSetTrapped( false );
 		Vehicle.HostEjectIfSeated( GameObject );
 		Components.Get<PlayerMovement>()?.HostLeaveBed( placeBeside: false );
 
@@ -776,7 +771,6 @@ public sealed partial class PlayerVitals : Component
 		_pendingDeathRespawnHost = false;
 		HostClearStatusEffects();
 		var movement = Components.Get<PlayerMovement>();
-		movement?.HostSetTrapped( false );
 		movement?.DetachGrappleForWorldTeleport();
 		Vehicle.HostEjectIfSeated( GameObject );
 		movement?.HostLeaveBed( placeBeside: false );
@@ -889,6 +883,8 @@ public sealed partial class PlayerVitals : Component
 		if ( !GameObject.IsValid() )
 			return;
 
+		// A limp body stands up before the teleport: its root follows the pelvis, which stays where it fell.
+		Components.Get<PlayerAnimation>()?.EndRagdollForRespawn();
 		ApplyRespawnTransform( worldPosition, worldRotation );
 		ApplyLocalSnapshot( new VitalsSnapshot( health, healthMax, stamina, staminaMax ), allowDeathRespawn: false );
 		LogVitalsNetwork( $"death respawn applied @ {worldPosition} HP={health:0.#}/{healthMax:0.#}" );

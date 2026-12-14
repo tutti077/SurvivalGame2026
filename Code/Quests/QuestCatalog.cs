@@ -120,7 +120,8 @@ public static class QuestCatalog
 			if ( root?.Quests is null )
 				return;
 
-			var disabledIds = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+			// Disabled quest id -> its own prerequisites, so the chain can be re-linked across it.
+			var disabledIds = new Dictionary<string, List<string>>( StringComparer.OrdinalIgnoreCase );
 
 			for ( var i = 0; i < root.Quests.Count; i++ )
 			{
@@ -130,13 +131,14 @@ public static class QuestCatalog
 
 				if ( quest.Disabled )
 				{
-					disabledIds.Add( quest.Id );
+					disabledIds[quest.Id] = quest.Requires ?? new List<string>();
 					continue;
 				}
 
 				quest.Requires ??= new List<string>();
 				quest.Objectives ??= new List<QuestObjective>();
-				quest.Rewards ??= new List<string>();
+				quest.Rewards ??= new List<QuestReward>();
+				quest.Rewards.RemoveAll( r => r is null || !( r.IsRecipe || r.IsItem || r.IsUnlock ) );
 
 				if ( quest.Objectives.Count == 0 )
 					Log.Warning( $"[QuestCatalog] Quest '{quest.Id}' has no objectives and can never complete." );
@@ -144,19 +146,44 @@ public static class QuestCatalog
 				Quests.Add( quest );
 			}
 
-			// A disabled quest must not block the chain: drop it from every prerequisite list.
+			// A disabled quest must not block the chain, nor cut it: each prerequisite on one is replaced by that quest's
+			// own prerequisites (A -> [B disabled] -> C becomes A -> C), so a sequential chain stays sequential.
 			if ( disabledIds.Count > 0 )
 			{
 				for ( var i = 0; i < Quests.Count; i++ )
-					Quests[i].Requires.RemoveAll( disabledIds.Contains );
+					Quests[i].Requires = SkipDisabled( Quests[i].Requires, disabledIds );
 
-				Log.Info( $"[QuestCatalog] Disabled quests skipped: {string.Join( ", ", disabledIds )}." );
+				Log.Info( $"[QuestCatalog] Disabled quests skipped: {string.Join( ", ", disabledIds.Keys )}." );
 			}
 		}
 		catch ( Exception ex )
 		{
 			Log.Warning( $"[QuestCatalog] Failed to parse {QuestsFilePath}: {ex.Message}" );
 		}
+	}
+
+	static List<string> SkipDisabled( List<string> requires, Dictionary<string, List<string>> disabled )
+	{
+		var result = new List<string>();
+		var pending = new Queue<string>( requires );
+		var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		while ( pending.Count > 0 )
+		{
+			var id = pending.Dequeue();
+			if ( string.IsNullOrWhiteSpace( id ) || !seen.Add( id ) )
+				continue;
+
+			if ( disabled.TryGetValue( id, out var through ) )
+			{
+				foreach ( var next in through )
+					pending.Enqueue( next );
+				continue;
+			}
+
+			result.Add( id );
+		}
+
+		return result;
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new()

@@ -32,9 +32,6 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 	/// </summary>
 	const float InfoBoxHeight = 310f;
 	const float ButtonHeight = 36f;
-	const float WheelPixelsPerNotch = RowHeight * 2f + RowGap * 2f;
-	const float ScrollBarWidth = 18f;
-	const float MinThumbHeight = 28f;
 
 	public string SectionId => "augment_station";
 
@@ -70,15 +67,8 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 	Panel _detailLines;
 	Panel _detailCostRow;
 	Label _detailCostLabel;
-	Panel _listViewport;
+	UiScrollView _list;
 	Panel _listContent;
-	Panel _scrollTrack;
-	Panel _scrollThumb;
-	bool _draggingThumb;
-	float _dragStartMouseY;
-	float _dragStartScrollY;
-	float _lastThumbTop = -1f;
-	float _lastThumbHeight = -1f;
 	Panel _augmentButton;
 	Label _augmentLabel;
 	Label _augmentCostLabel;
@@ -89,7 +79,6 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 	bool _panelVisible;
 	int _builtCatalogVersion = -1;
 	int _lastAugmentVersion = -1;
-	float _scrollY;
 	float _contentHeight;
 
 	public AugmentStationMenuSection(
@@ -189,43 +178,18 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 		_craftButton = MakeButton( col, "Craft", out _craftLabel );
 		_craftButton.Style.Set( "width", "100%" );
 
-		var listFrame = new Panel { Parent = col };
-		listFrame.Style.Set( "flex-direction", "column" );
-		listFrame.Style.Set( "width", "100%" );
-		listFrame.Style.Set( "flex-grow", "1" );
-		listFrame.Style.Set( "flex-shrink", "1" );
-		listFrame.Style.Set( "min-height", "0" );
-		listFrame.Style.Set( "overflow", "hidden" );
-		listFrame.Style.Set( "position", "relative" );
-		UiStyle.Surface( listFrame, UiSurface.Sunken );
-		_listViewport = listFrame;
+		// The recipe list takes the rest of the column and scrolls behind the theme scrollbar
+		// (soft cursor: the HUD forwards the wheel and Attack1 to it).
+		_list = new UiScrollView { Parent = col };
+		_list.Style.Set( "width", "100%" );
+		_list.Style.Set( "flex-grow", "1" );
+		_list.Style.Set( "flex-shrink", "1" );
+		_list.Style.Set( "flex-basis", "0px" );
+		_list.Style.Set( "min-height", $"{RowHeight * 2f + RowGap}px" );
 
-		_listContent = new Panel { Parent = listFrame };
-		_listContent.Style.Set( "position", "absolute" );
-		_listContent.Style.Set( "left", "0" );
-		_listContent.Style.Set( "right", $"{ScrollBarWidth + 2f}px" );
-		_listContent.Style.Set( "top", "0" );
-		_listContent.Style.Set( "flex-direction", "column" );
+		_listContent = _list.Content;
 		_listContent.Style.Set( "gap", $"{RowGap}px" );
 		_listContent.Style.Set( "padding", "6px" );
-
-		// Scrollbar: soft-cursor rect hit-tests (TryHandleScrollbarPointer), thumb follows the wheel too.
-		_scrollTrack = new Panel { Parent = listFrame };
-		_scrollTrack.Style.Set( "position", "absolute" );
-		_scrollTrack.Style.Set( "top", "0" );
-		_scrollTrack.Style.Set( "bottom", "0" );
-		_scrollTrack.Style.Set( "right", "0" );
-		_scrollTrack.Style.Width = Length.Pixels( ScrollBarWidth );
-		_scrollTrack.Style.Set( "pointer-events", "none" );
-
-		_scrollThumb = new Panel { Parent = _scrollTrack };
-		_scrollThumb.Style.Set( "position", "absolute" );
-		_scrollThumb.Style.Set( "left", "2px" );
-		_scrollThumb.Style.Set( "right", "2px" );
-		_scrollThumb.Style.Set( "top", "0px" );
-		_scrollThumb.Style.Height = Length.Pixels( MinThumbHeight );
-		_scrollThumb.Style.Set( "pointer-events", "none" );
-		UiStyle.ScrollBar( _scrollTrack, _scrollThumb );
 
 		PopulateRows();
 	}
@@ -247,7 +211,7 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 			var any = false;
 			foreach ( var def in AugmentCatalog.All )
 			{
-				if ( def is null || string.IsNullOrWhiteSpace( def.Id ) || !def.IsUnlockedByDefault )
+				if ( def is null || string.IsNullOrWhiteSpace( def.Id ) || !RecipeKnowledge.IsListed( def.Id ) )
 					continue;
 
 				if ( !def.TryGetPrimarySlot( out var primary ) || primary != slot )
@@ -263,9 +227,9 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 			}
 		}
 
-		_builtCatalogVersion = AugmentCatalog.ContentVersion;
-		_scrollY = 0f;
-		ApplyScroll();
+		_builtCatalogVersion = AugmentListVersion;
+		_list?.SetContentHeightHint( _contentHeight );
+		_list?.ScrollToTop();
 
 		if ( _rows.Count > 0 )
 			SelectRecipe( string.IsNullOrWhiteSpace( _selectedId ) ? _rows[0].Id : _selectedId );
@@ -382,143 +346,25 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 		SetButtonEnabled( _craftButton, _craftLabel, _augments?.CanCraft( def.Id ) ?? false );
 	}
 
-	/// <summary>Wheel over the station: scroll the augment list.</summary>
+	/// <summary>Wheel over the station: scroll the augment list (half a page per notch).</summary>
 	public void ApplyListWheel( Vector2 wheel )
 	{
-		if ( !_menuOpen || !_panelVisible || MathF.Abs( wheel.y ) < 1e-4f )
+		if ( !_menuOpen || !_panelVisible )
 			return;
 
-		// Panel convention: positive wheel = scroll down = larger offset (same as the crafting list).
-		_scrollY += wheel.y * WheelPixelsPerNotch;
-		ApplyScroll();
+		_list?.ApplyWheel( wheel );
 	}
 
-	void ApplyScroll()
-	{
-		if ( _listContent is null || !_listContent.IsValid() || _listViewport is null )
-			return;
-
-		_scrollY = Math.Clamp( _scrollY, 0f, MaxScrollY );
-		_listContent.Style.Top = Length.Pixels( -_scrollY );
-		UpdateScrollbarVisual();
-	}
-
-	float ViewHeight
-	{
-		get
-		{
-			if ( _listViewport is null || !_listViewport.IsValid() )
-				return 0f;
-
-			var scale = MathF.Max( 0.001f, _listViewport.ScaleToScreen );
-			return _listViewport.Box.Rect.Height / scale;
-		}
-	}
-
-	/// <summary>Laid-out content height (padding included) once the panel has a box; the nominal row sum before that.</summary>
-	float ContentHeight
-	{
-		get
-		{
-			if ( _listContent is null || !_listContent.IsValid() )
-				return _contentHeight;
-
-			var scale = MathF.Max( 0.001f, _listContent.ScaleToScreen );
-			var measured = _listContent.Box.Rect.Height / scale;
-			return measured > 1f ? measured : _contentHeight;
-		}
-	}
-
-	float MaxScrollY => MathF.Max( 0f, ContentHeight - ViewHeight );
-
-	// ── Scrollbar (soft-cursor: track / thumb are hit-tested by rect, not by panel events) ──
-
-	/// <summary>Overlay Attack1 routed here while the station is open: press to jump / drag the thumb, release to end.</summary>
+	/// <summary>Overlay Attack1 routed here while the station is open: press on the bar to jump / drag, release to end.</summary>
 	public bool TryHandleScrollbarPointer( Vector2 screenPos, bool pressed )
 	{
-		if ( !pressed )
-		{
-			if ( !_draggingThumb )
-				return false;
-
-			_draggingThumb = false;
-			return true;
-		}
-
-		if ( _draggingThumb )
-		{
-			UpdateDragFromScreenY( screenPos.y );
-			return true;
-		}
-
-		if ( !_menuOpen || !_panelVisible || MaxScrollY <= 1f || !IsInside( _scrollTrack, screenPos ) )
+		if ( _list is null || !_list.IsValid() )
 			return false;
 
-		if ( !IsInside( _scrollThumb, screenPos ) )
-			JumpToTrackAtScreenY( screenPos.y );
+		if ( pressed && !_list.IsDragging && ( !_menuOpen || !_panelVisible ) )
+			return false;
 
-		_draggingThumb = true;
-		_dragStartMouseY = screenPos.y;
-		_dragStartScrollY = _scrollY;
-		return true;
-	}
-
-	float ThumbHeight
-	{
-		get
-		{
-			var view = ViewHeight;
-			var content = ContentHeight;
-			if ( view <= 1f || content <= view )
-				return view;
-
-			return MathF.Max( MinThumbHeight, view * (view / content) );
-		}
-	}
-
-	void UpdateDragFromScreenY( float screenY )
-	{
-		var scale = _listViewport is not null && _listViewport.IsValid() ? MathF.Max( 0.001f, _listViewport.ScaleToScreen ) : 1f;
-		var travel = MathF.Max( 1f, ViewHeight - ThumbHeight );
-		var deltaStyle = (screenY - _dragStartMouseY) / scale;
-		_scrollY = _dragStartScrollY + deltaStyle / travel * MaxScrollY;
-		ApplyScroll();
-	}
-
-	void JumpToTrackAtScreenY( float screenY )
-	{
-		if ( _scrollTrack is null || !_scrollTrack.IsValid() )
-			return;
-
-		var scale = MathF.Max( 0.001f, _scrollTrack.ScaleToScreen );
-		var rect = _scrollTrack.Box.Rect;
-		var localY = (screenY - rect.Top) / scale - ThumbHeight * 0.5f;
-		var travel = MathF.Max( 1f, ViewHeight - ThumbHeight );
-		_scrollY = Math.Clamp( localY / travel, 0f, 1f ) * MaxScrollY;
-		ApplyScroll();
-	}
-
-	/// <summary>Cheap per-frame sync while the page is open — heights are only known after layout.</summary>
-	void UpdateScrollbarVisual()
-	{
-		if ( _scrollTrack is null || !_scrollTrack.IsValid() || _scrollThumb is null || !_scrollThumb.IsValid() )
-			return;
-
-		var maxY = MaxScrollY;
-		var canScroll = maxY > 1f;
-		var thumbH = ThumbHeight;
-		var travel = MathF.Max( 0f, ViewHeight - thumbH );
-		var t = canScroll ? Math.Clamp( _scrollY / maxY, 0f, 1f ) : 0f;
-		var thumbTop = t * travel;
-
-		if ( MathF.Abs( thumbTop - _lastThumbTop ) < 0.25f && MathF.Abs( thumbH - _lastThumbHeight ) < 0.25f )
-			return;
-
-		_lastThumbTop = thumbTop;
-		_lastThumbHeight = thumbH;
-		_scrollTrack.Style.Set( "opacity", canScroll ? "1" : "0.35" );
-		_scrollThumb.Style.Height = Length.Pixels( thumbH );
-		_scrollThumb.Style.Set( "top", $"{thumbTop:0.##}px" );
+		return _list.TryHandlePointer( screenPos, pressed );
 	}
 
 	// ── Centre: paper doll + bank ───────────────────────────────────────────────────────────
@@ -672,11 +518,11 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 			return true;
 
 		// The scrollbar is the overlay's next handler — leave its presses alone.
-		if ( IsInside( _scrollTrack, screenPos ) )
+		if ( _list is not null && _list.IsOverBar( screenPos ) )
 			return false;
 
 		// Rows scrolled out of the list frame are clipped — never clickable.
-		if ( IsInside( _listViewport, screenPos ) )
+		if ( _list is not null && _list.ViewContains( screenPos ) )
 		{
 			for ( var i = 0; i < _rows.Count; i++ )
 			{
@@ -707,9 +553,12 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 
 	// ── Refresh ─────────────────────────────────────────────────────────────────────────────
 
+	/// <summary>The list rebuilds when the catalog or the player's known recipes change.</summary>
+	static int AugmentListVersion => AugmentCatalog.ContentVersion ^ (RecipeKnowledge.ListVersion << 10);
+
 	public void Refresh()
 	{
-		if ( AugmentCatalog.ContentVersion != _builtCatalogVersion )
+		if ( AugmentListVersion != _builtCatalogVersion )
 			PopulateRows();
 		else
 			RefreshDetail();
@@ -768,7 +617,6 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 			Refresh();
 
 		_doll.TickLayout( _stationColumn, ExtraScalableNominal, FixedColumnHeight );
-		UpdateScrollbarVisual();
 	}
 
 	public void OnMenuGlobalMouseUp() { }

@@ -14,5 +14,7 @@ Layer0
 	TextureSplatAmber "materials/terrain/ground_amber.png"
 	TextureSplatMountain "materials/terrain/ground_mountain.png"
 	TextureSplatSand "materials/terrain/ground_sand.png"
+	TextureSplatDirt "materials/terrain/ground_dirt.png"
+	TextureSplatStone "materials/terrain/ground_stone.png"
 	TextureSplatNoise "materials/environment/sky/sky_clouds.png"
 }

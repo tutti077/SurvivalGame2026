@@ -20,16 +20,17 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	[Property, Group( "Stamina - Jump" )] public string JumpInputAction { get; set; } = "jump";
 
 	/// <summary>
-	/// Walkable slope margin (°). 45° roofs need a few degrees headroom or
-	/// <see cref="Sandbox.Movement.MoveModeWalk"/> rejects the surface (can't walk up).
+	/// Steepest ground that still counts as ground (°), pushed into <see cref="Sandbox.Movement.MoveModeWalk.GroundAngle"/>.
+	/// From <see cref="SteepSlopeAngleDegrees"/> (46°) up to this the pawn stands but slides down (only a run climbs,
+	/// <c>PlayerMovement.SteepSlope.cs</c>); steeper is a cliff the pawn falls down.
 	/// </summary>
-	[Property, Group( "Movement — Ground" ), Title( "Walkable ground angle (°)" ), Range( 40f, 70f ), Step( 1f )]
-	public float WalkableGroundAngleDegrees { get; set; } = 50f;
+	[Property, Group( "Movement — Ground" ), Title( "Steepest ground (°)" ), Range( 40f, 80f ), Step( 1f )]
+	public float WalkableGroundAngleDegrees { get; set; } = 60f;
 
 	/// <summary>Usually matches <see cref="PlayerController.AltMoveButton"/> when <c>RunByDefault</c> is off.</summary>
 	[Property, Group( "Stamina - Sprint" )] public string SprintInputAction { get; set; } = "run";
 
-	[Property, Group( "Stamina - Sprint" )] public float SprintStaminaPerSecond { get; set; } = 2f;
+	[Property, Group( "Stamina - Sprint" )] public float SprintStaminaPerSecond { get; set; } = 4f;
 
 	/// <summary>
 	/// Stamina at or below this counts as "exhausted" (sprint blocked). Keep this above tiny per-frame regen to avoid flicker around zero.
@@ -131,6 +132,59 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	[Property, Group( "Ground Speed" ), Title( "Run forward (m/s)" ), Range( 0.5f, 15f ), Step( 0.05f )]
 	public float RunSpeedMetersPerSecond { get; set; } = 5.85f;
 
+	/// <summary>
+	/// Sprint build-up (Mark 2026-12-01): after <see cref="SprintRampDelaySeconds"/> of continuous sprinting the run speed
+	/// rises in a straight line over <see cref="SprintRampSeconds"/> to <see cref="SprintRampTopMultiplier"/> x the run
+	/// speed, and stays there while the sprint lasts. The clock runs on the ground with Run and a move key held; it holds
+	/// its value through a jump and on steep ground (PlayerMovement.SteepSlope.cs) and starts over when the sprint stops (key released, no move key, out of stamina, bola
+	/// charge / aimed bow, snare, seat, pod, wingsuit, rope on the world). Owner-side like the rest of the ground speed.
+	/// </summary>
+	[Property, Group( "Ground Speed" ), Title( "Sprint build-up: delay (s)" ), Description( "Seconds of continuous sprinting before the run speed starts to rise." ), Range( 0f, 20f ), Step( 0.1f )]
+	public float SprintRampDelaySeconds { get; set; } = 3f;
+
+	[Property, Group( "Ground Speed" ), Title( "Sprint build-up: rise (s)" ), Description( "Seconds the run speed takes to climb from normal to the top multiplier." ), Range( 0f, 20f ), Step( 0.1f )]
+	public float SprintRampSeconds { get; set; } = 5f;
+
+	[Property, Group( "Ground Speed" ), Title( "Sprint build-up: top (x run)" ), Description( "Run speed at the end of the build-up, as a multiple of Run forward. 1 = no build-up." ), Range( 1f, 4f ), Step( 0.05f )]
+	public float SprintRampTopMultiplier { get; set; } = 2f;
+
+	/// <summary>Seconds of continuous sprinting so far (local driver only).</summary>
+	float _sprintContinuousSeconds;
+
+	/// <summary>Current share of the build-up: 1 before the delay, <see cref="SprintRampTopMultiplier"/> at the end.</summary>
+	public float SprintRampMultiplier
+	{
+		get
+		{
+			var top = Math.Max( 1f, SprintRampTopMultiplier );
+			var past = _sprintContinuousSeconds - Math.Max( 0f, SprintRampDelaySeconds );
+			if ( top <= 1f || past <= 0f )
+				return 1f;
+
+			var t = SprintRampSeconds > 1e-3f ? Math.Clamp( past / SprintRampSeconds, 0f, 1f ) : 1f;
+			return 1f + (top - 1f) * t;
+		}
+	}
+
+	/// <summary>Once per frame on the local driver: advance, hold (airborne) or restart the continuous sprint clock.</summary>
+	void TickSprintRamp()
+	{
+		_controller ??= Components.Get<PlayerController>();
+		var held = _controller is not null
+			&& !string.IsNullOrWhiteSpace( SprintInputAction )
+			&& GameInput.Down( SprintInputAction )
+			&& HasMovementSprintIntent()
+			&& !ShouldSuppressSprintInput()
+			&& !(_vitals?.IsStaminaExhausted( ExhaustedStaminaEpsilon ) ?? false)
+			&& !WingsuitDeployed && !IsSnared && !IsSeated && !PodLocked
+			&& !(GrappleAttached && !IsMovingTargetAttach);
+
+		if ( !held )
+			_sprintContinuousSeconds = 0f;
+		else if ( _controller.IsOnGround && !IsOnSteepSlope )
+			_sprintContinuousSeconds += Time.Delta;
+	}
+
 	[Property, Group( "Ground Speed" ), Title( "Strafe (x forward)" ), Description( "A / D move at this share of the forward speed." ), Range( 0.1f, 1f ), Step( 0.05f )]
 	public float StrafeSpeedScale { get; set; } = 0.8f;
 
@@ -159,8 +213,18 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	[Property, Group( "Combat Footwork" ), Title( "Heavy release (x)" ), Range( 0.1f, 1f ), Step( 0.05f )]
 	public float FootworkHeavyReleaseScale { get; set; } = 0.75f;
 
-	[Property, Group( "Combat Footwork" ), Title( "Staggered (x)" ), Range( 0.1f, 1f ), Step( 0.05f )]
-	public float FootworkStaggeredScale { get; set; } = 0.4f;
+	[Property, Group( "Combat Footwork" ), Title( "Stunned (x)" ), Description( "Ground speed through the hit reaction's lock (the stun right after a hit)." ), Range( 0.1f, 1f ), Step( 0.05f )]
+	public float FootworkStunnedScale { get; set; } = 0.4f;
+
+	const float FootworkStaggeredScaleDefault = 0.8f;
+
+	/// <summary>
+	/// Mark 2026-12-02: "Stagger should effect run speed, windup times" - after the stun, a staggered pawn
+	/// (<see cref="PlayerCombat.IsStaggered"/>) moves this much slower until the stagger ends. Multiplies whatever the footwork
+	/// state gives (a staggered pawn blocking walks at blocking x staggered).
+	/// </summary>
+	[Property, Group( "Combat Footwork" ), Title( "Staggered (x)" ), Description( "Ground speed while staggered (the slow spell after a hit, PlayerCombat.Stagger.cs), on top of the footwork state." ), Range( 0.1f, 1f ), Step( 0.05f )]
+	public float FootworkStaggeredScale { get; set; } = FootworkStaggeredScaleDefault;
 
 	/// <summary>The combat footwork share for the pawn's current melee state (1 outside combat).</summary>
 	public float GetCombatFootworkScale()
@@ -169,7 +233,11 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( combat is null || !combat.Enabled )
 			return 1f;
 
-		return combat.CurrentFootworkState switch
+		var staggered = combat.IsStaggered
+			? (FootworkStaggeredScale > 1e-3f ? FootworkStaggeredScale : FootworkStaggeredScaleDefault)   // a prefab saved before the property loads 0
+			: 1f;
+
+		return staggered * (combat.CurrentFootworkState switch
 		{
 			CombatFootworkState.LightWindup => FootworkLightWindupScale,
 			CombatFootworkState.LightRelease => FootworkLightReleaseScale,
@@ -177,9 +245,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			CombatFootworkState.Blocking => FootworkBlockingScale,
 			CombatFootworkState.HeavyWindup => FootworkHeavyWindupScale,
 			CombatFootworkState.HeavyRelease => FootworkHeavyReleaseScale,
-			CombatFootworkState.Staggered => FootworkStaggeredScale,
+			CombatFootworkState.Stunned => FootworkStunnedScale,
 			_ => 1f
-		};
+		});
 	}
 
 	/// <summary>
@@ -253,56 +321,39 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		ApplyEventFreezeLocal( frozen );
 	}
 
-	/// <summary>Host-synced: a <see cref="BearTrap"/> has this pawn — no move / jump / roll / grapple. Look and swing still work.</summary>
-	[Sync( SyncFlags.FromHost )]
-	public bool TrapLocked { get; private set; }
-
-	/// <summary>Owner-side: where the trap holds the feet (XY); Z stays the pawn's own so the controller keeps its ground.</summary>
-	Vector3 _trapAnchorWorld;
-	bool _trapAnchorActive;
-
 	/// <summary>
-	/// Host: the trap sets this on catch (with the trap centre as <paramref name="anchorWorld"/>) and
-	/// clears it on release (or death — see <see cref="PlayerVitals"/>). The owner is pulled to the
-	/// anchor and held there every frame, so a foot on the plate's corner still ends up centred.
+	/// The <c>snared</c> status is in this pawn's synced stack (a foot trap, a bear trap, a bola): no move / jump / roll /
+	/// grapple; look and swing still work. Every peer reads it; the status timer is the hold, so the host ending the
+	/// status (it runs out, a friend opens the trap, death) frees the pawn. Sources apply it through
+	/// <see cref="StatusEffects.HostApply"/> — nothing sets a hold here.
 	/// </summary>
-	public void HostSetTrapped( bool trapped, Vector3 anchorWorld = default )
+	public bool IsSnared =>
+		(_vitals ??= Components.Get<PlayerVitals>()) is { } vitals && vitals.HasStatusEffect( StatusEffectCatalog.SnaredId );
+
+	/// <summary>Owner-side: where the snare caught the feet (XY); Z stays the pawn's own so the controller keeps its ground.</summary>
+	Vector3 _snareAnchorWorld;
+	bool _snareHeld;
+
+	/// <summary>Owner, each input frame: catch the status edges — freeze and remember the spot on the way in, wake the body on the way out.</summary>
+	void TickSnareHold()
 	{
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+		var snared = IsSnared;
+		if ( snared == _snareHeld )
 			return;
 
-		if ( TrapLocked == trapped )
-			return;
-
-		TrapLocked = trapped;
-		ApplyTrapHoldLocal( trapped, anchorWorld );
-		if ( GameObject.Network is { Active: true } )
-			RpcOwnerApplyTrapHold( trapped, anchorWorld );
+		_snareHeld = snared;
+		_snareAnchorWorld = GameObject.WorldPosition;
+		ApplyEventFreezeLocal( snared );
 	}
 
-	[Rpc.Owner]
-	void RpcOwnerApplyTrapHold( bool trapped, Vector3 anchorWorld )
+	/// <summary>Owner: keep the feet on the spot they were caught (XY only — never the camera, never the root yaw).</summary>
+	void PinToSnareAnchor()
 	{
-		ApplyTrapHoldLocal( trapped, anchorWorld );
-	}
-
-	void ApplyTrapHoldLocal( bool trapped, Vector3 anchorWorld )
-	{
-		ApplyEventFreezeLocal( trapped );
-		_trapAnchorActive = trapped;
-		_trapAnchorWorld = anchorWorld;
-		if ( trapped )
-			PinToTrapAnchor();
-	}
-
-	/// <summary>Owner: slide the feet onto the trap centre (XY only — never the camera, never the root yaw).</summary>
-	void PinToTrapAnchor()
-	{
-		if ( !_trapAnchorActive )
+		if ( !_snareHeld )
 			return;
 
 		var pos = GameObject.WorldPosition;
-		var target = new Vector3( _trapAnchorWorld.x, _trapAnchorWorld.y, pos.z );
+		var target = new Vector3( _snareAnchorWorld.x, _snareAnchorWorld.y, pos.z );
 		if ( (pos - target).WithZ( 0f ).LengthSquared < 0.01f )
 			return;
 
@@ -365,7 +416,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 	/// <summary>
 	/// Host dev teleport (Settings → Dev tools → Players, <see cref="DevPlayerControls"/>): position only — the
-	/// camera and the root yaw stay the player's own. Lets go of whatever would drag the pawn back first (bear trap,
+	/// camera and the root yaw stay the player's own. Lets go of whatever would drag the pawn back first (a snare,
 	/// vehicle seat, bed, grapple rope). False on a client, or while the pawn still rides its stasis pod.
 	/// </summary>
 	public bool HostDevTeleport( Vector3 worldPos )
@@ -375,7 +426,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( PodLocked )
 			return false;
 
-		HostSetTrapped( false );
+		StatusEffects.HostRemove( GameObject, StatusEffectCatalog.SnaredId );
 		Vehicle.HostEjectIfSeated( GameObject );
 		HostLeaveBed( placeBeside: false );
 		DetachGrappleForWorldTeleport();
@@ -437,7 +488,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 	float DesignGroundMaxSpeed()
 	{
-		var max = Math.Max( _designWalkSpeed, _designRunSpeed );
+		// The sprint build-up raises the cap with the run speed, so a jump or landing does not scrub it back to 1x.
+		var max = Math.Max( _designWalkSpeed, _designRunSpeed * SprintRampMultiplier );
 		return max > 1f ? max : 280f;
 	}
 
@@ -513,7 +565,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	{
 		var ducked = _controller is not null && _controller.IsValid() && _controller.IsDucking;
 		if ( IsLocalMovementDriver() )
-			return ducked || GameHacks.SimulatedSneakHeld || (!string.IsNullOrWhiteSpace( SneakInputAction ) && Input.Down( SneakInputAction ));
+			return ducked || (!string.IsNullOrWhiteSpace( SneakInputAction ) && GameInput.Down( SneakInputAction ));
 		return ducked || _sneakHeldReportedOnHost;
 	}
 
@@ -569,7 +621,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( ShouldSuppressSprintInput() )
 			return false;
 
-		if ( !Input.Down( SprintInputAction ) || _vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) )
+		if ( !GameInput.Down( SprintInputAction ) || _vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) )
 			return false;
 
 		return HasMovementSprintIntent();
@@ -590,6 +642,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// <summary>Regular walking speed, no sprint: an aimed bow (<see cref="PlayerCombat.IsAttackWalkCapActive"/>).</summary>
 	bool IsCombatWalkCapActive() => Components.Get<PlayerCombat>() is { IsAttackWalkCapActive: true };
 
+	/// <summary>Stuck in place while a punch plays (<see cref="PlayerCombat.IsPunchRootActive"/>): no walk, run, jump or roll.</summary>
+	bool IsPunchRooted() => Components.Get<PlayerCombat>() is { IsPunchRootActive: true };
+
 	/// <summary>
 	/// True while this pawn is in its "just got hit" window (no jump, no rope). Read from
 	/// <see cref="PlayerAnimation"/>, which owns the window.
@@ -607,8 +662,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		if ( !string.IsNullOrWhiteSpace( SprintInputAction )
-		     && (Input.Down( SprintInputAction ) || Input.Pressed( SprintInputAction )) )
-			Input.SetAction( SprintInputAction, false );
+		     && (GameInput.Down( SprintInputAction ) || GameInput.Pressed( SprintInputAction )) )
+			GameInput.Suppress( SprintInputAction );
 
 		if ( _controller is null )
 			_controller = Components.Get<PlayerController>();
@@ -619,8 +674,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		var alt = _controller.AltMoveButton;
 		if ( !string.IsNullOrWhiteSpace( alt )
 		     && !string.Equals( alt, SprintInputAction, StringComparison.OrdinalIgnoreCase )
-		     && (Input.Down( alt ) || Input.Pressed( alt )) )
-			Input.SetAction( alt, false );
+		     && (GameInput.Down( alt ) || GameInput.Pressed( alt )) )
+			GameInput.Suppress( alt );
 	}
 
 	/// <summary>
@@ -638,9 +693,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		// Rope or wingsuit owns your speed up here. Walk/Run stay at 0 so held Shift cannot raise
 		// the air-control target and add swing speed — sprint is a walking thing, not a swinging one.
-		// A trap mutes the same way: zero wish so WASD cannot creep the pawn off the plate. A hook on a player or a
+		// A snare mutes the same way: zero wish so WASD cannot creep the pawn off the spot. A hook on a player or a
 		// tow log mutes nothing: the shooter keeps normal ground locomotion (PlayerMovement.GrapplePlayer.cs).
-		if ( WingsuitDeployed || TrapLocked || IsSeated || PodLocked
+		if ( WingsuitDeployed || IsSnared || IsSeated || PodLocked || IsPunchRooted() || IsAcrobaticShotActive
 		     || (GrappleAttached && !IsMovingTargetAttach && !_controller.IsOnGround) )
 		{
 			if ( !_walkSpeedMuteActive )
@@ -695,7 +750,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			: _designWalkSpeed;
 		_controller.WalkSpeed = baseWalk * scale;
 		// An aimed bow: Shift adds nothing — run is pulled down to walk.
-		_controller.RunSpeed = IsCombatWalkCapActive() ? _controller.WalkSpeed : _designRunSpeed * scale;
+		_controller.RunSpeed = IsCombatWalkCapActive() ? _controller.WalkSpeed : _designRunSpeed * scale * SprintRampMultiplier;
 	}
 
 	/// <summary>
@@ -767,17 +822,17 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	}
 
 	static bool HasMovementSprintIntent() =>
-		Input.Down( "Forward" )
-		|| Input.Down( "Backward" )
-		|| Input.Down( "Left" )
-		|| Input.Down( "Right" );
+		GameInput.Down( "Forward" )
+		|| GameInput.Down( "Backward" )
+		|| GameInput.Down( "Left" )
+		|| GameInput.Down( "Right" );
 
 	bool WantsSneakStaminaSpend()
 	{
 		if ( _vitals is null || string.IsNullOrWhiteSpace( SneakInputAction ) )
 			return false;
 
-		if ( !(Input.Down( SneakInputAction ) || GameHacks.SimulatedSneakHeld) || _vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) )
+		if ( !GameInput.Down( SneakInputAction ) || _vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) )
 			return false;
 
 		if ( GrappleAttached )
@@ -799,15 +854,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !IsLocalMovementDriver() || _vitals is null )
 			return;
 
-		if ( GameHacks.ConsumeSimulatedJumpPress() && !string.IsNullOrWhiteSpace( JumpInputAction ) )
-			Input.SetAction( JumpInputAction, true );
+		TickSnareHold();
 
-		if ( !string.IsNullOrWhiteSpace( WalkInputAction ) && Input.Pressed( WalkInputAction ) )
+		if ( !string.IsNullOrWhiteSpace( WalkInputAction ) && GameInput.Pressed( WalkInputAction ) )
 			IsWalkToggled = !IsWalkToggled;
-
-		// The sneak hack holds the crouch key itself, before the controller reads input, so it ducks like a real press.
-		if ( GameHacks.SimulatedSneakHeld && !string.IsNullOrWhiteSpace( SneakInputAction ) )
-			Input.SetAction( SneakInputAction, true );
 
 		if ( PreInputArenaSpectate() )
 			return;
@@ -818,12 +868,16 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 		}
 
+		// A ragdolled body: the controller is stopped, only the camera moves (PlayerMovement.Ragdoll.cs).
+		if ( PreInputRagdoll() )
+			return;
+
 		// Lying in a bed: rest on the mattress; Use / Jump / a move key gets up (PlayerMovement.Bed.cs).
 		if ( PreInputBed() )
 			return;
 
 		TickPodLock();
-		if ( EventInputLocked || TrapLocked || PodLocked )
+		if ( EventInputLocked || _snareHeld || PodLocked )
 		{
 			ClearActionIfPressed( JumpInputAction );
 			if ( !string.IsNullOrWhiteSpace( SprintInputAction ) )
@@ -833,9 +887,20 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			var body = _controller?.Body ?? Components.Get<Rigidbody>();
 			if ( body is not null && body.IsValid() )
 				body.Velocity = Vector3.Zero;
-			if ( TrapLocked )
-				PinToTrapAnchor();
+			if ( _snareHeld )
+				PinToSnareAnchor();
 			return;
+		}
+
+		// Throwing a punch: stuck in place until the punch clip lets the body go (walk / run are muted in
+		// ApplyBlockedSprintRunSpeedOverride; here the carried speed is dropped so a running punch does not slide).
+		if ( IsPunchRooted() )
+		{
+			ClearActionIfPressed( JumpInputAction );
+			_controller ??= Components.Get<PlayerController>();
+			var rootedBody = _controller?.Body ?? Components.Get<Rigidbody>();
+			if ( _controller is not null && _controller.IsOnGround && rootedBody is not null && rootedBody.IsValid() )
+				rootedBody.Velocity = new Vector3( 0f, 0f, rootedBody.Velocity.z );
 		}
 
 		if ( GrappleControlSchemeStore.NeedsChoice && HasGrappleEquipped() )
@@ -844,17 +909,18 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			ClearActionIfPressed( SneakInputAction );
 			if ( !string.IsNullOrWhiteSpace( SprintInputAction ) )
 				ClearActionIfPressed( SprintInputAction );
-			if ( Input.Pressed( "Attack1" ) || Input.Down( "Attack1" ) )
-				Input.SetAction( "Attack1", false );
+			if ( GameInput.Pressed( "Attack1" ) || GameInput.Down( "Attack1" ) )
+				GameInput.Suppress( "Attack1" );
 		}
 
-		// Dodge roll and the augment air hop must see Jump before stamina or wingsuit clear it;
-		// roll first so Block/Crouch (+A/D) + Space is a roll, never a jump.
-		TickDodgeRollGate();
+		// The ledge grab and the augment air hop must see Jump before stamina or wingsuit clear it.
+		TickGroundedGrace();
 		// Airborne Space with a build-piece / static-object lip in reach is a ledge grab — before the air hop / wingsuit.
 		TryStartJumpLedgeGrabFromJumpPress();
 		TickAugmentJumpGates();
 		TickAugmentSlideMotion();
+		TickDownwardStrike();
+		TickAcrobaticShot();
 
 		// Before PlayerController.Jump: strip downhill -Z so SubtractDirection doesn't
 		// convert slope-aligned speed into a horizontal launch (roof walk-off boost).
@@ -864,6 +930,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		     && !_vitals.CanAffordStamina( JumpStaminaCost )
 		     && ExhaustedJumpHeightFraction <= 0f )
 			PlayerVitals.ClearJumpInputIfPressed( JumpInputAction );
+
+		// Steep ground: no hopping up the face (PlayerMovement.SteepSlope.cs).
+		TickSteepSlopeJumpGate();
 
 		// Just got hit: no jumping out of the reaction.
 		if ( IsHitReactionActive() )
@@ -911,9 +980,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !IsLocalMovementDriver() || _vitals is null )
 			return;
 
-		// Fixed-tick race: the controller can consume a roll press (Block/Crouch + Space) as a jump
-		// before the frame's PreInput gate sees it — convert that hop into the roll. No stamina, no jump anim path.
-		if ( TryConvertJumpIntoDodgeRoll() )
+		// Fixed-tick race on steep ground: the controller can consume a jump press before the frame's PreInput gate sees
+		// it — that jump is taken back, uncharged (PlayerMovement.SteepSlope.cs).
+		if ( TryCancelSteepSlopeJump() )
 			return;
 
 		// Jump may SubtractDirection along the ground normal after PreInput — scrub boost, keep sprint.
@@ -931,7 +1000,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// </summary>
 	void PrepareGroundedJumpVelocity()
 	{
-		if ( string.IsNullOrWhiteSpace( JumpInputAction ) || !Input.Pressed( JumpInputAction ) )
+		if ( string.IsNullOrWhiteSpace( JumpInputAction ) || !GameInput.Pressed( JumpInputAction ) )
 			return;
 
 		_controller ??= Components.Get<PlayerController>();
@@ -986,6 +1055,13 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !IsLocalMovementDriver() || _vitals is null )
 			return;
 
+		// Fall damage from the controller's impact, before the wingsuit stow zeroes the speed (PlayerMovement.FallDamage.cs).
+		ReportLandingFallImpact( impactVelocity );
+		// A Downward Strike dive ends here and lands its slam (PlayerMovement.DownwardStrike.cs).
+		OnDownwardStrikeLanded();
+		// An Acrobatic Shot flip lands in its crouch (PlayerMovement.AcrobaticShot.cs).
+		OnAcrobaticShotLanded();
+
 		if ( WingsuitDeployed )
 			StowWingsuitOnGround();
 		else if ( _wingsuitFreefallAwaitingLand )
@@ -1016,6 +1092,13 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !IsLocalMovementDriver() || !camera.IsValid() )
 			return;
 
+		SetupPawnCamera( camera );
+		// Last, on top of whichever camera path ran: an arriving stasis pod's rumble and impact (PlayerMovement.PodShake.cs).
+		ApplyPodShake( camera );
+	}
+
+	void SetupPawnCamera( CameraComponent camera )
+	{
 		if ( PlacePodCamera( camera ) )
 			return;
 
@@ -1078,6 +1161,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		// All machines: arena ghost hide/show; owner also flies the ghost.
 		TickArenaSpectate();
+		TickGrappleThwipSound();
 
 		if ( IsLocalMovementDriver() && _vitals is not null )
 		{
@@ -1097,6 +1181,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		TickSeatedPin();
 		PollCameraScrollZoom();
+		if ( _ragdollFrozen )
+			return;
+
+		TickSprintRamp();
 
 		// Melee walk-lock / grapple-air mute (do not clear held sprint while jumping).
 		SuppressBlockedSprintInput();
@@ -1168,23 +1256,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	}
 
 	/// <summary>
-	/// Hardcoded physical keys (not the rebindable Run action): = / + zoom in, - zoom out.
-	/// Engine button-code names are literal glyphs for punctuation ("-", "=") and KP_* for the
-	/// numpad — "minus"/"equals"/"add"/"subtract" are not valid names. Shift+= still reports "=".
+	/// Camera zoom actions (= / Num + in, - / Num - out by default). Key names are literal glyphs for punctuation ("-", "=")
+	/// and KP_* for the numpad — "minus" / "equals" are not valid names.
 	/// </summary>
-	static bool IsCameraZoomKeyPressed( bool zoomIn )
-	{
-		if ( zoomIn )
-		{
-			return Input.Keyboard.Pressed( "=" )
-			       || Input.Keyboard.Pressed( "KP_PLUS" )
-			       || Input.Pressed( "CameraZoomIn" );
-		}
-
-		return Input.Keyboard.Pressed( "-" )
-		       || Input.Keyboard.Pressed( "KP_MINUS" )
-		       || Input.Pressed( "CameraZoomOut" );
-	}
+	static bool IsCameraZoomKeyPressed( bool zoomIn ) => GameInput.Pressed( zoomIn ? "CameraZoomIn" : "CameraZoomOut" );
 
 	void ApplyCameraZoomDistance( bool snapView )
 	{
@@ -1235,20 +1310,13 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		if ( !tr.Hit || !tr.GameObject.IsValid() )
 		{
-			CameraBumpingGround = false;
 			cam.WorldPosition = target;
 			return;
 		}
 
-		// Upward-facing hit normal = the camera boom is being shortened by the ground, not a wall.
-		CameraBumpingGround = tr.Normal.z > 0.5f;
-
 		// Keep a bit of air off the hit surface so we don't sit inside the occluder.
 		cam.WorldPosition = tr.HitPosition + tr.Normal * Math.Max( 4f, radius );
 	}
-
-	/// <summary>True while the third-person camera trace is pushed in by a ground-like surface (feeds the look-up body fade).</summary>
-	public bool CameraBumpingGround { get; private set; }
 
 	void TickRunNoiseForEntities()
 	{
@@ -1411,11 +1479,21 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappledByValidity();
 		TickGrappleTowValidity();
 		TickGrappleRideValidity();
+		TickGrappleAnchorValidity();
 		HostTickGrappleGearSync();
 		TickGrappleTowPull( Time.Delta );   // host drives the towed log, whoever holds the rope
 
-		if ( !IsLocalMovementDriver() )
+		if ( !IsLocalMovementDriver() || _ragdollFrozen )
 			return;
+
+		// Before anything below rewrites the speed: the fall-damage record of the last airborne step (PlayerMovement.FallDamage.cs).
+		TickFallVelocityTrack();
+
+		// Steep ground slides the pawn down (PlayerMovement.SteepSlope.cs); grounded, so never a fall.
+		TickSteepSlopeSlide( Time.Delta );
+
+		// Before the rope constraint: a teleport drops the rope instead of being dragged back (GrappleAnchor.cs).
+		TickGrappleTeleportCheck( Time.Delta );
 
 		// Physics step: melee / grapple mute before MoveModeWalk samples wish speed.
 		SuppressBlockedSprintInput();
@@ -1433,6 +1511,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickWingsuitFlight( Time.Delta );
 		TickWingsuitFreefallHandoff();
 		TickSlideOffCreatures();
+		TickWorldCeiling();
 	}
 
 	void DetectGrappleAttachEdge()
@@ -1518,7 +1597,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// Ledge mantle broke the rope this instant — never fight the pull while the detach lands.
 		// Player attach: nobody is constrained — the rope stretches for the short tether
 		// (PlayerMovement.GrapplePlayer.cs).
-		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsLedgePulling || IsMovingTargetAttach )
+		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsLedgePulling || IsMovingTargetAttach || IsGrappleTeleportReleasePending )
 		{
 			_grapplePrevRopeLength = 0f;
 			_grappleRopeTaut = false;
@@ -1899,8 +1978,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// </summary>
 	static void ReadMoveAxes( out float x, out float y )
 	{
-		x = (Input.Down( "Right" ) ? 1f : 0f) - (Input.Down( "Left" ) ? 1f : 0f);
-		y = (Input.Down( "Forward" ) ? 1f : 0f) - (Input.Down( "Backward" ) ? 1f : 0f);
+		x = (GameInput.Down( "Right" ) ? 1f : 0f) - (GameInput.Down( "Left" ) ? 1f : 0f);
+		y = (GameInput.Down( "Forward" ) ? 1f : 0f) - (GameInput.Down( "Backward" ) ? 1f : 0f);
 		if ( MathF.Abs( x ) > 1e-4f || MathF.Abs( y ) > 1e-4f )
 			return;
 
@@ -1912,6 +1991,24 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			x = 0f;
 		if ( MathF.Abs( y ) < analogDeadzone )
 			y = 0f;
+	}
+
+	/// <summary>
+	/// The pump direction this machine's driver holds while on the rope (world, flat, length 0..1); zero for every other
+	/// pawn. Presentation only: <see cref="PlayerAnimation"/> leans the hanging body into it at once.
+	/// </summary>
+	internal Vector3 GrappleSteerWorldShown()
+	{
+		if ( IsProxy || !GrappleAttached )
+			return Vector3.Zero;
+
+		ReadMoveAxes( out var x, out var y );
+		if ( MathF.Abs( x ) < 1e-4f && MathF.Abs( y ) < 1e-4f )
+			return Vector3.Zero;
+
+		var cam = GetSwingCameraRotation();
+		var dir = cam.Right.WithZ( 0f ).Normal * x + cam.Forward.WithZ( 0f ).Normal * y;
+		return dir.Length > 1f ? dir.Normal : dir;
 	}
 
 	/// <summary>Active view camera rotation. WASD is relative to this, not the pawn model.</summary>
@@ -1933,10 +2030,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( string.IsNullOrWhiteSpace( action ) )
 			return;
 
-		if ( !Input.Pressed( action ) && !Input.Down( action ) )
+		if ( !GameInput.Pressed( action ) && !GameInput.Down( action ) )
 			return;
 
-		Input.SetAction( action, false );
+		GameInput.Suppress( action );
 	}
 
 	/// <summary>
@@ -2094,7 +2191,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 		}
 
-		var wantsSprint = Input.Down( SprintInputAction );
+		var wantsSprint = GameInput.Down( SprintInputAction );
 		var sprintAllowed = WantsSprintStaminaSpend();
 		var reportHeld = sprintAllowed;
 
@@ -2131,11 +2228,11 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( string.IsNullOrWhiteSpace( action ) )
 			return;
 
-		if ( !Input.Pressed( action ) && !Input.Down( action ) )
+		if ( !GameInput.Pressed( action ) && !GameInput.Down( action ) )
 			return;
 
-		Input.SetAction( action, false );
-		Input.ReleaseAction( action );
+		GameInput.Suppress( action );
+		GameInput.Release( action );
 	}
 
 	void ApplyExhaustedJumpVelocityScale()

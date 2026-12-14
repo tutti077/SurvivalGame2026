@@ -48,16 +48,36 @@ soil, or the grading tool which flattens the surface which we worked on previous
     anti-aliased edge), a square's edge is hard; bare raises bare and lowers grass, grass the opposite, so the strokes undo
     each other. The mesher samples both bilinearly at the vertex (`PaintAt`) and blends over the seed style and the depth
     rule, so the outline reads round instead of the 0.5 m stair-steps the first per-column byte gave (Mark: "adds dirt to
-    the ground in squares"): **Grass** fades sand and rock out (a pit floor can be grassed); **Bare** fades sand in (the
-    soil tile dug walls already show). "For that biome" is the seeded biome mix at that spot; there is one soil tile for
-    every biome today (an art decision for later).
+    the ground in squares"): **Grass** fades sand, dirt and rock out (a pit floor can be grassed); **Bare** fades the dirt
+    tile in (the one dug walls show, *Dirt* below; sand under Amber Dunes). "For that biome" is the seeded biome mix at that
+    spot; one dirt tile serves every biome but the dunes.
     Grass clutter: `SampleGrassGround` now stands clumps on a swapped column's voxel surface (`VoxelField.TrySurface`, the
-    field gradient for the normal) and returns none where the paint is Bare; the biome mask (Clover only) still decides
-    where clutter grows at all, so Grass in a redwood chunk is texture only. A paint stroke makes a column like a dig does
+    field gradient for the normal) and returns none where the paint is Bare; the chunk's splat grid (Clover ground only,
+    `IsGrassAllowedAt`) still decides where clutter grows at all, so Grass in a redwood chunk is texture only. A paint stroke makes a column like a dig does
     (the seed is the chunk's own mesh, so the swap is invisible) and invalidates only the grass tiles under the stroke
     (`NotifyGrassAreaChanged`): an invalidated clutter tile drops its clumps at once and the engine refills 8 tiles a
     frame, so the old whole-chunk invalidate (~36 tiles) blinked the chunk's grass for several frames (Mark 2026-11-03);
     a stroke's 1–4 tiles refill in the frame after, before the batches rebuild.
+    **Only the clumps inside the stroke change (Mark 2026-11-30: "it only removes the grass that is inside the circle?
+    right now its like changing what grass is there.. same thing with tilled soil")**: `GrassScatterer` took its jitter,
+    yaw, model and scale from one running random sequence per tile, so a probe the stroke filtered out shifted every clump
+    after it in the tile. Each clump is now a hash of (world seed, world cell, channel) (`GrassScatterer.CellRandom`, the
+    cells on a world grid of the tile spacing), so a regenerated tile is identical outside the stroke.
+  - **Dug ground has no grass until it regrows** (Mark 2026-11-30: "when we dig into the ground with the pickaxe i dont
+    want to see grass underneath it. grass should only be on ground that was generated through the procedural
+    generation, placed by the player, or it grew on dirt after 3 days of game time"). `VoxelField` keeps, per sample
+    column, the game hour (`EnvironmentDayNightCycle.TryGetGameHours`) of the last stroke that moved the column's top
+    surface by more than 0.1 m (`_exposedAtHour`, NaN = generated): `VoxelReplay.Apply` wraps every non-paint stroke in
+    `BeginSurfaceTracking` / `EndSurfaceTracking`, the field notes a column's top before its first write and compares after.
+    A tunnel under the top leaves the column alone; a moved column also loses its hoe grass paint. The host stamps the
+    hour on the edit (`VoxelEdit.H`, logged and broadcast; rows from before 2026-11-30 count as hour 0). For
+    **Vegetation - Grass — Regrow On Dug Ground (game days)** (3) the column is *fresh*: the mesher paints it soil all over
+    and `SampleGrassGround` plants no clumps. Then it is *regrown*: upward faces go back to the biome's ground and clumps
+    stand on it where `VoxelMesher.RockAt` < 0.5 (dirt, not rock — the 2 m dirt layer to come counts through that);
+    walls keep the depth rule. Hoe grass paint always grows clumps; bare / tilled / cobble paint never does and never
+    regrows. `TerrainWorldManager.TickGrassRegrowth` moves each column's clock once a second (`VoxelField.AdvanceClock`:
+    one compare unless a regrowth is due or the regrow time was retuned), remeshes the chunks over columns that turned and
+    regenerates the grass tiles there. Checked in terrainTest 2026-11-30 (regrow set to 0.25 days, `cycle_night`).
   - **Tilled soil** (Mark 2026-11-02: "Tilled ground should work the same as the bare ground just be dark brown, also
     have no grass there"): on the world's voxel ground a third paint, `PaintTilled` / `VoxelPaint.Tilled` (`_tilled`
     coverage), the same circle / square stroke as bare; the mesher writes it to TexCoord1.x (the splat's darkening channel,
@@ -91,7 +111,7 @@ soil, or the grading tool which flattens the surface which we worked on previous
     take the paint cost. The tool checks `PlayerTerraform.CanAffordStroke` for the preview (the ring turns red when too
     tired or short of dirt) and the host spends only when the ground actually changed.
   - **F to punch**: F always throws the punch (at thin air too since 2026-11-05) - never while the hoe is out
-    (its F is the mode swap); with a shield out it is a shield bash.
+    (its F is the mode swap).
 - **Host path**: `PlayerTerraform` on `basicplayer.prefab` (the farming pattern: owner intent -> `[Rpc.Host]` -> caller is
   the owner -> target ready, tool not broken, point within reach + 1.5 m slack -> `IVoxelBrushTarget.RequestChip` /
   `RequestBrush`, which now return whether the stroke landed -> `ToolDurability.HostAddWearToActiveTool` only then).
@@ -152,11 +172,44 @@ and the chunk objects are made — one conversion, at the read site.
   Flatten). The two samples bracketing the plane take its exact signed height (min / max alone against the old values
   left the floor a shallow dish, 5 cm high at 1 m from the centre — probed in terrainTest 2026-10-29).
 - **Material**: `materials/terrain/terrain_ground.vmat` (pixel_lit `F_TERRAIN_SPLAT`). The mesher fills the splat inputs
-  by depth under the ORIGINAL surface: sand (TexCoord0.x) for the first 1.5 m of a dug wall, rock (Color.a) past ~4–8 m,
-  Clover grass on top — so a pit shows soil on its sides and rock at the bottom without any new material.
+  by depth under the ORIGINAL surface (bilinear between sample columns, `VoxelField.GroundZAt`): the **dirt** tile on a
+  dug wall from 0.1 m down (full by 0.5 m), on a fresh dig and under the hoe's bare / tilled paint; the style's beach / bed
+  sand in TexCoord0.x; rock in Color.a where the underground puts it (the prototype: past ~4–8 m).
+- **Dirt** (Mark 2026-11-30: "can you add a dirt material? It should be the brownish layer just under the surface of
+  clover hills, redwood forest, azure coast, ivory alps ... That layer can be dug up with just pickaxes, same as rock, the
+  layer directly beneath it"; depth "2 m"). `materials/terrain/ground_dirt.png` (512 px over 4 m like the other ground
+  tiles, `Blender/scripts/create_ground_textures.py dirt`: lumpy brown earth, crumbs, grit, sunk stones, root hairs) is
+  pixel_lit's **TextureSplatDirt**, sampled only where a vertex carries dirt. The vertex has no free channel, so voxel
+  ground writes its dirt share into TexCoord1.y — the tier slot, which is 0 on near ground and read only when > 1.5 (the
+  horizon burial) — as a **negative** (`-dirt`; the shader takes `saturate( -w )`). The layer goes on after sand and
+  before the darkening, its edge broken by the same noise as sand, and the tilled brown keeps the dirt tile's grain
+  where dirt is under it. The 2 m band and what lies under it are the underground's (*The underground*, topsoil).
   Steep dug walls get the tiles face-on and their shadows read at the right spot since the splat went triplanar
   (pixel_lit, 2026-10-29 — the picket-fence stripes on pit walls were the top-projected texel walk of the per-texel
   lighting flying along the wall, one stripe per texel column).
+- **Relief: modelled bumps on dug ground** (Mark 2026-11-30: "can you make the other terrain types under clover hills have
+  more texture? they seem like a png wrapped onto a flat object but i want it to have like bumps or whatever through
+  modeling. look at flint in enshrouded!"). `VoxelMesher.ReliefOffset` pushes every dug-ground vertex in / out along the
+  field normal by value noise (lumps of **lumpMeters** 1.1 with a 0.6 m grain, sharpened toward plateaus) plus a small
+  slide along the surface that breaks the 0.5 m grid's rows; how far by what the face is (`underground.json` `relief`:
+  **rockMeters** 0.2, **dirtMeters** 0.14, **sandMeters** 0.03; ore counts as rock; clamped to 0.24). "Dug" = deeper than
+  0.1 m under the original surface (full from 0.5 m), a fresh dig, or a generated cliff's body; undug ground, cobblestone
+  and tilled beds never move, so a column swap stays invisible and a farm plot flat. Faces that look up only dip, so a
+  room's chest or the pawn never stands over a hollow. `FacetReliefQuads` then facets every quad with a pushed corner -
+  about half split round a pushed centre vertex into four triangles, the rest on a random diagonal (a centre on every
+  quad quilted steep walls into a grid of pyramids) - with per-triangle vertices whose normals lean to the triangle's
+  plane by the facet weight (rock 1, dirt 0.85), the Valheim recipe's faceted normals in the mesh. The clip edge never
+  moves (both columns land the same edge; the skirt is built before faceting), and every push is a pure function of the
+  world point, so border vertices duplicated across chunks move alike. Collision is the same mesh, so a chip lands on
+  the bump it hits. Per-facet normals flip the triplanar mix per facet: kept on dug faces (reads as chips), never on
+  undug terrain. Redwood ledge cliffs carved below their seed get rock relief too.
+- **Stone** (same request): dug rock - a rock layer or a stone pocket, never a cliff body or the mountain surface - shows
+  `materials/terrain/ground_stone.png` (`create_ground_textures.py stone`: knapped dark-grey chips with conchoidal ripples,
+  lit rims, cracks, chalky patches), pixel_lit's **TextureSplatStone**, instead of the mountain scree tile that read as
+  snow on a pit floor. It rides the dirt channel past the dirt's range: the mesher writes -TexCoord1.y = **2** on a stone
+  vertex, the shader takes dirt = `saturate( -w )`, stone = `saturate( -w - 1 )`, so a triangle from a dirt vertex to a
+  stone one blends dirt into stone; stone goes on over the dirt with its edge broken by noise and skips the warm macro
+  drift. `RockAt` and the pickaxe's stone yield are unchanged.
 - **Seed**: `ProceduralHills` (a fixed formula) by default; `WorldRecipe` samples the real world's pipeline
   (`TerrainHeightQuery`) for World Name, so the dug ground matches terrainTest at the same x,y. The recipe path resolves
   the full settings (lake fields etc.) the first time, which can take seconds.
@@ -189,7 +242,9 @@ digs, fills or rakes gets a **voxel column**:
   (`LoadedChunk.Voxel.Swapped`; `UpdateChunkColliders` / `ApplyChunkRemesh` keep them off, tree colliders keep following
   Collision Range through `LoadedChunk.VegetationNear`) and the grass tiles under the strokes applied before the swap
   (`VoxelColumn.GrassAreas`) regenerate on the voxel surface (`SampleGrassGround` reads the field once swapped). Trees, props, saplings and scavs stay where they were — a tree
-  over a pit floats until scatter reads the voxel surface (step 3 below). Nav is not rebaked for voxel ground yet.
+  over a pit floats until scatter reads the voxel surface (step 3 below). Nav catches up 10 s after the digging in an area
+  stops (`BuildNavMeshSync.NotifyGroundEdited`, console `nav_dig_delay`); until then entities stand on the dug floor
+  (`TrySampleVoxelWalkGroundMeters`) and scavs walk / dig their tunnels off nav (`EntityBrain.Dig.cs`, AGENTS).
 - **Seams.** The field carries a two-cell margin past the square, so a brush at a chunk border writes the same samples
   into both columns, and `VoxelMesher.Clip` moves every vertex of a cell outside the square onto the square's edge —
   along one axis by interpolating toward the inside neighbour, at a corner to the corner itself — so both columns land
@@ -230,17 +285,25 @@ Every layer should have varying kinds of loot rooms that can spawn, just a box o
 Data: `Assets/data/underground.json`. Rules: `Underground.cs` (pure functions of world seed + position + depth under the
 ORIGINAL surface, so nothing about the ground itself is saved). World side: `TerrainWorldManager.Underground.cs`.
 
-- **Layers** (100 m each, top down): `upper` - any pickaxe, soil with stone pockets (16 %) and rare scrap (0.8 %, from 6 m
+- **Topsoil** (2026-11-30, `topsoil` in the JSON): the first **2 m** under the original surface are dirt for any pickaxe
+  (`UndergroundLook.Dirt`, the dirt tile; one chip = **Chip Dirt Yield** dirt), in every biome - the Ivory Alps' mountain
+  weight is a surface look only (Mark: "Ivory alps should have like a foot of snow but for now just treat it like the
+  other biomes"), so `RockAt` ignores it in the band and the pickaxe gets dirt there, not stone. Under **Amber Dunes**,
+  the one land biome Mark did not name, the band is sand (`Underground.InBiome` / `DuneShare` on the vertex's splat
+  weights: the sand tile, one chip = `dunesResourceId` sand). Raised ground above the original surface is topsoil too.
+  Grass regrowth on dug ground (`RockAt` < 0.5) therefore happens in the band and never on the rock below it.
+- **Layers** (100 m each, top down): `upper` - any pickaxe, **rock** under the topsoil (Mark: "same as rock, the layer
+  directly beneath it"; it was soil with 16 % stone pockets before 2026-11-30) with rare scrap (0.8 %, from 6 m
   down); `deep` - `pickaxe_reforged` or better (tier 2), stone all through with scrap (5 %) and sand (12 %) pockets. Under the
   last layer (200 m) is **bedrock**: `VoxelField.BedrockDepthMeters` makes every cut (dig, chip, rake) leave those samples
   alone, so it is unbreakable for the console brushes too. Adding a layer = one more object in the JSON; tiers come from
   `pickaxeTiers` (scrap 1, reforged 2, iron 3, steel 4, titanium 5).
 - **Pockets** are two octaves of 3-D value noise thresholded to the share of the layer they should fill. `Underground.Sample`
   returns the layer, the tier it needs, the pocket's resource and its look. The mesher paints the look on dug faces with the
-  existing splat channels (no new material): stone = the rock tile, sand = the soil tile, scrap = the soil tile darkened to
-  rust-brown through the tilled channel. **This replaces the old "rock from 4-8 m down" depth rule in the live world** (the
-  prototype scene keeps it): rock is where the pockets and the rock layers are, so the upper 100 m is soil with stone
-  scattered through it.
+  splat channels: stone = the rock tile, sand = the sand tile, scrap = the sand tile darkened to rust-brown through the
+  tilled channel. **This replaces the old "rock from 4-8 m down" depth rule in the live world** (the prototype scene keeps
+  it): rock is where the layers and pockets are - under the 2 m topsoil, the upper layer is rock. A `"soil"` base layer
+  would be dirt all through.
 - **Pickaxe** (`PlayerTerraform.CanChipGround`, asked by the tool for its ring and again by the host): bedrock or a layer
   above the held pickaxe's tier = red ring, no swing. The yield is the pocket's resource (**Chip Pocket Yield** 1), else
   stone in rock / dirt in soil as before.
@@ -261,14 +324,37 @@ ORIGINAL surface, so nothing about the ground itself is saved). World side: `Ter
 - **Pipe systems** (2026-11-19, `AGENTS.md` *Pipe systems*): the buried ends of a pipe - the crushed end ~2-6 m down, the cement cube
   20 m down - are static props inside the ground, not part of the field. Nothing carves round them; a chip stops on them because
   the pickaxe only takes `terrain` / `voxel`.
-- **Not there yet:** caves and ravines (Mark: "idk what layers yet"), a distinct rock tile per layer, light underground
-  (bring a torch), nav. Rooms are not found by anything but digging into them.
+- **Dark underground** (2026-12-02, Mark: "it should be dark underground because the ground is covering the sun ... if the
+  player digs a deep vertical hole it shouldnt be pitch black at the bottom (unless really really deep)"). The sun was
+  already shadowed by the dug walls; the sky's ambient fill was not. `VoxelSkyLight` (one per field, `VoxelField.SkyLight`)
+  walks the sky's light through the **dug air** - air under the column's generated surface (`VoxelField.GeneratedTopZ`: the
+  seed after the cliff rewrite, so a generated ledge is open air) - from every dug air sample next to open air: sideways
+  costs `skyLight.sidewaysCost` (6) m per m, up / down costs 0-1 m per m by how many of 8 directions hit ground within 3 m
+  (`EnclosureMeters`: a 2 m shaft pays the full metre, a wide pit or a graded cut nearly nothing). The share of the sky left
+  is `1 / (1 + cost / halfLightMeters)` faded to 0 by `darkMeters` (`underground.json` `skyLight`: 5 m / 100 m): a 2 m shaft
+  is ~50 % at 5 m, ~14 % at 30 m, black past ~100 m; a tunnel 10 m in from a shaft's foot is near black. Computed lazily per
+  `VoxelField.GeometryVersion` on the first mesh build that asks (worker thread, under a lock; Dial's algorithm on integer
+  costs), never per frame. The mesher writes `1 - share` per vertex (`MeshData.SkyDark`, from the cheapest air corner round
+  the vertex - a pure function of position, so chunk borders match) into a **TEXCOORD4** stream (`VoxelChunkSet.SkyVertex` =
+  the engine `Vertex` + one float4); `pixel_lit` scales the sun / moon AND the indirect diffuse + specular by `1 - vSkyDark`.
+  The sun has to be in it: the sun's cascades do NOT shadow the foot of a deep shaft or a tunnel (the walls above drop out of
+  the cascade - checked at noon, a 30 m shaft's floor stood in full sun while its upper walls were shadowed), and the sky fill
+  is only ~1/14 of the sun, so an ambient-only fix changed nothing visible. An open pit keeps a share near 1 and its own
+  shadows decide. Meshes without the stream (heightfield chunks, every model) read 0 = the full sky. Torches and other local
+  lights are untouched. The light walk scans only sample columns that can hold dug air (`VoxelField.MayHaveDugAir`: a write
+  touched it, or the cliff rewrite left air under its top): 1-9 ms per stroke on the worker where a full scan took 35-60 ms.
+  A recompute
+  that changes light outside the stroke's own chunks (a tunnel's mouth opened) lists those chunks (`TakeRelitChunks`) and
+  `VoxelChunkSet.QueueRelit` meshes them again once. **Not covered:** the pawn, props and items standing in a tunnel still get
+  the full sky fill (they are not voxel meshes).
+- **Not there yet:** caves and ravines (Mark: "idk what layers yet"), a distinct rock tile per layer (one stone tile serves
+  every layer since 2026-11-30, *Stone*). Rooms are not found by anything but digging into them.
 
 ## What is left of the plan
 
 The live world is a pure (x, y) sampler (`TerrainPreviewPipeline.Sample`) feeding `TerrainMeshBuilder` and thirteen
 other readers; the voxel layer coexists with it as above. Done: streaming columns (1) and collision / traces (2, nav
-rebake still missing). Next, in order:
+rebaked 10 s after digging stops). Next, in order:
 
 3. **Height readers → 3-D queries**: scatter / vegetation placement, grass clutter, saplings, camps, the minimap
    altimeter, `TerrainHeightQuery`. Each needs "top solid z at x,y" (`VoxelField.SurfaceZ`) or "is this point solid"
@@ -288,4 +374,6 @@ rebake still missing). Next, in order:
 - Cell size: 0.5 m (default) or 0.25 m near the player for finer sculpting (4× the memory)?
 - Max dig depth per world: answered 2026-11-18 - layers of 100 m, bedrock under the last one (*The underground*).
 - Tool: the pickaxe chips (2026-11-02, durability through `PlayerTerraform`). Still open: a shovel (the big dig / fill puck as an item?), and whether tiers change radius / depth / swing rate.
-- Bare ground per biome: one soil tile today (the sand channel); does each biome want its own bare tile?
+- Bare ground per biome: one dirt tile today (sand under the dunes); does each biome want its own bare tile? The dunes'
+  sand band shows the pale beach sand tile, not the orange dune tile.
+- The Ivory Alps' "foot of snow" over the dirt (Mark 2026-11-30, for later).

@@ -1,0 +1,10 @@
+// Fallen log material - Blender/scripts/create_fallen_logs.py (point filtered, faceted)
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.900"
+	PixelFlatShading "1.000"
+	PixelTexCoordScale "[1.000 1.000]"
+	TextureColor "models/environment/cloverHills/trees/fallenLogs/fallenlog_end_v1.png"
+}

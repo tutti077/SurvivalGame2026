@@ -1,0 +1,10 @@
+// Rumple's sculpted body on the project's skeleton (Blender/scripts/create_rumple_body.py): his 512 px texture, smooth normals.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.900"
+	PixelFlatShading "0.000"
+	PixelTexelLighting "0.000"
+	TextureColor "models/player/rumple_body/rumple_body_v1.png"
+}

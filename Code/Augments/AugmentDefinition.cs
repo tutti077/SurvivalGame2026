@@ -13,7 +13,7 @@ public enum AugmentAbility
 	None = 0,
 	/// <summary>Trigger: grounded launch at EffectScale × jump speed.</summary>
 	SpringLegs = 1,
-	// 2 was LateralDash — retired when the dodge roll became core movement.
+	// 2 was LateralDash — retired; the value stays unused so saved augments keep their numbers.
 	/// <summary>Passive: one mid-air hop per flight (Jump key).</summary>
 	DoubleJump = 3,
 	/// <summary>Passive: sneaking costs no stamina.</summary>
@@ -42,6 +42,22 @@ public enum AugmentAbility
 	LaserEyes = 15,
 	/// <summary>Passive: stare at a robot / ascended entity for EffectSeconds to pin it for EffectScale seconds, once per cooldown.</summary>
 	MedusaEye = 16,
+	/// <summary>
+	/// Trigger one-shot, airborne with a melee weapon: momentum cancelled, dive straight down at EffectScale m/s with the
+	/// overhead held; landing hits everyone within EffectRadiusMeters in front (and under the feet) with a heavy overhead.
+	/// Cancelled after EffectSeconds in the air.
+	/// </summary>
+	DownwardStrike = 17,
+	/// <summary>
+	/// Trigger one-shot, grounded with a bow and ammo: a backflipping leap up and back to EffectScale × the jump's height, a
+	/// full-draw shot along the aim EffectSeconds after the press, then the flip lands in a crouch and stands.
+	/// </summary>
+	AcrobaticShot = 18,
+	/// <summary>
+	/// Trigger one-shot: the hands are emptied and a blade drives out of each forearm for EffectSeconds - every swing is a
+	/// stab, held attack = a flurry of jabs, no heavy (melee class <c>wristBlade</c>). Picking a hotbar slot retracts early.
+	/// </summary>
+	WristBlade = 19,
 }
 
 /// <summary>How the player turns an augment on.</summary>
@@ -145,10 +161,7 @@ public sealed class AugmentDefinition
 	[JsonPropertyName( "maxStack" )]
 	public int MaxStack { get; set; } = 1;
 
-	public string UnlockId { get; set; } = string.Empty;
-
 	public int ResolvedMaxStack => MaxStack > 0 ? MaxStack : 1;
-	public bool IsUnlockedByDefault => string.IsNullOrWhiteSpace( UnlockId );
 	public float ResolvedCooldownSeconds => Math.Max( 0f, CooldownSeconds );
 	public bool HasBattery => BatterySeconds > 0f;
 	public float ResolvedBatteryRechargeSeconds =>

@@ -89,6 +89,10 @@ public sealed partial class PlayerAnimation
 	Transform? _firstPersonSwordHold;
 	/// <summary>The arms-only renderer the owner sees in first person (null in third person).</summary>
 	SkinnedModelRenderer _firstPersonArms;
+	/// <summary>The stasis suit's sleeves on the first-person arms (a child of <see cref="_firstPersonArms"/>, destroyed with it).</summary>
+	SkinnedModelRenderer _firstPersonSuit;
+	/// <summary>The suit colour last laid on the sleeves (null = not yet).</summary>
+	Color? _firstPersonSuitTint;
 	RealTimeSince _firstPersonClothingScan;
 
 	/// <summary>Bones scaled to nothing behind the camera on the arms renderer: the torso (head, legs and feet are empty body groups there).</summary>
@@ -146,7 +150,7 @@ public sealed partial class PlayerAnimation
 		var want = shadowOnly ? ModelRenderer.ShadowRenderType.ShadowsOnly : ModelRenderer.ShadowRenderType.On;
 		foreach ( var renderer in body.GameObject.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 		{
-			if ( renderer is null || !renderer.IsValid() || renderer == _firstPersonArms )
+			if ( renderer is null || !renderer.IsValid() || renderer == _firstPersonArms || renderer == _firstPersonSuit )
 				continue;
 			if ( renderer.RenderType != want )
 				renderer.RenderType = want;
@@ -170,10 +174,28 @@ public sealed partial class PlayerAnimation
 			_firstPersonArms.BodyGroups = body.BodyGroups;
 			foreach ( var part in new[] { "Head", "Legs", "Feet" } )
 				SetEmptyBodyGroup( _firstPersonArms, part );
+
+			// The stasis suit's sleeves: a second suit renderer merged onto the arms renderer (it follows the bones set
+			// below, the collapsed torso included), legs and feet empty. The arms renderer itself keeps only the hands.
+			if ( StasisSuit is { IsValid: true } && CreateStasisSuitFor( _firstPersonArms ) is { } sleeves )
+			{
+				_firstPersonSuit = sleeves;
+				_firstPersonSuitTint = null;
+				sleeves.RenderType = ModelRenderer.ShadowRenderType.Off;
+				sleeves.MaterialGroup = StasisSuit.MaterialGroup;   // the wingsuit band runs down the back of the upper arms
+				sleeves.SetBodyGroup( "Legs", 1 );
+				sleeves.SetBodyGroup( "Feet", 1 );
+				SetEmptyBodyGroup( _firstPersonArms, "Chest" );
+			}
 		}
-		// Same skin as the body (its material group is the player's skin tone, put back after every dress)
+		// Same skin as the body (its material group is the player's skin tone, put back after every dress), same suit colour
 		if ( _firstPersonArms.MaterialGroup != body.MaterialGroup )
 			_firstPersonArms.MaterialGroup = body.MaterialGroup;
+		if ( _firstPersonSuit is { IsValid: true } && _firstPersonSuitTint != SuitTint )
+		{
+			_firstPersonSuitTint = SuitTint;
+			SetSuitTint( _firstPersonSuit, SuitTint );
+		}
 
 		var bones = body.Model?.Bones;
 		if ( bones is null )
@@ -236,6 +258,7 @@ public sealed partial class PlayerAnimation
 		if ( _firstPersonArms is { IsValid: true } && _firstPersonArms.GameObject.IsValid() )
 			_firstPersonArms.GameObject.Destroy();
 		_firstPersonArms = null;
+		_firstPersonSuit = null;
 	}
 
 	/// <summary>
@@ -369,5 +392,5 @@ public sealed partial class PlayerAnimation
 	/// <summary>No swing, wind-up, shoulder swap, guard or pose clip: the sword sits in the rest grip.</summary>
 	bool FirstPersonSwordAtRest()
 		=> !_swordCocked && !_swordStrikeScheduled && !_swordStrikeStarted && !IsGuardStanceShown()
-		   && !_hitReactionPoseActive && !_ledgeMantlePoseActive && !_dodgeRollPoseActive;
+		   && !_hitReactionPoseActive && !_ledgeMantlePoseActive;
 }

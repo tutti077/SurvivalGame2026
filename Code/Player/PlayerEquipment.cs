@@ -29,13 +29,6 @@ public sealed partial class PlayerEquipment : Component
 	[Sync( SyncFlags.FromHost )]
 	public string NetworkedMainHandResourceId { get; set; } = string.Empty;
 
-	/// <summary>
-	/// Host→all peers OffHand presentation id (the shield on the left forearm, <c>PlayerAnimation.Shield.cs</c>).
-	/// Same rule as the main hand: paperdoll slots stay owner-private, remotes read this alone.
-	/// </summary>
-	[Sync( SyncFlags.FromHost )]
-	public string NetworkedOffHandResourceId { get; set; } = string.Empty;
-
 	string _lastAppliedNetworkedMainHand = string.Empty;
 
 	PlayerHotbar _hotbar;
@@ -48,13 +41,6 @@ public sealed partial class PlayerEquipment : Component
 
 	public bool MainHandHasAction( EquippedItemActions action ) =>
 		action != EquippedItemActions.None && ( MainHandActions & action ) == action;
-
-	/// <summary>Actions of the OffHand paperdoll item (a shield carries <see cref="EquippedItemActions.Block"/>).</summary>
-	public EquippedItemActions OffHandActions =>
-		EquipmentCatalog.GetActions( GetSlotResourceId( EquipmentSlot.OffHand ) );
-
-	public bool OffHandHasAction( EquippedItemActions action ) =>
-		action != EquippedItemActions.None && ( OffHandActions & action ) == action;
 
 	protected override void OnStart()
 	{
@@ -77,6 +63,7 @@ public sealed partial class PlayerEquipment : Component
 	{
 		base.OnUpdate();
 		TickHandDraw();
+		TickAugmentHand();
 		TickRemoteMainHandPresentation();
 	}
 
@@ -126,11 +113,12 @@ public sealed partial class PlayerEquipment : Component
 	/// <summary>
 	/// Re-equip both hands from the hotbar (keys, scroll, click, contents changed): MainHand mirrors
 	/// <see cref="PlayerHotbar.PrimarySlotIndex"/>, OffHand mirrors <see cref="PlayerHotbar.OffHandSlotIndex"/>
-	/// (a shield). Neither hand is an independent equip destination.
+	/// (an offhand-only item; none exist since the shields were removed). Neither hand is an independent equip destination.
 	/// </summary>
 	public void SyncEquipFromActiveHotbar()
 	{
-		if ( _hotbar is null || !CanSyncFromHotbar() )
+		// An augment holds the hands (PlayerEquipment.AugmentHand.cs): the hotbar takes them back when it lets go.
+		if ( _hotbar is null || !CanSyncFromHotbar() || HasAugmentHand )
 			return;
 
 		EquipHandFromHotbar( EquipmentSlot.MainHand, _hotbar.PrimarySlotIndex, instant: false );
@@ -195,7 +183,14 @@ public sealed partial class PlayerEquipment : Component
 
 	void OnHotbarChanged() => SyncEquipFromActiveHotbar();
 
-	void OnActiveSlotChanged( int _ ) => SyncEquipFromActiveHotbar();
+	void OnActiveSlotChanged( int _ )
+	{
+		// Picking a hotbar slot while an augment holds the hands ends it early (the Wrist Blade retracts) and equips the pick.
+		if ( HasAugmentHand )
+			EndAugmentHand();
+		else
+			SyncEquipFromActiveHotbar();
+	}
 
 	bool CanSyncFromHotbar()
 	{
@@ -271,7 +266,7 @@ public sealed partial class PlayerEquipment : Component
 		if ( !EquipmentCatalog.TryGet( held.ResourceId, out var profile ) )
 			return false;
 
-		// Hotbar hand items (weapons, tools, shields) are not paperdoll storage (hook/armor still are).
+		// Hotbar hand items (weapons, tools) are not paperdoll storage (hook/armor still are).
 		if ( EquipmentCatalog.IsHotbarHandItem( profile ) )
 			return false;
 
@@ -322,7 +317,7 @@ public sealed partial class PlayerEquipment : Component
 		if ( !EquipmentCatalog.TryGet( resourceId, out var profile ) )
 			return false;
 
-		// Weapons / tools / shields belong on the hotbar, not paperdoll storage.
+		// Weapons / tools belong on the hotbar, not paperdoll storage.
 		if ( EquipmentCatalog.IsHotbarHandItem( profile ) )
 			return false;
 
@@ -374,16 +369,11 @@ public sealed partial class PlayerEquipment : Component
 		var previous = _slots[index];
 		_slots[index] = stack;
 
-		// A two-handed main hand (bow) no longer empties the OffHand slot - the shield stays equipped and
-		// PlayerAnimation.Shield.cs just hides it while both hands are busy.
-
 		if ( previous.ResourceId == stack.ResourceId && previous.Count == stack.Count )
 			return;
 
 		if ( HasHostAuthority && slot == EquipmentSlot.MainHand )
 			NetworkedMainHandResourceId = stack.IsEmpty ? string.Empty : (stack.ResourceId ?? string.Empty);
-		if ( HasHostAuthority && slot == EquipmentSlot.OffHand )
-			NetworkedOffHandResourceId = stack.IsEmpty ? string.Empty : (stack.ResourceId ?? string.Empty);
 
 		RefreshDerivedState();
 		EquipmentChanged?.Invoke();
@@ -517,6 +507,9 @@ public sealed partial class PlayerEquipment : Component
 	{
 		if ( !IsHotbarDrivenSlot( hand ) )
 			return false;
+
+		// The owner's re-equip after an augment let go of its hands (PlayerEquipment.AugmentHand.cs).
+		_augmentHandId = null;
 
 		if ( string.IsNullOrWhiteSpace( resourceId ) )
 		{
@@ -686,7 +679,6 @@ public sealed partial class PlayerEquipment : Component
 		if ( HasHostAuthority )
 		{
 			NetworkedMainHandResourceId = GetSlotResourceId( EquipmentSlot.MainHand ) ?? string.Empty;
-			NetworkedOffHandResourceId = GetSlotResourceId( EquipmentSlot.OffHand ) ?? string.Empty;
 		}
 
 		RefreshActiveTool();
@@ -738,6 +730,8 @@ public sealed partial class PlayerEquipment : Component
 				hammer.BindPawn( GameObject );
 			else if ( bindable is ToolHoe hoe )
 				hoe.BindPawn( GameObject );
+			else if ( bindable is ToolCultivator cultivator )
+				cultivator.BindPawn( GameObject );
 			else if ( bindable is ToolPickaxe pickaxe )
 				pickaxe.BindPawn( GameObject );
 			else if ( bindable is ToolWireStripper stripper )

@@ -6,7 +6,7 @@ namespace Survival;
 /// <remarks>
 /// Camera uses explicit floats so RPC/codegen reliably carries world positions (some builds are picky about <see cref="Vector3"/> on structs).
 /// Swing-from uses two floats for horizontal XZ for the same RPC reliability; vertical arc intent is a separate float so it is not confused with <see cref="SwingFromY"/> (world +Z on XZ).
-/// <see cref="SwingDirs"/> is authoritative for discrete **L / R / U only** (no forward); floats mirror that for traces.
+/// <see cref="SwingDirs"/> is authoritative for the discrete **L / R / U / D** cursor side; floats mirror that for traces.
 /// </remarks>
 public readonly record struct AttackReleaseIntent
 {
@@ -48,7 +48,8 @@ public readonly record struct AttackReleaseIntent
 	/// <summary>Combat-path yaw (degrees) when submitted; unset (NaN) = derive from view forward.</summary>
 	public float CombatBasisYawDegrees { get; init; }
 
-	/// <summary>Cursor-aligned swing pitch (degrees) when submitted; unset (NaN) = derive from view forward.</summary>
+	/// <summary>Swing pitch (degrees, + down) when submitted - a player's is <see cref="PlayerCombat.MeleeLookPitchDegrees"/> of
+	/// the look; unset (NaN) = derive from view forward.</summary>
 	public float CombatBasisPitchDegrees { get; init; }
 
 	/// <summary>
@@ -57,12 +58,18 @@ public readonly record struct AttackReleaseIntent
 	/// </summary>
 	public byte ComboStep { get; init; }
 
-	/// <summary>Host → peers only: the windup the host gave this swing (chain / counter / class), for the swing replay.</summary>
+	/// <summary>Host → peers only: the windup the host gave this swing (chain / riposte / class), for the swing replay.</summary>
 	public float HostWindupSeconds { get; init; }
+
+	/// <summary>Host → peers only: the host started this swing as a riposte (PlayerCombat.Riposte.cs); an owner's own claim is ignored.</summary>
+	public bool IsRiposte { get; init; }
+
+	/// <summary>Host → peers only: the host started this swing as the counter after a parry (PlayerCombat.ParryWindow.cs) - a heavy from the start; an owner's own claim is ignored.</summary>
+	public bool IsCounter { get; init; }
 }
 
-/// <summary>Melee cursor directions: left, right, up (overhead). Attacks and guards use L / R / U only (Mark 2026-11-14:
-/// three directions, no stab).</summary>
+/// <summary>Melee cursor directions, for attacks and guards alike: left, right, up (the overhead). There is no down side
+/// (Mark 2026-12-02: "It will only be left right up forever").</summary>
 public static class SwingDirs
 {
 	public const byte Left = 0;
@@ -77,7 +84,10 @@ public static class SwingDirs
 		return "?";
 	}
 
-	/// <summary>Swap L/R; overhead unchanged. Attack teardrop uses mirror of stored combat dir for HUD placement.</summary>
+	/// <summary>One of the three sides.</summary>
+	public static bool IsAttackDir( byte c ) => c <= Up;
+
+	/// <summary>Swap L/R; the overhead unchanged. Attack teardrop uses mirror of stored combat dir for HUD placement.</summary>
 	public static byte MirrorLateral( byte dir ) =>
 		dir == Left ? Right : dir == Right ? Left : dir;
 }

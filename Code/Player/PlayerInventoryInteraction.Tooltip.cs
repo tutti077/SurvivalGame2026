@@ -147,7 +147,7 @@ public sealed partial class PlayerInventoryInteraction
 	{
 		_tooltipRoot.DeleteChildren();
 
-		var id = ResourceCatalog.NormalizeResourceId( slot.ResourceId );
+		var id = ResourceCatalog.BaseId( slot.ResourceId );
 		var recipe = CraftingRecipeCatalog.Get( id );
 		FoodCatalog.TryGet( id, out var food );
 		var hasProfile = EquipmentCatalog.TryGet( id, out var profile );
@@ -184,6 +184,8 @@ public sealed partial class PlayerInventoryInteraction
 		var description = ResolveTooltipDescription( id, recipe );
 		if ( !string.IsNullOrWhiteSpace( description ) )
 			AddTooltipLine( description, TooltipDescriptionColor, 16f );
+
+		AddAttachmentLine( slot.ResourceId );
 
 		if ( hasProfile && profile is not null )
 			AddEquipmentLines( slot, profile );
@@ -232,7 +234,8 @@ public sealed partial class PlayerInventoryInteraction
 		{
 			// Timings come from this item's weapon class row, not from whatever is currently in hand.
 			var timings = MeleeWeaponClassCatalog.Resolve( profile.WeaponClass, profile.MeleeOverrides );
-			lines.Add( ($"Windup {timings.WindupSeconds:0.00}s · swing {timings.ActiveSeconds:0.00}s · reach {timings.ReachForwardMeters:0.0}m", TooltipStatColor) );
+			var reach = combat?.GetMeleeReachMetersForModel( profile.HeldModel, timings.ReachForwardMeters ) ?? timings.ReachForwardMeters;
+			lines.Add( ($"Windup {timings.WindupSeconds:0.00}s · swing {timings.ActiveSeconds:0.00}s · reach {reach:0.0}m", TooltipStatColor) );
 		}
 
 		if ( EquipmentCatalog.HasAction( profile.ResourceId, EquippedItemActions.PrimaryRanged ) && combat is not null )
@@ -288,6 +291,33 @@ public sealed partial class PlayerInventoryInteraction
 
 			AddTooltipLine( $"{string.Join( ", ", parts )} for {food.DurationSeconds:0}s", TooltipFoodColor, 16f );
 		}
+	}
+
+	static readonly System.Collections.Generic.List<ItemAttachmentCatalog.Attachment> TooltipAttachments = new();
+
+	/// <summary>An item that takes attachments (the headdress and its feathers): what is on it, out of how many.</summary>
+	void AddAttachmentLine( string resourceId )
+	{
+		var all = ItemAttachmentCatalog.For( resourceId );
+		if ( all is null || all.Count == 0 )
+			return;
+
+		ItemAttachmentCatalog.GetAttached( resourceId, TooltipAttachments );
+		if ( TooltipAttachments.Count == 0 )
+		{
+			AddTooltipLine( $"Nothing added yet (0/{all.Count}) - drop a feather on it", TooltipCrafterColor, 15f );
+			return;
+		}
+
+		var names = new System.Text.StringBuilder();
+		foreach ( var a in TooltipAttachments )
+		{
+			if ( names.Length > 0 )
+				names.Append( ", " );
+			names.Append( ResourceCatalog.Resolve( a.ResourceId ).DisplayName );
+		}
+
+		AddTooltipLine( $"Added ({TooltipAttachments.Count}/{all.Count}): {names}", TooltipStatColor, 15f );
 	}
 
 	void AddTooltipLine( string text, Color color, float fontSize )

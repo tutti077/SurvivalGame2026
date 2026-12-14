@@ -23,6 +23,9 @@ in four low-contrast grey-tan tones (the chewed-wood paper look); rows 200..255 
 and the twig bark (right).
 """
 import bpy, bmesh, math, os, struct, zlib
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector
 
@@ -363,6 +366,21 @@ VMDL = """<!-- kv3 encoding:text:version{{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d}}
 				]
 			}},
 			{{
+				_class = "PhysicsShapeList"
+				children =
+				[
+					{{
+						_class = "PhysicsHullFromRender"
+						parent_bone = ""
+						surface_prop = "wood"
+						collision_tags = "solid"
+						faceMergeAngle = 10.0
+						maxHullVertices = 32
+						hull_mode = "SingleHull"
+					}},
+				]
+			}},
+			{{
 				_class = "RenderMeshList"
 				children =
 				[
@@ -412,7 +430,7 @@ def export_fbx(obj, path):
 		o.select_set(False)
 	obj.select_set(True)
 	bpy.context.view_layer.objects.active = obj
-	bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
 							 global_scale=1.0, axis_forward='-Z', axis_up='Y', mesh_smooth_type='FACE',
 							 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
 	obj.location = loc

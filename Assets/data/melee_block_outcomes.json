@@ -1,0 +1,16 @@
+{
+  "outcomes": {
+    "block": {
+      "tier": "Light",
+      "durationSeconds": 0,
+      "healthDamage": 0,
+      "staminaCost": 5
+    },
+    "blockHeavy": {
+      "tier": "Heavy",
+      "durationSeconds": 0,
+      "healthDamage": 0,
+      "staminaCost": 10
+    }
+  }
+}

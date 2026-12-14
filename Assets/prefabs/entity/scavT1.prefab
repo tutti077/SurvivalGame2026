@@ -80,11 +80,11 @@
         "ChainInputWindowSeconds": 0.15,
         "AttackInputBufferSeconds": 0.15,
         "FeintRecoverySeconds": 0.15,
-        "HardStaggerProtectionSeconds": 0.5,
+        "HardStunProtectionSeconds": 0.5,
         "HeavyMorphSettleSeconds": 0.15,
-        "HeavyMorphRearmSeconds": 0.5,
+        "HeavyMorphRearmSeconds": 0.25,
         "BlockMinHoldSeconds": 0.1,
-        "CounterWindowSeconds": 0.5,
+        "RiposteWindowSeconds": 0.5,
         "BlockActivationSeconds": 0.15,
         "GuardCatchRadiusMeters": 0.28,
         "BlockSwitchSeconds": 0.15,
@@ -115,27 +115,8 @@
         "LogMeleeAttackPhaseDebug": false,
         "MeleeAllowMultipleHitsPerAttack": false,
         "MeleeAttackArcDegreeStep": 1,
-        "MeleeAttackForwardArcForwardScale": 1,
-        "MeleeAttackForwardArcForwardScaleStart": 1,
-        "MeleeAttackForwardArcVerticalScale": 1.02,
-        "MeleeAttackForwardMaxReachFraction": 1,
-        "MeleeAttackForwardPathReachScale": 0.94,
-        "MeleeAttackForwardPivotForwardEndFraction": 0.09,
-        "MeleeAttackForwardPivotForwardLocal": 8,
-        "MeleeAttackForwardPivotForwardLocalEnd": 10,
-        "MeleeAttackForwardPivotForwardStartFraction": 0.035,
-        "MeleeAttackForwardPivotRightOffset": 0,
-        "MeleeAttackForwardPivotUpFromEye": 0,
-        "MeleeAttackForwardPlaneRightOffset": 12,
-        "MeleeAttackForwardReachActiveMultiplier": 1,
-        "MeleeAttackForwardReachEndMultiplier": 1,
-        "MeleeAttackForwardReachStartMultiplier": 1,
-        "MeleeAttackTiltDegreesForward": 10,
-        "MeleeAttackTiltDegreesLeft": 25,
-        "MeleeAttackTiltDegreesRight": 25,
         "MeleeAttackZaxisStart": -10,
         "MeleeBaseCombatDamageMultiplier": 1,
-        "MeleeSwingForwardOffsetMeters": 0.2,
         "MeleeSwingMaxPitchDegrees": 50,
         "MeleeSwingMinPitchDegrees": -50,
         "MeleeHitReactionSeconds": 0.1,
@@ -199,9 +180,9 @@
         "__guid": "b4c5d6e7-f809-7890-4567-901234567890",
         "__enabled": true,
         "Flags": 0,
-        "ArmorFlat": 0,
+        "ArmorFlat": 10,
         "EnemyType": "Scav",
-        "MaxHealth": 80,
+        "MaxHealth": 100,
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
         "OnComponentEnabled": null,
@@ -215,7 +196,6 @@
         "__guid": "c5d6e7f8-091a-8901-5678-012345678901",
         "__enabled": true,
         "Flags": 0,
-        "AttackPathVerticalOffset": -24,
         "Combat": {
           "_type": "component",
           "component_id": "92a3b4c5-d6e7-5678-2345-789012345678",
@@ -313,6 +293,26 @@
           "go": "7f3e8a21-4b5c-6d7e-8f90-a1b2c3d4e5f6",
           "component_type": "EntityVitals"
         }
+      },
+      {
+        "__type": "Survival.EntityRagdoll",
+        "__guid": "4bd258ec-3e89-4584-b8ac-7c08ba093540",
+        "__enabled": true,
+        "Flags": 0,
+        "CorpseSeconds": 5,
+        "DownSeconds": 3,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Physics": {
+          "_type": "component",
+          "component_id": "2598037c-3054-4a0a-ace5-f08e45a2cb91",
+          "go": "1a2b3c4d-5e6f-7890-abcd-ef1234567890",
+          "component_type": "ModelPhysics"
+        }
       }
     ],
     "Children": [
@@ -376,9 +376,105 @@
             },
             "Tint": "1,1,1,1",
             "UseAnimGraph": true
+          },
+          {
+            "__type": "Sandbox.ModelPhysics",
+            "__guid": "2598037c-3054-4a0a-ace5-f08e45a2cb91",
+            "__enabled": false,
+            "Flags": 0,
+            "IgnoreRoot": true,
+            "Locking": {
+              "X": false,
+              "Y": false,
+              "Z": false,
+              "Pitch": false,
+              "Yaw": false,
+              "Roll": false
+            },
+            "Model": "models/player/human_male_sword.vmdl",
+            "MotionEnabled": true,
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "PhysicsWereCreated": false,
+            "Renderer": {
+              "_type": "component",
+              "component_id": "3c4d5e6f-7081-9012-cdef-123456789012",
+              "go": "1a2b3c4d-5e6f-7890-abcd-ef1234567890",
+              "component_type": "SkinnedModelRenderer"
+            },
+            "RigidbodyFlags": 0,
+            "StartAsleep": false
           }
         ],
-        "Children": []
+        "Children": [
+          {
+            "__guid": "5d1e7a20-3b6c-4f8e-9a41-0c2d6e8f1a31",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "ScavLoincloth",
+            "Position": "0,0,0",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.SkinnedModelRenderer",
+                "__guid": "5d1e7a20-3b6c-4f8e-9a41-0c2d6e8f1a32",
+                "__enabled": true,
+                "Flags": 0,
+                "AnimationGraph": null,
+                "BodyGroups": 18446744073709551615,
+                "BoneMergeTarget": {
+                  "_type": "component",
+                  "component_id": "3c4d5e6f-7081-9012-cdef-123456789012",
+                  "go": "1a2b3c4d-5e6f-7890-abcd-ef1234567890",
+                  "component_type": "SkinnedModelRenderer"
+                },
+                "CreateAttachments": false,
+                "CreateBoneObjects": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entity/scav_loincloth/scav_loincloth_v1.vmdl",
+                "Morphs": {},
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "Parameters": {},
+                "PlaybackRate": 1,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Sequence": {
+                  "Name": null,
+                  "Looping": true,
+                  "Blending": false
+                },
+                "Tint": "1,1,1,1",
+                "UseAnimGraph": false
+              }
+            ],
+            "Children": []
+          }
+        ]
       },
       {
         "__guid": "2b3c4d5e-6f70-8901-bcde-f12345678901",

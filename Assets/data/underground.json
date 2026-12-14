@@ -2,9 +2,14 @@
   // What is under the ground (Underground.cs). Depth is metres under the ORIGINAL surface at that spot, so a hill and a
   // valley both have their layers the same distance down.
   //
-  // layers: top to bottom, each layerThicknessMeters thick. Under the last one the ground is bedrock: nothing breaks it.
+  // topsoil: the dirt right under the surface, over the first layer (Mark 2026-11-30: "the brownish layer just under the
+  //   surface ... can be dug up with just pickaxes, same as rock, the layer directly beneath it").
+  //   depthMeters      how deep it goes under the original surface; any pickaxe; one chip gives dirt.
+  //   dunesResourceId  under Amber Dunes the band is sand instead: what one chip of it gives there.
+  // layers: top to bottom, each layerThicknessMeters thick (the first one starts at the surface; the topsoil sits in its
+  //   top metres). Under the last one the ground is bedrock: nothing breaks it.
   //   pickaxeTier   the lowest pickaxe tier that chips this layer (pickaxeTiers below).
-  //   base          "soil" = the surface rule (dirt, then stone from 4-8 m down); "rock" = stone all through.
+  //   base          "rock" = stone all through; "soil" = dirt all through.
   //   pockets       bodies of something else inside the layer, first match wins (put the rarest first):
   //                   resourceId   what one chip of it hands over
   //                   share        about how much of the layer's volume it fills (0.01 = 1 %)
@@ -14,18 +19,32 @@
   //   roomChance    chance that a 64 m square of this layer holds a loot room (0-1).
   //   loot          what a room's chest in this layer can hold: stacks rolled from this list, min-max each.
   //   lootStacks    [min, max] stacks per chest.
+  // relief: how bumpy a dug face is (Mark 2026-11-30: "i want it to have like bumps or whatever through modeling. look at
+  //   flint in enshrouded"). The mesher pushes each vertex of dug ground in / out along its normal by up to this many metres
+  //   and facets the faces; floors only dip, so nothing set on a floor floats. Undug ground is never moved. 0.24 m at most.
+  //   rockMeters / dirtMeters / sandMeters   by what the face is made of (ore counts as rock)
+  //   lumpMeters                             size of one lump; a half-metre grain rides on top
+  // skyLight: how the sky's light fades down dug holes (Mark 2026-12-02: "it should be dark underground because the ground is
+  //   covering the sun ... if the player digs a deep vertical hole it shouldnt be pitch black at the bottom (unless really
+  //   really deep)"). Light walks through dug air from the opening: a metre up or down costs a metre, a metre sideways costs
+  //   sidewaysCost metres. Bring a torch for tunnels.
+  //   halfLightMeters   path length (m) where half the sky light is left (a shaft this deep is half as bright at the bottom)
+  //   darkMeters        path length (m) where none is left (fades out over the last 40 %)
+  //   sidewaysCost      how much dearer a metre sideways is (whole number)
   // rooms: the kinds of loot room, one picked per room: an empty box sizeMeters [x, y, height] with a chest in the middle.
   // pickaxeTiers: item id -> tier. A pickaxe not listed is tier 1.
   "layerThicknessMeters": 100,
+  "topsoil": { "depthMeters": 2, "dunesResourceId": "resource_sand" },
+  "skyLight": { "halfLightMeters": 5, "darkMeters": 100, "sidewaysCost": 6 },
+  "relief": { "rockMeters": 0.2, "dirtMeters": 0.14, "sandMeters": 0.03, "lumpMeters": 1.1 },
   "layers": [
     {
       "id": "upper",
       "displayName": "Upper ground",
       "pickaxeTier": 1,
-      "base": "soil",
+      "base": "rock",
       "pockets": [
-        { "resourceId": "resource_scrap", "share": 0.008, "sizeMeters": 3,  "look": "ore",  "minDepthMeters": 6 },
-        { "resourceId": "resource_stone", "share": 0.16,  "sizeMeters": 5,  "look": "rock", "minDepthMeters": 1.5 }
+        { "resourceId": "resource_scrap", "share": 0.008, "sizeMeters": 3,  "look": "ore",  "minDepthMeters": 6 }
       ],
       "roomChance": 0.35,
       "lootStacks": [ 2, 4 ],

@@ -36,6 +36,7 @@ Textures (true 256x256 bark, 64x64 end grain, 256x256 leaf card; shaders/pixel_l
 """
 import bpy, bmesh, math, os, random, struct, sys, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 from measure_crown_silhouette import measure as measure_outline
 import elm_felling as fell
 import numpy as np
@@ -2186,7 +2187,7 @@ def main():
 		for o in objs:
 			o.select_set(True)
 		bpy.context.view_layer.objects.active = objs[0]
-		bpy.ops.export_scene.fbx(filepath=os.path.join(MODEL_DIR, fname + ".fbx"), use_selection=True,
+		blend_beside.export_fbx(filepath=os.path.join(MODEL_DIR, fname + ".fbx"), use_selection=True,
 								 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 								 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 		with open(os.path.join(MODEL_DIR, fname + ".vmdl"), "w", newline="\n") as f:
@@ -2253,7 +2254,7 @@ def main():
 		for o in merged + [phys]:
 			o.select_set(True)
 		bpy.context.view_layer.objects.active = merged[0]
-		bpy.ops.export_scene.fbx(filepath=os.path.join(MODEL_DIR, name + ".fbx"), use_selection=True,
+		blend_beside.export_fbx(filepath=os.path.join(MODEL_DIR, name + ".fbx"), use_selection=True,
 								 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 								 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 		with open(os.path.join(MODEL_DIR, name + ".vmdl"), "w", newline="\n") as f:

@@ -50,6 +50,9 @@ public sealed partial class EntityBrain : Component
 	public float WanderMoveSpeed { get; set; } = 88f;
 	[Property, Group( "Wander" ), Title( "Run speed while chasing / attacking / retreating" )]
 	public float ChaseMoveSpeed { get; set; } = 220f;
+	/// <summary>Pace of the strafe round the target between swings (<see cref="CircleOnRing"/>).</summary>
+	[Property, Group( "Wander" ), Title( "Circling speed in melee (m/s)" )]
+	public float CircleSpeedMetersPerSecond { get; set; } = 3.2f;
 
 	[Property, Group( "Debug" ), Title( "Log AI state changes" )]
 	public bool LogPerceptionDebug { get; set; }
@@ -125,6 +128,14 @@ public sealed partial class EntityBrain : Component
 	const float SlotReclaimDegrees = 100f;
 	/// <summary>Step-in MoveTo re-issue interval while attacking.</summary>
 	const float StepInRepathSeconds = 0.25f;
+	/// <summary>Circling (<see cref="CircleOnRing"/>): the goal sits this far along the ring ahead of the body (meters), at most this many degrees.</summary>
+	const float CircleLeadMeters = 1.6f, CircleLeadMaxDegrees = 60f;
+	/// <summary>Circling: within this many degrees of the target's back it weaves left / right, switching side every so many seconds.</summary>
+	const float CircleSwayDegrees = 45f, CircleWeaveMinSeconds = 0.8f, CircleWeaveMaxSeconds = 1.8f;
+	/// <summary>Circling: another attacker holds the side it was heading for — it goes the other way this long before heading for the back again.</summary>
+	const float CircleYieldSeconds = 1.5f;
+	/// <summary>A backstep is stepped at this pace (m/s): a run overshot it by metres and dropped the fight into a chase.</summary>
+	const float BackstepSpeedMetersPerSecond = 4f;
 
 	/// <summary>Within this an entity senses a player outside its sight cone (LOS still needed), meters.</summary>
 	const float ProximitySenseMeters = 3f;
@@ -155,6 +166,9 @@ public sealed partial class EntityBrain : Component
 	Vector3 _velocitySamplePos;
 	double _velocitySampleAt;
 	double _nextStepInAt;
+	int _circleDir;
+	double _circleFlipAt;
+	double _circleYieldUntil;
 	bool _noticing;
 	Vector3 _idleLookDir;
 
@@ -202,7 +216,10 @@ public sealed partial class EntityBrain : Component
 		}
 
 		if ( Locomotion is not null )
+		{
 			Locomotion.Landed += OnLocomotionLanded;
+			Locomotion.CanSwim = true;   // scavs swim after a player (EntityBrain.Swim.cs); animals do not
+		}
 
 		if ( EntityCombat is not null )
 			EntityCombat.AttackCycleFinished += OnAttackCycleFinished;
@@ -225,6 +242,7 @@ public sealed partial class EntityBrain : Component
 			EntityCombat.AttackCycleFinished -= OnAttackCycleFinished;
 
 		BreachClaims.Release( this );
+		EndDig();
 		EntityAttackSlots.Release( this );
 	}
 
@@ -519,7 +537,12 @@ public sealed partial class EntityBrain : Component
 			return;
 
 		if ( attacker.Components.Get<PlayerController>() is null )
+		{
+			// A brawl foe's hit changes no state; it still steps back from it.
+			if ( BrawlTeam != 0 )
+				EntityCombat?.HostBackstepFromHit();
 			return;
+		}
 
 		if ( IsRaider && RaiderIgnoresHitFrom( attacker.GameObject ) )
 			return;
@@ -547,6 +570,8 @@ public sealed partial class EntityBrain : Component
 		}
 
 		EnterState( EnemyAiState.Chasing, player );
+		// Entering the chase reset the combat cycle; the step back from the hit starts after it.
+		EntityCombat?.HostBackstepFromHit();
 	}
 
 	// ── Stun (Medusa Eye, Sonic Burst): the brain stops entirely — no state ticks, no swings ──
@@ -555,8 +580,26 @@ public sealed partial class EntityBrain : Component
 	bool _petrifyTintApplied;
 	readonly Dictionary<ModelRenderer, Color> _petrifyOriginalTints = new();
 
-	/// <summary>Host clock: true while a stun holds. Feet are pinned separately by the caller (<see cref="EntityLocomotion.HostSetTrapped"/>).</summary>
+	/// <summary>Host clock: true while a stun holds. Feet are pinned separately by the caller (the <c>snared</c> status, <see cref="EntityLocomotion.IsSnared"/>).</summary>
 	public bool IsStunned => Time.NowDouble < _stunnedUntil;
+
+	/// <summary>Host: limp from a big hit, or about to be (a special's blade on its way) — <see cref="EntityRagdoll"/>.</summary>
+	public bool IsKnockedDown
+	{
+		get
+		{
+			if ( !_ragdollSearched )
+			{
+				_ragdollSearched = true;
+				_ragdoll = Components.Get<EntityRagdoll>();
+			}
+
+			return _ragdoll is { IsDownOrPending: true };
+		}
+	}
+
+	EntityRagdoll _ragdoll;
+	bool _ragdollSearched;
 
 	/// <summary>Mirrored to every peer for the grey "petrified" tint.</summary>
 	[Sync] public bool IsPetrified { get; private set; }
@@ -632,8 +675,8 @@ public sealed partial class EntityBrain : Component
 
 		TickNavSettle();
 
-		// Stunned: stand there. Nothing below runs — no alert fill, no chase, no attack tick.
-		if ( IsStunned )
+		// Stunned, or limp from a big hit (EntityRagdoll): stand there. Nothing below runs — no alert fill, no chase, no attack tick.
+		if ( IsStunned || IsKnockedDown )
 		{
 			Agent?.Stop();
 			return;
@@ -659,7 +702,7 @@ public sealed partial class EntityBrain : Component
 			return;
 
 		// Airborne, settling, or caught in a trap: feet stay put, but a target inside reach still gets swung at.
-		if ( Locomotion is not null && (Locomotion.IsAirborne || Locomotion.IsSpawnSettling || Locomotion.IsTrapped) )
+		if ( Locomotion is not null && (Locomotion.IsAirborne || Locomotion.IsSpawnSettling || Locomotion.IsSnared) )
 		{
 			Agent?.Stop();
 			if ( _target.IsValid()
@@ -672,10 +715,18 @@ public sealed partial class EntityBrain : Component
 		if ( TickLeash() )
 			return;
 
+		// In deep water the body swims: hunting / searching are driven from EntityBrain.Swim.cs.
+		if ( TickSwim() )
+			return;
+
 		if ( TickRaidState() )
 			return;
 
 		if ( TickStragglerChase() )
+			return;
+
+		// Under the ground with no nav way home: walk out off nav (EntityBrain.Dig.cs).
+		if ( TickDigExit() )
 			return;
 
 		switch ( _state )
@@ -1076,6 +1127,9 @@ public sealed partial class EntityBrain : Component
 		// Chase re-applies speed every frame; wander must too or ForwardOnly can leave MaxSpeed at 0.
 		ApplyAgentSpeed( run: false );
 
+		// Walked into water on the way (the path bent through it): turn back to dry ground.
+		TickWanderOutOfWater();
+
 		if ( _wanderGoal == default )
 		{
 			Locomotion?.ClearTravelHint();
@@ -1156,8 +1210,8 @@ public sealed partial class EntityBrain : Component
 	/// <summary>No nav agent drive yet — walk toward a goal on the heightfield so entities are not statues.</summary>
 	void ManualStepToward( Vector3 goal, float speed )
 	{
-		// Locomotion is carrying the body through a rebake — do not also step it.
-		if ( Locomotion is { IsCoasting: true } )
+		// Locomotion is carrying the body through a rebake, or swimming it — do not also step it.
+		if ( Locomotion is { IsCoasting: true } or { IsSwimming: true } )
 			return;
 
 		var pos = GameObject.WorldPosition;
@@ -1269,7 +1323,7 @@ public sealed partial class EntityBrain : Component
 			NoteSighting( _target );
 
 		var unseen = now - _chaseLastSeenAt;
-		if ( unseen >= _perception.ChaseLostLosSeconds )
+		if ( unseen >= _perception.ChaseLostLosSeconds && !DigHoldsChase( unseen ) )
 		{
 			LoseTrailToSearch();
 			return;
@@ -1292,10 +1346,23 @@ public sealed partial class EntityBrain : Component
 		if ( Locomotion is not null )
 			Locomotion.TurnDegreesPerSecond = AlertTurnDegreesPerSecond;
 
+		// The target is in the water: to the water's edge, then straight in after them (EntityBrain.Swim.cs).
+		if ( tracking )
+		{
+			if ( TickChaseIntoWater( dist ) )
+				return;
+		}
+		else
+			EndWade();
+
 		if ( now < _nextChaseThinkAt )
 			return;
 
 		_nextChaseThinkAt = now + ChaseThinkInterval;
+
+		// The target is under the ground (nav still shows the undug surface): plan a way in and dig (EntityBrain.Dig.cs).
+		if ( TickDigDecision() )
+			return;
 
 		if ( tracking )
 		{
@@ -1325,9 +1392,10 @@ public sealed partial class EntityBrain : Component
 			_needsImmediatePathCheck = true;
 		}
 
-		// Got to where they went and they are not here: search around it.
+		// Got to where they went and they are not here: search around it. Unless they went under the ground right here -
+		// then it stays on them while the dig decision counts (EntityBrain.Dig.cs DigHoldsChase).
 		var anchor = Locomotion?.GetNavAnchorWorld() ?? GameObject.WorldPosition;
-		if ( Vector3.DistanceBetween( anchor.WithZ( 0f ), _trailGoal.WithZ( 0f ) ) <= WanderReachDistance )
+		if ( Vector3.DistanceBetween( anchor.WithZ( 0f ), _trailGoal.WithZ( 0f ) ) <= WanderReachDistance && !DigHoldsChase( unseen ) )
 		{
 			LoseTrailToSearch();
 			return;
@@ -1589,7 +1657,7 @@ public sealed partial class EntityBrain : Component
 			return false;
 
 		var dist = Vector3.DistanceBetween( GameObject.WorldPosition, _target.WorldPosition );
-		if ( dist > AttackRange || !IsWithinMeleeVertical( _target ) )
+		if ( dist > AttackRange || !IsWithinMeleeVertical( _target ) || !IsSwimLevelWith( _target, SwimStrikeLevelUnits ) )
 			return false;
 
 		EnterState( EnemyAiState.Attacking, _target );
@@ -1622,10 +1690,14 @@ public sealed partial class EntityBrain : Component
 		if ( hasLos )
 			NoteSighting( _target );
 
-		// Released swing: feet planted, yaw locked by the combat cycle.
+		// Released swing: feet planted, yaw locked by the combat cycle. In the recovery the body re-aims, so it is
+		// already weaving again on the strike ring (a chained swing still starts in reach).
 		if ( EntityCombat.IsSwingInFlight )
 		{
-			Agent?.Stop();
+			if ( EntityCombat.IsRecovering )
+				CircleOnRing( dist, SwingReachUnits() * StrikeRingFraction );
+			else
+				Agent?.Stop();
 			EntityCombat.TickCombat( _target );
 			return;
 		}
@@ -1652,33 +1724,39 @@ public sealed partial class EntityBrain : Component
 			return;
 		}
 
-		if ( dist > AttackRange * LeaveAttackRangeFactor || !hasLos || !IsWithinMeleeVertical( _target ) )
+		// A backstep that carried it a little past the leave range is still this fight (it walks back in, facing in).
+		var leaveAt = Math.Max( AttackRange * LeaveAttackRangeFactor,
+			EntityCombat.BackstepDistanceUnits + TargetBodyRadiusUnits + TerrainWorldUnits.MetersToEngine( 1f ) );
+		if ( dist > leaveAt || !hasLos || !IsWithinMeleeVertical( _target ) )
 		{
 			EnterState( EnemyAiState.Chasing, _target );
 			return;
 		}
 
-		// Two attack tokens per player: a holder closes in and swings, the rest hold their ring slot just out of reach and
-		// face the player until one frees up — no more three scavs on one spot swinging on their own clocks.
+		// Two attack tokens per player: a holder closes in and swings, the rest keep to their ring just out of reach and
+		// face the player until one frees up — no more three scavs on one spot swinging on their own clocks. Neither
+		// plants: both circle on their ring (CircleOnRing).
 		var ready = EntityCombat.IsReadyToSwing;
 		var hasToken = ready && EntityAttackSlots.TryTakeToken( _target, this );
 		EntityCombat.AttackPermitted = hasToken;
-		StepInToRing( dist, hasToken ? StrikeRingFraction : WaitRingFraction, run: true );
+		CircleOnRing( dist, SwingReachUnits() * (hasToken ? StrikeRingFraction : WaitRingFraction) );
 		EntityCombat.TickCombat( _target );
 	}
 
-	/// <summary>Attacking: run straight away from the target until <see cref="EntityCombat.BackstepDistanceUnits"/> (the combat turns the body to face it).</summary>
+	/// <summary>
+	/// Attacking: run straight away from the target until <see cref="EntityCombat.BackstepDistanceUnits"/> (the combat
+	/// turns the body to face it), then keep circling out there until the backstep ends.
+	/// </summary>
 	void BackOffFromTarget( float dist )
 	{
-		ApplyAgentSpeed( true );
 		var want = EntityCombat.BackstepDistanceUnits + TargetBodyRadiusUnits;
 		if ( dist >= want )
 		{
-			if ( Agent is { IsNavigating: true } )
-				Agent.Stop();
+			CircleOnRing( dist, EntityCombat.BackstepDistanceUnits );
 			return;
 		}
 
+		ApplyAgentSpeedUnits( TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond ) );
 		if ( Time.NowDouble < _nextStepInAt || !IsNavAgentReady() )
 			return;
 
@@ -1689,7 +1767,8 @@ public sealed partial class EntityBrain : Component
 		Agent.MoveTo( ProjectSearchPointToNav( _target.WorldPosition + away.Normal * (want + 16f) ) );
 	}
 
-	/// <summary>Attacking: walk to this attacker's ring slot (<paramref name="ringFraction"/> × reach) and plant there.</summary>
+	/// <summary>Attacking, own windup: walk to this attacker's ring slot (<paramref name="ringFraction"/> × reach). The
+	/// yaw is locked from the click, so it steps straight in and does not circle until the swing is over.</summary>
 	void StepInToRing( float dist, float ringFraction, bool run )
 	{
 		ApplyAgentSpeed( run );
@@ -1706,6 +1785,84 @@ public sealed partial class EntityBrain : Component
 
 		_nextStepInAt = Time.NowDouble + StepInRepathSeconds;
 		Agent.MoveTo( GetMeleeChasePoint( _target, dist, ringFraction ) );
+	}
+
+	/// <summary>
+	/// Attacking, between its swings: it never plants (Mark 2026-12-01: "scavs never stop moving ... kinda move left/right,
+	/// try to get behind the player while maintaining eye contact"). The goal is a point a short arc ahead of where it
+	/// stands on a ring of <paramref name="ringUnits"/> around the target, re-issued every <see cref="StepInRepathSeconds"/>:
+	/// the arc leads toward the target's back, and within <see cref="CircleSwayDegrees"/> of it the scav weaves left / right
+	/// (it also keeps going while the player turns to face it). The combat keeps the body facing the target, so this is a
+	/// strafe. The bearing it heads for is its <see cref="EntityAttackSlots"/> bearing; when another attacker holds that
+	/// side it turns round for a moment, so a group does not pile up behind the player.
+	/// </summary>
+	void CircleOnRing( float dist, float ringUnits )
+	{
+		// Further out than the ring: run in. On it: the circling pace.
+		var closing = dist > ringUnits + TargetBodyRadiusUnits + TerrainWorldUnits.MetersToEngine( 0.5f );
+		if ( closing )
+			ApplyAgentSpeed( run: true );
+		else
+			ApplyAgentSpeedUnits( TerrainWorldUnits.MetersToEngine( CircleSpeedMetersPerSecond ) );
+
+		var now = Time.NowDouble;
+		if ( now < _nextStepInAt || !IsNavAgentReady() )
+			return;
+
+		_nextStepInAt = now + StepInRepathSeconds;
+		var live = GetLiveChasePoint( _target );
+		if ( !_chaseGoalReachesTarget )
+		{
+			Agent.MoveTo( live );
+			return;
+		}
+
+		var from = (GameObject.WorldPosition - _target.WorldPosition).WithZ( 0f );
+		var side = from.LengthSquared > 1f ? MathF.Atan2( from.y, from.x ) * 180f / MathF.PI : 0f;
+		var lead = Math.Min( CircleLeadMaxDegrees,
+			TerrainWorldUnits.MetersToEngine( CircleLeadMeters ) / Math.Max( 24f, ringUnits ) * (180f / MathF.PI) );
+
+		// Which way round: toward the target's back while it is far off it; near the back it weaves, switching side on a
+		// timer. The goal is always a full lead ahead, so the pace never drops.
+		var offBack = Angles.NormalizeAngle( side - (TargetFacingYaw( _target ) + 180f) );
+		if ( _circleDir == 0 )
+			_circleDir = Sandbox.Game.Random.Float( 0f, 1f ) < 0.5f ? -1 : 1;
+		if ( now >= _circleYieldUntil && MathF.Abs( offBack ) > CircleSwayDegrees )
+			_circleDir = offBack > 0f ? -1 : 1;
+		else if ( now >= _circleFlipAt )
+		{
+			_circleDir = -_circleDir;
+			_circleFlipAt = now + Sandbox.Game.Random.Float( CircleWeaveMinSeconds, CircleWeaveMaxSeconds );
+		}
+
+		var bearing = side + _circleDir * lead;
+		if ( !EntityAttackSlots.TryMoveBearing( _target, this, bearing ) )
+		{
+			// Another attacker holds that side: go the other way for a moment (its own bearing stays put if that is taken too).
+			_circleDir = -_circleDir;
+			_circleYieldUntil = now + CircleYieldSeconds;
+			_circleFlipAt = _circleYieldUntil;
+			bearing = side + _circleDir * lead;
+			EntityAttackSlots.TryMoveBearing( _target, this, bearing );
+		}
+
+		var rad = bearing * MathF.PI / 180f;
+		var goal = live + new Vector3( MathF.Cos( rad ), MathF.Sin( rad ), 0f ) * ringUnits;
+		if ( Scene.IsValid()
+		     && EntityNavMeshUtility.TryProjectToNavMesh( Scene, goal, out var onNav, NavProjectTier.Fast )
+		     && MathF.Abs( onNav.z - live.z ) <= 48f )
+			goal = onNav;
+		else
+			goal = live;
+
+		Agent.MoveTo( goal );
+	}
+
+	/// <summary>World yaw (degrees) the target looks along: a player's view yaw, anything else its root yaw.</summary>
+	static float TargetFacingYaw( GameObject target )
+	{
+		var controller = target.Components.Get<PlayerController>();
+		return controller is not null ? controller.EyeAngles.yaw : target.WorldRotation.Yaw();
 	}
 
 	void TickRetreating()
@@ -1862,12 +2019,16 @@ public sealed partial class EntityBrain : Component
 
 	void EnterState( EnemyAiState next, GameObject target = null, float? forceIdleSeconds = null )
 	{
-		// Manual tracking (stale mesh) took the body from the agent; any state change hands it back.
+		// Manual tracking (stale mesh) or wading took the body from the agent; any state change hands it back.
 		EndManualChase();
+		EndWade();
 
-		// A piece claim only means something while breaching.
+		// A piece claim only means something while breaching; digging is a breach sub-mode (EntityBrain.Dig.cs).
 		if ( next != EnemyAiState.Breaching )
+		{
 			BreachClaims.Release( this );
+			EndDig();
+		}
 
 		// Melee ring: a token only while attacking, a bearing only while chasing / attacking.
 		if ( next != EnemyAiState.Attacking )
@@ -2020,7 +2181,15 @@ public sealed partial class EntityBrain : Component
 		if ( Agent is null || !Agent.IsValid() )
 			return;
 
-		var speed = run ? Math.Max( 160f, ChaseMoveSpeed ) : WanderMoveSpeed;
+		ApplyAgentSpeedUnits( run ? Math.Max( 160f, ChaseMoveSpeed ) : WanderMoveSpeed );
+	}
+
+	void ApplyAgentSpeedUnits( float speed )
+	{
+		Agent ??= Components.Get<NavMeshAgent>();
+		if ( Agent is null || !Agent.IsValid() )
+			return;
+
 		Locomotion ??= Components.Get<EntityLocomotion>();
 		if ( Locomotion is not null )
 			Locomotion.SetIntendedMaxSpeed( speed );
@@ -2028,7 +2197,33 @@ public sealed partial class EntityBrain : Component
 			Agent.MaxSpeed = speed;
 	}
 
+	/// <summary>
+	/// A wander leg that stays out of the water (Mark 2026-12-01: scavs do not wander into water). A body already
+	/// standing in water heads for where it last stood dry; otherwise a few legs are tried and a wet one is thrown away.
+	/// </summary>
 	bool TryPickWanderGoal()
+	{
+		if ( Locomotion is { CanSwim: true, HasLastDryPosition: true }
+		     && Locomotion.WaterDepthUnits > TerrainWorldUnits.MetersToEngine( WanderWetDepthMeters ) )
+		{
+			_wanderGoal = Locomotion.LastDryPosition;
+			_wanderStuckSince = 0d;
+			_needsImmediatePathCheck = true;
+			return true;
+		}
+
+		var origin = GameObject.WorldPosition;
+		for ( var attempt = 0; attempt < WanderDryPickAttempts; attempt++ )
+		{
+			if ( TryPickWanderLeg() && !IsWanderLegWet( origin, _wanderGoal ) )
+				return true;
+		}
+
+		_wanderGoal = default;
+		return false;
+	}
+
+	bool TryPickWanderLeg()
 	{
 		var origin = GameObject.WorldPosition;
 		var facing = GameObject.WorldRotation.Forward.WithZ( 0f );
@@ -2781,6 +2976,9 @@ public sealed partial class EntityBrain : Component
 			return;
 
 		Components.Get<BiomePopulationSlot>()?.HandleOwnerDied();
+		// Killed by a big hit: the limp corpse stays a few seconds and destroys itself (EntityRagdoll).
+		if ( Components.Get<EntityRagdoll>() is { } ragdoll && ragdoll.HostHoldCorpse() )
+			return;
 		GameObject.Destroy();
 	}
 

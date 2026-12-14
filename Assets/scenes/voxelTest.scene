@@ -60,7 +60,7 @@
           "__guid": "38dccc87-fc8f-4483-936f-569a207fafde",
           "__enabled": true,
           "Flags": 0,
-          "ContactShadows": true,
+          "ContactShadows": false,
           "Contribution": "Diffuse, Specular, Transmissive",
           "FogMode": "Disabled",
           "FogStrength": 0,

@@ -22,6 +22,7 @@
         "Flags": 0,
         "HitsPerSection": 5,
         "RequireMineTool": true,
+        "PersistBreaks": false,
         "GroundedSections": [
           0,
           1,
@@ -56,6 +57,27 @@
         "DebrisLifetimeSeconds": 3.5,
         "DebrisScatterMeters": 1.5,
         "LogMining": false
+      },
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "9025e830-7d67-5521-82cb-d516aece4cc0",
+        "__enabled": true,
+        "Flags": 0,
+        "BodyGroups": 18446744073709551615,
+        "CreateAttachments": false,
+        "LodOverride": null,
+        "MaterialGroup": null,
+        "MaterialOverride": null,
+        "Materials": null,
+        "Model": "models/environment/cloverHills/rocks/rock_boulder2_v1.vmdl",
+        "RenderOptions": {
+          "GameLayer": true,
+          "OverlayLayer": false,
+          "BloomLayer": false,
+          "AfterUILayer": false
+        },
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
       }
     ],
     "Children": [
@@ -78,7 +100,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "d98e7e2b-f03c-55c2-b2bf-79a9d28a6d56",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -133,7 +155,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "39fbc5a5-dbad-5e07-8e8e-a637501f300b",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -188,7 +210,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "30b73da4-a383-5790-8dcb-b14520cd4375",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -243,7 +265,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "1fe41030-769f-5c1c-851c-9f00b3e5de41",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,

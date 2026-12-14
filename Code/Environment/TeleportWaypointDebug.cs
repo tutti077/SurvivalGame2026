@@ -69,10 +69,7 @@ public sealed class TeleportWaypointDebug : Component
 
 	bool WasRecallPressed()
 	{
-		if ( !string.IsNullOrWhiteSpace( RecallAction ) && Input.Pressed( RecallAction ) )
-			return true;
-
-		return Input.Keyboard.Pressed( "J" );
+		return !string.IsNullOrWhiteSpace( RecallAction ) && GameInput.Pressed( RecallAction );
 	}
 
 	GameObject ResolveLocalPawn()

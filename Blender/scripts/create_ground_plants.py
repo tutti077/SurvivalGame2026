@@ -53,6 +53,9 @@ import struct
 import zlib
 
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 from mathutils import Matrix, Vector
 
 _REPO_ROOT = os.path.abspath( os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", ".." ) )
@@ -643,7 +646,7 @@ def export_fbx( obj: bpy.types.Object, directory: str ) -> str:
 	obj.location = ( 0.0, 0.0, 0.0 )
 
 	_activate( obj )
-	bpy.ops.export_scene.fbx(
+	blend_beside.export_fbx(
 		filepath=path,
 		use_selection=True,
 		object_types={ "MESH" },

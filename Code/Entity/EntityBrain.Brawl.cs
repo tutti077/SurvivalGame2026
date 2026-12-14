@@ -5,7 +5,7 @@ namespace Survival;
 /// <summary>
 /// Scav-vs-scav brawls (<see cref="ScavBrawl"/>, console <c>scav_brawl</c>): a brain on a brawl team ignores players and
 /// hunts the nearest living scav of another team through its normal chase / attack states, so the fight runs every
-/// rule a player fight does (attack tokens, duel AI, stamina, staggers). Runtime only — 0 is the normal scav.
+/// rule a player fight does (attack tokens, duel AI, stamina, stuns). Runtime only — 0 is the normal scav.
 /// </summary>
 public sealed partial class EntityBrain
 {

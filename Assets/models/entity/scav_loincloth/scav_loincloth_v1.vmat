@@ -1,0 +1,9 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.950"
+	PixelSpecular "0.200"
+	PixelFlatShading "1.000"
+	TextureColor "models/entity/scav_loincloth/scav_loincloth_v1.png"
+}

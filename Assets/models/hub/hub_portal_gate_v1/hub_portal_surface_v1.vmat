@@ -1,0 +1,5 @@
+// Hub portal liquid sheet (Tools/hub/generate_hub.py): Code/Hub/HubPortal.cs sets PortalForm / PortalClose
+Layer0
+{
+	shader "shaders/hub_portal_surface.shader"
+}

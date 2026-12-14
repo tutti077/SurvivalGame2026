@@ -104,8 +104,8 @@ public partial class PlayerCombat
 			var damage = AmmoCatalog.GetAmmoDamage( ammoId ) + weaponDamage;
 			using ( PlaytestLog.Kind( "deadshot" ) )
 				dmg.TakeDamage( damage, this );
-			if ( AmmoCatalog.TryGetAmmoBurn( ammoId, out var burnDamage, out var burnSeconds ) )
-				BurnEffect.HostApply( dmg, burnDamage, burnSeconds, this );
+			if ( AmmoCatalog.GetAmmoStatusEffect( ammoId ) is { Length: > 0 } ammoStatus )
+				StatusEffects.HostApply( dmg.GameObject, ammoStatus, this );
 
 			var dir = ( world - muzzle );
 			var rotation = dir.LengthSquared > 1e-6f ? Rotation.LookAt( dir.Normal, Vector3.Up ) : WorldRotation;

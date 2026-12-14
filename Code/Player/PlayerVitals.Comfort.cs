@@ -108,13 +108,6 @@ public sealed partial class PlayerVitals
 		HostSetStatusEffectExpiry( StatusEffectCatalog.RestedId, held, extendOnly: true );
 	}
 
-	double? GetStatusEffectExpiry( string id )
-	{
-		RefreshStatusEffectsFromSync();
-		var index = IndexOfStatusEffect( id );
-		return index >= 0 ? _statusEffects[index].ExpiresAt : null;
-	}
-
 	int ComputeComfortLevel( out ComfortSourceFlags sources )
 	{
 		sources = ComfortSourceFlags.None;

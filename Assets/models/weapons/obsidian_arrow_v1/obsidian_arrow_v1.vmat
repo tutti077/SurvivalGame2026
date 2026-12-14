@@ -1,0 +1,9 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.200"
+	PixelSpecular "1.000"
+	PixelFlatShading "1.000"
+	TextureColor "models/weapons/obsidian_arrow_v1/obsidian_arrow_v1.png"
+}

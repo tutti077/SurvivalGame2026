@@ -159,6 +159,9 @@ public sealed partial class StasisPod : Component
 	Phase _effectsPhase = Phase.Standing;
 	bool _effectsPrimed;
 	float _ventPuffClock;
+	/// <summary>The flight whizz following the pod (<see cref="UpdateWhizz"/>), and the launch it was started for.</summary>
+	SoundHandle _whizz;
+	float _whizzLaunch = float.NaN;
 	long _plateSerial = -1;
 	bool _released;
 	float _openedAt = -1f;
@@ -186,6 +189,7 @@ public sealed partial class StasisPod : Component
 	{
 		base.OnDisabled();
 		Registered.Remove( this );
+		StopWhizz( 0f );
 		if ( _lightCaptured && InteriorLight is { IsValid: true } )
 			InteriorLight.LightColor = _lightBaseColor;
 	}
@@ -599,6 +603,7 @@ public sealed partial class StasisPod : Component
 		if ( !Arrival )
 			return;
 
+		UpdateWhizz();
 		var phase = CurrentPhase;
 		if ( !_effectsPrimed )
 		{
@@ -631,6 +636,7 @@ public sealed partial class StasisPod : Component
 		switch ( phase )
 		{
 			case Phase.Settle:
+				StopWhizz( 0.05f );
 				PlaySound( "sounds/effects/explosion/explosion_small.sound", LandPos, 0.55f );
 				PlaySound( "sounds/heavy_metal_move1.sound", LandPos, 1f );
 				SpawnImpactDust();
@@ -645,6 +651,41 @@ public sealed partial class StasisPod : Component
 				PlaySound( "sounds/heavy_metal_move1.sound", DoorWorldPoint( 0.5f, 1.2f ), 0.6f );
 				break;
 		}
+	}
+
+	const string WhizzSound = "sounds/pod/pod_whizz.sound";
+	/// <summary>The whizz clips are rendered for this flight length (Tools/pod_sounds/generate_pod_sounds.py FLIGHT).</summary>
+	const float WhizzClipSeconds = 6.5f;
+
+	/// <summary>
+	/// Every peer: the rushing-air whizz of the flight (Mark 2026-12-02). One clip spans the flight; it starts as the
+	/// pod leaves (a peer that sees the launch more than half a second late stays quiet rather than start out of step),
+	/// rides on the pod, and the impact stops it.
+	/// </summary>
+	void UpdateWhizz()
+	{
+		var sinceLaunch = Time.Now - LaunchTime;
+		if ( _whizzLaunch != LaunchTime && sinceLaunch >= 0f && SecondsSinceImpact < 0f )
+		{
+			_whizzLaunch = LaunchTime;
+			StopWhizz( 0f );
+			if ( sinceLaunch < 0.5f && ResourceLibrary.Get<SoundEvent>( WhizzSound ) is { } evt )
+			{
+				_whizz = Sound.Play( evt, WorldPosition );
+				if ( _whizz is not null )
+					_whizz.Pitch = WhizzClipSeconds / MathF.Max( 0.5f, FlightSeconds );
+			}
+		}
+
+		if ( _whizz is { IsValid: true } )
+			_whizz.Position = WorldPosition;
+	}
+
+	void StopWhizz( float fadeSeconds )
+	{
+		if ( _whizz is { IsValid: true } )
+			_whizz.Stop( fadeSeconds );
+		_whizz = null;
 	}
 
 	static void PlaySound( string path, Vector3 at, float volume )

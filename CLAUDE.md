@@ -13,7 +13,7 @@ touching player pawn gameplay, movement, pools or combat) and in subsystem docs:
 
 ---
 
-## The six commandments
+## The seven commandments
 
 ### 1. Player feature umbrellas
 
@@ -106,8 +106,13 @@ re-scene another prompt's play session, never open a second editor, and never re
 `play_start` more than once. Mark 2026-11-09: "One prompt can't stop on another and steal the MCP."
 
 **The MCP queue** (Mark 2026-11-18). When several sessions need the editor, they take turns in a
-queue so it is in use nonstop until all the work is done. Mark gives each session its priority
-number (1 = first); a session that was not given one asks before touching the editor.
+queue so it is in use nonstop until all the work is done. Priority 1 = first.
+
+- **A session never asks for its priority or slot — it works it out** (Mark 2026-11-24). If Mark's
+  first prompt to the session names a priority ("priority 2"), that is its number. If not, the order
+  the first prompts were sent decides: the session started earliest ranks highest. Named numbers stay
+  put; unnumbered sessions fill the free numbers in start order. Read the other sessions and their
+  start times from `list_sessions`.
 
 - **Slot 1 holds the editor. Slot 2 is next. Slot 3 and beyond wait** — they do editor-free work
   and do not touch the MCP.
@@ -130,6 +135,19 @@ number (1 = first); a session that was not given one asks before touching the ed
 1 2 3  →  1 releases  →  2 1 3  →  2 releases  →  1 2 3  …  1 finishes  →  2 3  →  3 2  →  2 3  …
 1 waits on Mark  →  2 3  →  3 2  →  Mark answers 1  →  3 releases  →  1 2 3
 ```
+
+### 7. Never take the mouse while Mark is at the PC
+
+Computer use (taking over the mouse, keyboard or screen - it also hides his open windows) is off
+while Mark is sitting at the PC using it. Mark 2026-12-07: do "not steal the mouse while im actively
+sitting here and using my pc".
+
+- **Allowed only** when the prompt was sent remotely (he is away from the PC) or the machine is idle
+  and unattended (his example: 5 am).
+- **When he is there** and a step can only be done with the mouse (launching a `.bat` or a Windows
+  program from a session that has no Windows shell): do not request control. Say exactly what needs
+  clicking and let him do it, or leave that step for an unattended run.
+- If it is unclear whether he is at the PC, assume he is.
 
 ---
 
@@ -196,8 +214,9 @@ summary: `[terrain] river trough carve, flowing clear water …`. No untagged su
 
 ### Patch bump
 
-Every user prompt bumps the semver **patch** of `GameBuildLabel.Display` (`Code/GameBuildLabel.cs`)
-**once**, at the end of the reply — code, asset / Blender work and chat-only answers alike (Mark,
+Every user prompt bumps the semver **patch** of the build label in `Assets/data/build_label.txt`
+(read by `GameBuildLabel.Display`; a data file, so the bump never recompiles the game — never put the
+number back in C#) **once**, at the end of the reply — code, asset / Blender work and chat-only answers alike (Mark,
 2026-09-28: the label counts prompts). **Never commit a label bump on its own** (Mark 2026-10-27):
 the bumped file rides along in the next real commit.
 
@@ -235,10 +254,17 @@ never fails it, broken behaviour does), and logs `[Tag] PASS|FAIL <case>` then o
 
 | Suite | Command | Code | Gate scope (edits that make it owed) |
 |-------|---------|------|--------------------------------------|
-| Combat | `combat_test` | `Code/Combat/Tests/CombatTest.cs` | `Code/Combat/**`, `PlayerCombat*.cs`, `Melee*.cs`, combat types, `PlayerAnimation.HitReaction.cs`, `VitalsAuthority` / `ArmorMitigation`, `melee_weapon_classes.json`, `melee_block_stagger.json`, `combat_timings.csv` |
+| Combat | `combat_test` | `Code/Combat/Tests/CombatTest.cs` | `Code/Combat/**`, `PlayerCombat*.cs`, `Melee*.cs`, `SwordStrikeBlade.cs` + `sword_strike_blade.json` (the ferals' strike hit path), `PlayerStrikeBlade.cs` + `player_strike_blade.json` (the players', rewritten by every `create_player_anims.py` export), combat types, `PlayerAnimation.HitReaction.cs`, `VitalsAuthority` / `ArmorMitigation`, `melee_weapon_classes.json`, `melee_block_outcomes.json`, `combat_timings.csv` |
 | Sword animation | `anim_test` + offline `create_sword_anims.py -- check` | `Code/Player/Tests/AnimTest.cs`, `Blender/scripts/create_sword_anims.py` | `PlayerAnimation*.cs`, `Code/Player/Tests/AnimTest.cs`, `Assets/models/player/{animations,animgraphs}/**`, `human_male_sword.vmdl`, `create_sword_anims.py`, `sword_pose_tuning.json`, `make_human_sword_assets.py` (gate `.claude/hooks/anim_test_gate.py`) |
 | Grapple on players + vehicle tow | `grapple_test` | `Code/Player/Tests/GrappleTest.cs` | `PlayerMovement.Grapple*.cs`, `Code/Player/Tests/GrappleTest.cs` (gate `.claude/hooks/grapple_test_gate.py`) |
+| Scav dig + tunnel nav | `dig_test` (terrainTest / main) | `Code/Entity/Tests/DigTest.cs` | `EntityBrain.Dig.cs`, `DigRoutePlanner.cs`, `BuildNavMeshSync.cs`, `Code/Entity/Tests/DigTest.cs` (gate `.claude/hooks/dig_test_gate.py`) |
+| Weapon alignment (drawn blade = hit path = crosshair) | `blade_test` | `Code/Player/Tests/BladeTest.cs` | `PlayerStrikeBlade.cs`, `MeleeAttackPath.cs`, `HeldModelFit.cs`, `PlayerAnimation.OwnModel*.cs`, `PlayerCombat.SwingPathWatch.cs`, `Code/Player/Tests/BladeTest.cs`, `player_strike_blade.json`, `equipment_profiles.json`, `Assets/models/player/body/**` (gate `.claude/hooks/blade_test_gate.py`) |
 | Item authority | `inventory_test` | `Code/Inventory/Tests/InventoryTest.cs` | `Code/Inventory/{PlayerInventory*,PlayerHotbar*,ContainerInventory*,InventoryStackRules,InventoryCursorStack,IInventoryGridHost,HeldStackWorldDrop,DeathLootBag,*GridHost}.cs`, `Code/Inventory/Tests/**`, `PlayerEquipment.cs`, `PlayerAugments.cs`, `PlayerInventoryInteraction.cs` (gate `.claude/hooks/inventory_test_gate.py`) |
+
+**Run suites with `python Tools/run_tests.py <suite> [<suite> …] --clear <session id>`** (Mark 2026-12-02: testing must not
+be a 40 minute process): one call waits for the compile, starts play if nothing is playing (and stops it after), runs the
+suites back to back, follows the editor log to each `RESULT`, prints the FAIL lines and clears the gate markers on ALL PASS.
+Never start a suite and poll the console by hand. `--retry 1` re-runs a failing suite once.
 
 The gate is `.claude/hooks/combat_test_gate.py`, wired in `.claude/settings.json`: an edit in scope
 marks the test owed for that session (and runs the offline `combat_timings.csv` ↔ JSON mirror check);
@@ -298,6 +324,8 @@ Targets: `lakePatchCount` ≤ 24 · `medianLakeDiameterMeters` ≥ 600 · `lakeA
 - **Generated models:** LODs switch at 100 / 200 / 300 m (vmdl `switch_threshold` 400 / 800 / 1200).
   Each iteration gets new versioned names (`…_v2`) and the previous version's files are deleted.
   Inspect every variant's render yourself before sending, then send one individual render per model.
+  **Every model file gets its `.blend` beside it** (Mark 2026-11-27, so Rumple can edit it): Blender generators export
+  through `blend_beside.export_fbx(...)`, plain-Python ones finish with `Tools/write_blends.py` (`Blender/README.md`).
 - **Trees:** type 1 (elm) fells into a log that splits; type 2 (Rumple's clover tree) drops its crown
   as one body that splits on landing — never an explosion. Both on `ChopableTree`.
 
@@ -340,6 +368,9 @@ indexed, with the shared contract and a template, in `.claude/ROUTINES.md`:
   material; 256×256 textures; verified in lightingTest.
 - **code qc routine** (`/code-qc-routine`) — audit a code scope for bloat and per-frame hazards.
 - **bug test routine** (`/bug-test-routine`) — reproduce, instrument, fix, pass three runs in the live editor.
+- **work queue** (`/work-queue`, "run the queue") — the master for AFK runs: empties `next_prompt_for_claude.txt` into
+  `.claude/queue/state.json`, starts worker sessions a few at a time, starts more as they finish or the 5-hour usage
+  window resets, and halts for Mark when weekly usage runs ahead of pace (`.claude/queue/queue.py`).
 - **fps routine** — caps lifted (`fps_max 0`, `fps_max_inactive 0`), run `perf_suite` (six fly-camera
   rows: hover 3 m, 2 m at 55 m/s turning, 2 m at 5 m/s, 500 m up at 55 m/s, 500 m straight down, pawn
   standing), then `perf_bisect` (`Code/World/Terrain/TerrainPerfBench.Bisect.cs`) as the pawn and as
@@ -353,44 +384,50 @@ indexed, with the shared contract and a template, in `.claude/ROUTINES.md`:
 ```
 Code/
   Player/          the five umbrella owners + partials, equipment (+ .Armor), tools (ToolBuildHammer, ToolHoe + HoeMode menu,
-                   ToolPickaxe, ToolWireStripper), PlayerTerraform (pickaxe chip / hoe grade + paint intent to the host), PlayerInventoryInteraction (+ .Bed / .Vehicle / .DevSupply / .TimeTrial), PlayerFarming
-  Combat/          CombatAuthority, ArrowProjectile, StuckArrow, Tests/CombatTest (combat_test)
+                   ToolCultivator + seed menu, ToolPickaxe, ToolWireStripper), PlayerTerraform (pickaxe chip / hoe grade + paint intent to the host), PlayerInventoryInteraction (+ .Bed / .Vehicle / .DevSupply / .TimeTrial), PlayerFarming
+  Combat/          CombatAuthority, ArrowProjectile, StuckArrow, Tests/CombatTest (combat_test),
+                   MeleeArcDesign (designed attack paths per weapon class, data/melee_arc_designs.json) + WeaponDesign (the live designer object in testscene1)
   Vitals/          VitalsAuthority, regen gates, ArmorMitigation, StatusEffectCatalog
-  Entity/          EntityBrain (+ .Breach / .Raid / .Dormancy), EntityLocomotion, EntityCombat, EntityEnemySetup, Animals/
+  Entity/          EntityBrain (+ .Breach / .Raid / .Dormancy / .Swim: water chase), EntityLocomotion (+ .Swim: float, dive, wade out), EntityCombat, EntityEnemySetup, Animals/
   Building/        catalog, snap layout / placement (BuildSnapPlacement, BuildColliderSnap, BuildModuleDimensions),
                    BuildAuthority, piece health, BuildStructuralIntegrity, ShelterProbe, BuildBed, BuildDoor, nav bake
   Inventory/       PlayerInventory (+ .HostCursor: the host's copy of a remote owner's cursor stack), PlayerHotbar, containers,
+                   ItemAttachmentCatalog (+ ItemVariants: `headdress#5` ids; data/item_attachments.json: feathers dropped on the headdress),
                    resource + equipment catalogs, Tests/InventoryTest (inventory_test)
   Crafting/ Food/ Quests/ Skills/ Augments/   JSON-backed catalogs
   Crew/ Arena/ Camps/ Boss/ Raids/ Farming/ Circuits/ Map/ TimeTrial/   one system each (see AGENTS.md)
   Pois/            points of interest from data/pois.json: PoiCatalog, PoiData (structure rows, layouts, landmark rows, loot tables),
                    PoiSites (seeded sites for the abandoned structures), PoiSpawner (stamps a layout + chest loot; BuildFarProxy), PoiFarView (render-only far version out to 380 m), PoiDevCommands (poi_spawn)
   Dungeon/         BoxDungeonGenerator + DungeonLayout / Geometry / MapModel; CaveDungeonGenerator + CaveLayout / CaveGeometry
-  Vehicles/        Vehicle (+ .Physics / .Seats / .Fuel / .Health / .Hover / .Bike: two-wheel pod scooter / .Stow: fold into an item), VehicleSeat, VehicleDevCommands
+  Vehicles/        Vehicle (+ .Physics / .Seats / .Fuel / .Health / .Hover / .HoverEngine: crank-started hover (the Skiff) / .Construction: staged vehicle blueprints / .Bike: two-wheel pod scooter / .Stow: fold into an item), VehicleSeat, VehicleDevCommands
   Props/           StasisPod (arrival flight, landing sequence, lamps / screens / light, serial plates), StasisPodSpawner (first-spawn arrivals within 25 m of the spawn centre, pod_test),
                    StasisPodSerials (per-world counter from 885922), StasisPodPuff, StasisPodDevCommands (pod_spawn / pod_door / pod_test); the pawn's side is PlayerMovement.StasisPod.cs;
-                   SmokeColumn (a far-visible smoke column from puff blobs: the crashed stasis pod POI, prefabs/props/crashed_pod_v1, a landmark row of data/pois.json scattered by World/Terrain/TerrainWorldManager.Pois.cs)
+                   SmokeColumn (a far-visible smoke column of soft lit particle sprites: the crashed stasis pod POI, prefabs/props/crashed_pod_v1, a landmark row of data/pois.json scattered by World/Terrain/TerrainWorldManager.Pois.cs)
   Environment/     WindSystem (+ grass gust orbs), grass, ChopableTree, MineableRock, FireLightFlicker, BearTrap, traps   (docs/ENVIRONMENT.md)
   World/Environment/  WeatherSystem (data/weather.json: wind + sky per state, `weather`), EnvironmentDayNightCycle, SkyDome, AerialPerspective (distance fog pass + the camera biome's mist / shade), BiomeAtmosphere (data/biome_atmosphere.json: per-biome air, `atmosphere`), CalderaRing (the far mountain wall), SkyPresetCatalog, SunShadowDistance
   World/Terrain/   streaming, chunk mesh, biome population, sea, rivers, grass, world save IO, TerrainPerfBench
   World/TerrainPreview/  offline world generation pipeline + settings   (docs/TERRAIN_PREVIEW.md)
+  World/Terrain/TerrainWorldManager.Levite.cs   levite vein sites (vein + rocks + pebbles, every land biome; prefabs/environment/shared/rocks/levite_*)
   World/Pipes/     pipe systems, the first cyber layer: PipeSystemCatalog (data/pipe_systems.json), PipeRoutePlanner (one seeded route per world cell);
                    spawned per chunk by TerrainWorldManager.Pipes.cs (pipe_info); kit in {models,materials,prefabs}/environment/cyber/pipes/
   World/Voxel/     voxel digging: field, mesher, chunk set, edit log; prototype scene + live-world columns (TerrainWorldManager.Voxel.cs);
                    Underground (data/underground.json: 100 m layers, pockets, pickaxe tiers, bedrock, loot rooms; TerrainWorldManager.Underground.cs)   (docs/VOXEL.md)
   Hub/             HubWorld (prefab root, returns), HubPortal (to hub / back / teleport pads), HubKiosk, HubBetBoard (bets +
                    arena records), StratagemMachine (+ StratagemGame) + StratagemCatalog, HubArenaScreen, HubStore (Steam-ID records)
+  Controls/        the key binding layer: ControlActions (the action table), ControlBindings (2 keys per action, per player), GameInput
+                   (gameplay reads actions here, never Input.Down), GameInputSystem (feeds the engine controller); page UI/Menu/ControlsMenuPage
+  Audio/           AudioVolumeSettings (music / sound effects sliders), BackgroundMusic (one looping track on a scene object), BiomeMusic (data/biome_music.json: the camera biome's track, BiomeMusicSystem)
   Hacks/           GameHacks, ConsoleHelp, DevToolsSettings (host-wide dev flags), DevPlayerControls (dev tools: bring / go to / respawn players)
   Playtest/        PlaytestLog (playtest_log / playtest_mark host telemetry → data/2Tgames/playtest/*.jsonl; Tools/playtest_report.py reads it)
   BugReports/      BugReports (settings bug icon form → host → data/2Tgames/bugReports/*.json; editor host also copies to bugReports/ at the root with a host log tail, Editor/BugReportProjectMirror.cs)
   UI/              PlayerScreenHud, HUDs, Menu/ sections, Circuits/, Theme/ (UiTheme + UiStyle + UiThemeStyleSheet; themes in data/ui_themes.json; docs/UI_THEME.md)
   Networking/      host spawn, synced UI content, connection identity
-  GameBuildLabel.cs
-Editor/            Terrain Noise Preview tool, world manager widget
+  GameBuildLabel.cs   (reads the label from Assets/data/build_label.txt)
+Editor/            Terrain Noise Preview tool, world manager widget, MeleeArcDesignProjectWriter (writes WeaponDesign edits to the JSON)
 Assets/
   data/            catalog JSON (*Catalog.EnsureLoaded) — adding content is usually a JSON edit
   prefabs/         player/basicplayer · entity/scavT1 · build/* (incl. vehicle_*) · environment/* · props/stasis_pod
-  models/player/   human_male_sword.vmdl (pawn body: engine human + sword clips + animgraphs/human_sword.vanmgrph),
+  models/player/   body/ (the project's OWN player model, a prototype not yet on the pawn: player_body_v3 (built from scratch on our skeleton, player_body_build.py) + player.vanmgrph + animations/player@*.fbx, and player_rig_v1.blend, the animation file Mark and Claude both edit; AGENTS "The project's own player model") · stasis_suit/ (the suit the player prefab wears as a bone-merged Body child; scavs wear models/entity/scav_loincloth/) · leather_armor/ (the leather set the own body wears: cap, chest, pants as bone-merged shells) · wingsuit/ (membrane material) · human_male_sword.vmdl (pawn body: engine human + sword clips + animgraphs/human_sword.vanmgrph),
                    animations/human@sword_*.fbx (Blender/scripts/create_sword_anims.py)
   {models,materials,prefabs}/environment/<biome>/<category>/
                    biomes cloverHills · redwoodForest · amberDunes · mountain;
@@ -401,19 +438,26 @@ Assets/
   shaders/         pixel_lit (F_WIND, F_TERRAIN_SPLAT), grass_blade, sea_waves.hlsl, riverwater, environment/sky_dome
   scenes/          main (the menu's world, saves persist) · terrainTest (scratch copy, save wiped each play) · testscene1 · lightingTest (look playground) · dungeonBoxTest · caveVertTest · voxelTest
   terrain/preview/ Generate Preview bundles + .latest_preview.json
-Tools/             hub/generate_hub.py (the hub: textures, materials, barrel, prefabs/hub/hub.prefab + build/hub_portal.prefab)
-                   item_icons/draw_item_icons.py (64 px PIL icons for items without a painted one)
+Tools/             hub/generate_hub.py (the hub: textures, materials, barrel, prefabs/hub/hub.prefab + the ring gate build/hub_portal.prefab and its models)
+                   item_icons/draw_status_icons.py (the status effect icons; item icons are renders of the item models: Blender/scripts/create_item_icons.py)
                    combat_sounds/generate_combat_sounds.py (synthesised melee hit / block / heavy block / parry WAVs + .sound events in Assets/sounds/combat/)
+                   grapple_sounds/generate_grapple_sounds.py (the synthesised grapple thwip: 4 WAVs + the .sound event in Assets/sounds/grapple/)
                    make_human_sword_assets.py (regenerates the sword model + graph from the engine's citizen_human sources)
                    item_models/ (generate_item_models.py: the 51 inventory item models - resources, tools, weapons, armor, food, seeds, trophies -
                    built from faceted primitives in plain Python, OBJ + vmdl + 256 px texture per item under Assets/models/<category>/<name>/; README there)
-Tools/small_textures/make_clovertree_cap.py (the clover tree's cut-face colour + roughness, 128 px)
+Tools/tuning_editor/server.py, started by tuning_editor.bat at the root (the tuning editor: a localhost page of spreadsheet tabs over Assets/data/*.json with item icons + bestiary pictures from Assets/ui/bestiary, render_bestiary.csx; saves one value in place, logs tuning_history.jsonl, keeps combat_timings.csv mirrored; the game re-reads through Code/Hacks/TuningDataReload.cs)
 Tools/task_list/server.py, started by TaskList.bat at the root (the task list: a localhost page with the Development and Art task lists in priority order and an Overall tab of stages + notes with Development / Art / Sound / Clerical subtabs; Art fills itself in from the item / build piece / entity data, the clips and every vmdl, the others are hand-kept outlines (system > part > part); state in Tools/task_list/data/*.json, committed; render_previews.py renders each model's .blend to previews/auto/; README there)
-Blender/scripts/   create_* / split_* generators; create_stasis_pod.py (spawn pod: models, textures, vmdls, prefab, previews); create_pod_scooter.py (pod scooter: parts, folded package, atlas, prefab, item icon); create_sword_anims.py (human-rig sword clips); create_mineable_rocks.py (stone drops, breakable rocks, sectioned boulders + spires: models, LODs, prefabs); import_artist_pack.py for Rumple's Tripo packs; create_twig.py (pick-up twig); split_chest_lid.py (Rumple's chest → body + closed lid); create_camp_props.py (thatch huts, fences, campfire, hive box, roasting spit + textures + prefabs; `-- spit` builds only the spit); create_crashed_pod.py (the crashed stasis pod POI: crushes create_stasis_pod.py's hull, sections, scorch, shards, prefab); create_bird_nests.py (nests + egg); create_pipe_kit.py (pipe systems kit: models, LODs, textures, vmdls, prefabs, renders); create_grapple_gear.py (forearm gauntlet, hook head, rope segment); create_elm_far_views.py (the elm far cards: three views of each elm's LOD3 baked to tiles) + create_far_card_atlas.py (plain Python: those tiles and the redwood into the far card atlas)
+Tools/run_tests.py (runs the automated test suites in the open editor in one call: compile wait, play, RESULT lines, gate clear)
+Tools/client_test/Start-McpClient.ps1 (a joined local client started with -mcp, driven with sbox-cli --connect; scripts/*.csx run_csharp bodies; AGENTS "Testing a joined client")
+Tools/small_textures/make_clovertree_cap.py (the clover tree's cut-face colour + roughness, 128 px)
+Tools/small_textures/make_smoke_puff.py (the smoke column's 128 px puff sprite, materials/environment/shared/smoke_puff.png)
+Tools/small_textures/make_wingsuit_membrane.py (the wingsuit membrane's 256 px vinyl texture + vmat, models/player/wingsuit/)
+Blender/scripts/   create_* / split_* generators; create_player_model.py (our own player body: skeleton with palm grip bones, 512 px texture at 256 px/m on an unwrap of upright pieces placed on whole pixels, pixel-drawn eyes, LODs that keep the face, ears and underwear edge, vmdl, the rig file) + player_body_build.py (the body itself, built from scratch for a 1.75 m man: rings of faces around the joints, a ring on every bending joint, weights written per ring, left half mirrored, the painted texture, normals half way between flat and smooth) + create_player_anims.py (blockout / cock / export / check / sheet / render of the clips in player_rig_v1.blend, the animgraph) + player_clip_tables.py (the hand-keyed clips' key tables: whole-body moves, the five weapon sets, bow) + create_player_mocap.py (movement cycles retargeted from the CMU captures in Blender/mocap/cmu/, baked at game speeds); create_stasis_pod.py (spawn pod: models, textures, vmdls, prefab, previews); create_skiff.py (the Skiff hovercraft: ten part models, wood / rope / bone / cloth textures, prefabs/build/vehicle_skiff.prefab, renders); create_levite.py (levite: bismuth-like ore, rocks, vein + ground patch, textures, prefabs); create_pod_scooter.py (pod scooter: parts, folded package, atlas, prefab, item icon); create_sword_anims.py (human-rig sword clips); create_mineable_rocks.py (stone drops, breakable rocks, sectioned boulders + spires: models, LODs, prefabs); import_artist_pack.py for Rumple's Tripo packs; create_twig.py (pick-up twig); split_chest_lid.py (Rumple's chest → body + closed lid); create_camp_props.py (thatch huts, fences, campfire, hive box, roasting spit + textures + prefabs; `-- spit` builds only the spit); create_crashed_pod.py (the crashed stasis pod POI: crushes create_stasis_pod.py's hull, sections, scorch, shards, prefab); create_bird_nests.py (nests + egg); create_pipe_kit.py (pipe systems kit: models, LODs, textures, vmdls, prefabs, renders); create_grapple_gear.py (forearm gauntlet, hook head, rope segment); create_stasis_suit.py (the stasis suit every player wears, players only: fabric texture in the body's UV layout with collar / wrist lines, dark panels and the wingsuit band, boots, vmdl over the engine's body meshes); create_leather_armor.py (the own player body's leather set: shells cut from the body mesh in player_rig_v1.blend, three 256 px leather textures, three vmdls); create_scav_loincloth.py (the scavs' loin cloth: hide hip wrap, front + back flaps with a straw fringe, cord belt, skinned to the engine human rig re-exported from Blender, bone-merged on scavT1's Body); create_build_icons.py (build menu icons: renders each piece's prefab to Assets/ui/build/<id>.png); create_item_icons.py (item icons: plain Python starts Blender and renders every item_world_models.json model to the item's icon path in Assets/ui/items/, 256 px; the task list shows the same file); create_build_props.py (bed, bear traps with hinged jaws, circuit lever + light: models, props textures, prefab children); create_elm_tree_test.py (the Clover Hills TEST elms v77 in trees/elmTest/: a wrapper over create_elm_tree.py that never touches the v76 set); create_elm_far_views.py (the elm far cards: three views of each elm's LOD3 baked to tiles) + create_far_card_atlas.py (plain Python: those tiles and the redwood into the far card atlas)
                    (Blender X → engine Y, weapons origin at the butt, build pieces bbox-centred + SizesMeters row)
                    Blender 5.1: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python <script>
 combat_timings.csv · VERIFY.md · IDEAS.md · KNOWLEDGE.md · AGENTS.md · .claude/ROUTINES.md · .claude/skills/
 .claude/settings.json + .claude/hooks/   automated-test gates (combat_test_gate.py, anim_test_gate.py, inventory_test_gate.py)
+next_prompt_for_claude.txt + .claude/queue/   the AFK work queue: Mark's inbox, queue.py (tasks, usage pacing, wait), state.json (not committed)
 ```
 
 ---

@@ -75,6 +75,7 @@ public sealed class AerialPerspective : Component
 	BiomeAtmosphereMix _biomeTarget = BiomeAtmosphereMix.None;
 	BiomeAtmosphereMix _biome = BiomeAtmosphereMix.None;
 	bool _biomeSnap = true;
+	TerrainPreviewBiomeId? _cameraBiome;
 	Vector4 _mist;
 	/// <summary>x = mist clear distance (engine units), y = mist cap, z = the ring's colour hold, w = 1 / mist distance.</summary>
 	Vector4 _mistShape = new( 0f, 1f, 0f, 0f );
@@ -91,6 +92,13 @@ public sealed class AerialPerspective : Component
 	public static float BiomeMistFloor => _live is { } live && live.IsValid() && live.Active ? live._biome.MistFloor : 0f;
 
 	public static float BiomeShade => _live is { } fog && fog.IsValid() && fog.Active ? fog._biome.Shade : 1f;
+
+	/// <summary>
+	/// The biome the camera stands in (the dominant one of the same sample the air uses), for whatever else follows the
+	/// camera's biome (<see cref="BiomeMusicSystem"/>). Off the land it is Clover Hills, as for the air. Null without a
+	/// live fog or a terrain world.
+	/// </summary>
+	public static TerrainPreviewBiomeId? CameraBiome => _live is { } fog && fog.IsValid() && fog.Active ? fog._cameraBiome : null;
 
 	/// <summary>
 	/// This frame's fog numbers, for a draw that comes after the pass and is not in the scene depth (the far-tree ring):
@@ -169,15 +177,16 @@ public sealed class AerialPerspective : Component
 			{
 				_biomeTarget = BiomeAtmosphereMix.None;
 				_biomeSnap = true;
+				_cameraBiome = null;
 			}
 			else
 			{
 				var at = TerrainWorldUnits.EngineToMeters( cam.WorldPosition );
 				var sample = TerrainPreviewPipeline.Sample( settings, at.x, at.y );
 				// Off the land (afloat, past the edge) the catalog gives the Clover Hills baseline
-				_biomeTarget = BiomeAtmosphereCatalog.Mix(
-					sample.IsInsideWorld ? TerrainPreviewBiomeResolver.SampleLandBiomeWeights( settings, sample, at.x, at.y ) : default,
-					sample.IsInsideWorld ? at.z - sample.HeightMeters : 0f );
+				var weights = sample.IsInsideWorld ? TerrainPreviewBiomeResolver.SampleLandBiomeWeights( settings, sample, at.x, at.y ) : default;
+				_biomeTarget = BiomeAtmosphereCatalog.Mix( weights, sample.IsInsideWorld ? at.z - sample.HeightMeters : 0f );
+				_cameraBiome = weights.Total > 1e-4f ? TerrainPreviewBiomeResolver.PickDominantPlacementBiome( weights ) : TerrainPreviewBiomeId.CloverHills;
 			}
 		}
 
@@ -225,6 +234,11 @@ public sealed class AerialPerspective : Component
 		}
 		_commands.Reset();
 		if ( cam is null || !cam.IsValid() || Strength01 <= 0f )
+			return;
+
+		// Inside the hub (enclosed, 3 km under the map) there is no outdoor air: the height fog there would be ~12x as thick
+		// as at sea level and fade the far hall into the sky's colour.
+		if ( HubWorld.Encloses( cam.WorldPosition ) )
 			return;
 
 		_material ??= Material.FromShader( ShaderPath );

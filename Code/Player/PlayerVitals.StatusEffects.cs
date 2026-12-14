@@ -58,6 +58,82 @@ public sealed partial class PlayerVitals
 		return false;
 	}
 
+	/// <summary>An effect's absolute expiry (<see cref="Time.NowDouble"/> clock), or null when it is not active.</summary>
+	public double? GetStatusEffectExpiry( string id )
+	{
+		RefreshStatusEffectsFromSync();
+		var index = IndexOfStatusEffect( id );
+		return index >= 0 ? _statusEffects[index].ExpiresAt : null;
+	}
+
+	/// <summary>
+	/// Host / offline: one tick of a status effect's damage over time (<see cref="StatusEffectTicker"/>) - no armor,
+	/// no guard break, no wake-up, unlike a hit. Godmode is honoured by the authority.
+	/// </summary>
+	public void HostApplyStatusDamage( float amount, Component source )
+	{
+		if ( !IsHostOrOffline || amount <= 0f || EventInvulnerable )
+			return;
+
+		var auth = VitalsAuthority.Instance;
+		if ( auth is not null )
+		{
+			auth.TryApplyDeltas( GameObject, -amount, 0f, this, damageSource: source ?? this );
+			return;
+		}
+
+		RequestVitalsDelta( -amount, 0f );
+	}
+
+	/// <summary>
+	/// Host / offline: the "player getting hurt" thud on every peer, at the pawn (Mark 2026-11-30: touching a lit campfire
+	/// "gives them the onfire debuff for 5s and plays the player getting hurt noise"). Same event a sword hit on a player
+	/// plays: the pawn's <see cref="PlayerCombat.HitPlayerSound"/> slot, else <c>melee_hit_player.sound</c>.
+	/// </summary>
+	public void HostPlayHurtSound()
+	{
+		if ( !IsHostOrOffline )
+			return;
+
+		if ( GameObject.Network is { Active: true } )
+			RpcPlayHurtSound();
+		else
+			PlayHurtSoundLocal();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void RpcPlayHurtSound() => PlayHurtSoundLocal();
+
+	void PlayHurtSoundLocal()
+	{
+		var evt = Components.Get<PlayerCombat>()?.HitPlayerSound ?? ResourceLibrary.Get<SoundEvent>( PlayerCombat.HitPlayerSoundDefaultPath );
+		if ( evt is null )
+			return;
+
+		var height = Components.Get<PlayerController>() is { IsValid: true } controller ? controller.BodyHeight * 0.5f : 36f;
+		Sound.Play( evt, WorldPosition + Vector3.Up * height );
+	}
+
+	/// <summary>Host / offline: getting into water ends every effect marked <c>removedByWater</c> (on fire). Called from the wet probe.</summary>
+	void HostRemoveStatusEffectsDousedByWater()
+	{
+		RefreshStatusEffectsFromSync();
+		var removed = false;
+		for ( var i = _statusEffects.Count - 1; i >= 0; i-- )
+		{
+			if ( !StatusEffectCatalog.TryGet( _statusEffects[i].Id, out var effect ) || !effect.RemovedByWater )
+				continue;
+
+			if ( LogStatusEffects )
+				Log.Info( $"{VitalsLogPrefix()} {GameObject.Name}: {effect.Id} put out by water" );
+			_statusEffects.RemoveAt( i );
+			removed = true;
+		}
+
+		if ( removed )
+			HostPublishStatusEffects();
+	}
+
 	/// <summary>Seconds left on an effect, or -1 when it is not active. Rested holds at its comfort value (see comfort partial).</summary>
 	public float GetStatusEffectRemainingSeconds( string id )
 	{
@@ -353,7 +429,8 @@ public sealed partial class PlayerVitals
 			return;
 		}
 
-		if ( !HostSetStatusEffectExpiry( id, Time.NowDouble + durationSeconds, extendOnly: false ) )
-			Log.Warning( $"[Hacks] status: unknown effect '{id}' (see data/status_effects.json)" );
+		// Through the shared entry point, so a damaging effect (onFire) also burns.
+		if ( !StatusEffects.HostSetExact( GameObject, id, null, durationSeconds ) )
+			Log.Warning( $"[Hacks] status: unknown effect '{id}' or no living pawn (see data/status_effects.json)" );
 	}
 }

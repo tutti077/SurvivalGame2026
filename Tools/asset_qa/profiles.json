@@ -1,0 +1,139 @@
+{
+	"_about": "Acceptance criteria per asset category. Every number here is a DRAFT until Mark and Claude have run real assets through it; change a number here, never in code. A profile inherits everything from the one named in 'extends'. null switches a limit off.",
+
+	"path_map": [
+		["environment/.*/trees?/", "tree"],
+		["environment/.*(grass|bush|plant|forage|fern|flower)", "foliage"],
+		["environment/", "environment_prop"],
+		["props/", "environment_prop"],
+		["player/", "humanoid"],
+		["entit(y|ies)/", "creature"],
+		["vehicles/", "vehicle"],
+		["(weapons|sword)/", "weapon"],
+		["tools/", "tool"],
+		["armor/", "wearable"],
+		["trophies/", "trophy"],
+		["(building|hub)/", "building"],
+		["fish/", "fish"],
+		["(resources|materials|food|seeds|misc|cyber)/", "resource_item"]
+	],
+
+	"asset_overrides": {
+		"_about": "Exceptions agreed for single assets (pattern on the asset key, e.g. weapons__bone_sword). Every one needs a 'why'.",
+		"armor__headdress_feather_*": { "origin": "any", "why": "built standing in its place in the headdress band's frame, not grounded (Tools/item_models/README.md)" }
+	},
+
+	"profiles": {
+		"default": {
+			"label": "Generic prop",
+			"import_scale": 40,
+			"texel_density": 256, "texel_tolerance": 0.10, "density_area_min": 0.6,
+			"uv_stretch_ratio": 2.0, "uv_stretch_area_max": 0.15,
+			"uv_overlap_ok": false, "uv_overlap_max": 0.02, "uv_tiling_ok": false,
+			"materials_max": 1, "texture_max": 512, "texture_default": 256, "bleed_max": 0.25,
+			"closed": true, "sliver_tris_max": 0, "hidden_tri_share_max": 0.05,
+			"tris_max": 3000, "tris_min": null, "size_m": null, "origin": "any",
+			"collision": "required", "vmdl_required": true,
+			"lods_required_over_tris": 2500, "lod_levels_min": 2,
+			"lod_ratio_max": 0.65, "lod_brightness_max": 0.04, "lod_silhouette_min": 0.9,
+			"no_visible_triangles": true, "whole_pixel_min": 0.9, "peak_limit_deg": 34,
+			"rigged": false, "max_influences": 4,
+			"collapse_ratio": 0.5, "collapse_area_max": 0.01, "stretch_ratio": 2.0, "stretch_area_max": 0.02, "volume_ratio_min": 0.85,
+			"jitter_share_max": 0.15, "foot_slide_max": 0.15, "foot_unevenness_max": 0.35,
+			"visual_checklist": [
+				"Reads as the intended object at a glance, and at inventory-icon size (64 px)",
+				"Parts are blended into one form, nothing looks 'dropped on'",
+				"Looks made by a person: no boxy rounded shapes, no machine-even repetition",
+				"No high-contrast detail repeating at perfectly even spacing",
+				"Colours sit inside the game palette and match sibling assets (our wood = Clover Hills elm)"
+			]
+		},
+
+		"resource_item": {
+			"extends": "default", "label": "Inventory resource / dropped item",
+			"tris_max": 800, "tris_min": 40, "size_m": [0.04, 0.9], "origin": "ground_center",
+			"texture_max": 256, "uv_overlap_ok": true, "lods_required_over_tris": null,
+			"visual_checklist_add": ["One fixed model per item (no random variants) unless Mark says otherwise"]
+		},
+		"fish": { "extends": "resource_item", "label": "Fish (catch item)", "size_m": [0.1, 1.0], "tris_max": 1200 },
+
+		"weapon": {
+			"extends": "default", "label": "Held weapon",
+			"tris_max": 3000, "tris_min": 300, "size_m": [0.2, 2.2], "origin": "grip_butt_x",
+			"texture_max": 512, "uv_overlap_ok": true,
+			"visual_checklist_add": [
+				"No pointed tip unless it is a spear or dagger (no stabbing in the game)",
+				"Judged standing upright, in the hand of the 1.8 m player, and in a swing",
+				"Grip is clearly where a hand goes and is long enough for it"
+			]
+		},
+		"tool": { "extends": "weapon", "label": "Held tool" },
+
+		"wearable": {
+			"extends": "default", "label": "Armour / clothing (display model)",
+			"tris_max": 2500, "size_m": [0.1, 1.2], "origin": "ground_center", "uv_overlap_ok": true
+		},
+		"trophy": {
+			"extends": "default", "label": "Trophy / wall mount",
+			"tris_max": 2500, "size_m": [0.15, 1.5], "origin": "any", "uv_overlap_ok": true
+		},
+
+		"building": {
+			"extends": "default", "label": "Build piece / crafting station",
+			"texel_density": 128, "tris_max": 3000, "size_m": [0.2, 8.0], "origin": "bbox_center",
+			"peak_limit_deg": null, "uv_tiling_ok": true, "uv_overlap_ok": true, "materials_max": 2,
+			"collision": "required",
+			"visual_checklist_add": ["Snaps cleanly to its neighbours: no gaps or z-fighting at the joins"]
+		},
+
+		"environment_prop": {
+			"extends": "default", "label": "Environment prop (rock, log, debris)",
+			"texel_density": 128, "tris_max": 2500, "size_m": [0.1, 30.0], "origin": "ground_center",
+			"lods_required_over_tris": 1200, "uv_tiling_ok": true, "uv_overlap_ok": true, "materials_max": 2
+		},
+		"tree": {
+			"extends": "environment_prop", "label": "Tree",
+			"tris_max": 8000, "size_m": [2.0, 60.0], "closed": false, "materials_max": 3,
+			"lods_required_over_tris": 0, "lod_levels_min": 3,
+			"no_visible_triangles": false, "peak_limit_deg": null, "sliver_tris_max": null, "hidden_tri_share_max": null,
+			"visual_checklist_add": [
+				"Crown silhouette holds at every LOD and from the far-view card",
+				"No brightness pop between LODs when walking toward it"
+			]
+		},
+		"foliage": {
+			"extends": "environment_prop", "label": "Grass / bush / ground plant",
+			"tris_max": 600, "size_m": [0.05, 4.0], "closed": false, "collision": "none",
+			"no_visible_triangles": false, "peak_limit_deg": null, "sliver_tris_max": null, "lods_required_over_tris": 300
+		},
+
+		"humanoid": {
+			"extends": "default", "label": "Humanoid (player, raider)",
+			"tris_max": 12000, "tris_min": 2500, "size_m": [1.5, 2.3], "origin": "ground_center",
+			"materials_max": 3, "texture_max": 1024, "rigged": true, "bones_max": 80,
+			"collision": "none", "peak_limit_deg": null, "lods_required_over_tris": 6000,
+			"no_visible_triangles": false,
+			"stress_set": "humanoid",
+			"visual_checklist_add": [
+				"Shoulders, elbows, knees, hips and wrists keep their volume through the full stress set",
+				"Combat clips read clearly from the third-person camera: wind-up, hit and recovery are distinct",
+				"Hands close around a weapon grip without the fingers passing through it"
+			]
+		},
+		"creature": {
+			"extends": "default", "label": "Creature / animal",
+			"tris_max": 8000, "tris_min": 400, "size_m": [0.1, 12.0], "origin": "ground_center",
+			"materials_max": 2, "texture_max": 1024, "rigged": true, "bones_max": 60,
+			"collision": "none", "peak_limit_deg": null, "lods_required_over_tris": 4000,
+			"no_visible_triangles": false,
+			"stress_set": "creature",
+			"visual_checklist_add": ["Reads as the right animal in silhouette alone", "Gait cycles loop with no hitch and no foot slide"]
+		},
+
+		"vehicle": {
+			"extends": "default", "label": "Vehicle",
+			"tris_max": 15000, "size_m": [1.0, 12.0], "origin": "ground_center", "materials_max": 4, "texture_max": 1024,
+			"peak_limit_deg": null, "lods_required_over_tris": 6000
+		}
+	}
+}

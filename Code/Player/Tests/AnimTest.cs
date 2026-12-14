@@ -30,8 +30,9 @@ public sealed class AnimTest : Component
 	const float BladeHeadClear = 0.04f, BladeNeckClear = 0.03f, BladeTorsoClear = 0.02f, BladePelvisClear = 0.02f;
 	const float ArmTorsoClear = 0.0f, ElbowMin = 35f, ElbowMax = 178f;
 	const float TorsoR = 0.12f, HeadR = 0.11f, NeckR = 0.06f, PelvisR = 0.15f, ArmR = 0.035f, HandR = 0.04f;
-	/// <summary>65°: a full swing thrown while looking 70° to the side (chest aim + strike twist).</summary>
-	const float ChestTwistMax = 65f, HeadTwistMax = 110f;
+	/// <summary>70°: a full swing thrown while looking 70° to the side peaks at 68° (40° chest aim, <c>AimBodyMaxYawDegrees</c>,
+	/// + the strike clip's 28° twist); the old 65° failed that designed pose on every run since the 2026-11-30 retime.</summary>
+	const float ChestTwistMax = 70f, HeadTwistMax = 110f;
 	/// <summary>Per-frame speed caps relative to the pawn (m/s, deg/s): faster than this reads as a snap.</summary>
 	/// The strike is 0.30 s (Mark 2026-11-01: half the time between attacks): a full-speed cut peaks around 19.5 m/s at
 	/// the fist and ~960°/s at the chest, athletic but human; the snaps this exists to catch measured 1750–2800°/s.
@@ -165,7 +166,9 @@ public sealed class AnimTest : Component
 		box.Scale = new Vector3( 2000f, 2000f, 20f );
 		box.Static = true;
 
-		_pawn = template.Clone( new global::Transform( ArenaOrigin + Vector3.Up * 14f ), name: "AnimTest_Pawn" );
+		// Feet 1 u over the floor top (+10): the motion-pinned body never falls, and the engine's ground probe
+		// (PlayerController.CategorizeGround) only reaches 2 u below the feet - at +4 u it never grounded.
+		_pawn = template.Clone( new global::Transform( ArenaOrigin + Vector3.Up * 11f ), name: "AnimTest_Pawn" );
 		_pawn.NetworkMode = NetworkMode.Never;
 		// PlayerSpawnSeparation culls local-only player pawns as ghosts; this one is local on purpose.
 		_pawn.Tags.Add( "test_pawn" );
@@ -301,6 +304,22 @@ public sealed class AnimTest : Component
 			await Scenario( label, async () => await Attack( type, hold: 0.25f ) );
 		}
 
+		// The stab (the Wrist Blade's jab; no cursor side picks it): its own draw and strike clip.
+		await Scenario( "the stab draws to the hip and plays the stab clip", async () =>
+		{
+			_anim.BeginMeleeSwingSnap( MeleeAttackTypes.Stab );
+			await Hold( 0.3f );
+			var drawPose = _body.GetInt( "sword_pose" );
+			if ( drawPose != PlayerAnimation.SwordPose.CockedStab )
+				_problems.Add( $"stab draw is sword_pose {drawPose}, want {PlayerAnimation.SwordPose.CockedStab}" );
+			_anim.ReleaseMeleeSwingSnap( MeleeAttackTypes.Stab, 0f );
+			await Hold( 0.1f );
+			var strike = _body.GetInt( "sword_attack" );
+			if ( strike != 3 )
+				_problems.Add( $"stab strike is sword_attack {strike}, want 3 (Sword_Attack_Stab)" );
+			await Hold( 1.2f );
+		} );
+
 		_combat.TestSetLiveSwingDir( SwingDirs.Right );
 		await Hold( 0.8f, sample: false );
 		// Follow-up click the moment the damage swoop ends: the next cocked pose cuts the strike's settle short.
@@ -315,6 +334,29 @@ public sealed class AnimTest : Component
 			_anim.BeginMeleeSwingSnap( MeleeAttackTypes.Left );
 			_anim.ReleaseMeleeSwingSnap( MeleeAttackTypes.Left, timings.WindupSeconds );
 			await Hold( 1.0f );
+		} );
+
+		// Mark 2026-12-01: after a swing the sword stays on guard in front (Sword_Combat_Ready) for the stance time, then
+		// drops back to the waist carry. The stance time is shortened for the case and put back.
+		await Scenario( "on guard after a strike, then the waist", async () =>
+		{
+			var stanceSeconds = _anim.CombatStanceSeconds;
+			_anim.CombatStanceSeconds = 1.0f;
+			_anim.BeginMeleeSwingSnap( MeleeAttackTypes.Right );
+			_anim.ReleaseMeleeSwingSnap( MeleeAttackTypes.Right, timings.WindupSeconds );
+			await Hold( timings.WindupSeconds + PlayerAnimation.StrikeClipLengthSeconds + 0.3f );
+			var guardPose = _body.GetInt( "sword_pose" );
+			if ( guardPose != PlayerAnimation.SwordPose.CombatReady || !_anim.IsCombatStanceShown )
+				_problems.Add( $"after a strike the carry is sword_pose {guardPose} (stance shown {_anim.IsCombatStanceShown}), want on guard {PlayerAnimation.SwordPose.CombatReady}" );
+			var guardHand = _pawn.WorldTransform.PointToLocal( Bone( "hold_R" ) );
+			await Hold( 1.2f );
+			var restPose = _body.GetInt( "sword_pose" );
+			if ( restPose != PlayerAnimation.SwordPose.Rest || _anim.IsCombatStanceShown )
+				_problems.Add( $"after the stance time the carry is sword_pose {restPose} (stance shown {_anim.IsCombatStanceShown}), want the waist rest {PlayerAnimation.SwordPose.Rest}" );
+			var dropped = (_pawn.WorldTransform.PointToLocal( Bone( "hold_R" ) ) - guardHand).Length;
+			if ( dropped < 4f )
+				_problems.Add( $"the sword hand moved only {dropped:0.0} u from on guard to the waist" );
+			_anim.CombatStanceSeconds = stanceSeconds;
 		} );
 
 		// Guards: left / right / overhead (Sword_Block_*), then the held guard moving L -> U -> R -> L (the graph's
@@ -400,6 +442,7 @@ public sealed class AnimTest : Component
 		_combat.TestSetLiveSwingDir( SwingDirs.Right );
 		await LookTo( 0f, 0f, 0.2f );
 		_controller.IsDucking = true;
+		_anim.EndCombatStance();   // the neutral reference is the waist carry
 		await Hold( 1.0f, sample: false );
 		CaptureRest();
 
@@ -435,6 +478,7 @@ public sealed class AnimTest : Component
 
 		_controller.IsDucking = false;
 		_combat.TestSetLiveSwingDir( SwingDirs.Right );
+		_anim.EndCombatStance();
 		await Hold( 1.0f, sample: false );
 		CaptureRest();
 

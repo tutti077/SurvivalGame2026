@@ -93,11 +93,13 @@ public sealed partial class Vehicle
 	public bool HasDriver => GetOccupantId( 0 ) != Guid.Empty;
 
 	/// <summary>HUD prompt for a viewer looking at the vehicle.</summary>
-	public string PromptTextFor( GameObject viewer )
+	public string PromptTextFor( GameObject viewer, bool lookingAtCrank = false )
 	{
 		var name = string.IsNullOrWhiteSpace( DisplayName ) ? "Vehicle" : DisplayName;
 		if ( IsBroken )
 			return $"{name} (wrecked)";
+		if ( NeedsCrank )
+			return lookingAtCrank && CanCrank( viewer ) ? $"Crank {name}" : $"{name}  (turn the crank at the stern to start)";
 		if ( IsFlipped )
 			return IsBike ? ( CanStow( viewer ) ? $"Stand {name} up  (R: fold up)" : $"Stand {name} up" ) : $"Flip {name}";
 		if ( IsFull )
@@ -110,13 +112,13 @@ public sealed partial class Vehicle
 
 	/// <summary>Can this viewer press E to get in right now?</summary>
 	public bool CanEnter( GameObject viewer )
-		=> !IsBroken && !IsFlipped && !IsFull && viewer is { IsValid: true }
+		=> !IsBroken && !IsFlipped && !IsFull && !IsUnderConstruction && !NeedsCrank && viewer is { IsValid: true }
 		   && viewer.Components.Get<PlayerMovement>() is { IsSeated: false };
 
 	/// <summary>Host: seat the pawn in the lowest free seat. Seat 0 also takes the vehicle's network ownership.</summary>
 	public bool HostTryEnter( GameObject pawn )
 	{
-		if ( !HasHostAuthority || IsPreviewGhost || IsBroken || IsFlipped )
+		if ( !HasHostAuthority || IsPreviewGhost || IsBroken || IsFlipped || IsUnderConstruction || NeedsCrank )
 			return false;
 		if ( pawn is null || !pawn.IsValid() )
 			return false;

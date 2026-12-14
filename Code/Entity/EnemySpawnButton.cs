@@ -25,7 +25,7 @@ public sealed class EnemySpawnButton : Component
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
-		if ( !Input.Pressed( "SpawnEnemy" ) )
+		if ( !GameInput.Pressed( "SpawnEnemy" ) )
 			return;
 
 		SpawnEnemy();

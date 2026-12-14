@@ -14,7 +14,9 @@ namespace Survival;
 /// crosshair is on them (one camera ray a frame, held <c>targetHoldSeconds</c> so a twitch off the body does not flicker)
 /// and for <c>combatVisibleSeconds</c> after targeting ends or after the last hit. A hostile that is suspicious shows an
 /// amber "?", an alerted one a red "!" for its first 3 s (<see cref="EnemyHealthBar.AlertMark"/>), on its own.</item>
-/// <item><b>Other players</b>: name within <c>playerNameMeters</c>; health only while targeted or just after.</item>
+/// <item><b>Other players</b>: name only, never health (Mark 2026-12-02: "Dont put their health on that bar, just name for
+/// now") - the <see cref="PlayerCharacter.DisplayName"/> (chosen name, else Steam name), within <c>playerNameMeters</c> while
+/// the view points within <c>playerNameConeDegrees</c> of the head, or while targeted.</item>
 /// <item>Bar colour by disposition (hostile / neutral / friendly). No numbers.</item>
 /// <item>Size from the camera distance (<see cref="NameplateTuning.ScaleAt"/>: 100 % to 3 m, 90 % at 10, 75 % at 20,
 /// 60 % at 30), opacity fading from 30 m to nothing at 40; fade in / out over <c>fadeSeconds</c>. Panel pixels are the
@@ -182,6 +184,8 @@ public sealed class OverheadNameplateHud
 			}
 		}
 
+		var forward = cam.WorldRotation.Forward;
+		var coneCos = MathF.Cos( MathF.Max( 0f, t.PlayerNameConeDegrees ) * (MathF.PI / 180f) );
 		foreach ( var pv in _players )
 		{
 			if ( pv is null || !pv.IsValid() || pv.CurrentHealth <= 0.001f )
@@ -189,17 +193,18 @@ public sealed class OverheadNameplateHud
 
 			var go = pv.GameObject;
 			var anchor = go.WorldPosition + Vector3.Up * PlayerHeadLiftUnits;
-			var meters = TerrainWorldUnits.EngineToMeters( (anchor - camPos).Length );
+			var toHead = anchor - camPos;
+			var meters = TerrainWorldUnits.EngineToMeters( toHead.Length );
 			var isTarget = ReferenceEquals( _targetKey, pv );
 			var plate = GetPlate( pv, t, isTarget, out _ );
 			if ( isTarget )
 				plate.LastTargetedAt = now;
 			var targetedRecently = now - plate.LastTargetedAt <= t.CombatVisibleSeconds;
-			var name = go.Network.Owner?.DisplayName ?? go.Name;
-			var max = pv.MaxHealth > 1e-3f ? pv.MaxHealth : 100f;
+			var lookedAt = meters <= t.PlayerNameMeters && toHead.Length > 1e-3f && Vector3.Dot( toHead.Normal, forward ) >= coneCos;
+			var name = go.Components.Get<PlayerCharacter>()?.DisplayName ?? go.Network.Owner?.DisplayName ?? go.Name;
 			UpdatePlate( plate, scene, cam, camPos, uiScale, t, now, anchor, go.Root, localPawn,
-				name, pv.CurrentHealth / max, ColorFor( t, NameplateDisposition.Friendly ),
-				meters <= t.PlayerNameMeters || targetedRecently, targetedRecently, 0 );
+				name, 1f, ColorFor( t, NameplateDisposition.Friendly ),
+				lookedAt || targetedRecently, false, 0 );
 		}
 	}
 

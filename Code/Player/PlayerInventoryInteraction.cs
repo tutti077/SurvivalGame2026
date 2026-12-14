@@ -279,7 +279,7 @@ public sealed partial class PlayerInventoryInteraction : Component
 		// While the game menu is open, Attack1 drag finish is owned by InventoryMenuInputOverlay
 		// (soft cursor). Finishing here with Mouse.Position cancels bag→hotbar drops.
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
-		if ( !menuOpen && _leftDragActive && Input.Released( "Attack1" ) )
+		if ( !menuOpen && _leftDragActive && GameInput.KeyReleased( GameInput.LeftMouse ) )
 			FinishActiveDrag( ResolveDropTargetSlot() );
 
 		if ( _held.IsEmpty )
@@ -410,11 +410,11 @@ public sealed partial class PlayerInventoryInteraction : Component
 		|| string.Equals( button, "mouse2", StringComparison.OrdinalIgnoreCase )
 		|| string.Equals( button, "Attack2", StringComparison.OrdinalIgnoreCase );
 
-	static bool WasPrimaryMousePressed() => Input.Pressed( "Attack1" );
+	static bool WasPrimaryMousePressed() => GameInput.KeyPressed( GameInput.LeftMouse );
 
-	static bool IsPrimaryMouseDown() => Input.Down( "Attack1" );
+	static bool IsPrimaryMouseDown() => GameInput.KeyDown( GameInput.LeftMouse );
 
-	static bool IsSecondaryMouseDown() => Input.Down( "Attack2" );
+	static bool IsSecondaryMouseDown() => GameInput.KeyDown( GameInput.RightMouse );
 
 	public InventorySlotPanel FindHotbarSlotAtScreenPosition( Vector2 screenPosition )
 	{
@@ -437,16 +437,7 @@ public sealed partial class PlayerInventoryInteraction : Component
 	/// Inventory modifier (quick-move / half-stack) is always physical Shift — never the rebindable
 	/// <c>Run</c> sprint action. Rebinding Shift for Grapple Retract must not break shift-click equip.
 	/// </summary>
-	static bool IsInventoryShiftModifierDown()
-	{
-		if ( Input.Keyboard.Down( "shift" ) )
-			return true;
-		if ( Input.Keyboard.Down( "leftshift" ) )
-			return true;
-		if ( Input.Keyboard.Down( "rightshift" ) )
-			return true;
-		return false;
-	}
+	static bool IsInventoryShiftModifierDown() => GameInput.KeyDown( "SHIFT" ) || GameInput.KeyDown( "RSHIFT" );
 
 	void ProcessSlotLeftPress( InventorySlotPanel slot )
 	{
@@ -625,10 +616,10 @@ public sealed partial class PlayerInventoryInteraction : Component
 		if ( WasPrimaryMousePressed() && slot is not null )
 			ProcessSlotLeftPress( slot );
 
-		if ( Input.Released( "Attack1" ) && _leftDragActive )
+		if ( GameInput.KeyReleased( GameInput.LeftMouse ) && _leftDragActive )
 			FinishActiveDrag( ResolveDropTargetSlot() ?? slot );
 
-		if ( Input.Released( "Attack2" ) && slot is not null )
+		if ( GameInput.KeyReleased( GameInput.RightMouse ) && slot is not null )
 			ProcessSlotRightClick( slot );
 	}
 

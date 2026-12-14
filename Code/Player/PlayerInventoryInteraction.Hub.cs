@@ -4,9 +4,10 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Hub access for the local pawn: walk into a <see cref="HubPortal"/> and the host moves you; look + E on a
-/// <see cref="HubKiosk"/> (bet NPC, stratagem cabinet) opens <see cref="HubMenuPanel"/>. Bets and stratagem scores are
-/// intents to the host, which validates them once against <see cref="HubStore"/>.
+/// Hub access for the local pawn: walk into an open <see cref="HubPortal"/> and the host moves you; look + E on a
+/// <see cref="HubKiosk"/> (bet NPC, stratagem cabinet) opens <see cref="HubMenuPanel"/>, on a ring gate's dial pedestal
+/// it asks the host to power the gate up. Bets and stratagem scores are intents to the host, which validates them once
+/// against <see cref="HubStore"/>.
 /// </summary>
 public sealed partial class PlayerInventoryInteraction
 {
@@ -51,16 +52,35 @@ public sealed partial class PlayerInventoryInteraction
 			return;
 		}
 
-		if ( now < _nextHubScanAt )
-			return;
-		_nextHubScanAt = now + 0.1;
+		// The scan (portals + kiosk focus) runs 10 times a second; the E press is read every frame against the cached focus,
+		// since a press is true for one frame only (a throttled read missed ~19 presses in 20 at 200 fps, 2026-11-30).
+		if ( now >= _nextHubScanAt )
+		{
+			_nextHubScanAt = now + 0.1;
+			ScanHubAccess( now, gameMenuOpen );
+		}
 
+		var focused = FocusedHubKiosk;
+		if ( focused is not { IsValid: true } || !(GameInput.Pressed( "Use" ) || GameInput.Pressed( "HandHarvest" )) )
+			return;
+
+		if ( focused.Kind == HubKioskKind.Commend )
+			OwnerCommendCameraman( focused );
+		else if ( focused.Kind == HubKioskKind.PortalDial )
+			OwnerDialPortal( focused );
+		else
+			SetHubMenuOpen( true );
+	}
+
+	/// <summary>Walk-in portals and which kiosk the view points at (a few times a second, the local pawn only).</summary>
+	void ScanHubAccess( double now, bool gameMenuOpen )
+	{
 		// Portals: a short static list, the local pawn only; the host re-checks the distance once.
 		if ( now >= _hubPortalCooldownUntil )
 		{
 			foreach ( var portal in HubPortal.All )
 			{
-				if ( portal is null || !portal.IsValid() || !portal.Contains( GameObject ) )
+				if ( portal is null || !portal.IsValid() || !portal.IsOpen || !portal.Contains( GameObject ) )
 					continue;
 
 				_hubPortalCooldownUntil = now + 2.0;
@@ -72,7 +92,7 @@ public sealed partial class PlayerInventoryInteraction
 			}
 		}
 
-		// Kiosks: only the hub has them, so the scan is a no-op everywhere else.
+		// Kiosks: the hub's, plus any ring gate's dial pedestal (a short static list either way).
 		HubKiosk focused = null;
 		if ( !gameMenuOpen && !IsTimeTrialMenuOpen && !IsArenaMenuOpen && !IsBuildHammerPreviewing() )
 		{
@@ -88,14 +108,6 @@ public sealed partial class PlayerInventoryInteraction
 			FocusedHubKiosk = focused;
 			FocusedHubKioskChanged?.Invoke();
 		}
-
-		if ( focused is null || !(Input.Pressed( "Use" ) || Input.Pressed( "HandHarvest" )) )
-			return;
-
-		if ( focused.Kind == HubKioskKind.Commend )
-			OwnerCommendCameraman( focused );
-		else
-			SetHubMenuOpen( true );
 	}
 
 	public void SetHubMenuOpen( bool open )
@@ -146,8 +158,8 @@ public sealed partial class PlayerInventoryInteraction
 			Mouse.Visibility = MouseVisibility.Auto;
 		InventoryScreenPointer.ClampMouseToView( GameObject );
 
-		if ( Input.Pressed( "Attack1" ) || Input.Down( "Attack1" ) )
-			Input.SetAction( "Attack1", false );
+		if ( GameInput.Pressed( "Attack1" ) || GameInput.Down( "Attack1" ) )
+			GameInput.Suppress( "Attack1" );
 	}
 
 	// ── Portals ─────────────────────────────────────────────────────────────────
@@ -170,9 +182,37 @@ public sealed partial class PlayerInventoryInteraction
 	void HostUsePortal( HubPortal portal )
 	{
 		// The client saw itself inside; allow a metre for the proxy lagging behind the owner.
-		if ( !portal.Contains( GameObject, padUnits: TerrainWorldUnits.MetersToEngine( 1f ) ) )
+		if ( !portal.IsOpen || !portal.Contains( GameObject, padUnits: TerrainWorldUnits.MetersToEngine( 1f ) ) )
 			return;
 		portal.HostTravel( GameObject );
+	}
+
+	void OwnerDialPortal( HubKiosk dial )
+	{
+		if ( dial.Portal is null )
+			return;
+		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+			RpcHostDialPortal( dial.GameObject.Id );
+		else
+			HostDialPortal( dial );
+	}
+
+	[Rpc.Host]
+	void RpcHostDialPortal( Guid dialId )
+	{
+		if ( !IsHubRpcFromOwner() )
+			return;
+		if ( Scene.Directory.FindByGuid( dialId )?.Components.Get<HubKiosk>() is { Kind: HubKioskKind.PortalDial } dial )
+			HostDialPortal( dial );
+	}
+
+	/// <summary>Host: power the dial's gate if the pawn is within the dial's reach (plus a metre of proxy lag).</summary>
+	void HostDialPortal( HubKiosk dial )
+	{
+		var reach = TerrainWorldUnits.MetersToEngine( dial.ReachMeters + 1f );
+		if ( dial.Portal is not { } portal || (dial.WorldPosition - WorldPosition).Length > reach + 72f )
+			return;
+		portal.HostDial();
 	}
 
 	// ── Records / tokens ────────────────────────────────────────────────────────

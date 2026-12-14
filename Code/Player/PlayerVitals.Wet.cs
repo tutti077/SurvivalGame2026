@@ -32,6 +32,8 @@ public sealed partial class PlayerVitals
 		if ( !IsBodyInWater() )
 			return;
 
+		HostRemoveStatusEffectsDousedByWater();
+
 		var dry = Math.Max( 1f, WetDrySeconds );
 		var target = Time.NowDouble + dry;
 		if ( GetStatusEffectExpiry( WetStatusId ) is { } current && target - current < WetRefreshSlackSeconds )

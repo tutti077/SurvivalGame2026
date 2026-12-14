@@ -25,6 +25,9 @@ a rope drum at the elbow end and a short barrel toward the hand. Faceted (flat s
 two faces are the same size.
 """
 import bpy, bmesh, math, os, struct, zlib
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -438,7 +441,7 @@ def main():
 	for obj, _ in objects:
 		obj.select_set(True)
 	bpy.context.view_layer.objects.active = objects[0][0]
-	bpy.ops.export_scene.fbx(filepath=os.path.join(MODEL_DIR, FBX + ".fbx"), use_selection=True,
+	blend_beside.export_fbx(filepath=os.path.join(MODEL_DIR, FBX + ".fbx"), use_selection=True,
 							 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 							 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 	for obj, mat in objects:

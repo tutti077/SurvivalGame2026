@@ -98,7 +98,7 @@ public sealed class VehicleHud
 		}
 
 		var label = string.IsNullOrWhiteSpace( vehicle.FuelLabel ) ? "Fuel" : vehicle.FuelLabel;
-		var fuel = vehicle.HasFuel ? $"{label} {vehicle.FuelUnits}" : $"NO {label.ToUpperInvariant()}";
+		var fuel = !vehicle.UsesFuel ? string.Empty : vehicle.HasFuel ? $"{label} {vehicle.FuelUnits}" : $"NO {label.ToUpperInvariant()}";
 		if ( fuel != _appliedFuel )
 		{
 			_appliedFuel = fuel;
@@ -107,7 +107,9 @@ public sealed class VehicleHud
 		}
 
 		var hint = movement.IsSeatedDriver
-			? ( vehicle.IsHover ? "W / S thrust · A / D turn (spin when stopped) · Space / Ctrl height · E exit" : "W / S drive · A / D steer · E exit" )
+			? ( !vehicle.IsHover ? "W / S drive · A / D steer · E exit"
+				: vehicle.UsesVerticalInput ? "W / S thrust · A / D turn (spin when stopped) · Space / Ctrl height · E exit"
+				: "W / S thrust · A / D turn (spin when stopped) · E let go" )
 			: "Passenger · E exit";
 		if ( hint != _appliedHint )
 		{

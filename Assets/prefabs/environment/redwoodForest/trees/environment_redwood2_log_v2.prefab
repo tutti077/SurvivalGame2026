@@ -71,6 +71,13 @@
         "MassOverride": 3000.0
       },
       {
+        "__type": "Survival.FallingCrush",
+        "__guid": "d650050f-06ac-4428-9796-619b21785571",
+        "__enabled": true,
+        "CrushDamage": 60,
+        "MinSpeedMeters": 3
+      },
+      {
         "__type": "Survival.DamageReceiver",
         "__guid": "253f9021-a698-47c9-8c65-e973a7acfe49",
         "__enabled": true,

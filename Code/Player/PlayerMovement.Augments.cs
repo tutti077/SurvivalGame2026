@@ -43,7 +43,7 @@ public sealed partial class PlayerMovement
 		var hasDoubleJump = augments.IsAbilityOn( AugmentAbility.DoubleJump );
 		TickDoubleJumpFlightState( hasDoubleJump );
 
-		var jumpPressed = !string.IsNullOrWhiteSpace( JumpInputAction ) && Input.Pressed( JumpInputAction );
+		var jumpPressed = !string.IsNullOrWhiteSpace( JumpInputAction ) && GameInput.Pressed( JumpInputAction );
 		if ( !jumpPressed )
 			return;
 
@@ -114,7 +114,7 @@ public sealed partial class PlayerMovement
 		if ( _controller is null || !_controller.IsValid() || !_controller.IsOnGround )
 			return false;
 
-		if ( IsHitReactionActive() || TrapLocked || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked )
+		if ( IsHitReactionActive() || IsSnared || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked )
 			return false;
 
 		var jumpSpeed = Math.Max( 1f, _controller.JumpSpeed ) * Math.Max( 1f, multiplier );
@@ -135,7 +135,7 @@ public sealed partial class PlayerMovement
 		if ( _controller is null || !_controller.IsValid() || !_controller.IsOnGround )
 			return false;
 
-		if ( IsHitReactionActive() || TrapLocked || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked )
+		if ( IsHitReactionActive() || IsSnared || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked )
 			return false;
 
 		if ( !WantsSprintStaminaSpend() )
@@ -174,7 +174,7 @@ public sealed partial class PlayerMovement
 			return;
 		}
 
-		if ( Time.NowDouble >= _slideUntil || !_controller.IsOnGround || TrapLocked || IsSeated || IsHitReactionActive() )
+		if ( Time.NowDouble >= _slideUntil || !_controller.IsOnGround || IsSnared || IsSeated || IsHitReactionActive() )
 		{
 			_slideActive = false;
 			if ( _slideRefundStamina > 0f )
@@ -192,7 +192,7 @@ public sealed partial class PlayerMovement
 		if ( augments is null || !augments.IsAbilityOn( AugmentAbility.GrappleDrive ) )
 			return 1f;
 
-		if ( string.IsNullOrWhiteSpace( SprintInputAction ) || !Input.Down( SprintInputAction ) )
+		if ( string.IsNullOrWhiteSpace( SprintInputAction ) || !GameInput.Down( SprintInputAction ) )
 			return 1f;
 
 		return augments.TryGetActiveDefinition( AugmentAbility.GrappleDrive, out var def )

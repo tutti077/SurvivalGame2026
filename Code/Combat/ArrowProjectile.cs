@@ -47,8 +47,8 @@ public sealed class ArrowProjectile : Component
 	Component _attackerCombat;
 	Vector3 _velocity;
 	float _damage;
-	float _burnDamage;
-	float _burnSeconds;
+	/// <summary>Status effect put on a player / creature this arrow hits (fire arrow: onFire), or empty.</summary>
+	string _statusEffectId = string.Empty;
 	float _age;
 	bool _spent;
 	bool _authority;
@@ -78,15 +78,13 @@ public sealed class ArrowProjectile : Component
 		bool hostAuthority,
 		string ammoResourceId,
 		float shaftLength,
-		float burnDamage = 0f,
-		float burnSeconds = 0f )
+		string statusEffectId = null )
 	{
 		_attackerRoot = attackerRoot;
 		_attackerCombat = attackerCombat;
 		_velocity = velocity;
 		_damage = Math.Max( 0f, damage );
-		_burnDamage = Math.Max( 0f, burnDamage );
-		_burnSeconds = Math.Max( 0f, burnSeconds );
+		_statusEffectId = statusEffectId?.Trim() ?? string.Empty;
 		_authority = hostAuthority;
 		_ammoResourceId = string.IsNullOrWhiteSpace( ammoResourceId )
 			? "arrow_wood"
@@ -139,8 +137,7 @@ public sealed class ArrowProjectile : Component
 		     && GameObject.Network is { Active: true } )
 		{
 			_hiddenForPrediction = true;
-			foreach ( var r in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
-				r.Enabled = false;
+			HideArrowVisual();
 			_trail.End( null );
 			return;
 		}
@@ -148,8 +145,7 @@ public sealed class ArrowProjectile : Component
 		if ( ImpactKind != ImpactNone )
 		{
 			// Landed (synced from the host): the star pops at the impact, hide the spent shaft here too.
-			if ( Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) is { Enabled: true } shaft )
-				shaft.Enabled = false;
+			HideArrowVisual();
 			_trail.End( ImpactPosition );
 			if ( ImpactKind == ImpactHitCreature && _trail.IsOwn )
 				ResolveShooterCombat()?.NotifyOwnArrowHit();
@@ -284,8 +280,7 @@ public sealed class ArrowProjectile : Component
 		_spent = true;
 		_spentAge = 0f;
 		WorldPosition = at;
-		foreach ( var r in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
-			r.Enabled = false;
+		HideArrowVisual();
 		if ( _trail is { IsValid: true } && !_trail.Ended )
 			_trail.End( at );
 	}
@@ -360,6 +355,9 @@ public sealed class ArrowProjectile : Component
 		go.WorldRotation = rotation;
 
 		AttachArrowVisual( go, ammoResourceId, shaftLength, thickness );
+		// A stuck fire arrow burns on a while, as long as the onFire it puts on a target, then goes out.
+		if ( AttachArrowFlames( go, ammoResourceId, shaftLength ) is { } flames )
+			flames.BurnSeconds = StatusEffectCatalog.TryGet( StatusEffectCatalog.OnFireId, out var onFire ) ? onFire.DefaultSeconds : 5f;
 
 		var drop = go.Components.Create<WorldDroppedResource>();
 		drop.Configure( ammoResourceId, 1 );
@@ -446,15 +444,15 @@ public sealed class ArrowProjectile : Component
 		               || CombatAuthority.ResolvePlayerVitalsForDamageReceiver( dmg ) is not null;
 		using ( PlaytestLog.Kind( "arrow" ) )
 			dmg.TakeDamage( _damage, _attackerCombat );
-		if ( creature && _burnDamage > 0f )
-			BurnEffect.HostApply( dmg, _burnDamage, _burnSeconds, _attackerCombat );
+		if ( creature && _statusEffectId.Length > 0 )
+			StatusEffects.HostApply( dmg.GameObject, _statusEffectId, _attackerCombat );
 		return creature;
 	}
 
 	/// <summary>
 	/// Host: a raised guard (sword or shield) stops an arrow coming from the front (Mark 2026-11-12). Same rules as a
 	/// melee block - front arc, guard activation time - judged from the direction the arrow flew in, but any guard
-	/// direction stops it; the blocker pays the light block row (<see cref="MeleeBlockStaggerCatalog"/>) instead of the
+	/// direction stops it; the blocker pays the light block row (<see cref="MeleeBlockOutcomeCatalog"/>) instead of the
 	/// arrow damage.
 	/// </summary>
 	bool TryHostBlockArrow( DamageReceiver dmg, Vector3 hitPosition )
@@ -491,8 +489,19 @@ public sealed class ArrowProjectile : Component
 		WorldPosition = at;
 		ImpactPosition = at;
 		ImpactKind = hitCreature ? ImpactHitCreature : ImpactMiss;
-		if ( Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) is { } shaft )
-			shaft.Enabled = false;
+		HideArrowVisual();
+	}
+
+	/// <summary>This peer stops drawing the arrow: the shaft and, on a fire arrow, its flames (the stuck pickup carries its own).</summary>
+	void HideArrowVisual()
+	{
+		foreach ( var r in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( r.Enabled )
+				r.Enabled = false;
+		}
+		foreach ( var f in Components.GetAll<FireFlames>( FindMode.EnabledInSelfAndDescendants ) )
+			f.Enabled = false;
 	}
 
 	void DestroySelf()
@@ -526,6 +535,7 @@ public sealed class ArrowProjectile : Component
 		var length = ShaftLengthMeters * unitsPerMeter;
 		var thickness = ShaftThicknessMeters * unitsPerMeter;
 		AttachArrowVisual( go, ammoResourceId, length, thickness );
+		AttachArrowFlames( go, ammoResourceId, length );
 
 		var proj = go.Components.Create<ArrowProjectile>();
 		proj._predicted = true;
@@ -562,11 +572,11 @@ public sealed class ArrowProjectile : Component
 		var length = ShaftLengthMeters * unitsPerMeter;
 		var thickness = ShaftThicknessMeters * unitsPerMeter;
 		AttachArrowVisual( go, ammoResourceId, length, thickness );
+		AttachArrowFlames( go, ammoResourceId, length );
 
 		var proj = go.Components.Create<ArrowProjectile>();
 		proj.ShooterId = attackerRoot.IsValid() ? attackerRoot.Id : Guid.Empty;
 		var isHost = !Networking.IsActive || Networking.IsHost;
-		AmmoCatalog.TryGetAmmoBurn( ammoResourceId, out var burnDamage, out var burnSeconds );
 		proj.Configure(
 			attackerRoot,
 			attackerCombat,
@@ -575,12 +585,44 @@ public sealed class ArrowProjectile : Component
 			hostAuthority: isHost,
 			ammoResourceId: ammoResourceId,
 			shaftLength: length,
-			burnDamage: burnDamage, burnSeconds: burnSeconds );
+			statusEffectId: AmmoCatalog.GetAmmoStatusEffect( ammoResourceId ) );
 		proj.Radius = Math.Max( 1.2f, thickness * 0.75f );
 
 		go.Enabled = true;
 		HostNetworkSpawn.TrySpawn( go );
 		return go;
+	}
+
+	/// <summary>
+	/// A burning arrow (its ammo puts <see cref="StatusEffectCatalog.OnFireId"/> on what it hits: the fire arrow) gets
+	/// <see cref="FireFlames"/> on its head, as an unscaled child of <paramref name="parent"/> (the shaft runs along the
+	/// parent's +X, centred). Flying, the tongues trail behind; nocked on the bow or stuck, they stand. Null for any other ammo.
+	/// </summary>
+	internal static FireFlames AttachArrowFlames( GameObject parent, string ammoResourceId, float lengthUnits )
+	{
+		if ( !string.Equals( AmmoCatalog.GetAmmoStatusEffect( ammoResourceId ), StatusEffectCatalog.OnFireId, StringComparison.OrdinalIgnoreCase ) )
+			return null;
+
+		var child = new GameObject( true, "arrow_flames" );
+		child.Parent = parent;
+		child.Tags.Add( "ignore" );
+		// the rag sits just behind the point (fire_arrow_v2: its middle 0.12 m behind the tip of a 0.83 m model)
+		child.LocalPosition = Vector3.Forward * (lengthUnits * 0.37f);
+		// created disabled: FireFlames builds its layers in OnEnabled, so the sizes go in first
+		var flames = child.Components.Create<FireFlames>( false );
+		flames.HeightMeters = 0.22f;
+		flames.BaseWidthMeters = 0.06f;
+		flames.CoreCount = 1;
+		flames.FlameCount = 4;
+		flames.LickCount = 3;
+		flames.EmberCount = 2;
+		flames.EmberRiseMeters = 0.4f;
+		flames.FlameSeconds = 0.35f;
+		flames.GlowStrength = 0.25f;
+		flames.Follow01 = 0.9f;
+		flames.WindLeanMeters = 0.04f;
+		flames.Enabled = true;
+		return flames;
 	}
 
 	/// <summary>

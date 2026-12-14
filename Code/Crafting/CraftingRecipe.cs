@@ -24,7 +24,6 @@ public sealed class CraftingRecipe
 	[JsonPropertyName( "icon" )]
 	public string Icon { get; set; } = string.Empty;
 
-	public string UnlockId { get; set; } = string.Empty;
 	public List<CraftingIngredient> Ingredients { get; set; } = new();
 
 	/// <summary>How many finished items one craft produces (inventory grant). Ingredient amounts are the cost for that craft.</summary>
@@ -47,12 +46,12 @@ public sealed class CraftingRecipe
 	[JsonPropertyName( "damage" )]
 	public float Damage { get; set; }
 
-	/// <summary>Fire arrows: total burn damage dealt over <see cref="BurnSeconds"/> after a creature hit (0 = none; <see cref="BurnEffect"/>).</summary>
-	[JsonPropertyName( "burnDamage" )]
-	public float BurnDamage { get; set; }
-
-	[JsonPropertyName( "burnSeconds" )]
-	public float BurnSeconds { get; set; } = 5f;
+	/// <summary>
+	/// Ammo: status effect id (<c>data/status_effects.json</c>) put on a player or creature it hits - fire arrows
+	/// carry <c>onFire</c>. Its damage and duration are the effect's own (<see cref="StatusEffects.HostApply"/>).
+	/// </summary>
+	[JsonPropertyName( "statusEffect" )]
+	public string StatusEffect { get; set; } = string.Empty;
 
 	/// <summary>
 	/// Crafting station required nearby (e.g. <c>campfire</c>). Empty = craft anywhere.
@@ -100,6 +99,4 @@ public sealed class CraftingRecipe
 
 	/// <summary>How many output items fit in one inventory stack after crafting.</summary>
 	public int ResolvedMaxStack => MaxStack > 0 ? MaxStack : 1;
-
-	public bool IsUnlockedByDefault => string.IsNullOrWhiteSpace( UnlockId );
 }

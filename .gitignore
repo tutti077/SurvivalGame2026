@@ -39,3 +39,12 @@ __pycache__/
 Research/
 bugReports/
 Blender/renders/
+
+# AFK work queue run state (.claude/skills/work-queue)
+.claude/queue/state.json
+.claude/queue/state.lock
+.claude/queue/done/
+
+# Tuning editor (Tools/tuning_editor): the reload stamp it bumps per save, and its temp write file
+Assets/data/tuning/
+*.tuning_tmp

@@ -3,6 +3,8 @@ Clover Hills forage generator — single forage / scatter plants (one plant per 
 
 Run headless from the repo root:
   "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python "Blender/scripts/create_cloverhills_forage.py"
+  ... -- only blueberry_bush1_v2,blueberry_bush2_v2     exports just those models (+ their prefabs); the texture, the
+                                                         other models and the grid .blend are left as they are
 
 Follows create_ground_plants.py (and reuses its mesh helpers — that script is imported, never edited):
 real-world metres, origin at the root on Z = 0, flat shading, single-sided cards drawn with backfaces,
@@ -16,7 +18,12 @@ What it builds (in-world size — oversized on purpose so they read at distance)
   daisy2                   one daisy plant with two heads at different heights             ~0.40 m
   daisy3                   one daisy, stem bent, head tipped                               ~0.38 m
   hobbits_leaf1 / 2        broad-leaved rosette herb (pipe-weed look) + one pale spike     ~0.45 m
-  blueberry_bush1 / 2      low woody shrub, folded alpha leaf cards, blue berry clusters   ~1.00 m x 1.13 m (waist high, Mark 2026-11-17)
+  blueberry_bush1_v2 / 2_v2  low woody shrub, folded alpha leaf cards                      ~1.00 m x 1.13 m (waist high, Mark 2026-11-17)
+                           The berries are NOT in the mesh (v2, Mark 2026-12-01: "put the blueberrys physically on the
+                           bush as large as they are in game"): the script writes the bush prefab with the inventory
+                           item's own model (models/food/blueberry, a 19 cm bunch of 7 cm berries) as children at the
+                           cluster points, under one "berries" object that ResourceItemDefinition switches off while
+                           the bush is picked (Fruit Object).
   mushroom_red1 / 2 / 3    single all-red field mushroom (cap + stem), caps of different size + tilt ~0.22-0.29 m
 
 Texture: ONE 256 x 256 sheet, materials/environment/shared/forage_palette.png (+ its cutout mask
@@ -37,11 +44,13 @@ Outputs
   Blender/blenderprojects/cloverhills_forage.blend   (all models on a grid)
 """
 
+import json
 import math
 import os
 import random
 import struct
 import sys
+import uuid
 import zlib
 
 import bpy
@@ -731,39 +740,9 @@ def leaf_card( m, base: Vector, direction: Vector, length: float, width: float, 
 	m.add_face( ( ib, ibr, itr, it ), "leaf", uvs=[ ( um, v0 ), ( u1, v0 ), ( u1, v1 ), ( um, v1 ) ] )
 
 
-def berry( m, c: Vector, r: float, swatch: str ) -> None:
-	"""Faceted berry: jittered 5-gon belt between two smaller rings, a dark crown at the blossom end (top)."""
-	m.new_part()
-	sides = 5
-	ph = m.rng.uniform( 0, math.tau )
-	belt = [ m.add_vert( c + Vector( ( math.cos( ph + i / sides * math.tau ) * r * m.rng.uniform( 0.92, 1.08 ),
-										 math.sin( ph + i / sides * math.tau ) * r * m.rng.uniform( 0.92, 1.08 ), 0 ) ) ) for i in range( sides ) ]
-	topr = [ m.add_vert( c + Vector( ( math.cos( ph + ( i + 0.5 ) / sides * math.tau ) * r * 0.55,
-										 math.sin( ph + ( i + 0.5 ) / sides * math.tau ) * r * 0.55, r * 0.72 ) ) ) for i in range( sides ) ]
-	crown = m.add_vert( c + Vector( ( 0, 0, r * 0.62 ) ) )
-	bot = m.add_vert( c + Vector( ( 0, 0, -r * 0.92 ) ) )
-	light = "berry_bloom" if swatch == "berry" else swatch
-	for i in range( sides ):
-		n = ( i + 1 ) % sides
-		m.add_face( ( belt[i], belt[n], topr[i] ), swatch )
-		m.add_face( ( topr[i], belt[n], topr[n] ), light )
-		m.add_face( ( topr[i], topr[n], crown ), "berry_dark" )
-		m.add_face( ( belt[n], belt[i], bot ), swatch if i % 2 else light )
-
-
-def berry_cluster( m, c: Vector, r: float, count: int ) -> None:
-	ripe = m.rng.random() > 0.2
-	for k in range( count ):
-		ang = k / count * math.tau + m.rng.uniform( -0.4, 0.4 )
-		off = Vector( ( math.cos( ang ), math.sin( ang ), -0.3 * ( k % 2 ) ) ) * r * ( 1.15 if k else 0.0 )
-		sw = "berry" if ripe or k % 3 else "berry_unripe"
-		if not ripe and k == 0:
-			sw = "berry_unripe"
-		berry( m, c + off, r * m.rng.uniform( 0.85, 1.1 ), sw )
-
-
 def blueberry_bush( m, stems: int, height: float, width: float, clusters: int ) -> None:
-	"""Vase of woody stems; each branch tip carries a fan of folded leaf cards; berry clusters on the outer shell."""
+	"""Vase of woody stems; each branch tip carries a fan of folded leaf cards. The berry cluster points on the outer
+	shell go to m.berry_points (builder metres): the prefab hangs the blueberry item model there."""
 	tips = []
 	wood_points = []
 	phase = m.rng.uniform( 0, math.tau )
@@ -813,6 +792,7 @@ def blueberry_bush( m, stems: int, height: float, width: float, clusters: int ) 
 
 	# Berry clusters: hang just outside the leaf mass so they read from every side.
 	centre = Vector( ( 0, 0, height * 0.5 ) )
+	m.berry_points = []
 	for k in range( clusters ):
 		ang = phase + ( k + 0.5 ) / clusters * math.tau + m.rng.uniform( -0.25, 0.25 )
 		z = height * m.rng.uniform( 0.38, 0.8 )
@@ -821,7 +801,7 @@ def blueberry_bush( m, stems: int, height: float, width: float, clusters: int ) 
 		# a short pedicel twig back toward the middle
 		inward = ( centre - c ).normalized()
 		tube( m, [ c + Vector( ( 0, 0, 0.015 ) ), c + inward * 0.07 + Vector( ( 0, 0, 0.04 ) ) ], [ 0.003, 0.004 ], "wood", sides=3 )
-		berry_cluster( m, c, 0.02, m.rng.choice( ( 3, 4, 5 ) ) )
+		m.berry_points.append( c )
 
 
 def build_blueberry_bush1( m ):
@@ -934,8 +914,8 @@ MODELS = [
 	( "daisy3", 422, build_daisy3, 2.5 ),
 	( "hobbits_leaf1", 431, build_hobbits_leaf1 ),
 	( "hobbits_leaf2", 432, build_hobbits_leaf2 ),
-	( "blueberry_bush1", 441, build_blueberry_bush1 ),
-	( "blueberry_bush2", 442, build_blueberry_bush2 ),
+	( "blueberry_bush1_v2", 441, build_blueberry_bush1 ),
+	( "blueberry_bush2_v2", 442, build_blueberry_bush2 ),
 	( "mushroom_red1", 451, build_mushroom_red1 ),
 	( "mushroom_red2", 452, build_mushroom_red2 ),
 	( "mushroom_red3", 453, build_mushroom_red3 ),
@@ -944,12 +924,103 @@ MODELS = [
 TARGET_HEIGHT = {
 	"daisy2": 0.40, "daisy3": 0.36,
 	"hobbits_leaf1": 0.45, "hobbits_leaf2": 0.43,
-	"blueberry_bush1": 1.00, "blueberry_bush2": 0.975,
+	"blueberry_bush1_v2": 1.00, "blueberry_bush2_v2": 0.975,
 	"mushroom_red1": 0.25, "mushroom_red2": 0.28, "mushroom_red3": 0.22,
 }
 
 # The bushes' widest footprint is pulled in to this (x / y only, after the height fit).
-TARGET_WIDTH = { "blueberry_bush1": 1.125, "blueberry_bush2": 1.125 }
+TARGET_WIDTH = { "blueberry_bush1_v2": 1.125, "blueberry_bush2_v2": 1.125 }
+
+# --- Blueberry bush prefab -------------------------------------------------------------------------
+
+PREFAB_REL_DIR = f"prefabs/environment/{BIOME}/groundFoliage"
+PREFAB_DIR = os.path.join( _REPO_ROOT, "Assets", *PREFAB_REL_DIR.split( "/" ) )
+BERRY_MODEL = "models/food/blueberry/blueberry.vmdl"     # the inventory item: a bunch 7.7 u wide, 7.1 u tall, origin under it
+BERRY_HALF_HEIGHT_UNITS = 3.5
+BERRY_SHELL = 0.85      # how far out on the leaf shell a bunch hangs (1 = on it)
+UNITS_PER_METER = 40.0
+
+
+def _guid( *parts ) -> str:
+	return str( uuid.uuid5( uuid.NAMESPACE_URL, "survivalgame/cloverhills_forage/" + "/".join( parts ) ) )
+
+
+def _renderer( guid: str, model: str ) -> dict:
+	return {
+		"__type": "Sandbox.ModelRenderer", "__guid": guid, "__enabled": True, "Flags": 0,
+		"BodyGroups": 18446744073709551615, "CreateAttachments": False, "LodOverride": None, "MaterialGroup": None,
+		"MaterialOverride": None, "Materials": None, "Model": model,
+		"OnComponentDestroy": None, "OnComponentDisabled": None, "OnComponentEnabled": None,
+		"OnComponentFixedUpdate": None, "OnComponentStart": None, "OnComponentUpdate": None,
+		"RenderOptions": { "GameLayer": True, "OverlayLayer": False, "BloomLayer": False, "AfterUILayer": False },
+		"RenderType": "Off",     # no shadow from a berry bunch
+		"Tint": "1,1,1,1",
+	}
+
+
+def _object( guid: str, name: str, position: str, rotation: str, components: list, children: list ) -> dict:
+	return {
+		"__guid": guid, "__version": 2, "Flags": 0, "Name": name, "Position": position, "Rotation": rotation,
+		"Scale": "1,1,1", "Tags": "", "Enabled": True, "NetworkMode": 1, "NetworkFlags": 0, "NetworkOrphaned": 0,
+		"NetworkTransmit": True, "OwnerTransfer": 1, "Components": components, "Children": children,
+	}
+
+
+def write_blueberry_prefab( name: str, points, seed: int ) -> str:
+	"""The harvest prefab of one blueberry bush: the bush model, and under "berries" one blueberry item model per cluster
+	point (model metres, Blender axes) at the item's own size. Blender X -> engine Y: engine ( x, y ) = ( -y, x )."""
+	rng = random.Random( seed * 7919 )
+	bunches = []
+	for i, p in enumerate( points ):
+		yaw = rng.uniform( 0, math.tau )
+		tilt = math.radians( rng.uniform( -28, 28 ) )
+		lean = rng.uniform( 0, math.tau )
+		q = Matrix.Rotation( tilt, 3, Vector( ( math.cos( lean ), math.sin( lean ), 0 ) ) ).to_quaternion() @ Matrix.Rotation( yaw, 3, "Z" ).to_quaternion()
+		# The builder's point sits inside the leaf cards (they reach ~0.24 m past the twigs): move it out along its own
+		# heading onto the leaf shell (an ellipsoid 0.5 m wide, 0.55 m tall round z 0.45), so the bunch shows from afar.
+		flat = Vector( ( p.x, p.y, 0 ) ).normalized()
+		p = flat * ( BERRY_SHELL * 0.5 * math.sqrt( max( 0.2, 1.0 - ( ( p.z - 0.45 ) / 0.55 ) ** 2 ) ) ) + Vector( ( 0, 0, p.z ) )
+		pos = f"{-p.y * UNITS_PER_METER:.2f},{p.x * UNITS_PER_METER:.2f},{p.z * UNITS_PER_METER - BERRY_HALF_HEIGHT_UNITS:.2f}"
+		rot = f"{q.x:.5f},{q.y:.5f},{q.z:.5f},{q.w:.5f}"
+		bunches.append( _object( _guid( name, "bunch", str( i ) ), f"blueberries{i + 1}", pos, rot,
+								 [ _renderer( _guid( name, "bunch", str( i ), "renderer" ), BERRY_MODEL ) ], [] ) )
+	berries_guid = _guid( name, "berries" )
+	renderer = _renderer( _guid( name, "renderer" ), f"{MODEL_REL_DIR}/{name}.vmdl" )
+	renderer["RenderType"] = "On"
+	harvest = {
+		"__type": "Survival.ResourceItemDefinition", "__guid": _guid( name, "harvest" ), "__enabled": True, "Flags": 0,
+		"AutoEnsureTraceCollider": True,
+		"BaseYieldPerTickHigh": 1, "BaseYieldPerTickLow": 1,
+		"HarvestYields": [
+			{ "AmountHigh": 4, "AmountLow": 2, "ChancePercent": 100, "ResourceId": "food_blueberry" },
+			{ "AmountHigh": 1, "AmountLow": 1, "ChancePercent": 30, "ResourceId": "seed_blueberry" },
+		],
+		"DisplayName": "Blueberry Bush", "FallbackColor": "0.3,0.35,0.7,1",
+		"FruitObject": { "_type": "gameobject", "go": berries_guid },
+		"HandHarvestRange": 80, "Harvestable": True, "HarvestTicksUntilGone": 3, "HideModelWhenDepleted": False,
+		"Icon": "ui/items/food_blueberry.png", "LogHarvest": False, "MaxStack": 20, "MinimumToolTier": 0,
+		"OnComponentDestroy": None, "OnComponentDisabled": None, "OnComponentEnabled": None,
+		"OnComponentFixedUpdate": None, "OnComponentStart": None, "OnComponentUpdate": None,
+		"ResourceId": "world_blueberrybush", "RegrowAfterDays": 1, "ToolTypeRequired": "Hand",
+	}
+	root = _object( _guid( name, "root" ), name, "0,0,0", "0,0,0,1", [ renderer, harvest ],
+					[ _object( berries_guid, "berries", "0,0,0", "0,0,0,1", [], bunches ) ] )
+	root["__properties"] = {
+		"NetworkInterpolation": True, "TimeScale": 1, "WantsSystemScene": True, "Metadata": {},
+		"NavMesh": {
+			"Enabled": False, "IncludeStaticBodies": True, "IncludeKeyframedBodies": True, "EditorAutoUpdate": False,
+			"AgentHeight": 64, "AgentRadius": 16, "AgentStepSize": 18, "AgentMaxSlope": 40,
+			"ExcludedBodies": "", "IncludedBodies": "", "DeferGeneration": False, "CustomBounds": False,
+		},
+	}
+	root["__variables"] = []
+	doc = { "RootObject": root, "ResourceVersion": 2, "ShowInMenu": False, "MenuPath": None, "MenuIcon": None,
+			"DontBreakAsTemplate": False, "__references": [], "__version": 2 }
+	os.makedirs( PREFAB_DIR, exist_ok=True )
+	path = os.path.join( PREFAB_DIR, f"{name}.prefab" )
+	with open( path, "w", newline="\n" ) as f:
+		json.dump( doc, f, indent=2 )
+	return path
 
 # --- Blender plumbing ----------------------------------------------------------------------------
 
@@ -1012,33 +1083,44 @@ VMAT_TEXT = """Layer0
 
 
 def main() -> None:
+	argv = sys.argv[sys.argv.index( "--" ) + 1:] if "--" in sys.argv else []
+	only = set( argv[argv.index( "only" ) + 1].split( "," ) ) if "only" in argv else None
 	gp._reset_scene()
 	os.makedirs( MAT_DIR, exist_ok=True )
 	os.makedirs( MODEL_DIR, exist_ok=True )
 
 	palette_path = os.path.join( MAT_DIR, PALETTE_PNG )
-	rgb, mask = build_texture()
-	write_png( palette_path, rgb )
-	write_png( os.path.join( MAT_DIR, MASK_PNG ), np.repeat( mask[..., None], 3, axis=2 ) )
-	with open( os.path.join( MAT_DIR, f"{MATERIAL_NAME}.vmat" ), "w", newline="\n" ) as f:
-		f.write( VMAT_TEXT.format( palette=f"{MAT_REL_DIR}/{PALETTE_PNG}", mask=f"{MAT_REL_DIR}/{MASK_PNG}" ) )
+	if only is None:
+		rgb, mask = build_texture()
+		write_png( palette_path, rgb )
+		write_png( os.path.join( MAT_DIR, MASK_PNG ), np.repeat( mask[..., None], 3, axis=2 ) )
+		with open( os.path.join( MAT_DIR, f"{MATERIAL_NAME}.vmat" ), "w", newline="\n" ) as f:
+			f.write( VMAT_TEXT.format( palette=f"{MAT_REL_DIR}/{PALETTE_PNG}", mask=f"{MAT_REL_DIR}/{MASK_PNG}" ) )
 	material = _get_material( palette_path )
 
 	columns = 5
 	objects = []
+	berry_points = {}
 	for index, ( name, seed, build, *scale ) in enumerate( MODELS ):
+		if only is not None and name not in only:
+			continue
 		m = ForageMesh( seed )
 		build( m )
+		points = list( getattr( m, "berry_points", [] ) )
 		if scale:
 			m.verts = [ v * scale[0] for v in m.verts ]
 		if name in TARGET_HEIGHT:
 			k = TARGET_HEIGHT[name] / max( v.z for v in m.verts )
 			m.verts = [ v * k for v in m.verts ]
+			points = [ v * k for v in points ]
 		if name in TARGET_WIDTH:
 			xs = [ v.x for v in m.verts ]
 			ys = [ v.y for v in m.verts ]
 			k = TARGET_WIDTH[name] / max( max( xs ) - min( xs ), max( ys ) - min( ys ) )
 			m.verts = [ Vector( ( v.x * k, v.y * k, v.z ) ) for v in m.verts ]
+			points = [ Vector( ( v.x * k, v.y * k, v.z ) ) for v in points ]
+		if points:
+			berry_points[name] = ( points, seed )
 		obj = to_object( name, m, material )
 		obj.location = ( ( index % columns ) * LAYOUT_SPACING, -( index // columns ) * LAYOUT_SPACING, 0.0 )
 		objects.append( obj )
@@ -1054,6 +1136,11 @@ def main() -> None:
 		path = os.path.join( MODEL_DIR, f"{obj.name}.vmdl" )
 		with open( path, "w", newline="\n" ) as f:
 			f.write( gp.VMDL_TEMPLATE.format( material=f"{MAT_REL_DIR}/{MATERIAL_NAME}.vmat", fbx=f"{MODEL_REL_DIR}/{obj.name}.fbx" ) )
+		if obj.name in berry_points:
+			print( f"[forage] prefab {write_blueberry_prefab( obj.name, *berry_points[obj.name] )} ({len( berry_points[obj.name][0] )} bunches)" )
+
+	if only is not None:
+		return      # a partial run leaves the grid .blend of all models alone
 
 	os.makedirs( os.path.dirname( BLEND_PATH ), exist_ok=True )
 	if os.path.exists( BLEND_PATH ):

@@ -69,6 +69,27 @@ public static class EquipmentCatalog
 		EnsureRequiredProfiles();
 	}
 
+	/// <summary>True when a profile marks this held model's cutting edge as the side opposite the one its mesh suggests
+	/// (<c>heldEdgeFlip</c>). Asked once per model by <see cref="HeldModelFit.FromModel"/>.</summary>
+	public static bool HeldEdgeFlipped( string modelPath )
+	{
+		if ( string.IsNullOrWhiteSpace( modelPath ) )
+			return false;
+		EnsureLoaded();
+		// Read from the profiles themselves, not a second cache: a set filled only on load stayed empty after a hotload
+		// added it (the JSON hash had not changed), and the bone sword was held by its back (2026-12-09).
+		modelPath = modelPath.Trim();
+		for ( var i = 0; i < Profiles.Count; i++ )
+		{
+			var entry = Profiles[i];
+			if ( entry is not null && entry.HeldEdgeFlip && !string.IsNullOrWhiteSpace( entry.HeldModel )
+			     && string.Equals( entry.HeldModel.Trim(), modelPath, StringComparison.OrdinalIgnoreCase ) )
+				return true;
+		}
+
+		return false;
+	}
+
 	public static bool TryGet( string resourceId, out EquipmentProfileData profile )
 	{
 		EnsureLoaded();
@@ -76,7 +97,7 @@ public static class EquipmentCatalog
 		if ( string.IsNullOrWhiteSpace( resourceId ) )
 			return false;
 
-		resourceId = ResourceCatalog.NormalizeResourceId( resourceId );
+		resourceId = ResourceCatalog.BaseId( resourceId );
 		return ByResourceId.TryGetValue( resourceId, out profile );
 	}
 
@@ -191,7 +212,7 @@ public static class EquipmentCatalog
 	public static bool IsHotbarMainHandItem( EquipmentProfileData profile ) =>
 		profile is not null && IsSlotAllowed( profile, EquipmentSlot.MainHand );
 
-	/// <summary>Shields: hotbar items that mirror into OffHand (allowed there, not in the main hand).</summary>
+	/// <summary>Hotbar items that mirror into OffHand (allowed there, not in the main hand). No item uses this since the shields were removed (2026-12-06).</summary>
 	public static bool IsHotbarOffHandItem( EquipmentProfileData profile ) =>
 		profile is not null && IsSlotAllowed( profile, EquipmentSlot.OffHand ) && !IsSlotAllowed( profile, EquipmentSlot.MainHand );
 
@@ -199,7 +220,7 @@ public static class EquipmentCatalog
 	public static bool IsHotbarHandItem( EquipmentProfileData profile ) =>
 		IsHotbarMainHandItem( profile ) || IsHotbarOffHandItem( profile );
 
-	/// <summary>True when the resource is a hotbar offhand item (shield); false for empty / unknown ids.</summary>
+	/// <summary>True when the resource is a hotbar offhand item; false for empty / unknown ids.</summary>
 	public static bool IsHotbarOffHandResource( string resourceId ) =>
 		TryGet( resourceId, out var profile ) && IsHotbarOffHandItem( profile );
 
@@ -297,11 +318,10 @@ public static class EquipmentCatalog
 			var entry = Profiles[i];
 			if ( entry is null || string.IsNullOrWhiteSpace( entry.ResourceId ) )
 				continue;
-
 			entry.ResourceId = ResourceCatalog.NormalizeResourceId( entry.ResourceId );
 			ByResourceId[entry.ResourceId] = entry;
 
-			// Hand items (MainHand tools, OffHand shields) must stay selectable from the hotbar even if JSON omitted the flag.
+			// Hand items (MainHand tools, OffHand items) must stay selectable from the hotbar even if JSON omitted the flag.
 			if ( IsSlotAllowed( entry, EquipmentSlot.MainHand ) || IsSlotAllowed( entry, EquipmentSlot.OffHand ) )
 				entry.HotbarEquipable = true;
 			else if ( GetPrimarySlot( entry ) == EquipmentSlot.Grapple

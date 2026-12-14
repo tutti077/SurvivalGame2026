@@ -2,7 +2,8 @@
 
 Produces (all under Assets/models/player/):
   human_male_sword.vmdl                 clone of citizen_human_male.vmdl + a "99_Sword" animation folder
-                                        (our clips in Assets/models/player/animations/) and our graph
+                                        (our clips in Assets/models/player/animations/) and our graph; since engine
+                                        26.12.01 (that vmdl is gone) the existing clone is kept and only the folder rebuilt
   animgraphs/human_sword.vanmgrph       clone of human.vanmgrph: holdtypes subgraph path patched,
                                         parameters added: sword_pose, sword_attack, sword_guard_dir (int),
                                         b_sword_interrupt, b_sword_guard (bool), sword_wind (float 0-1)
@@ -36,13 +37,19 @@ POSE_CLIPS = [
     ("Sword_Cocked_R", "human@sword_cocked_r.fbx"),
     ("Sword_Cocked_Over", "human@sword_cocked_over.fbx"),
     ("Sword_Swap_Mid", "human@sword_swap_mid.fbx"),   # a held heavy morphed across the face passes through this
+    # The stab's hip-chamber draw (the Wrist Blade's jab since the cursor's down side was removed 2026-12-02; create_sword_anims.py) - in the slot the Q
+    # special's draw had, so the sword_pose numbers after it never moved.
+    ("Sword_Cocked_Stab", "human@sword_cocked_stab.fbx"),
+    # On guard (Mark 2026-12-01): the carry for PlayerAnimation.CombatStanceSeconds after a swing, a hit or a guard; the
+    # strike clips settle into it (appended: SwordPose.CombatReady).
+    ("Sword_Combat_Ready", "human@sword_combat_ready.fbx"),
 ]
 # Wind-up clips (Mark 2026-11-05, Last Oasis reference): the drawn motion waist -> wind -> cocked. Their playhead is not
 # time: a cycle-control node drives it from sword_wind, which PlayerAnimation sets to the windup's progress every frame,
 # so the sword keeps moving through the whole windup and reaches the cocked frame as the strike fires, whatever the
 # windup's length (Mark 2026-11-16: "the windup should be moving through the whole thing, right now its just snapping
 # to poses mostly").
-WIND_UP_CLIPS = {"Sword_Cocked_R", "Sword_Cocked_L", "Sword_Cocked_Over"}
+WIND_UP_CLIPS = {"Sword_Cocked_R", "Sword_Cocked_L", "Sword_Cocked_Over", "Sword_Cocked_Stab"}
 # Guard poses: NOT in the sword_pose selector — a bool selector on b_sword_guard wraps that selector, so the guard
 # shows in GUARD_BLEND_SECONDS while rest / cock / swap blends keep POSE_BLEND_SECONDS. One pose per guard direction in
 # sword_guard_dir order = SwingDirs (Left 0, Right 1, Up 2); moving the held guard cross-fades in GUARD_DIR_BLEND_SECONDS
@@ -52,13 +59,21 @@ BLOCK_CLIPS = [
     ("Sword_Block_R", "human@sword_block_r.fbx"),     # blade standing up on the right
     ("Sword_Block_Up", "human@sword_block_up.fbx"),   # blade level in front of the head
 ]
-# Plain looping sequences outside the graph, played by PlayerAnimation with UseAnimGraph off (like the dodge roll).
+# Plain looping sequences outside the graph, played by PlayerAnimation with UseAnimGraph off.
 SEQUENCE_CLIPS = [("Wingsuit_Glide", "human@wingsuit_glide.fbx")]   # PlayerAnimation.Wingsuit.cs
+# One-shot sequences outside the graph (not looping, no fade: the clip starts on its first frame), authored by
+# Blender/scripts/create_dodge_leap_anims.py.
+ONE_SHOT_CLIPS = [
+    # Acrobatic Shot augment: the backflip with the loose, then the hero landing (PlayerAnimation.AcrobaticShot.cs).
+    ("Acrobatic_Shot_Air", "human@acrobatic_shot_air.fbx"),
+    ("Acrobatic_Shot_Land", "human@acrobatic_shot_land.fbx"),
+]
 # Strike clips in sword_attack order (PlayerAnimation.SwordAttack must match).
 ATTACK_CLIPS = [
     ("Sword_Attack_R", "human@sword_attack_r.fbx"),
     ("Sword_Attack_L", "human@sword_attack_l.fbx"),
     ("Sword_Attack_Over", "human@sword_attack_over.fbx"),
+    ("Sword_Attack_Stab", "human@sword_attack_stab.fbx"),   # the stab (Mark 2026-12-02)
 ]
 
 # Fixed ids (must stay stable: the C# side sets the parameters by NAME, ids only link graph files).
@@ -68,6 +83,7 @@ PARAM_SWORD_INTERRUPT_ID = 1860011003
 PARAM_SWORD_GUARD_ID = 1860011004
 PARAM_SWORD_GUARD_DIR_ID = 1860011005
 PARAM_SWORD_WIND_ID = 1860011006
+PARAM_B_ATTACK_ID = 1553483055   # the stock b_attack parameter (Idle -> Attack)
 IDLE_STATE_ID = 1228346111    # "Fists attack SM" Idle state (the attack state returns here)
 POSE_NODE_ID = 257497782      # existing "Melee_Weapons_2H_Pose_Standing_01" sequence node -> guard selector
 INNER_POSE_ID = 1860012300    # the sword_pose selector under it
@@ -78,7 +94,11 @@ DUCK_NODE_ID = 1420086429     # "Duck" blend: Standing / Crouching / CrouchingLo
 STANDING_POSE_ID = 382273333  # its Standing input (the long-idle state machine over the stance selector)
 CROUCH_POSE_ID = 439512559    # stock "Melee_Weapons_2H_Pose_Crouching_01" input (kept: hips and legs)
 CROUCH_MASK_ID = NEW_NODE_BASE + 200   # new mask: stock crouch + upper body from the stance chain
-ATTACK_EXIT_BLEND_SECONDS = 0.08       # attack -> idle blend (stock 0.3 s is the whole length of a 0.30 s strike)
+ATTACK_EXIT_BLEND_SECONDS = 0.08       # attack -> idle blend (stock 0.3 s is longer than the 0.20 s strike swoop)
+# idle -> attack on b_attack. A tapped light fires ~85 % drawn (PlayerAnimation.WindDraw01) while every strike clip starts
+# on the cocked frame, 10-20 u further back: the stock 0.04 s cut snapped the weapon there in a frame (~40 m/s, measured
+# 2026-11-30 - Mark: "weird bumps"). 0.1 s carries the gap at about the draw's own creep while the strike lifts off.
+ATTACK_ENTRY_BLEND_SECONDS = 0.1
 # sword_pose cross-fade (rest <-> cocked, a heavy morph between cocked sides, through Sword_Swap_Mid across the face), at
 # a steady rate. The aim side no longer moves the rest carry (Mark 2026-11-17), so no stance swaps run through it.
 POSE_BLEND_SECONDS = 0.125
@@ -545,6 +565,12 @@ def make_holdtype_melee():
         sys.exit("attack state: almost-finished exit transition not found")
     out = out[:m.start()] + m.group(1) + f"{ATTACK_EXIT_BLEND_SECONDS}\n" + out[m.end():]
 
+    # 2b'. Entry into the attack state on b_attack: the stock 0.04 s cut (see ATTACK_ENTRY_BLEND_SECONDS).
+    m = re.search(r'(m_id = %d\n(?:[^\n]*\n){1,12}?\t+m_blendDuration = )0\.04\n' % PARAM_B_ATTACK_ID, out)
+    if m is None:
+        sys.exit("idle state: b_attack entry transition not found")
+    out = out[:m.start()] + m.group(1) + f"{ATTACK_ENTRY_BLEND_SECONDS}\n" + out[m.end():]
+
     # 2c. Early exits: b_sword_interrupt (a new swing is cocked) and b_sword_guard (the guard is up) leave the
     #     attack state at once, so the follow-up's cocked pose / the block pose replaces a strike's settle frames.
     a = out.find('m_name = "Attack"')
@@ -585,14 +611,10 @@ def make_holdtype_melee():
 
 
 def make_model():
-    src = read(f"{ENGINE}/citizen_human_male.vmdl")
-    out = replace_once(src,
-                       'anim_graph_name = "models/citizen_human/animgraphs/human.vanmgrph"',
-                       'anim_graph_name = "models/player/animgraphs/human_sword.vanmgrph"',
-                       "vmdl anim graph")
     files = "".join(anim_file(name, fbx, name not in WIND_UP_CLIPS, 0.15, 0.15) for name, fbx in POSE_CLIPS + BLOCK_CLIPS)
     files += "".join(anim_file(name, fbx, False, 0.0, 0.2) for name, fbx in ATTACK_CLIPS)
     files += "".join(anim_file(name, fbx, True, 0.2, 0.2) for name, fbx in SEQUENCE_CLIPS)
+    files += "".join(anim_file(name, fbx, False, 0.0, 0.0) for name, fbx in ONE_SHOT_CLIPS)
     folder = f"""\t\t\t\t\t{{
 \t\t\t\t\t\t_class = "Folder"
 \t\t\t\t\t\tname = "99_Sword"
@@ -602,13 +624,31 @@ def make_model():
 {files}\t\t\t\t\t\t]
 \t\t\t\t\t}},
 """
+    out_path = f"{OUT_MODEL_DIR}/human_male_sword.vmdl"
+    engine_model = f"{ENGINE}/citizen_human_male.vmdl"
+    if not os.path.exists(engine_model):
+        # Engine 26.12.01 folded citizen_human_male.vmdl into human.vmdl: the pawn's model stays the clone we have, and
+        # only its 99_Sword clip folder is rebuilt (the clips and their settings are all this script owns in it).
+        out = read(out_path)
+        head = '\t\t\t\t\t{\n\t\t\t\t\t\t_class = "Folder"\n\t\t\t\t\t\tname = "99_Sword"\n'
+        start = out.find(head)
+        end = out.find('\n\t\t\t\t\t},\n', start)
+        if start < 0 or end < 0:
+            sys.exit("human_male_sword.vmdl: the 99_Sword folder was not found and the engine's citizen_human_male.vmdl is gone")
+        write(out_path, out[:start] + folder + out[end + len('\n\t\t\t\t\t},\n'):])
+        return
+
+    out = replace_once(read(engine_model),
+                       'anim_graph_name = "models/citizen_human/animgraphs/human.vanmgrph"',
+                       'anim_graph_name = "models/player/animgraphs/human_sword.vanmgrph"',
+                       "vmdl anim graph")
     marker = '\t\t\t\t\t{\n\t\t\t\t\t\t_class = "Prefab"\n\t\t\t\t\t\ttarget_file = "models/citizen_human/prefabs/human_animationlist.vmdl_prefab"\n\t\t\t\t\t},\n'
     out = replace_once(out, marker, marker + folder, "vmdl animation list prefab")
-    write(f"{OUT_MODEL_DIR}/human_male_sword.vmdl", out)
+    write(out_path, out)
 
 
 if __name__ == "__main__":
-    for _, fbx in POSE_CLIPS + ATTACK_CLIPS + BLOCK_CLIPS:
+    for _, fbx in POSE_CLIPS + ATTACK_CLIPS + BLOCK_CLIPS + SEQUENCE_CLIPS + ONE_SHOT_CLIPS:
         p = os.path.join(OUT_MODEL_DIR, "animations", fbx)
         if not os.path.exists(p):
             print("WARNING missing clip:", fbx)

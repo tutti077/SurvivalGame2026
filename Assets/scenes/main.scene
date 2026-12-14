@@ -160,7 +160,7 @@
           "AnimationSpeed": 1,
           "AnimationTimeOffset": 0,
           "BakeLightIndex": -1,
-          "ContactShadows": true,
+          "ContactShadows": false,
           "Contribution": "Diffuse, Specular, Transmissive",
           "FogMode": "Disabled",
           "FogStrength": 0,

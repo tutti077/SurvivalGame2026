@@ -7,19 +7,19 @@ using Sandbox.UI;
 namespace Survival;
 
 /// <summary>
-/// Buff / debuff strip above the health and stamina bars: one icon per active
-/// <see cref="StatusEffectView"/> with its mm:ss timer. While any menu is open, the soft cursor
-/// resting on an icon pops a tooltip naming the effect and what it is doing to you
-/// ("POISONED · 4s — -5 HP/s"). The strip keeps a fixed height whether or not anything is active,
-/// so the bars below never move.
+/// Buff / debuff squares in the top-left corner of the screen (Mark 2026-11-30): one square per active
+/// <see cref="StatusEffectView"/> naming the effect, its icon, and the seconds it has left. Debuffs are framed
+/// red, buffs green (theme negative / positive). The row stands down while a menu is open - the menu's left
+/// column fills that corner.
 /// </summary>
 public sealed class StatusEffectsHud
 {
-	public const float IconSize = 36f;
-	public const float IconGap = 6f;
-	/// <summary>Space between the strip and the bars — part of the strip's reserved height.</summary>
-	public const float RowBottomGap = 8f;
-	const float TooltipMaxWidth = 300f;
+	public const float SquareSize = 68f;
+	public const float SquareGap = 8f;
+	const float ScreenInset = 16f;
+	const float NameFontSize = 13f;
+	const float TimerFontSize = 16f;
+	const float IconSize = 30f;
 
 	sealed class Slot
 	{
@@ -33,50 +33,33 @@ public sealed class StatusEffectsHud
 	readonly List<Slot> _slots = new();
 
 	Panel _row;
-	Panel _tooltip;
 	string _builtKey = string.Empty;
-	string _tooltipKey;
-	bool _tooltipVisible;
+	bool _rowShown = true;
 
 	public StatusEffectsHud( PlayerVitals vitals )
 	{
 		_vitals = vitals;
 	}
 
-	public void Build( Panel parent )
+	/// <summary>Builds the row as an absolutely placed child of the HUD root.</summary>
+	public void Build( Panel root, int zIndex )
 	{
 		if ( _row is not null )
 			return;
 
 		StatusEffectCatalog.EnsureLoaded();
 
-		_row = new Panel { Parent = parent };
-		_row.Style.Set( "position", "relative" );
+		_row = new Panel { Parent = root };
+		_row.Style.Set( "position", "absolute" );
+		_row.Style.Set( "left", $"{ScreenInset}px" );
+		_row.Style.Set( "top", $"{ScreenInset}px" );
 		_row.Style.Set( "flex-direction", "row" );
-		_row.Style.Set( "align-items", "flex-end" );
-		_row.Style.Set( "gap", $"{IconGap}px" );
-		_row.Style.Height = Length.Pixels( IconSize );
-		_row.Style.MinHeight = Length.Pixels( IconSize );
-		_row.Style.MaxHeight = Length.Pixels( IconSize );
-		_row.Style.MarginBottom = Length.Pixels( RowBottomGap );
-		_row.Style.Set( "flex-shrink", "0" );
+		_row.Style.Set( "flex-wrap", "wrap" );
+		_row.Style.Set( "gap", $"{SquareGap}px" );
+		// Room for a handful of squares before wrapping; it never reaches the minimap in the other corner.
+		_row.Style.Set( "max-width", $"{(SquareSize + SquareGap) * 8f}px" );
 		_row.Style.Set( "pointer-events", "none" );
-
-		_tooltip = new Panel { Parent = _row };
-		_tooltip.Style.Set( "position", "absolute" );
-		_tooltip.Style.Set( "left", "0" );
-		_tooltip.Style.Set( "bottom", $"{IconSize + 8f}px" );
-		_tooltip.Style.Set( "flex-direction", "column" );
-		_tooltip.Style.Set( "gap", "4px" );
-		_tooltip.Style.Set( "padding-left", "12px" );
-		_tooltip.Style.Set( "padding-right", "12px" );
-		_tooltip.Style.Set( "padding-top", "9px" );
-		_tooltip.Style.Set( "padding-bottom", "9px" );
-		_tooltip.Style.Set( "max-width", $"{TooltipMaxWidth}px" );
-		UiStyle.Surface( _tooltip, UiSurface.Tooltip );
-		_tooltip.Style.Set( "pointer-events", "none" );
-		_tooltip.Style.Set( "z-index", "10" );
-		_tooltip.Style.Set( "display", "none" );
+		_row.Style.Set( "z-index", zIndex.ToString() );
 
 		if ( _vitals is not null )
 			_vitals.StatusEffectsChanged += OnEffectsChanged;
@@ -91,20 +74,28 @@ public sealed class StatusEffectsHud
 
 		_row?.Delete();
 		_row = null;
-		_tooltip = null;
 		_slots.Clear();
 	}
 
 	void OnEffectsChanged() => RebuildSlots();
 
-	/// <summary>Per frame: timers, plus the hover tooltip while a menu is open.</summary>
+	/// <summary>Per frame: the seconds on each square (text written only when it changes).</summary>
 	public void Tick( bool menuOpen )
 	{
 		if ( _row is null || !_row.IsValid() || _vitals is null )
 			return;
 
-		// Reading the mirror parses any host change first, so a rebuild (via StatusEffectsChanged)
-		// lands here rather than mid-loop.
+		var show = !menuOpen;
+		if ( show != _rowShown )
+		{
+			_rowShown = show;
+			_row.Style.Set( "display", show ? "flex" : "none" );
+		}
+
+		if ( !show )
+			return;
+
+		// Reading the mirror parses any host change first, so a rebuild (via StatusEffectsChanged) lands here rather than mid-loop.
 		_ = _vitals.ActiveStatusEffects;
 
 		for ( var i = 0; i < _slots.Count; i++ )
@@ -117,8 +108,6 @@ public sealed class StatusEffectsHud
 			slot.AppliedTimer = text;
 			slot.Timer.Text = text;
 		}
-
-		TickTooltip( menuOpen );
 	}
 
 	string CurrentKey()
@@ -151,167 +140,65 @@ public sealed class StatusEffectsHud
 		for ( var i = 0; i < _slots.Count; i++ )
 			_slots[i].Root?.Delete();
 		_slots.Clear();
-		HideTooltip();
 
 		var effects = _vitals.ActiveStatusEffects;
 		for ( var i = 0; i < effects.Count; i++ )
 		{
-			if ( !StatusEffectCatalog.TryGet( effects[i].Id, out var effect ) )
-				continue;
-
-			var root = new Panel { Parent = _row };
-			root.Style.Width = Length.Pixels( IconSize );
-			root.Style.Height = Length.Pixels( IconSize );
-			UiStyle.Slot( root );
-			// The effect's own tint shows through the slot; buff / debuff framing comes from the theme.
-			root.Style.BackgroundColor = StatusEffectCatalog.ResolveFallbackColor( effect ).WithAlpha( 0.55f );
-			root.Style.Set( "border-color", UiStyle.Css( UiStyle.StatusColor( effect.IsBuff ) ) );
-			root.Style.Set( "flex-shrink", "0" );
-			root.Style.Set( "pointer-events", "none" );
-
-			var icon = new Panel { Parent = root };
-			icon.Style.Set( "position", "absolute" );
-			icon.Style.Set( "left", "3px" );
-			icon.Style.Set( "top", "1px" );
-			icon.Style.Set( "right", "3px" );
-			icon.Style.Set( "bottom", "11px" );
-			icon.Style.Set( "background-size", "contain" );
-			icon.Style.Set( "background-repeat", "no-repeat" );
-			icon.Style.Set( "background-position", "center" );
-			icon.Style.Set( "pointer-events", "none" );
-			MenuUiTextures.ApplyBackground( icon, effect.Icon );
-
-			var timer = new Label { Parent = root, Text = "" };
-			timer.Style.Set( "position", "absolute" );
-			timer.Style.Set( "left", "0" );
-			timer.Style.Set( "right", "0" );
-			timer.Style.Set( "bottom", "0" );
-			timer.Style.Set( "align-items", "center" );
-			timer.Style.Set( "justify-content", "center" );
-			UiStyle.Text( timer, UiText.Hud, 10f );
-			timer.Style.Set( "pointer-events", "none" );
-
-			_slots.Add( new Slot { Id = effect.Id, Root = root, Timer = timer } );
+			if ( StatusEffectCatalog.TryGet( effects[i].Id, out var effect ) )
+				_slots.Add( BuildSquare( effect ) );
 		}
-
 	}
 
-	void TickTooltip( bool menuOpen )
+	Slot BuildSquare( StatusEffectData effect )
 	{
-		if ( !menuOpen || _slots.Count == 0 )
-		{
-			HideTooltip();
-			return;
-		}
+		var root = new Panel { Parent = _row };
+		root.Style.Width = Length.Pixels( SquareSize );
+		root.Style.Height = Length.Pixels( SquareSize );
+		UiStyle.Slot( root );
+		// The effect's own tint shows through the slot; the frame says buff (green) or debuff (red).
+		root.Style.BackgroundColor = StatusEffectCatalog.ResolveFallbackColor( effect ).WithAlpha( 0.4f );
+		root.Style.Set( "border-width", $"{UiTheme.Metrics.BorderWidthStrong}px" );
+		root.Style.Set( "border-color", UiStyle.Css( UiStyle.StatusColor( effect.IsBuff ) ) );
+		root.Style.Set( "flex-direction", "column" );
+		root.Style.Set( "align-items", "center" );
+		root.Style.Set( "justify-content", "space-between" );
+		root.Style.Set( "padding-top", "3px" );
+		root.Style.Set( "padding-bottom", "2px" );
+		root.Style.Set( "flex-shrink", "0" );
+		root.Style.Set( "pointer-events", "none" );
 
-		var pointer = InventoryScreenPointer.GetMenuOrMousePosition();
-		Slot hovered = null;
-		for ( var i = 0; i < _slots.Count; i++ )
-		{
-			if ( InventoryScreenPointer.PanelBoxContainsScreen( _slots[i].Root, pointer ) )
-			{
-				hovered = _slots[i];
-				break;
-			}
-		}
+		var name = new Label { Parent = root, Text = string.IsNullOrWhiteSpace( effect.DisplayName ) ? effect.Id : effect.DisplayName };
+		UiStyle.Text( name, UiText.Hud, NameFontSize );
+		name.Style.Set( "white-space", "nowrap" );
+		name.Style.Set( "pointer-events", "none" );
 
-		if ( hovered is null )
-		{
-			HideTooltip();
-			return;
-		}
+		var icon = new Panel { Parent = root };
+		icon.Style.Width = Length.Pixels( IconSize );
+		icon.Style.Height = Length.Pixels( IconSize );
+		icon.Style.Set( "flex-shrink", "0" );
+		icon.Style.Set( "background-size", "contain" );
+		icon.Style.Set( "background-repeat", "no-repeat" );
+		icon.Style.Set( "background-position", "center" );
+		icon.Style.Set( "pointer-events", "none" );
+		MenuUiTextures.ApplyBackground( icon, effect.Icon );
 
-		ShowTooltip( hovered );
+		var timer = new Label { Parent = root, Text = "" };
+		UiStyle.Text( timer, UiText.Hud, TimerFontSize );
+		timer.Style.Set( "pointer-events", "none" );
+
+		return new Slot { Id = effect.Id, Root = root, Timer = timer };
 	}
 
-	void ShowTooltip( Slot slot )
-	{
-		if ( _tooltip is null || !_tooltip.IsValid() || !StatusEffectCatalog.TryGet( slot.Id, out var effect ) )
-			return;
-
-		var key = $"{slot.Id}|{slot.AppliedTimer}|{_vitals.ComfortLevel}|{(int)_vitals.ComfortSources}";
-		if ( !string.Equals( key, _tooltipKey, StringComparison.Ordinal ) )
-		{
-			_tooltipKey = key;
-			BuildTooltipContent( effect, slot.AppliedTimer );
-		}
-
-		if ( _tooltipVisible )
-			return;
-
-		_tooltipVisible = true;
-		_tooltip.Style.Set( "display", "flex" );
-	}
-
-	void HideTooltip()
-	{
-		if ( !_tooltipVisible || _tooltip is null || !_tooltip.IsValid() )
-			return;
-
-		_tooltipVisible = false;
-		_tooltip.Style.Set( "display", "none" );
-	}
-
-	void BuildTooltipContent( StatusEffectData effect, string timer )
-	{
-		_tooltip.DeleteChildren();
-
-		var colors = UiTheme.Colors;
-		var name = string.IsNullOrWhiteSpace( effect.DisplayName ) ? effect.Id : effect.DisplayName;
-		AddLine( $"{name.ToUpperInvariant()} · {timer}", UiText.Value, 18f );
-
-		if ( !string.IsNullOrWhiteSpace( effect.Description ) )
-			AddLine( effect.Description, UiText.Secondary, 14f );
-
-		var modifierColor = effect.IsBuff ? colors.PositiveColor : colors.NegativeColor;
-		foreach ( var line in effect.DescribeModifiers() )
-			AddLine( line, UiText.Body, 15f, modifierColor );
-
-		if ( string.Equals( effect.Id, StatusEffectCatalog.RestedId, StringComparison.OrdinalIgnoreCase ) )
-			AddLine( DescribeComfort(), UiText.Body, 14f, colors.WarningColor );
-	}
-
-	string DescribeComfort()
-	{
-		var level = _vitals.ComfortLevel;
-		if ( level <= 0 )
-			return "Left comfort — timer counting down";
-
-		var sources = _vitals.ComfortSources;
-		var parts = new List<string>();
-		if ( (sources & ComfortSourceFlags.Roof) != 0 )
-			parts.Add( "roof" );
-		if ( (sources & ComfortSourceFlags.Enclosed) != 0 )
-			parts.Add( "enclosed" );
-		if ( (sources & ComfortSourceFlags.Campfire) != 0 )
-			parts.Add( "campfire" );
-
-		var detail = parts.Count > 0 ? $" ({string.Join( ", ", parts )})" : string.Empty;
-		return $"Comfort {level}{detail} — timer held";
-	}
-
-	void AddLine( string text, UiText kind, float fontSize, Color? color = null )
-	{
-		if ( string.IsNullOrWhiteSpace( text ) )
-			return;
-
-		var label = new Label { Parent = _tooltip, Text = text };
-		UiStyle.Text( label, kind, fontSize );
-		if ( color is { } tint )
-			label.Style.FontColor = tint;
-		label.Style.Set( "white-space", "normal" );
-		label.Style.Set( "pointer-events", "none" );
-	}
-
-	/// <summary>mm:ss (19:59); short effects under a minute read as 0:04.</summary>
+	/// <summary>Seconds left ("5s"); a minute or more reads m:ss (rested runs for 20 minutes).</summary>
 	static string FormatTimer( float seconds )
 	{
 		if ( seconds < 0f )
 			return "";
 
 		var total = (int)Math.Ceiling( seconds );
-		var minutes = total / 60;
-		var secs = total % 60;
-		return $"{minutes}:{secs:00}";
+		if ( total < 60 )
+			return $"{total}s";
+
+		return $"{total / 60}:{total % 60:00}";
 	}
 }

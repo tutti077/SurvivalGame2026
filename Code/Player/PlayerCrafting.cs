@@ -6,7 +6,7 @@ namespace Survival;
 
 /// <summary>Host-authoritative crafting requests from the crafting menu.</summary>
 [Title( "Player Crafting" )]
-public sealed class PlayerCrafting : Component
+public sealed partial class PlayerCrafting : Component
 {
 	/// <summary>
 	/// Pseudo-station id for the player's personal (inventory) crafting menu. A recipe lists it in
@@ -42,6 +42,7 @@ public sealed class PlayerCrafting : Component
 			TryRequestHostCatalogs();
 
 		PushHackFlags();
+		TickRecipes();
 	}
 
 	/// <summary>Owner mirrors console hack flags onto the synced pawn state (cheap compare, writes only on change).</summary>
@@ -92,11 +93,13 @@ public sealed class PlayerCrafting : Component
 		ResourceDefinitionCatalog.EnsureLoaded();
 		BuildPieceCatalog.EnsureLoaded();
 		AugmentCatalog.EnsureLoaded();
+		RecipeDiscoveryCatalog.EnsureLoaded();
 
 		var recipesJson = CraftingRecipeCatalog.ExportSourceJson();
 		var resourcesJson = ResourceDefinitionCatalog.ExportSourceJson();
 		var buildPiecesJson = BuildPieceCatalog.ExportSourceJson();
 		var augmentsJson = AugmentCatalog.ExportSourceJson();
+		var discoveryJson = RecipeDiscoveryCatalog.ExportSourceJson();
 
 		if ( string.IsNullOrWhiteSpace( recipesJson ) && LogCrafting )
 			Log.Warning( "[PlayerCrafting] Host has no recipe JSON to sync to client." );
@@ -108,12 +111,14 @@ public sealed class PlayerCrafting : Component
 			recipesJson ?? string.Empty,
 			resourcesJson ?? string.Empty,
 			buildPiecesJson ?? string.Empty,
-			augmentsJson ?? string.Empty );
+			augmentsJson ?? string.Empty,
+			discoveryJson ?? string.Empty );
 	}
 
 	[Rpc.Owner]
-	void RpcOwnerReceiveCatalogs( string recipesJson, string resourcesJson, string buildPiecesJson, string augmentsJson )
+	void RpcOwnerReceiveCatalogs( string recipesJson, string resourcesJson, string buildPiecesJson, string augmentsJson, string discoveryJson )
 	{
+		RecipeDiscoveryCatalog.ReplaceFromJson( discoveryJson );
 		var recipesOk = CraftingRecipeCatalog.ReplaceFromJson( recipesJson );
 		var resourcesOk = ResourceDefinitionCatalog.ReplaceFromJson( resourcesJson );
 		var buildOk = BuildPieceCatalog.ReplaceFromJson( buildPiecesJson );
@@ -148,15 +153,16 @@ public sealed class PlayerCrafting : Component
 			return false;
 		}
 
-		// allCrafting hack: the owner's flag (synced onto the pawn) waives unlock, station and cost.
-		var free = AllCraftingHack;
-
-		if ( !free && !recipe.IsUnlockedByDefault )
+		// Recipe discovery: the player must know the recipe (or run the Show all recipes dev switch).
+		if ( !HostKnowsRecipe( recipe.Id ) )
 		{
 			if ( LogCrafting )
-				Log.Warning( $"[PlayerCrafting] Recipe '{recipeId}' is locked." );
+				Log.Warning( $"[PlayerCrafting] Recipe '{recipeId}' is not known to {GameObject.Name}." );
 			return false;
 		}
+
+		// allCrafting hack: the owner's flag (synced onto the pawn) waives station and cost.
+		var free = AllCraftingHack;
 
 		if ( !free && recipe.RequiresStation
 		     && !CraftingStations.IsPlayerNear( GameObject, recipe.RequiredStation ) )

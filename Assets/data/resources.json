@@ -3,7 +3,7 @@
     {
       "id": "resource_stone",
       "displayName": "Stone",
-      "icon": "ui/items/resource_stone.jpg",
+      "icon": "ui/items/resource_stone.png",
       "maxStack": 50,
       "weight": 2,
       "fallbackColor": "0.58,0.5,0.42,1"
@@ -397,6 +397,41 @@
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
+      "id": "resource_ravenFeather",
+      "displayName": "Raven Feather",
+      "icon": "ui/items/resource_ravenFeather.png",
+      "maxStack": 50,
+      "fallbackColor": "0.13,0.13,0.17,1"
+    },
+    {
+      "id": "resource_vultureFeather",
+      "displayName": "Vulture Feather",
+      "icon": "ui/items/resource_vultureFeather.png",
+      "maxStack": 50,
+      "fallbackColor": "0.31,0.24,0.18,1"
+    },
+    {
+      "id": "resource_eagleFeather",
+      "displayName": "Eagle Feather",
+      "icon": "ui/items/resource_eagleFeather.png",
+      "maxStack": 50,
+      "fallbackColor": "0.90,0.88,0.84,1"
+    },
+    {
+      "id": "resource_albatrossFeather",
+      "displayName": "Albatross Feather",
+      "icon": "ui/items/resource_albatrossFeather.png",
+      "maxStack": 50,
+      "fallbackColor": "0.86,0.87,0.88,1"
+    },
+    {
+      "id": "resource_parrotFeather",
+      "displayName": "Parrot Feather",
+      "icon": "ui/items/resource_parrotFeather.png",
+      "maxStack": 50,
+      "fallbackColor": "0.80,0.18,0.15,1"
+    },
+    {
       "id": "resource_vines",
       "displayName": "Vines",
       "icon": "ui/items/resource_vines.png",
@@ -451,6 +486,14 @@
       "icon": "ui/items/resource_crudeOil.png",
       "maxStack": 20,
       "fallbackColor": "0.95,0.87,0.87,1"
+    },
+    {
+      "id": "resource_levite",
+      "displayName": "Levite",
+      "icon": "ui/items/resource_levite.png",
+      "maxStack": 20,
+      "description": "Square, stepped crystals with an oily sheen. Set one spinning and it pushes off the ground.",
+      "fallbackColor": "0.55,0.45,0.75,1"
     },
     {
       "id": "resource_lithium",
@@ -1370,42 +1413,6 @@
     },
     {
       // Equipment from the item list — registered as items only; each still needs a crafting recipe and an equipment_profiles.json row to be crafted / equipped.
-      "id": "shield_wood",
-      "displayName": "Wooden Shield",
-      "icon": "ui/items/shield_wood.png",
-      "maxStack": 1,
-      "fallbackColor": "0.55,0.41,0.29,1"
-    },
-    {
-      // Shields (offhand, PlayerAnimation.Shield.cs). Only shield_wood has its own model yet; the rest show it as a placeholder.
-      "id": "shield_scrap",
-      "displayName": "Scrap Shield",
-      "icon": "ui/items/shield_scrap.png",
-      "maxStack": 1,
-      "fallbackColor": "0.46,0.44,0.40,1"
-    },
-    {
-      "id": "shield_tower",
-      "displayName": "Tower Shield",
-      "icon": "ui/items/shield_tower.png",
-      "maxStack": 1,
-      "fallbackColor": "0.40,0.36,0.30,1"
-    },
-    {
-      "id": "shield_reforged",
-      "displayName": "Reforged Shield",
-      "icon": "ui/items/shield_reforged.png",
-      "maxStack": 1,
-      "fallbackColor": "0.58,0.52,0.42,1"
-    },
-    {
-      "id": "buckler_reforged",
-      "displayName": "Reforged Buckler",
-      "icon": "ui/items/buckler_reforged.png",
-      "maxStack": 1,
-      "fallbackColor": "0.62,0.56,0.44,1"
-    },
-    {
       "id": "arrow_fire",
       "displayName": "Fire Arrow",
       "icon": "ui/items/arrow_fire.png",

@@ -37,7 +37,7 @@ public readonly struct MeleeAttackFinishOutcome
 	public bool WasBlocked { get; init; }
 	/// <summary>The defender chambered it (its own swing intercepted this one).</summary>
 	public bool WasChambered { get; init; }
-	/// <summary>The swing was a heavy (held past the light windup).</summary>
+	/// <summary>The swing was a heavy (held to the heavy windup).</summary>
 	public bool IsHeavy { get; init; }
 	public bool IsShove { get; init; }
 }

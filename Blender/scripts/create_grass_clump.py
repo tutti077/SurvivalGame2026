@@ -22,12 +22,22 @@ facets per segment, so it reads as a solid low-poly leaf from every side and nev
 v1 fans did. Blades stand round the root at their own compass bearing and lean outward. 6 triangles per blade (10 with
 a knee), 24-40 per tuft.
 
+Far twins (grass_clump<N>_v2_far)
+---------------------------------
+Every tuft is built a second time from the same spec and the same random sequence as its far LOD (Mark 2026-12-01:
+"add some lod for the grass ... make sure the silhouette and color matches"): the same blades at the same roots,
+bearings, heights, widths and leans, but FLAT - the midrib column is left out, so a blade is its two edges and its tip
+(3 triangles instead of 6, 5 instead of 10 with a knee), a stalk is two crossed flat strips and its seed head two crossed
+diamonds. Seen from any side the outline is the near tuft's outline; only the fold inside it is gone. 12-25 triangles.
+The engine plants them in a second, wider clutter ring (TerrainWorldManager.Grass.cs) with the same material; vertex
+colour B = 1.0 tells grass_blade.shader which distances apply.
+
 Vertex colours (exported LINEAR, read raw by shaders/grass_blade.shader)
 ------------------------------------------------------------------------
   R = height, 0 at the root -> 1 at the top of the TUFT's tallest blade scaled per blade, so the shader's R^BendPower
       pins the roots and lets the tips carry the sway.
   G = per-blade random phase (0..1) so blades in a tuft do not move in unison.
-  B = 0.5 (unused: the shader hashes its per-clump random from the instance position).
+  B = which LOD: 0.5 the near tuft, 1.0 its far twin (the shader hashes its per-clump random from the instance position).
   A = 1
 
 UVs and the blade texture
@@ -46,6 +56,7 @@ the .vmdl (written here too) imports at 0.4 to land on the terrain's 40 u/m.
 Outputs
 -------
   Assets/models/environment/cloverHills/groundFoliage/grass/grass_clump<N>_v2.fbx + .vmdl
+  Assets/models/environment/cloverHills/groundFoliage/grass/grass_clump<N>_v2_far.fbx + .vmdl
   Blender/blenderprojects/grass_clumps.blend           (all variants on a row)
 """
 
@@ -55,6 +66,9 @@ import random
 import sys
 
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 
 _REPO_ROOT = os.path.abspath( os.path.join( os.path.dirname( os.path.abspath( __file__ ) ), "..", ".." ) )
 MODEL_REL_DIR = "models/environment/cloverHills/groundFoliage/grass"
@@ -63,6 +77,7 @@ BLEND_PATH = os.path.join( _REPO_ROOT, "Blender", "blenderprojects", "grass_clum
 MATERIAL_PATH = "materials/environment/cloverHills/groundFoliage/grass_blade.vmat"
 
 VERSION = "v2"
+FAR_SUFFIX = "_far"       # the far twin of a tuft: <name>_v2_far (TerrainWorldManager.Grass.cs looks it up by this suffix)
 LAYOUT_SPACING = 1.2      # metres between variants in the saved .blend (object location only)
 MATERIAL_NAME = "grass_blade"
 ROOT_SINK = 0.03          # metres the roots sit below Z=0 so uneven ground never shows a gap
@@ -161,7 +176,8 @@ def write_detail_texture( path=DETAIL_TEXTURE_PATH, size=128 ):
 
 
 class _Builder:
-	def __init__( self ):
+	def __init__( self, far=False ):
+		self.far = far            # the far twin: flat blades, vertex colour B = 1
 		self.verts = []
 		self.faces = []
 		self.colors = []
@@ -170,7 +186,7 @@ class _Builder:
 	def add( self, co, height01, phase, u=0.5 ):
 		"""u = across the blade, 0 one edge -> 0.5 the midrib -> 1 the other edge (the blade texture's column)."""
 		self.verts.append( co )
-		self.colors.append( ( max( 0.0, min( 1.0, height01 ) ), phase, 0.5, 1.0 ) )
+		self.colors.append( ( max( 0.0, min( 1.0, height01 ) ), phase, 1.0 if self.far else 0.5, 1.0 ) )
 		self.us.append( u )
 		return len( self.verts ) - 1
 
@@ -211,16 +227,23 @@ def _blade( b: _Builder, rng: random.Random, root, bearing, height, base_w, mid_
 		h01 = ( height * t ) / top_height
 		left = b.add( point( t, travel, half, -1.0, 0.0 ), h01, phase, 0.0 )
 		# The midrib sits back from the edges: the fold. (Toward the root side, so the V opens outward / upward.)
-		centre = b.add( point( t, travel, 0.0, 0.0, half * 2.0 * fold ), h01, phase )
+		# (the far twin has no midrib: the blade is flat between its two edges, the same outline)
+		centre = None if b.far else b.add( point( t, travel, 0.0, 0.0, half * 2.0 * fold ), h01, phase )
 		right = b.add( point( t, travel, half, 1.0, 0.0 ), h01, phase, 1.0 )
 		ring.append( ( left, centre, right ) )
 	for lo, hi in zip( ring, ring[1:] ):
-		b.faces.append( ( lo[0], lo[1], hi[1], hi[0] ) )
-		b.faces.append( ( lo[1], lo[2], hi[2], hi[1] ) )
+		if b.far:
+			b.faces.append( ( lo[0], lo[2], hi[2], hi[0] ) )
+		else:
+			b.faces.append( ( lo[0], lo[1], hi[1], hi[0] ) )
+			b.faces.append( ( lo[1], lo[2], hi[2], hi[1] ) )
 	tip_index = b.add( point( tip[0], tip[1], 0.0, 0.0, 0.0 ), ( height * tip[0] ) / top_height, phase )
 	last = ring[-1]
-	b.faces.append( ( last[0], last[1], tip_index ) )
-	b.faces.append( ( last[1], last[2], tip_index ) )
+	if b.far:
+		b.faces.append( ( last[0], last[2], tip_index ) )
+	else:
+		b.faces.append( ( last[0], last[1], tip_index ) )
+		b.faces.append( ( last[1], last[2], tip_index ) )
 
 
 def _stalk( b: _Builder, rng: random.Random, root, bearing, height, lean, top_height ):
@@ -238,6 +261,24 @@ def _stalk( b: _Builder, rng: random.Random, root, bearing, height, lean, top_he
 
 	base_c = at( 0.0 )
 	neck_c = at( neck / height )
+	if b.far:
+		# Far twin: the stalk is two crossed flat strips (as wide as the spike from any side; one strip vanished edge-on),
+		# the seed head two crossed diamonds on the same belt
+		for side in ( ( -out[1], out[0] ), out ):
+			lo = [ b.add( ( base_c[0] + side[0] * r * s, base_c[1] + side[1] * r * s, base_c[2] ), 0.0, phase, 0.5 + 0.5 * s ) for s in ( -1.0, 1.0 ) ]
+			hi = [ b.add( ( neck_c[0] + side[0] * r * 0.6 * s, neck_c[1] + side[1] * r * 0.6 * s, neck_c[2] ), neck / top_height, phase, 0.5 + 0.5 * s ) for s in ( -1.0, 1.0 ) ]
+			b.faces.append( ( lo[0], lo[1], hi[1], hi[0] ) )
+		mid_c = at( ( neck + head_len * 0.38 ) / height )
+		tip_c = at( 1.0 )
+		hr = 0.042
+		spin = rng.uniform( 0.0, math.pi )
+		belt = [ b.add( ( mid_c[0] + math.cos( spin + k * math.pi * 0.5 ) * hr, mid_c[1] + math.sin( spin + k * math.pi * 0.5 ) * hr, mid_c[2] ),
+			( neck + head_len * 0.38 ) / top_height, phase, float( k % 2 ) ) for k in range( 4 ) ]
+		bottom = b.add( neck_c, neck / top_height, phase )
+		apex = b.add( tip_c, height / top_height, phase )
+		for k in range( 2 ):
+			b.faces.append( ( bottom, belt[k], apex, belt[k + 2] ) )
+		return
 	base = [ b.add( ( base_c[0] + math.cos( a ) * r, base_c[1] + math.sin( a ) * r, base_c[2] ), 0.0, phase, a / 4.189 ) for a in ( 0.0, 2.094, 4.189 ) ]
 	top = [ b.add( ( neck_c[0] + math.cos( a ) * r * 0.6, neck_c[1] + math.sin( a ) * r * 0.6, neck_c[2] ), neck / top_height, phase, a / 4.189 ) for a in ( 0.0, 2.094, 4.189 ) ]
 	for k in range( 3 ):
@@ -259,9 +300,10 @@ def _stalk( b: _Builder, rng: random.Random, root, bearing, height, lean, top_he
 		b.faces.append( ( belt[k], belt[n], apex ) )
 
 
-def create_clump( spec: dict ) -> bpy.types.Object:
+def create_clump( spec: dict, far: bool = False ) -> bpy.types.Object:
+	"""One tuft, or (far) its low-poly twin: the same random sequence, so every blade stands where the near one does."""
 	rng = random.Random( spec["seed"] )
-	b = _Builder()
+	b = _Builder( far )
 	count = int( spec["blades"] )
 	stalks = int( spec.get( "stalks", 0 ) )
 
@@ -287,7 +329,7 @@ def create_clump( spec: dict ) -> bpy.types.Object:
 		root = ( math.cos( bearing ) * 0.02, math.sin( bearing ) * 0.02 )
 		_stalk( b, rng, root, bearing, stalk_heights[k], stalk_heights[k] * rng.uniform( 0.08, 0.22 ), top_height )
 
-	name = f"{spec['name']}_{VERSION}"
+	name = f"{spec['name']}_{VERSION}" + ( FAR_SUFFIX if far else "" )
 	mesh = bpy.data.meshes.new( name )
 	mesh.from_pydata( b.verts, [], b.faces )
 	mesh.update()
@@ -321,7 +363,7 @@ def export_fbx( obj: bpy.types.Object, directory: str ) -> str:
 	location = tuple( obj.location )
 	obj.location = ( 0.0, 0.0, 0.0 )
 	_activate( obj )
-	bpy.ops.export_scene.fbx(
+	blend_beside.export_fbx(
 		filepath=path,
 		use_selection=True,
 		object_types={ "MESH" },
@@ -444,14 +486,24 @@ def main() -> None:
 
 	objects = []
 	for index, spec in enumerate( VARIANTS ):
-		obj = create_clump( spec )
-		obj.location = ( index * LAYOUT_SPACING, 0.0, 0.0 )
-		objects.append( obj )
-		mesh = obj.data
-		zs = [ v.co.z for v in mesh.vertices ]
-		xs = [ v.co.x for v in mesh.vertices ]
-		tris = sum( len( p.vertices ) - 2 for p in mesh.polygons )
-		print( f"[grass] {obj.name}: {len( mesh.vertices )} verts, {tris} tris, height {max( zs ):.2f} m, width {max( xs ) - min( xs ):.2f} m" )
+		bounds = []
+		for far in ( False, True ):
+			obj = create_clump( spec, far )
+			# the far twins stand in a second row behind their near tufts in the saved .blend
+			obj.location = ( index * LAYOUT_SPACING, LAYOUT_SPACING if far else 0.0, 0.0 )
+			objects.append( obj )
+			mesh = obj.data
+			zs = [ v.co.z for v in mesh.vertices ]
+			xs = [ v.co.x for v in mesh.vertices ]
+			ys = [ v.co.y for v in mesh.vertices ]
+			tris = sum( len( p.vertices ) - 2 for p in mesh.polygons )
+			bounds.append( ( min( xs ), max( xs ), min( ys ), max( ys ), min( zs ), max( zs ) ) )
+			print( f"[grass] {obj.name}: {len( mesh.vertices )} verts, {tris} tris, height {max( zs ):.2f} m, width {max( xs ) - min( xs ):.2f} m" )
+		# The far twin keeps every edge and tip vertex of the near tuft, so the two bounding boxes are the same box
+		worst = max( abs( a - b ) for a, b in zip( *bounds ) )
+		print( f"[grass] {spec['name']}: near / far bounds differ by {worst * 1000.0:.2f} mm" )
+		if worst > 0.03:
+			raise RuntimeError( f"{spec['name']}: the far twin's outline left the near tuft's by {worst:.3f} m" )
 
 	for obj in objects:
 		export_fbx( obj, FBX_DIR )

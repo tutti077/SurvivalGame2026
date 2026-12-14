@@ -30,7 +30,7 @@ public static class HubDevCommands
 		{
 			var prefab = GameObject.GetPrefab( HubPrefabPath );
 			hub = HubWorld.HostEnsureSpawned( pawn.Scene, prefab,
-				new Vector3( 0f, 0f, TerrainWorldUnits.MetersToEngine( 3000f ) ) );
+				TerrainWorldUnits.MetersToEngine( HubWorld.DefaultPositionMeters ) );
 			if ( hub is null )
 				return;
 		}

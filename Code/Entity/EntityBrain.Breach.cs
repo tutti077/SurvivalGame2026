@@ -120,6 +120,7 @@ public sealed partial class EntityBrain
 		if ( _state == EnemyAiState.Breaching )
 			_breachSwings++;
 
+		OnDigSwingFinished();
 		LandMissedBedSwing();
 	}
 
@@ -141,6 +142,7 @@ public sealed partial class EntityBrain
 
 	void ClearBreachState()
 	{
+		EndDig();
 		BreachClaims.Release( this );
 		_breachPiece = null;
 		_noStructureSince = 0d;
@@ -202,7 +204,7 @@ public sealed partial class EntityBrain
 		// it. Once the mesh is back, fall through so the path check below re-issues MoveTo.
 		if ( Locomotion is { IsCoastingOnStaleNav: true } )
 			return true;
-		if ( Locomotion is { IsCoasting: true } )
+		if ( Locomotion is { IsCoasting: true } or { IsSwimming: true } )
 			return false;
 
 		// Stale covers the debounce window too: a path through a wall placed a moment ago is not
@@ -228,22 +230,32 @@ public sealed partial class EntityBrain
 			Locomotion?.DetachAgent();
 		}
 
+		StepBodyToward( goal, stopWithin, Math.Max( 160f, ChaseMoveSpeed ) );
+		return true;
+	}
+
+	/// <summary>
+	/// One frame of walking the body straight at <paramref name="goal"/> with the agent detached (stale-mesh tracking,
+	/// wading into water after a swimmer): the body is swept so a wall stops the step, sliding along its face.
+	/// </summary>
+	void StepBodyToward( Vector3 goal, float stopWithin, float speed, float sweepHeight = BodyCenterHeight )
+	{
 		var pos = GameObject.WorldPosition;
 		var to = (goal - pos).WithZ( 0f );
 		var flat = to.Length;
 		if ( flat <= stopWithin )
-			return true;
+			return;
 
 		var dir = to / flat;
 		var dt = Math.Max( Time.Delta, 1e-4f );
-		var next = pos + dir * (Math.Max( 160f, ChaseMoveSpeed ) * dt);
+		var next = pos + dir * (speed * dt);
 
 		// The locomotion clip measures movement between fixed updates from an origin the feet-glue
 		// resets every frame; this step lands before the glue, so the clip never saw it and the
 		// entity walked straight through walls. Sweep the body ourselves: a wall (not stairs / roof,
 		// not a pawn) stops the step, sliding along its face.
-		var from = pos + Vector3.Up * BodyCenterHeight;
-		var trace = Scene.Trace.Ray( from, next + Vector3.Up * BodyCenterHeight )
+		var from = pos + Vector3.Up * sweepHeight;
+		var trace = Scene.Trace.Ray( from, next + Vector3.Up * sweepHeight )
 			.Radius( 14f )
 			.UsePhysicsWorld()
 			.IgnoreGameObjectHierarchy( GameObject )
@@ -261,7 +273,7 @@ public sealed partial class EntityBrain
 				var into = Vector3.Dot( step, wall );
 				next = into < 0f ? pos + (step - wall * into) : pos;
 				// Recheck the slide so a corner cannot let the tangent through.
-				var slide = Scene.Trace.Ray( from, next + Vector3.Up * BodyCenterHeight )
+				var slide = Scene.Trace.Ray( from, next + Vector3.Up * sweepHeight )
 					.Radius( 14f )
 					.UsePhysicsWorld()
 					.IgnoreGameObjectHierarchy( GameObject )
@@ -285,7 +297,6 @@ public sealed partial class EntityBrain
 
 		GameObject.WorldPosition = next;
 		GameObject.WorldRotation = Rotation.LookAt( dir, Vector3.Up );
-		return true;
 	}
 
 	/// <summary>
@@ -373,6 +384,13 @@ public sealed partial class EntityBrain
 
 	void TickBreaching()
 	{
+		// Digging in to a player under the ground is its own tick (EntityBrain.Dig.cs).
+		if ( IsDigging )
+		{
+			TickDigging();
+			return;
+		}
+
 		if ( !_target.IsValid() || !IsValidPlayerTarget( _target ) )
 			_target = FindNearestPlayer( ChaseAbandonRange );
 

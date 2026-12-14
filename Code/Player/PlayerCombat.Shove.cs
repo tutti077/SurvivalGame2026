@@ -4,9 +4,11 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// F-key punch (shield bash with a shield out): whacks whoever stands within <see cref="ShoveRangeMeters"/> in front —
-/// no lunge (Mark 2026-11-05), shorter reach than the sword, so you have to be close. It breaks a guard but never
-/// cancels an attack already started (Mark 2026-11-05: hits never break attacks). Post-punch combat lock uses the same recovery gate as the sword (<see cref="IsCombatActionLocked"/>).
+/// F-key punch: whacks whoever stands within <see cref="ShoveRangeMeters"/> in front —
+/// no lunge (Mark 2026-11-05), shorter reach than the sword, so you have to be close. It breaks a guard and cuts a
+/// scav's attack (Mark 2026-11-28); a player's attack already started plays on (Mark 2026-11-05). The puncher stands
+/// rooted while the punch plays (<see cref="IsPunchRootActive"/>, Mark 2026-11-28: no skating). Post-punch combat lock
+/// uses the same recovery gate as the sword (<see cref="IsCombatActionLocked"/>).
 /// </summary>
 public partial class PlayerCombat
 {
@@ -32,7 +34,7 @@ public partial class PlayerCombat
 		if ( !IsLocalCombatDriver() )
 			return;
 
-		if ( string.IsNullOrWhiteSpace( ShoveAction ) || !Input.Pressed( ShoveAction ) || IsHandsOffCombat )
+		if ( string.IsNullOrWhiteSpace( ShoveAction ) || !GameInput.Pressed( ShoveAction ) || IsHandsOffCombat )
 			return;
 
 		OwnerTryShove();
@@ -73,6 +75,16 @@ public partial class PlayerCombat
 		OwnerRequestShove();
 		return true;
 	}
+
+	/// <summary>
+	/// The puncher is stuck in place: through the windup + lock (host and the predicting owner share
+	/// <see cref="_punchLockUntilSandbox"/>), then for as long as the punch clip still holds the body. The clip plays
+	/// with the animgraph off, so legs that kept moving slid over the ground (Mark 2026-11-28: "skating").
+	/// <see cref="PlayerMovement"/> reads this on the owner and holds the feet.
+	/// </summary>
+	public bool IsPunchRootActive =>
+		Time.NowDouble < _punchLockUntilSandbox
+		|| Components.Get<PlayerAnimation>() is { } animation && animation.IsPlayingCombatSequence( CombatRecoveryAnims.MeleePunchLeft );
 
 	bool IsLocalPlayerGroundedForShove()
 	{
@@ -123,7 +135,7 @@ public partial class PlayerCombat
 	public float PunchWindupSeconds { get; set; } = 0.4f;
 
 	/// <summary>
-	/// No second punch for this long after one (Mark 2026-11-05: punches could stagger a bot forever). The exchange it
+	/// No second punch for this long after one (Mark 2026-11-05: punches could stun a bot forever). The exchange it
 	/// protects: punch lands → puncher free after <see cref="RecoveryShoveCombatLockSeconds"/> (0.15) and its light swing
 	/// (0.2 s one-handed windup) hits before the punched pawn is free after <see cref="RecoveryDefenderShoveSeconds"/> (0.7) —
 	/// the punch buys one free follow-up (Mark 2026-11-12), never a chain.
@@ -211,7 +223,8 @@ public partial class PlayerCombat
 
 	/// <summary>
 	/// Host: the punch connects — whoever stands within <see cref="ShoveRangeMeters"/> (reach and radius in meters, pawn
-	/// units via BodyHeight/1.8) takes it. It breaks a guard; an attack they already started plays on.
+	/// units via BodyHeight/1.8) takes it. It breaks a guard; a scav is stunned like a landed sword hit (its swing is
+	/// cut, no attack until the stun ends); a player's attack already started plays on.
 	/// </summary>
 	void ServerLandPunch( Vector3 forward )
 	{
@@ -252,7 +265,18 @@ public partial class PlayerCombat
 				receiver.TakeDamage( Math.Max( 0f, ShoveDamage ), this );
 		}
 
-		defenderAnimation?.ServerBeginHitReaction( RecoveryDefenderShoveSeconds );
+		if ( defenderAnimation is not null )
+		{
+			defenderAnimation.ServerBeginHitReaction( RecoveryDefenderShoveSeconds );
+			return;
+		}
+
+		// A scav (PlayerCombat + EntityCombat, no PlayerAnimation): the punch stuns it the way a landed light hit
+		// does - its swing in flight is cancelled and it cannot attack until the stun ends.
+		var entity = victimRoot.Components.Get<EntityCombat>( FindMode.EverythingInSelfAndDescendants );
+		if ( entity?.Combat is { } entityCombat && entityCombat != this
+		     && entityCombat.HostTryStun( RecoveryDefenderShoveSeconds, hard: false ) )
+			entity.HostOnStunned( RecoveryDefenderShoveSeconds );
 	}
 
 	/// <summary>
@@ -314,14 +338,6 @@ public partial class PlayerCombat
 
 		_shovePunchPlayedThisRecovery = true;
 		var animation = Components.Get<PlayerAnimation>();
-
-		// Shield out (as this peer sees it): F is a shield bash — the shield drives forward instead of the left-hand punch.
-		if ( animation is { HasShieldShown: true } )
-		{
-			LogShoveAnim( $"PLAY shield bash reason={reason}" );
-			animation.PlayShieldBash();
-			return;
-		}
 
 		LogShoveAnim( $"PLAY punch once reason={reason}" );
 		animation?.PlayCombatSequencePose( CombatRecoveryAnims.MeleePunchLeft, keepMeleeSwordVisible: true, forceRestart: true );

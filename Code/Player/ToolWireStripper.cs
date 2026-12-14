@@ -80,7 +80,7 @@ public sealed class ToolWireStripper : Component
 			return;
 		}
 
-		if ( !string.IsNullOrWhiteSpace( CableMenuAction ) && Input.Pressed( CableMenuAction ) )
+		if ( !string.IsNullOrWhiteSpace( CableMenuAction ) && GameInput.Pressed( CableMenuAction ) )
 			SetCableMenuOpen( !IsCableMenuOpen );
 
 		var scene = ResolveScene();
@@ -141,7 +141,7 @@ public sealed class ToolWireStripper : Component
 		if ( string.IsNullOrWhiteSpace( LinkAction ) )
 			return;
 
-		if ( Input.Pressed( LinkAction ) )
+		if ( GameInput.Pressed( LinkAction ) )
 		{
 			DragSource = HoveredNode is { IsValid: true } ? HoveredNode : null;
 			if ( LogWiring && DragSource is not null )
@@ -149,7 +149,7 @@ public sealed class ToolWireStripper : Component
 			return;
 		}
 
-		if ( !Input.Released( LinkAction ) )
+		if ( !GameInput.Released( LinkAction ) )
 			return;
 
 		var source = DragSource;

@@ -3,12 +3,12 @@ namespace Survival;
 /// <summary>
 /// Event ids that quest objectives listen for (<c>data/quests.json</c> → <c>objectives[].event</c>).
 /// Emitters call <see cref="PlayerQuests.HostReport"/> (host-validated actions) or
-/// <see cref="PlayerQuests.OwnerReport"/> (owner-local actions) on the acting pawn.
+/// <see cref="PlayerQuests.OwnerReport"/> (owner-local actions) on the acting pawn; both return at once unless an active
+/// quest listens for the event (<see cref="PlayerQuests.Wants"/>), and an emitter with work of its own to do first asks
+/// <see cref="PlayerQuests.Wants"/> before it.
 /// </summary>
 public static class QuestEventIds
 {
-	// ---- Emitted today ----------------------------------------------------------------------
-
 	/// <summary>Match = resource id, amount = stack added. <see cref="PlayerInventory.ResourcePickedUp"/>.</summary>
 	public const string ResourceCollected = "resource_collected";
 
@@ -18,8 +18,11 @@ public static class QuestEventIds
 	/// <summary>Match = recipe id, amount = output count. <see cref="PlayerCrafting.HostTryCraft"/>.</summary>
 	public const string ItemCrafted = "item_crafted";
 
-	/// <summary>A <see cref="ChopableTree"/> broke from this pawn's axe.</summary>
-	public const string TreeChopped = "tree_chopped";
+	/// <summary>
+	/// This pawn's axe turned a log into raw resources: a felled elm's log piece breaking into wood, a clover crown landing
+	/// as wood (credited to whoever felled it), or a tree too small to fell breaking. Felling alone does not count.
+	/// </summary>
+	public const string LogChopped = "log_chopped";
 
 	/// <summary>Host accepted a grapple attach.</summary>
 	public const string GrappleAttached = "grapple_attached";
@@ -36,20 +39,18 @@ public static class QuestEventIds
 	/// <summary>Owner deployed the wingsuit.</summary>
 	public const string WingsuitDeployed = "wingsuit_deployed";
 
-	/// <summary>Match = <see cref="TerrainPreviewBiomeId"/> name. Fires once each time the pawn's biome changes.</summary>
+	/// <summary>Match = <see cref="TerrainPreviewBiomeId"/> name. Owner samples the biome once a second, only while a quest waits on this.</summary>
 	public const string BiomeEntered = "biome_entered";
 
 	/// <summary>Owner-local: worn pieces of one armor set reached <see cref="PlayerEquipment.ArmorSetPieceThreshold"/> (match = set id).</summary>
 	public const string ArmorSetEquipped = "armor_set_equipped";
 
-	// ---- Reserved: referenced by quests.json but nothing emits them yet ---------------------
-
-	/// <summary>Stasis pod spawn does not exist yet.</summary>
+	/// <summary>The pawn stepped out of its stasis pod (<see cref="StasisPod"/>).</summary>
 	public const string PodExited = "pod_exited";
 
-	/// <summary>Map markers do not exist yet (map only shows the player position).</summary>
+	/// <summary>Owner-local: a marker was placed on the map page (match = marker icon).</summary>
 	public const string MapMarkerPlaced = "map_marker_placed";
 
-	/// <summary>Beds do not exist yet.</summary>
+	/// <summary>Host: the pawn slept in a bed (<see cref="PlayerMovement"/> bed partial).</summary>
 	public const string SleptInBed = "slept_in_bed";
 }

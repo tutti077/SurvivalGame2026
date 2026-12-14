@@ -5,8 +5,10 @@ namespace Survival;
 
 /// <summary>
 /// World pickup: an inventory drop, harvest / chop / mining loot, animal loot, a stuck arrow.
-/// Nobody can vacuum it until the host flags <see cref="PickupReady"/>: 1 s after it first touches the ground,
-/// 5 s for a stack dropped out of an inventory (Mark 2026-11-16).
+/// The magnet waits until it has lain on the ground: 1 s for loot (<see cref="PickupReady"/>). A stack dropped out of an
+/// inventory waits 5 s for its dropper only - everyone else's magnet takes it as soon as it lands (Mark 2026-12-02,
+/// was 5 s for everyone since 2026-11-16). Anyone can look at a drop and press E to take it at any time
+/// (<see cref="PlayerHandHarvest"/> focus + <see cref="TryPickup(PlayerInventory, bool)"/> by hand).
 /// It has a collider and a body only while it falls: once it lies still (<see cref="Settled"/>) both are switched
 /// off on every machine, so a loose item never blocks or bumps anything (Mark 2026-11-23). Pickup is the registry
 /// magnet (<see cref="PlayerHandHarvest"/>), never a trace.
@@ -44,7 +46,7 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	[Property, Group( "Pickup" ), Title( "Despawn after (s)" )]
 	public float DespawnAfterSeconds { get; set; }
 
-	/// <summary>Host sets this once the drop has lain on the ground for its pickup delay; every pawn's magnet waits for it.</summary>
+	/// <summary>Host sets this once the drop has lain on the ground for its full pickup delay (the dropper's 5 s on an inventory drop).</summary>
 	[Sync]
 	public bool PickupReady { get; set; }
 
@@ -72,6 +74,9 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	double _mergeEligibleAt = -1;
 	double _landedAt = -1;
 	bool _inventoryDrop;
+
+	/// <summary>Host only: the pawn whose inventory this came out of (its magnet waits the 5 s; empty = nobody).</summary>
+	Guid _dropperPawnId;
 
 	Rigidbody _body;
 	double _settledSince = -1;
@@ -123,9 +128,10 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	/// Host: a unit dropped out of an inventory waits <see cref="InventoryDropPickupDelaySeconds"/> on the ground, not 1 s,
 	/// and never clumps with its neighbours (a dumped stack stays a visible spread of singles).
 	/// </summary>
-	public void MarkInventoryDrop()
+	public void MarkInventoryDrop( GameObject dropperPawn = null )
 	{
 		_inventoryDrop = true;
+		_dropperPawnId = dropperPawn.IsValid() ? dropperPawn.Id : Guid.Empty;
 		PreventMerge = true;
 	}
 
@@ -311,15 +317,35 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 		}
 	}
 
+	/// <summary>
+	/// Host: may this inventory's magnet take the drop now? Loot after its 1 s on the ground; an inventory drop as soon as it
+	/// lands for everyone but its dropper, who waits the 5 s so a toss is not scooped straight back up.
+	/// </summary>
 	public bool CanPickupInto( PlayerInventory inventory ) =>
-		PickupReady
-		&& IsAvailable
+		IsMagnetReadyFor( inventory )
+		&& CanTakeInto( inventory );
+
+	/// <summary>Room and availability only, no delay: what a look + E pickup needs (client prompt + host check).</summary>
+	public bool CanTakeInto( PlayerInventory inventory ) =>
+		IsAvailable
 		&& inventory is not null
 		&& inventory.CanAcceptResource( ResourceId, StackCount );
 
-	public bool TryPickup( PlayerInventory inventory )
+	bool IsMagnetReadyFor( PlayerInventory inventory )
 	{
-		if ( !IsHostAuthority || !CanPickupInto( inventory ) )
+		if ( PickupReady )
+			return true;
+
+		return _inventoryDrop && _landedAt >= 0 && inventory is not null && !IsDropper( inventory.GameObject );
+	}
+
+	bool IsDropper( GameObject pawn ) =>
+		_dropperPawnId != Guid.Empty && pawn.IsValid() && pawn.Id == _dropperPawnId;
+
+	/// <summary>Host: bank the drop. <paramref name="byHand"/> = a look + E pickup, which skips the magnet's ground delay.</summary>
+	public bool TryPickup( PlayerInventory inventory, bool byHand = false )
+	{
+		if ( !IsHostAuthority || !(byHand ? CanTakeInto( inventory ) : CanPickupInto( inventory )) )
 			return false;
 
 		if ( !inventory.HostTryAddResource( ResourceId, StackCount, Wear, CrafterName, Tier ) )

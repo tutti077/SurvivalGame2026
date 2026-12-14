@@ -1,0 +1,1485 @@
+"""
+Clips for the project's own player model (create_player_model.py). The animation file
+Assets/models/player/body/player_rig_v1.blend is the source of truth: one action per clip, keyed on the rig's
+controls, so a pose corrected by hand in Blender is what gets exported. This script only
+
+	blockout [clip ...] [--force]   writes a first pass of a clip into the rig file from the key tables below.
+	                                A clip that already exists in the file is LEFT ALONE unless --force.
+	cock <set>_wind_<d> ...         ends a wind-up's weapon arm on the first frame of the light and heavy strike it leads into
+	                                (the edge already faces the cut when cocked); only that hand and elbow, second half of the clip
+	loosen [clip ...]               re-times the body of the swing clips already in the rig file (loosen_body below); once per action
+	strikeblade                     rewrites data/player_strike_blade.json (the host's hit path) from the strike clips in the rig file
+	export [clip ...]               bakes every action (or the named ones) to animations/player@<clip>.fbx,
+	                                rewrites player_clips.json and the vmdl's animation list
+	check [clip ...]                per clip: worst hand reach error, wrist angle range, sword tip steps
+	render <clip> <dir> [n]         n evenly spaced frames, front / side / top
+
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_player_anims.py -- blockout
+
+Directions in the key tables are character space in metres: the character faces -Y, its RIGHT is -X, up is +Z.
+A clip's loop flag and blend time live on its action as custom properties (`loop`, `fade`).
+
+The weapon hand is posed by where the grip is, where the blade points and (optionally) where the edge faces; the
+hand is solved from that through the rig's grip bone, so the weapon follows the hand exactly as it will in game.
+"""
+
+import json
+import math
+import os
+import sys
+
+import bpy
+from mathutils.bvhtree import BVHTree
+from mathutils import Matrix, Quaternion, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+	sys.path.insert(0, HERE)
+import blend_beside  # noqa: E402
+import create_player_model as pm  # noqa: E402
+import player_clip_tables as tables  # noqa: E402
+
+CLIPS = tables.CLIPS
+RETIRED = ("onehand_light_right", "kick", "shove", "onehand_stab", "onehand_wind_stab", "twohand_stab", "twohand_wind_stab",
+		"fist_stab", "fist_wind_stab",
+		"dodge_f", "dodge_b", "dodge_l", "dodge_r")          # clips renamed or dropped: removed from the rig file and the animations folder
+
+ANIM_DIR = os.path.join(pm.MODEL_DIR, "animations")
+V = pm.V
+UPPER = (pm.ELBOW - pm.SHOULDER).length
+FORE = (pm.WRIST - pm.ELBOW).length
+ARM_RADIUS = 0.055     # the forearm and hand, as balls of this radius, stay out of the body
+HAND_RADIUS = 0.07      # the fist (fingers and thumb stand out further than the wrist)
+HAND_LENGTH = 0.09     # wrist to the middle of the fist
+FOLDED = 0.24          # the closest a wrist comes to its own shoulder (an elbow bent to about 55 degrees)
+FIST = {"index": (70, 90, 55), "middle": (72, 92, 55), "ring": (75, 92, 55), "pinky": (78, 90, 55), "thumb": (18, 30, 45)}
+
+
+# ------------------------------------------------------------------ pose application
+def rot_char(pitch=0.0, yaw=0.0, roll=0.0):
+	"""pitch + leans forward, yaw + turns to the character's left, roll + leans to its left (degrees)."""
+	return (Matrix.Rotation(math.radians(yaw), 3, "Z") @ Matrix.Rotation(math.radians(pitch), 3, "X")
+			@ Matrix.Rotation(math.radians(roll), 3, "Y"))
+
+
+class Poser:
+	def __init__(self, rig):
+		self.rig = rig
+		self.pb = rig.pose.bones
+		self.rest = {b.name: b.bone.matrix_local.copy() for b in self.pb}
+		self.prev_q = {}
+		self.prev_arm = {}
+		self.curl_sign = {}
+		# the body the arms must stay out of: every face of the mesh that is not an arm's (torso, head, legs)
+		self.body = max((o for o in bpy.data.objects if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)),
+						key=lambda o: len(o.data.vertices), default=None)
+		self.tree = None
+		if self.body is not None:
+			names = {g.index: g.name for g in self.body.vertex_groups}
+			arm = ("upperarm", "forearm", "hand", "grip", "shoulderfold", "elbowfold") + tuple(FIST)      # the fold bones are the arm's own skin
+			solid = [bool(v.groups) and not names[max(v.groups, key=lambda g: g.weight).group].startswith(arm)
+					for v in self.body.data.vertices]
+			self.solid_faces = [tuple(f.vertices) for f in self.body.data.polygons if all(solid[i] for i in f.vertices)]
+		for sn, s in pm.SIDES:
+			_, _, _, n = pm.hand_frame(s)
+			for f in FIST:
+				for i in (1, 2, 3):
+					name = f"{f}_{i:02d}_{sn}"
+					m = self.rest[name].to_3x3()
+					self.curl_sign[name] = 1.0 if m.col[0].cross(m.col[1]).dot(n) > 0 else -1.0
+
+	def reset(self):
+		for b in self.pb:
+			b.location = (0, 0, 0)
+			b.rotation_quaternion = (1, 0, 0, 0)
+			b.scale = (1, 1, 1)
+
+	def fk(self, name, pitch=0.0, yaw=0.0, roll=0.0):
+		br = self.rest[name].to_3x3()
+		self.pb[name].rotation_quaternion = (br.inverted() @ rot_char(pitch, yaw, roll) @ br).to_quaternion()
+
+	def control(self, name, m):
+		basis = self.rest[name].inverted() @ m
+		self.pb[name].location = basis.translation
+		self.pb[name].rotation_quaternion = basis.to_quaternion()
+
+	def refresh_body(self):
+		"""The body where the spine and legs of this frame put it (call after they are posed)."""
+		if self.body is None:
+			return
+		dg = bpy.context.evaluated_depsgraph_get()
+		dg.update()
+		ob = self.body.evaluated_get(dg)
+		me = ob.to_mesh()
+		to_rig = self.rig.matrix_world.inverted() @ self.body.matrix_world
+		co = [to_rig @ v.co for v in me.vertices]
+		ob.to_mesh_clear()
+		self.tree = BVHTree.FromPolygons(co, self.solid_faces)
+
+	def inside(self, p, radius):
+		"""How far a ball at p reaches into the body (metres, 0 = clear), and the way out."""
+		if self.tree is None:
+			return 0.0, None
+		loc, nor, _, dist = self.tree.find_nearest(p)
+		if loc is None:
+			return 0.0, None
+		d = dist if (p - loc).dot(nor) >= 0 else -dist
+		return max(0.0, radius - d), nor
+
+	def arm_inside(self, elbow, wrist, tip):
+		"""The forearm and hand as a row of balls: the summed depth inside the body."""
+		total = 0.0
+		for t in (0.3, 0.55, 0.8, 1.0):
+			total += self.inside(elbow.lerp(wrist, t), ARM_RADIUS)[0]
+		return total + self.inside(tip, HAND_RADIUS)[0]
+
+	def way_out(self, wrist, tip):
+		"""The move that takes a hand that sits in the body back out of it."""
+		push = Vector((0, 0, 0))
+		for p, radius in ((wrist, ARM_RADIUS), (tip, HAND_RADIUS)):
+			depth, nor = self.inside(p, radius)
+			if depth > 0:
+				push += nor * depth
+		return push
+
+	def unfold(self, sn, wrist):
+		"""A wrist no closer to its shoulder than a comfortably bent elbow allows."""
+		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
+		line = wrist - sh
+		if 1e-6 < line.length < FOLDED:
+			return sh + line.normalized() * FOLDED
+		return wrist
+
+	def elbow_ring(self, sn, wrist):
+		"""Where the elbow can be for this wrist: centre, two axes across the shoulder-wrist line, radius, shoulder."""
+		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
+		line = wrist - sh
+		dist = min(line.length, UPPER + FORE - 0.002)
+		axis = line.normalized()
+		x = (UPPER * UPPER - FORE * FORE + dist * dist) / (2 * dist)
+		rad = math.sqrt(max(1e-8, UPPER * UPPER - x * x))
+		u = axis.orthogonal().normalized()
+		return sh + axis * x, u, axis.cross(u), rad, sh + axis * dist
+
+	def weapon_hand(self, sn, grip, blade, edge=None, hint=None, lean=15.0, edge_weight=0.5):
+		"""Solves the hand from the weapon: the edge turns about the blade and the elbow swings round the
+		shoulder-wrist line until the wrist is as straight as it gets (a hammer grip: blade across the forearm).
+		`edge` is a wish, `hint` the direction the elbow should favour; both give way to a straight wrist
+		(`edge_weight` 0.5; a cut asks with 2.0 so the cutting edge leads the whole swing instead of rolling over).
+		Each frame starts from the last one's answer, so the arm never jumps between two placements.
+		`lean` = how far the forearm leans along the weapon at rest (degrees): 15 is a hammer grip on a hilt, a spear
+		shaft is held with the forearm much more in line behind it (or the elbow has to stand up like a wing)."""
+		s = 1.0 if sn == "l" else -1.0
+		blade = Vector(blade).normalized()
+		grip = Vector(grip)
+		hint = Vector(hint if hint is not None else (0.5 * s, 0.6, -0.6)).normalized()
+		wish = None
+		if edge is not None:
+			wish = Vector(edge)
+			wish = (wish - blade * wish.dot(blade)).normalized()
+		e1 = blade.orthogonal().normalized()
+		e2 = blade.cross(e1)
+		local_inv = (self.rest[f"hand_{sn}"].inverted() @ self.rest[f"grip_{sn}"]).inverted()
+		prev = self.prev_arm.get(sn)
+		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
+		reach = UPPER + FORE - 0.004
+		asked = grip.copy()
+
+		def hand_for(theta):
+			e = e1 * math.cos(theta) + e2 * math.sin(theta)
+			gd = Matrix((blade.cross(e), blade, e)).transposed().to_4x4()
+			gd.translation = grip
+			m = gd @ local_inv
+			line = m.translation - sh
+			if line.length > reach:                             # a straight arm ends here: the weapon comes in with the hand
+				m.translation = sh + line.normalized() * reach
+			elif 1e-6 < line.length < FOLDED:                   # and an elbow folds no further than this
+				m.translation = sh + line.normalized() * FOLDED
+			return e, m
+
+		def cost(theta, phi, ring=None):
+			e, m = hand_for(theta)
+			c, u, v, rad, w = ring or self.elbow_ring(sn, m.translation)
+			out = u * math.cos(phi) + v * math.sin(phi)
+			elbow = c + out * rad
+			# the wrist: free to tilt the blade toward the forearm (a hammer grip sits near 75 degrees), stiff the other way
+			f = (w - elbow).normalized()
+			x = blade.cross(e)
+			off_plane = math.degrees(math.asin(max(-1.0, min(1.0, f.dot(x)))))
+			tilt = math.degrees(math.atan2(f.dot(blade), f.dot(e))) - lean
+			excess = max(0.0, abs(tilt) - 25.0)
+			bend = abs(off_plane) + excess
+			val = off_plane * off_plane + (0.25 * tilt) ** 2 + (2.0 * excess) ** 2 + (0.6 * math.degrees(out.angle(hint))) ** 2
+			if wish is not None:
+				val += (edge_weight * math.degrees(e.angle(wish))) ** 2
+			if prev is not None:
+				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
+			tip = w + m.to_3x3().col[1].normalized() * HAND_LENGTH
+			val += (2500.0 * self.arm_inside(elbow, w, tip)) ** 2         # a centimetre inside the body costs like 25 degrees
+			return val, e, m, elbow, out, bend, w, tip
+
+		def search():
+			best = None
+			for ti in range(36):
+				theta = math.radians(ti * 10)
+				ring = self.elbow_ring(sn, hand_for(theta)[1].translation)
+				for pi in range(36):
+					r = cost(theta, math.radians(pi * 10), ring)
+					if best is None or r[0] < best[0][0]:
+						best = (r, theta, math.radians(pi * 10))
+			for step in (3.0, 1.0):
+				_, t0, p0 = best
+				for dt in range(-3, 4):
+					for dp in range(-3, 4):
+						th, ph = t0 + math.radians(dt * step), p0 + math.radians(dp * step)
+						r = cost(th, ph)
+						if r[0] < best[0][0]:
+							best = (r, th, ph)
+			return best[0]
+
+		for _ in range(4):                                         # a hand that still sits in the body takes the weapon out with it
+			_, e, m, elbow, out, bend, w, tip = search()
+			push = self.way_out(w, tip)
+			if push.length < 0.003:
+				break
+			grip = grip + push * 1.1
+		self.prev_arm[sn] = (e, out)
+		self.control(f"ik_hand_{sn}", m)
+		self.settle_pole(sn, elbow, out)
+		gd = Matrix((blade.cross(e), blade, e)).transposed().to_4x4()
+		gd.translation = asked
+		self.short = (gd @ local_inv).translation - m.translation      # how far the hand ended from the grip asked for
+		return bend
+
+	def settle_pole(self, sn, elbow, out):
+		"""Puts the pole where the rig's own IK lands the elbow on `elbow` (the pole angle alone drifts a few
+		degrees away from the rest pose, so the answer is checked against the solved arm and corrected)."""
+		pole_bone = self.pb[f"pole_elbow_{sn}"]
+		rest_inv = self.rest[f"pole_elbow_{sn}"].inverted()
+		pole = elbow + out * 0.35
+		for _ in range(6):
+			pole_bone.location = rest_inv @ pole
+			bpy.context.view_layer.update()
+			sh = self.pb[f"upperarm_{sn}"].head
+			axis = (self.pb[f"hand_{sn}"].head - sh).normalized()
+			a = self.pb[f"forearm_{sn}"].head - sh
+			b = elbow - sh
+			a -= axis * a.dot(axis)
+			b -= axis * b.dot(axis)
+			if a.length < 1e-5 or b.length < 1e-5:
+				break
+			ang = math.atan2(axis.dot(a.cross(b)), a.dot(b))
+			if abs(ang) < math.radians(0.2):
+				break
+			pole = sh + Matrix.Rotation(ang, 3, axis) @ (pole - sh)
+
+	def free_hand(self, sn, wrist, palm, hint=None, droop=0.0):
+		"""An empty hand: the elbow goes where `hint` favours and the hand continues the forearm (straight wrist),
+		its palm turned toward `palm`. droop bends the wrist toward the palm (degrees)."""
+		s = 1.0 if sn == "l" else -1.0
+		wrist = Vector(wrist)
+		hint = Vector(hint if hint is not None else (0.5 * s, 0.6, -0.6)).normalized()
+		for _ in range(4):                                         # the hand and forearm stay out of the body
+			wrist = self.unfold(sn, wrist)
+			c, u, v, rad, w = self.elbow_ring(sn, wrist)
+			def fit(o):
+				elbow = c + o * rad
+				return o.dot(hint) - 60.0 * self.arm_inside(elbow, w, w + (w - elbow).normalized() * HAND_LENGTH)
+			best = max((u * math.cos(math.radians(a)) + v * math.sin(math.radians(a)) for a in range(0, 360, 5)), key=fit)
+			elbow = c + best * rad
+			y = (w - elbow).normalized()
+			n = Vector(palm)
+			n = (n - y * n.dot(y)).normalized()
+			if droop:
+				y = (Matrix.Rotation(math.radians(droop), 3, y.cross(n)) @ y).normalized()
+				n = (n - y * n.dot(y)).normalized()
+			push = self.way_out(w, w + y * HAND_LENGTH)
+			if push.length < 0.003:
+				break
+			wrist = w + push * 1.1
+		z = -n
+		m = Matrix((y.cross(z), y, z)).transposed().to_4x4()
+		m.translation = w
+		self.control(f"ik_hand_{sn}", m)
+		self.settle_pole(sn, elbow, best)
+
+	def foot(self, sn, ankle, yaw=0.0, pitch=0.0):
+		m = (rot_char(pitch, yaw) @ self.rest[f"ik_foot_{sn}"].to_3x3()).to_4x4()
+		m.translation = Vector(ankle)
+		self.control(f"ik_foot_{sn}", m)
+		fwd = rot_char(0, yaw) @ V(0, -1, 0)
+		self.pb[f"pole_knee_{sn}"].location = self.rest[f"pole_knee_{sn}"].inverted() @ (
+			Vector(ankle) + fwd * 0.5 + V(0, 0, 0.4)) - V(0, 0, 0)
+
+	def curl(self, sn, amount, thumb=None):
+		for f, angles in FIST.items():
+			a = amount if (f != "thumb" or thumb is None) else thumb
+			for i, deg in enumerate(angles, start=1):
+				name = f"{f}_{i:02d}_{sn}"
+				self.pb[name].rotation_quaternion = Quaternion((1, 0, 0), math.radians(deg * a) * self.curl_sign[name])
+
+	def world(self, name):
+		return self.rig.matrix_world @ self.pb[name].head
+
+	def apply(self, k):
+		"""k: a key dict (see the tables)."""
+		self.reset()
+		hips = k.get("hips", {})
+		br = self.rest["hips"].to_3x3()
+		self.pb["hips"].location = br.inverted() @ Vector(hips.get("move", (0, 0, 0)))
+		self.fk("hips", hips.get("pitch", 0), hips.get("yaw", 0), hips.get("roll", 0))
+		sp = k.get("spine", {})
+		for b, share in (("spine_01", 0.25), ("spine_02", 0.35), ("chest", 0.40)):
+			self.fk(b, sp.get("pitch", 0) * share, sp.get("yaw", 0) * share, sp.get("roll", 0) * share)
+		hd = k.get("head", {})
+		for b, share in (("neck", 0.4), ("head", 0.6)):
+			self.fk(b, hd.get("pitch", 0) * share, hd.get("yaw", 0) * share, hd.get("roll", 0) * share)
+		for sn, _ in pm.SIDES:
+			c = k.get(f"clavicle_{sn}")
+			if c:
+				self.fk(f"clavicle_{sn}", **c)
+			f = k[f"foot_{sn}"]
+			self.foot(sn, f["at"], f.get("yaw", 0), f.get("pitch", 0))
+			self.fk(f"toe_{sn}", -f.get("pitch", 0))            # the toes stay on the ground when the heel lifts
+		bpy.context.view_layer.update()                          # the shoulders are where the spine put them
+		self.refresh_body()
+		for sn, _ in pm.SIDES:
+			h = k.get(f"hand_{sn}")
+			if h is None:
+				continue                                         # the weapon hand: solved per frame from the sword path
+			self.free_hand(sn, h["wrist"], h["palm"], h.get("elbow"), h.get("droop", 0.0))
+			self.curl(sn, h.get("curl", 0.25), h.get("thumb"))
+		bpy.context.view_layer.update()
+
+	def key(self, frame, only=None, skip=()):
+		for b in self.pb:
+			if b.bone.use_deform and b.name.split("_")[0] in ("upperarm", "forearm", "hand", "thigh", "shin", "foot", "grip", "root", "hipfold", "kneefold", "elbowfold", "shoulderfold"):
+				continue                                         # driven by the controls
+			if (only is not None and b.name not in only) or b.name in skip:
+				continue
+			q = b.rotation_quaternion.copy()
+			p = self.prev_q.get(b.name)
+			if p is not None and p.dot(q) < 0:
+				q.negate()
+				b.rotation_quaternion = q
+			self.prev_q[b.name] = q
+			if b.name.startswith("pole_"):
+				b.keyframe_insert("location", frame=frame)
+				continue
+			b.keyframe_insert("rotation_quaternion", frame=frame)
+			if b.name == "hips" or b.name.startswith("ik_"):
+				b.keyframe_insert("location", frame=frame)
+
+
+def hermite(keys, t):
+	"""A smooth curve through (time, vector) keys: finite-difference tangents, at rest at both ends."""
+	if t <= keys[0][0]:
+		return keys[0][1].copy()
+	if t >= keys[-1][0]:
+		return keys[-1][1].copy()
+	i = max(j for j in range(len(keys) - 1) if keys[j][0] <= t)
+	def tangent(j):
+		if j == 0 or j == len(keys) - 1:
+			return keys[j][1] * 0.0
+		return (keys[j + 1][1] - keys[j - 1][1]) / (keys[j + 1][0] - keys[j - 1][0])
+	t0, p0 = keys[i]
+	t1, p1 = keys[i + 1]
+	h = t1 - t0
+	x = (t - t0) / h
+	return ((2 * x ** 3 - 3 * x ** 2 + 1) * p0 + (x ** 3 - 2 * x ** 2 + x) * h * tangent(i)
+			+ (-2 * x ** 3 + 3 * x ** 2) * p1 + (x ** 3 - x ** 2) * h * tangent(i + 1))
+
+
+def fix_hands(poser, action, weapon):
+	"""Between keys a control can glide past a straight arm, or an empty hand through the body: key it back in."""
+	short = 0
+	lo, hi = (int(round(v)) for v in action.frame_range)
+	for frame in range(lo, hi + 1):
+		bpy.context.scene.frame_set(frame)
+		bpy.context.view_layer.update()
+		tree = False
+		for sn, _ in pm.SIDES:
+			ik, hand, sh = poser.pb[f"ik_hand_{sn}"], poser.pb[f"hand_{sn}"].head, poser.pb[f"upperarm_{sn}"].head
+			m = ik.matrix.copy()
+			if (hand - ik.head).length >= 0.003:
+				m.translation = sh + (ik.head - sh).normalized() * ((hand - sh).length - 0.002)
+			elif f"ik_hand_{sn}" not in weapon:           # an empty hand gliding between two keys: not through the body
+				if not tree:
+					poser.refresh_body()
+					tree = True
+				push = poser.way_out(hand.copy(), hand + poser.pb[f"hand_{sn}"].matrix.to_3x3().col[1].normalized() * HAND_LENGTH)
+				if push.length < 0.004:
+					continue
+				m.translation = ik.head + push * 1.1
+			else:
+				continue
+			poser.control(ik.name, m)
+			ik.keyframe_insert("location", frame=frame)
+			ik.keyframe_insert("rotation_quaternion", frame=frame)
+			short += 1
+	return short
+
+
+# ------------------------------------------------------------------ a loose body (Mark 2026-12-03: "more fluid and less robot
+# during the attack animations"). The tables key the whole body on the same frames, so every part started, stopped and
+# held together: after contact the hips stood still for 8 frames, the chest and the empty hand parked, and the walk back
+# to guard ended on one frame. This pass re-times the BODY channels only (hips, spine, neck, head, the empty hand); the
+# weapon hand's path is solved afterwards on the loosened body and is not changed.
+#   a strike: each part follows its authored curve through a spring (rad/s, damping ratio, lead). The trunk is tight and
+#             under-damped with its lag led out, so it keeps its timing under the blow and then swings a little past the
+#             stop and settles instead of freezing; the head and the empty hand have no lead, so they drag behind and
+#             arrive late. The last frames ease back onto the authored end pose (the clip still ends on guard).
+#   a wind-up: the game moves this clip's playhead, so its ends stay exact; each part runs on its own share of the
+#             clip's time (playhead ** gamma): the hips go first, the chest, the head and the empty hand arrive in turn.
+LOOSE_STRIKE = {"hips": (22, 0.42, 1.2), "spine_01": (20, 0.40, 1.0), "spine_02": (19, 0.40, 1.0), "chest": (18, 0.40, 1.0),
+				"neck": (24, 0.55, 0.3), "head": (20, 0.50, 0.2), "hand": (14, 0.45, 0.0)}
+LOOSE_WIND = {"hips": 0.70, "spine_01": 0.85, "spine_02": 1.0, "chest": 1.20, "neck": 1.30, "head": 1.50, "hand": 1.80}
+LOOSE_TAIL = 5               # frames over which a strike eases back onto its authored end pose
+LOOSE_SUBSTEPS = 8
+
+
+def loose_kind(name):
+	"""'wind' / 'strike' for a weapon set's swing clips, None for everything else."""
+	parts = name.split("_")
+	if len(parts) >= 3 and parts[1] == "wind":
+		return "wind"
+	if (len(parts) >= 3 and parts[1] in ("light", "heavy")) or (len(parts) == 2 and parts[1] == "stab"):
+		return "strike"
+	return None
+
+
+def _sample(arr, x):
+	"""arr[x] with x a fractional index (clamped)."""
+	x = min(max(x, 0.0), len(arr) - 1.0)
+	i = min(int(x), len(arr) - 2) if len(arr) > 1 else 0
+	if len(arr) == 1:
+		return arr[0].copy()
+	return arr[i].lerp(arr[i + 1], x - i)
+
+
+def _spring(arr, omega, zeta, lead):
+	"""arr followed by a damped spring; `lead` of its steady lag (2 zeta / omega) is taken out of the target's time."""
+	dt = 1.0 / (pm.FPS * LOOSE_SUBSTEPS)
+	ahead = lead * 2.0 * zeta / omega * pm.FPS            # frames
+	y, v, out = arr[0].copy(), arr[0] * 0.0, [arr[0].copy()]
+	for f in range(1, len(arr)):
+		for s in range(1, LOOSE_SUBSTEPS + 1):
+			x = _sample(arr, f - 1 + s / LOOSE_SUBSTEPS + ahead)
+			v += (omega * omega * (x - y) - 2.0 * zeta * omega * v) * dt
+			y += v * dt
+		out.append(y.copy())
+	n = min(LOOSE_TAIL, len(arr) - 1)
+	for k in range(n + 1):                                 # ease back onto the authored end
+		u = k / n
+		i = len(arr) - 1 - n + k
+		out[i] = out[i].lerp(arr[i], u * u * (3 - 2 * u))
+	return out
+
+
+def _warp(arr, gamma):
+	"""Each part on its own share of the time between two stations of the wind-up (the carry, on guard, the light's cocked
+	frame, the heavy's): the station poses themselves stay exact, the game starts and stops the playhead on them."""
+	n = len(arr) - 1
+	if n <= 0:
+		return [a.copy() for a in arr]
+	stops = (0.0, 0.5, tables.LIGHT_AT, 1.0)
+	out = []
+	for f in range(n + 1):
+		u = f / n
+		i = max(k for k in range(len(stops) - 1) if stops[k] <= u + 1e-9)
+		a, b = stops[i], stops[i + 1]
+		out.append(_sample(arr, n * (a + (b - a) * min(1.0, max(0.0, (u - a) / (b - a))) ** gamma)))
+	return out
+
+
+def loosen_body(action, kind, free_hand=()):
+	"""Re-time the body channels of an action (see above). `free_hand`: the empty hand's control names, if any."""
+	lo, hi = (int(round(v)) for v in action.frame_range)
+	if hi - lo < 3:
+		return
+	groups = {}
+	for fc in channelbag(action).fcurves:
+		m = fc.data_path.split('"')
+		if len(m) < 3:
+			continue
+		bone, prop = m[1], fc.data_path.rsplit(".", 1)[-1]
+		part = bone if bone in LOOSE_STRIKE else ("hand" if bone in free_hand and (bone.startswith("ik_hand_") or bone.startswith("pole_elbow_")) else None)
+		if part is not None and prop in ("location", "rotation_quaternion"):
+			groups.setdefault((bone, prop, part), {})[fc.array_index] = fc
+	frames = list(range(lo, hi + 1))
+	for (bone, prop, part), fcs in groups.items():
+		if len(fcs) != (4 if prop == "rotation_quaternion" else 3):
+			continue
+		rows = [[fcs[i].evaluate(f) for i in sorted(fcs)] for f in frames]
+		if prop == "rotation_quaternion":
+			ref = Quaternion(rows[0]).normalized()
+			arr, prev = [], None
+			for r in rows:
+				q = ref.conjugated() @ Quaternion(r).normalized()
+				if prev is not None and prev.dot(q) < 0:
+					q.negate()
+				prev = q
+				arr.append(Vector(q.to_exponential_map()))
+		else:
+			arr = [Vector(r) for r in rows]
+		if max((a - arr[0]).length for a in arr) < 1e-5:
+			continue                                         # this part never moves in the clip
+		out = _spring(arr, *LOOSE_STRIKE[part]) if kind == "strike" else _warp(arr, LOOSE_WIND[part])
+		if prop == "rotation_quaternion":
+			vals, prev = [], None
+			for o in out:
+				q = ref @ Quaternion(o)
+				if prev is not None and prev.dot(q) < 0:
+					q.negate()
+				prev = q
+				vals.append(tuple(q))
+		else:
+			vals = [tuple(o) for o in out]
+		for n, i in enumerate(sorted(fcs)):
+			fc = fcs[i]
+			while len(fc.keyframe_points):
+				fc.keyframe_points.remove(fc.keyframe_points[0], fast=True)
+			fc.keyframe_points.add(len(frames))
+			for k, f in enumerate(frames):
+				kp = fc.keyframe_points[k]
+				kp.co = (f, vals[k][n])
+				kp.interpolation = "LINEAR"
+			fc.update()
+	action["loose"] = kind
+
+
+def loosen(rig, names):
+	"""`loosen [clips]`: the pass on actions already in the rig file (hand-corrected poses are kept); once per action."""
+	poser = Poser(rig)
+	done = 0
+	for a in sorted(bpy.data.actions, key=lambda a: a.name):
+		kind = loose_kind(a.name)
+		if kind is None or a.name not in CLIPS or (names and a.name not in names) or a.get("loose"):
+			continue
+		clip = CLIPS[a.name][0]()
+		side = clip.get("side", "r")
+		other = "l" if side == "r" else "r"
+		def arm(sn):
+			return {f"ik_hand_{sn}", f"pole_elbow_{sn}"} | {f"{f}_{i:02d}_{sn}" for f in FIST for i in (1, 2, 3)}
+		armed = bool(clip.get("sword"))                      # fists: both hands are keyed by the body keys and keep their paths
+		two = clip.get("off") is not None
+		use_action(rig, a)
+		loosen_body(a, kind, arm(other) if (armed and not two) else set())
+		short = fix_hands(poser, a, (arm(side) | (arm(other) if two else set())) if armed else set())
+		print(f"[anims] {a.name}: loosened ({kind}), {short} hand keys put back in reach")
+		done += 1
+	poser.reset()
+	print(f"[anims] loosened {done} clips")
+
+
+
+# ------------------------------------------------------------------ actions
+def channelbag(action):
+	return action.layers[0].strips[0].channelbag(action.slots[0])
+
+
+def use_action(rig, action):
+	rig.animation_data_create()
+	rig.animation_data.action = action
+	rig.animation_data.action_slot = action.slots[0]
+	lo, hi = action.frame_range
+	bpy.context.scene.frame_start, bpy.context.scene.frame_end = int(round(lo)), int(round(hi))
+
+
+def blockout(rig, names, force):
+	poser = Poser(rig)
+	for name in RETIRED:
+		if bpy.data.actions.get(name) is not None:
+			bpy.data.actions.remove(bpy.data.actions[name])
+		for ext in (".fbx", ".blend", ".fbx.meta"):
+			path = os.path.join(ANIM_DIR, f"player@{name}{ext}")
+			if os.path.exists(path):
+				os.remove(path)
+	for name in names:
+		keys, loop, fade = CLIPS[name]
+		old = bpy.data.actions.get(name)
+		if old is not None:
+			if not force:
+				print(f"[anims] {name}: already in the rig file, left alone (--force to overwrite)")
+				continue
+			bpy.data.actions.remove(old)
+		rig.animation_data_create()
+		action = bpy.data.actions.new(name)
+		action.use_fake_user = True
+		action["loop"], action["fade"] = bool(loop), float(fade)
+		rig.animation_data.action = action
+		rig.animation_data.action_slot = action.slots.new(id_type="OBJECT", name=rig.name)
+		poser.prev_q, poser.prev_arm = {}, {}
+		clip = keys()
+		side = clip.get("side", "r")
+		other = "l" if side == "r" else "r"
+		off = clip.get("off")                               # the other hand's place along the shaft: metres, or (time, metres) keys
+		lean = clip.get("lean", 15.0)
+
+		def off_at(t):
+			if not isinstance(off, (list, tuple)):
+				return off
+			if t <= off[0][0]:
+				return off[0][1]
+			for (t0, v0), (t1, v1) in zip(off, off[1:]):
+				if t <= t1:
+					return v0 + (v1 - v0) * (t - t0) / max(1e-6, t1 - t0)
+			return off[-1][1]
+		path = clip.get("sword") or []
+		def arm(sn):
+			return {f"ik_hand_{sn}", f"pole_elbow_{sn}"} | {f"{f}_{i:02d}_{sn}" for f in FIST for i in (1, 2, 3)}
+		weapon = (arm(side) | (arm(other) if off is not None else set())) if path else set()
+		for t, k in clip["body"]:
+			frame = 1 + int(round(t * pm.FPS))
+			bpy.context.scene.frame_set(frame)
+			poser.apply(k)
+			poser.key(frame, skip=weapon)
+		if loose_kind(name):                          # the body overlaps and follows through before the weapon hand is solved on it
+			loosen_body(action, loose_kind(name), arm(other) if (path and off is None) else set())
+		grips = [(t, Vector(g)) for t, g, _, _ in path]
+		blades = [(t, Vector(b).normalized()) for t, _, b, _ in path]
+		first, last = 1, (1 + int(round(path[-1][0] * pm.FPS))) if path else 0
+		d0, d1 = clip.get("dense", (9e9, -9e9))
+		worst = 0.0
+		led = None                                             # the way a cut's edge last led
+		for frame in range(first, last + 1):
+			t = (frame - 1) / pm.FPS
+			bpy.context.scene.frame_set(frame)
+			bpy.context.view_layer.update()
+			if not (d0 - 1e-6 <= t <= d1 + 1e-6) and (frame - first) % 3 and frame != last:
+				# between the keyed frames the controls glide; a nearly straight arm needs its own key or it falls short
+				far = (hermite(grips, t) - poser.pb[f"upperarm_{side}"].head).length > 0.86 * (UPPER + FORE)
+				if not far and off is None:
+					continue
+			poser.refresh_body()
+			row = max((r for r in path if r[0] <= t + 1e-6), key=lambda r: r[0])
+			nxt = min((r for r in path if r[0] >= t - 1e-6), key=lambda r: r[0], default=path[-1])
+			opts = nxt[3] if abs(nxt[0] - t) < abs(row[0] - t) else row[3]
+			exact = opts.get("edge") if min(abs(nxt[0] - t), abs(row[0] - t)) < 0.5 / pm.FPS else None
+			firm = 0.5
+			if clip.get("cut") and d0 - 1e-6 <= t <= d1 + 1e-6:  # a cut: the edge faces the way the blade is travelling, all the way through
+				h = 0.5 / pm.FPS
+				going = (hermite(grips, t + h) + hermite(blades, t + h).normalized() * 0.6) - (hermite(grips, t - h) + hermite(blades, t - h).normalized() * 0.6)
+				if going.length > 0.004:
+					exact, firm = going, 2.0
+					led = going.copy()
+			elif clip.get("cut") and led is not None and t <= path[-2][0] + 1e-6:
+				exact, firm = led, 2.0                             # the follow-through keeps the edge where the cut left it: no roll onto the flat
+			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm)
+			worst = max(worst, bend)
+			poser.curl(side, 1.0)
+			if off is not None:                                # the other hand holds the shaft where the weapon really is
+				bpy.context.view_layer.update()
+				g = poser.pb[f"grip_{side}"].matrix
+				shaft = g.to_3x3().col[1].normalized()
+				s = 1.0 if other == "l" else -1.0
+				poser.weapon_hand(other, g.translation + shaft * off_at(t), shaft, g.to_3x3().col[2], (s * 0.6, 0.4, -0.7), lean)
+				if poser.short.length > 0.002:                # the other arm is too short: the weapon comes over to it
+					pull = poser.short.copy()
+					poser.weapon_hand(side, hermite(grips, t) - pull, hermite(blades, t), exact, opts.get("elbow"), lean, firm)
+					bpy.context.view_layer.update()
+					g = poser.pb[f"grip_{side}"].matrix
+					shaft = g.to_3x3().col[1].normalized()
+					poser.weapon_hand(other, g.translation + shaft * off_at(t), shaft, g.to_3x3().col[2], (s * 0.6, 0.4, -0.7), lean)
+				poser.curl(other, 1.0)
+			poser.key(frame, only=weapon)
+		short = fix_hands(poser, action, weapon)
+		if short:
+			print(f"[anims] {name}: {short} hand keys added between the keys (arm too short, or a hand passing through the body)")
+		if loop:                                               # a loop closes on its first key, and stays smooth across it
+			for fc in channelbag(action).fcurves:
+				fc.modifiers.new("CYCLES")
+		print(f"[anims] {name}: blocked out, {len(clip['body'])} body keys, sword path {len(path)} rows, "
+			f"worst wrist bend at a key {worst:0.0f} deg")
+	poser.reset()
+
+
+def _mix(a, b, x):
+	"""Between two transforms: the place in a straight line, the turn the short way round."""
+	m = a.to_quaternion().slerp(b.to_quaternion(), x).to_matrix().to_4x4()
+	m.translation = a.translation.lerp(b.translation, x)
+	return m
+
+
+def cock(rig, names):
+	"""Ends a wind-up's weapon arm on the first frame of the strikes it leads into (Mark 2026-12-09: the bone sword's teeth
+	sat sideways through the whole wind-up and rolled over at the release). `<set>_wind_<d>` takes the weapon hand and its
+	elbow from the first frame of `<set>_light_<d>` at the light's cocked frame (tables.LIGHT_AT of the clip) and of
+	`<set>_heavy_<d>` on its last frame; from on guard (half the clip) the hand turns there about the hilt. Only those
+	two controls change, and only in the second half: the body, the off hand and the first half stay as keyed.
+	Works on the actions in the rig file (the source of truth); run again it changes nothing."""
+	for name in names:
+		kind, d = name.split("_wind_")
+		wind = bpy.data.actions[name]
+		side = CLIPS[name][0]().get("side", "r")
+		ik, pole = rig.pose.bones[f"ik_hand_{side}"], rig.pose.bones[f"pole_elbow_{side}"]
+		ends = []
+		for strike in (bpy.data.actions[f"{kind}_light_{d}"], bpy.data.actions[f"{kind}_heavy_{d}"]):
+			use_action(rig, strike)
+			bpy.context.scene.frame_set(int(round(strike.frame_range[0])))
+			bpy.context.view_layer.update()
+			ends.append((ik.matrix.copy(), pole.matrix.translation.copy()))
+		use_action(rig, wind)
+		lo, hi = (int(round(v)) for v in wind.frame_range)
+		guard, light = lo + int(round((hi - lo) * 0.5)), lo + int(round((hi - lo) * tables.LIGHT_AT))
+		was = {}
+		for f in range(guard, hi + 1):
+			bpy.context.scene.frame_set(f)
+			bpy.context.view_layer.update()
+			was[f] = (ik.matrix.copy(), pole.matrix.translation.copy())
+		same = Matrix.Identity(4)
+		turn_l, turn_h = was[light][0].inverted() @ ends[0][0], was[hi][0].inverted() @ ends[1][0]
+		move_l, move_h = ends[0][1] - was[light][1], ends[1][1] - was[hi][1]
+		ease = lambda x: x * x * (3.0 - 2.0 * x)
+		last_q = None
+		for f in range(guard, hi + 1):
+			if f <= light:
+				x = ease((f - guard) / max(1, light - guard))
+				turn, move = _mix(same, turn_l, x), move_l * x
+			else:
+				x = ease((f - light) / max(1, hi - light))
+				turn, move = _mix(turn_l, turn_h, x), move_l.lerp(move_h, x)
+			basis = ik.bone.matrix_local.inverted() @ (was[f][0] @ turn)
+			q = basis.to_quaternion()
+			if last_q is not None and q.dot(last_q) < 0.0:
+				q.negate()
+			last_q = q.copy()
+			ik.location, ik.rotation_quaternion = basis.translation, q
+			pole.location = (pole.bone.matrix_local.inverted() @ Matrix.Translation(was[f][1] + move)).translation
+			ik.keyframe_insert("location", frame=f)
+			ik.keyframe_insert("rotation_quaternion", frame=f)
+			pole.keyframe_insert("location", frame=f)
+		print(f"[anims] {name}: weapon arm turned onto the cocked frames from frame {guard} "
+			f"(light at {light}: {math.degrees(turn_l.to_quaternion().angle):0.0f} deg, heavy at {hi}: {math.degrees(turn_h.to_quaternion().angle):0.0f} deg)")
+
+
+def measure(rig, action):
+	use_action(rig, action)
+	pb = rig.pose.bones
+	lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+	worst, angles, off, steps, prev = 0.0, [], [], [], None
+	for f in range(lo, hi + 1):
+		bpy.context.scene.frame_set(f)
+		bpy.context.view_layer.update()
+		for sn, _ in pm.SIDES:
+			worst = max(worst, (pb[f"hand_{sn}"].head - pb[f"ik_hand_{sn}"].head).length)
+		g = pb["grip_r"].matrix
+		blade = g.to_3x3().col[1].normalized()
+		fore = (pb["hand_r"].head - pb["forearm_r"].head).normalized()
+		angles.append(math.degrees(fore.angle(blade)))
+		off.append(abs(math.degrees(math.asin(max(-1.0, min(1.0, fore.dot(g.to_3x3().col[0].normalized())))))))
+		tip = g.translation + blade * 0.9
+		if prev is not None:
+			steps.append((tip - prev).length * 100)
+		prev = tip
+	print(f"[anims] {action.name}: frames {lo}-{hi}, worst hand reach error {worst * 100:0.1f} cm, "
+		f"forearm-to-blade {min(angles):0.0f}-{max(angles):0.0f} deg, wrist flexed up to {max(off):0.0f} deg")
+	print("         tip step per frame (cm): " + " ".join(f"{s:0.0f}" for s in steps))
+	return worst
+
+
+WEAPONS = ("onehand", "dagger", "spear", "twohand", "fist", "bow")          # the graph's `weapon` value = position + 1
+POSES = ("idle", "combat_idle", "stunned", "wind_l", "wind_r", "wind_up", "block_l", "block_r", "block_up", "wind_stab", "swap_mid")   # `pose`
+ATTACKS = ("light_l", "light_r", "light_up", "heavy_l", "heavy_r", "heavy_up", "stab")                        # `attack` - 1
+STAND_IN = {"wind_up": "wind_stab", "light_up": "stab", "heavy_up": "stab"}      # a class without an overhead attack (the dagger) thrusts instead
+BOW_POSES = ("idle", "aim", "draw")
+BOW_ATTACKS = ("shoot",)
+CYCLED = ("wind_l", "wind_r", "wind_up", "wind_stab", "draw")      # the game moves these clips' playhead (the `wind` parameter)
+UPPER_CLIPS = ("grapple_shoot", "hold_item")
+LOCO = ("idle", "crouch_idle")
+WINGSUIT = {"wingsuit": (0, 0), "wingsuit_l": (-1, 0), "wingsuit_r": (1, 0), "wingsuit_f": (0, 1), "wingsuit_b": (0, -1)}
+# hanging from the grapple: the body trails the way it is travelling (lean_x right, lean_y ahead)
+DANGLE = {"grapple_dangle": (0, 0), "grapple_dangle_l": (-1, 0), "grapple_dangle_r": (1, 0), "grapple_dangle_f": (0, 1), "grapple_dangle_b": (0, -1)}
+
+
+def clip_group(name):
+	"""loco: the movement blend. weapon: a class's pose / attack on the spine and arms over whatever the legs do.
+	upper: a one-off on the spine and arms. lean: a corner of the wingsuit blend. body: takes the whole body."""
+	if name in LOCO or name.startswith(("walk_", "run_", "sprint_", "crouch_walk_")):
+		return "loco"
+	if name.split("_")[0] in WEAPONS:
+		return "weapon"
+	if name in UPPER_CLIPS:
+		return "upper"
+	return "lean" if (name in WINGSUIT and name != "wingsuit") or (name in DANGLE and name != "grapple_dangle") else "body"
+
+
+# A melee strike is baked at 120 keys a second, every other clip at the scene's 30. The engine fills the time between two
+# keys by turning each bone on its own, and in a fast cut the upper arm and the hand trade up to 170 degrees of twist
+# inside one 30 fps frame: between those two keys the blade swung up to 30 u off the path the clip was drawn with, for two
+# or three frames of the game (blade_test, 2026-12-03). At 120 keys the worst in-between error is under 3 u.
+STRIKE_BAKE_FPS = 120
+# spear_heavy_l carries the rear hand 160 degrees round the shoulder inside one 30 fps frame: at 120 keys the blade was
+# still 6 u off the path between two keys (blade_test in slow motion, 2026-12-04), at 240 it is under 2.
+STRIKE_BAKE_FPS_BY_CLIP = {"spear_heavy_l": 240}
+
+
+def strike_rate(name):
+	return STRIKE_BAKE_FPS_BY_CLIP.get(name, STRIKE_BAKE_FPS)
+
+
+def is_strike(name):
+	parts = name.split("_")
+	return parts[0] in WEAPONS and parts[0] != "bow" and (
+		(len(parts) == 3 and parts[1] in ("light", "heavy")) or (len(parts) == 2 and parts[1] == "stab"))
+
+
+def export(rig, names):
+	os.makedirs(ANIM_DIR, exist_ok=True)
+	if names == ["strikes"]:
+		names = [a.name for a in bpy.data.actions if is_strike(a.name)]
+	rows = []
+	for action in sorted(bpy.data.actions, key=lambda a: a.name):
+		rows.append({"name": action.name, "loop": bool(action.get("loop", False)), "fade": float(action.get("fade", 0.2)),
+					"group": clip_group(action.name), "speed": round(float(action.get("speed", 0.0)), 3)})
+		if names and action.name not in names:
+			continue
+		use_action(rig, action)
+		scene = bpy.context.scene
+		dense = strike_rate(action.name) // pm.FPS if is_strike(action.name) else 1
+		if dense > 1:
+			# time remap: scene frame f plays the action at f / dense, and the file says 120 (or the clip's own rate) frames a second
+			lo, hi = (int(round(v)) for v in action.frame_range)
+			scene.render.frame_map_old, scene.render.frame_map_new = 1, dense
+			scene.render.fps = pm.FPS * dense
+			scene.frame_start, scene.frame_end = lo * dense, hi * dense
+		scene.frame_set(scene.frame_start)
+		bpy.ops.object.select_all(action="DESELECT")
+		rig.select_set(True)
+		bpy.context.view_layer.objects.active = rig
+		blend_beside.export_fbx(
+			filepath=os.path.join(ANIM_DIR, f"player@{action.name}.fbx"), use_selection=True, object_types={"ARMATURE"},
+			add_leaf_bones=False, bake_anim=True, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
+			bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0, bake_anim_step=1.0,
+			apply_unit_scale=True, apply_scale_options="FBX_SCALE_NONE", bake_space_transform=False,
+			axis_forward="-Z", axis_up="Y", use_armature_deform_only=True)
+		if dense > 1:
+			scene.render.frame_map_old, scene.render.frame_map_new = 1, 1
+			scene.render.fps = pm.FPS
+		print(f"[anims] exported {action.name}" + (f" at {pm.FPS * dense} keys a second" if dense > 1 else ""))
+	for group in ("body", "upper"):                     # the value of the graph's `body` / `upper` parameter; 0 = none
+		for n, row in enumerate([r for r in rows if r["group"] == group], start=1):
+			row["index"] = n
+	for row in rows:
+		if row["group"] != "weapon":
+			continue
+		cls, slot = row["name"].split("_", 1)
+		poses, attacks = (BOW_POSES, BOW_ATTACKS) if cls == "bow" else (POSES, ATTACKS)
+		row["weapon"] = WEAPONS.index(cls) + 1
+		if slot in poses:
+			row["pose"] = poses.index(slot)
+		else:
+			row["attack"] = attacks.index(slot) + 1
+	with open(pm.CLIPS_JSON, "w", newline="\n") as f:
+		json.dump({"clips": rows}, f, indent="\t")
+		f.write("\n")
+	write_graph(rows)
+	pm.write_vmdl(graph=GRAPH_REL)
+	strike_blade(rig)
+
+
+# ------------------------------------------------------------------ the strike blade (the host's hit path)
+# Mark 2026-12-03: "All animations should be for the new model, all attack patterns, new model only." The host sweeps its
+# damage volume along the blade THIS body draws: per strike clip, the weapon fist and the blade's direction over the
+# sweep (the class's active seconds), rows evenly spaced in clip time. Code/Player/PlayerStrikeBlade.cs reads it; ferals
+# keep the engine human's table (data/sword_strike_blade.json).
+STRIKE_BLADE_JSON = os.path.join(pm.REPO, "Assets", "data", "player_strike_blade.json")
+STRIKE_BLADE_BEHIND_DEG = 135.0     # a side cut deals nothing while its tip is still behind this azimuth (the blind spot)
+STRIKE_BLADE_TIP_M = 0.8            # the tip the blind-spot test looks at, this far along the blade
+
+
+def strike_blade(rig):
+	"""Sample every strike action in the rig file and write data/player_strike_blade.json."""
+	out = {}
+	for action in sorted(bpy.data.actions, key=lambda a: a.name):
+		parts = action.name.split("_")
+		if not is_strike(action.name):
+			continue
+		cls, heavy = parts[0], len(parts) == 3 and parts[1] == "heavy"
+		side = parts[2] if len(parts) == 3 else "stab"
+		row = tables.TIMINGS.get(tables.CLASS_ID.get(cls, cls)) or tables.TIMINGS["dagger"]
+		seconds = row["heavyActiveSeconds" if heavy else "activeSeconds"]
+		# fists: the fist that throws the punch is the blade (the left hook is the left fist); armed: the weapon in the right grip
+		bone = ("hand_l" if side == "l" else "hand_r") if cls == "fist" else "grip_r"
+		use_action(rig, action)
+
+		def sample(t):
+			f = 1.0 + t * pm.FPS
+			bpy.context.scene.frame_set(int(f), subframe=f - int(f))
+			bpy.context.view_layer.update()
+			m = rig.matrix_world @ rig.pose.bones[bone].matrix
+			return m.translation.copy(), m.to_3x3().col[1].normalized()
+
+		start = 0.0
+		if side in ("l", "r"):
+			steps = 60
+			for i in range(steps + 1):
+				t = seconds * i / steps
+				fist, d = sample(t)
+				tip = fist + d * STRIKE_BLADE_TIP_M
+				if math.degrees(math.atan2(abs(tip.x), -tip.y)) <= STRIKE_BLADE_BEHIND_DEG:
+					start = t
+					break
+			start = min(start, seconds * 0.6)
+		# One row per baked key (STRIKE_BAKE_FPS), ON the key's time: the game fills the time between two rows in a straight
+		# line, the engine fills the time between the same two keys the same way, so where the clip has a sharp corner the
+		# hit path and the drawn blade round it identically.
+		rate = strike_rate(action.name)
+		t0 = math.floor(start * rate + 1e-6) / rate
+		count = int(math.ceil((seconds - t0) * rate - 1e-6)) + 1
+		rows = []
+		for i in range(count):
+			fist, d = sample(t0 + i / rate)
+			# character space (faces -Y, right -X, up +Z, metres) -> pawn units: x forward, y up from the feet, z right
+			u = 40.0
+			rows.append([round(-fist.y * u, 2), round(fist.z * u, 2), round(-fist.x * u, 2), round(-d.y, 4), round(d.z, 4), round(-d.x, 4)])
+		lo, hi = action.frame_range
+		out[action.name] = {"seconds": round(seconds, 4), "from": round(start, 4), "length": round((hi - lo) / pm.FPS, 4),
+							"t0": round(t0, 5), "rate": rate, "rows": rows}
+	note = ("Generated by Blender/scripts/create_player_anims.py (export, or -- strikeblade). Per strike clip of the player "
+			"model: the weapon fist [x forward, y up, z right] in pawn units and the blade's unit direction, one row per baked key: "
+			"row i is clip time `t0` + i / `rate`. The sweep runs from `from` (a side cut: where the tip clears the shoulder line) "
+			"to `seconds`; `length` is the "
+			"whole clip, which the game needs to set the clip's playhead (the graph's `swing`). Do not edit by hand.")
+	names = sorted(out)
+	lines = ["{", "\t" + json.dumps("_note") + ": " + json.dumps(note) + ",", "\t" + json.dumps("clips") + ": {"]
+	for n, name in enumerate(names):
+		c = out[name]
+		body = json.dumps({"seconds": c["seconds"], "from": c["from"], "length": c["length"], "t0": c["t0"], "rate": c["rate"], "rows": c["rows"]})
+		lines.append("\t\t" + json.dumps(name) + ": " + body + ("," if n < len(names) - 1 else ""))
+	lines += ["\t}", "}", ""]
+	with open(STRIKE_BLADE_JSON, "w", newline=chr(10)) as f:
+		f.write(chr(10).join(lines))
+	print(f"[anims] strike blade: {len(out)} clips -> {os.path.relpath(STRIKE_BLADE_JSON, pm.REPO)}")
+
+
+GRAPH_REL = f"{pm.MODEL_REL}/player.vanmgrph"
+NONE_ID = 4294967295
+NL = chr(10)
+TAB6 = chr(9) * 6
+
+
+MOVE = {  # where each movement clip sits in the blend: (strafe, forward) in metres per second, + right / + ahead
+	"walk_f": (0, 1), "walk_b": (0, -1), "walk_l": (-1, 0), "walk_r": (1, 0),
+	"run_f": (0, 1), "run_b": (0, -1), "run_l": (-1, 0), "run_r": (1, 0), "sprint_f": (0, 1),
+	"crouch_walk_f": (0, 1), "crouch_walk_b": (0, -1), "crouch_walk_l": (-1, 0), "crouch_walk_r": (1, 0),
+}
+
+
+def write_graph(rows):
+	"""player.vanmgrph, generated from the clip list:
+
+		move_x, move_y (float, m/s, + right / + ahead)  -> 2D blend of idle / walk / run, and of the crouch set
+		duck (float 0..1)                               -> blends the standing set into the crouch set
+		body (int, 0 = movement)                        -> a clip that takes the whole body (its `index` in player_clips.json)
+		lean_x, lean_y (float -1..1)                    -> the wingsuit clip's bank / dive-flare blend
+		weapon (int, 0 = none)                          -> the class whose set plays on the spine and arms (weight list
+		                                                   upper_body) over whatever the legs do: WEAPONS order + 1
+		pose (int)                                      -> POSES: carry, on guard, stunned, the three wind-ups, the three guards
+		wind (float 0..1)                               -> the playhead of a wind-up clip (and of the bow's draw)
+		attack (int, 0 = none)                          -> ATTACKS + 1: plays the strike from its cocked frame
+		swing (float 0..1)                              -> the melee strike clip's playhead, set by the game from the hit path's clock
+		strike (float 0..1)                             -> how much of that strike shows over the pose: the game runs it up
+		                                                   fast when a strike starts and eases it out when it is over
+		upper (int, 0 = none)                           -> a one-off on the spine and arms (grapple_shoot)
+	"""
+	ids = iter(range(771000010, 771900000))
+	p_mx, p_my, p_duck, p_body, p_upper, p_weapon, p_pose, p_wind, p_attack, p_lx, p_ly, p_loose, p_planted, p_strike, p_swing = (next(ids) for _ in range(15))
+	nodes = []
+
+	def conn(i, tabs):
+		t = chr(9) * tabs
+		return (f"{t}{{{NL}{t}\tm_nodeID ={NL}{t}\t{{{NL}{t}\t\tm_id = {i}{NL}{t}\t}}{NL}"
+				f"{t}\tm_outputID ={NL}{t}\t{{{NL}{t}\t\tm_id = {NONE_ID}{NL}{t}\t}}{NL}{t}}}")
+
+	def node(cls, name, pos, body):
+		i = next(ids)
+		nodes.append(f"""			{{
+				key =
+				{{
+					m_id = {i}
+				}}
+				value =
+				{{
+					_class = "{cls}"
+					m_sName = "{name}"
+					m_vecPosition = [ {pos[0]:0.1f}, {pos[1]:0.1f} ]
+					m_nNodeID =
+					{{
+						m_id = {i}
+					}}
+					m_sNote = "Generated by Blender/scripts/create_player_anims.py"
+{body(i) if callable(body) else body}				}}
+			}},
+""")
+		return i
+
+	damping = """					m_damping =
+					{
+						_class = "CAnimInputDamping"
+						m_speedFunction = "Spring"
+						m_fSpeedScale = 12.0
+						m_fMinSpeed = 0.0
+						m_fMaxTension = 1000.0
+						m_fTension = 60.0
+						m_fDamping = 8.0
+					}
+"""
+
+	# A value the game already eases itself goes through no spring here. The spring above takes most of a second to settle
+	# (tension 60, damping 8, under-damped): on top of the game's own ease it made the crouch "take far too long" and the
+	# grapple's lean "not responsive AT ALL" (Mark 2026-12-10). PlayerAnimation.OwnModel.cs sets the pace of both.
+	undamped = damping.replace('"Spring"', '"NoDamping"')
+
+	def sequence(row, pos):
+		return node("CSequenceAnimNode", row["name"], pos, f"""					m_tagSpans = [  ]
+					m_sequenceName = "{row['name']}"
+					m_playbackSpeed = 1.0
+					m_bLoop = {'true' if row['loop'] else 'false'}
+""")
+
+	def cycled(row, pos, param=None, tag="wind"):
+		seq = sequence(row, (pos[0] - 250, pos[1]))
+		return node("CCycleControlAnimNode", row["name"] + f" ({tag})", pos, f"""					m_inputConnection =
+{conn(seq, 5)}
+					m_valueSource = "Parameter"
+					m_param =
+					{{
+						m_id = {p_wind if param is None else param}
+					}}
+""")
+
+	def blend2d(name, pos, items, px=None, py=None, damp=None):
+		text = "".join(f"""						{{
+							_class = "CBlend2DItem"
+							m_tagSpans = [  ]
+							m_sequenceName = "{n}"
+							m_blendValue = [ {x:0.3f}, {y:0.3f} ]
+						}},
+""" for n, x, y in items)
+		return node("CBlend2DAnimNode", name, pos, f"""					m_items =
+					[
+{text}					]
+					m_blendSourceX = "Parameter"
+					m_paramX =
+					{{
+						m_id = {px or p_mx}
+					}}
+					m_blendSourceY = "Parameter"
+					m_paramY =
+					{{
+						m_id = {py or p_my}
+					}}
+					m_bLoop = true
+					m_bLockBlendOnReset = false
+					m_bLockWhenWaning = true
+					m_playbackSpeed = 1.0
+{damping if damp is None else damp}""")
+
+	def selector(name, pos, children, param, fade):
+		kids = "".join(conn(c, 6) + "," + NL for c in children)
+		tags = "".join(f"{TAB6}{{{NL}{TAB6}\tm_id = {NONE_ID}{NL}{TAB6}}},{NL}" for _ in children)
+		return node("CSelectorAnimNode", name, pos, f"""					m_children =
+					[
+{kids}					]
+					m_tags =
+					[
+{tags}					]
+					m_selectionSource = "SelectionSource_Int"
+					m_boolParamID =
+					{{
+						m_id = {NONE_ID}
+					}}
+					m_enumParamID =
+					{{
+						m_id = {NONE_ID}
+					}}
+					m_intParamID =
+					{{
+						m_id = {param}
+					}}
+					m_intParamMinValue = 0
+					m_intParamMaxValue = {max(0, len(children) - 1)}
+					m_blendDuration = {fade}
+					m_tagBehavior = "SelectorTagBehavior_OnWhileCurrent"
+					m_bResetOnChange = true
+					m_bSyncCyclesOnChange = false
+					m_blendCurve =
+					{{
+						m_vControlPoint1 = [ 0.5, 0.0 ]
+						m_vControlPoint2 = [ 0.5, 1.0 ]
+					}}
+					m_intParamNames = [  ]
+""")
+
+	by_name = {r["name"]: r for r in rows}
+
+	def move_items(prefixes, still):
+		items = [(still, 0.0, 0.0)] if still in by_name else []
+		for r in rows:
+			if r["name"] in MOVE and r["name"].startswith(prefixes):
+				dx, dy = MOVE[r["name"]]
+				speed = max(0.1, r["speed"])
+				items.append((r["name"], dx * speed, dy * speed))
+		return items
+
+	stand = blend2d("Standing movement (move_x, move_y)", (-800, -100), move_items(("walk_", "run_", "sprint_"), "idle"))
+	crouch = blend2d("Crouched movement (move_x, move_y)", (-800, 100), move_items(("crouch_walk_",), "crouch_idle"))
+	loco = node("CBlendAnimNode", "Crouch (duck)", (-500, 0), f"""					m_children =
+					[
+						{{
+							m_inputConnection =
+{conn(stand, 7)}
+							m_name = "standing"
+							m_blendValue = 0.0
+						}},
+						{{
+							m_inputConnection =
+{conn(crouch, 7)}
+							m_name = "crouched"
+							m_blendValue = 1.0
+						}},
+					]
+					m_blendValueSource = "Parameter"
+					m_param =
+					{{
+						m_id = {p_duck}
+					}}
+					m_blendKeyType = "BlendKey_UserValue"
+					m_bLockBlendOnReset = false
+					m_bSyncCycles = true
+					m_bLoop = true
+					m_bLockWhenWaning = false
+{undamped}""")
+	body_rows = [r for r in rows if r["group"] == "body"]
+	upper_rows = [r for r in rows if r["group"] == "upper"]
+
+	def body_child(k, r):
+		if r["name"] == "wingsuit":                        # the glide leans with lean_x / lean_y
+			return blend2d("Wingsuit (lean_x, lean_y)", (-500, 200 + 60 * k),
+						[(n, float(x), float(y)) for n, (x, y) in WINGSUIT.items() if n in by_name], p_lx, p_ly)
+		if r["name"] == "grapple_dangle":                  # hanging from the rope: the body trails with lean_x / lean_y
+			return blend2d("Grapple dangle (lean_x, lean_y)", (-500, 200 + 60 * k),
+						[(n, float(x), float(y)) for n, (x, y) in DANGLE.items() if n in by_name], p_lx, p_ly, undamped)
+		return sequence(r, (-500, 200 + 60 * k))
+
+	body = selector("Whole body (body)", (-200, 0), [loco] + [body_child(k, r) for k, r in enumerate(body_rows)], p_body, 0.2)
+	classes = [body]
+	for w, cls in enumerate(WEAPONS):
+		mine = {r["name"].split("_", 1)[1]: r for r in rows if r["group"] == "weapon" and r["weapon"] == w + 1}
+		if not mine:
+			classes.append(body)
+			continue
+		poses, attacks = (BOW_POSES, BOW_ATTACKS) if cls == "bow" else (POSES, ATTACKS)
+		y = 400 + 700 * w
+		# a class without a thrust (swords, two-handers) stands on guard in that slot, so the values stay the same for every class
+		kids = [(cycled if s in CYCLED and s in mine else sequence)(mine.get(s, mine.get(STAND_IN.get(s), mine.get("combat_idle"))), (0, y + 60 * k)) for k, s in enumerate(poses)]
+		pose = selector(f"{cls}: pose", (300, y), kids, p_pose, 0.18)
+		# A melee strike does not play by itself: the game sets its playhead (`swing`, 0..1 over the clip) from the clock the
+		# host's hit path runs on, so the blade that is drawn is where the hit is (blade_test; a free-running clip started a
+		# frame or two after the release and trailed the sweep by up to 40 u). The bow's release plays by itself.
+		def strike_node(s, k):
+			row = mine.get(s, mine.get(STAND_IN.get(s), mine.get("light_r")))
+			return sequence(row, (300, y + 100 + 60 * k)) if cls == "bow" else cycled(row, (300, y + 100 + 60 * k), p_swing, "swing")
+		strikes = [strike_node(s, k) for k, s in enumerate(attacks)]
+		# Nothing snaps (Mark 2026-12-03: "no animations snap and we blend between every action? EVERY action"). A selector
+		# has ONE fade for every change, and a strike needs a fast way in (it starts on the wind-up's cocked frame) and a
+		# slow way out (into the next wind-up, the guard, a stun), so the strike is a layer over the pose with its own
+		# weight: `strike`, run by the game (PlayerAnimation.OwnModel.cs). `attack` only picks WHICH strike plays.
+		# no fade inside this selector: a strike starts on the pose's own cocked frame, and fading into a cut that is
+		# already moving tumbles the blade off the host's hit path (blade_test). The way OUT is `strike`'s ease.
+		struck = selector(f"{cls}: attack", (600, y), [pose] + strikes, p_attack, 0.0)
+		classes.append(node("CBlendAnimNode", f"{cls}: strike over the pose (strike)", (750, y), f"""					m_children =
+					[
+						{{
+							m_inputConnection =
+{conn(pose, 7)}
+							m_name = "pose"
+							m_blendValue = 0.0
+						}},
+						{{
+							m_inputConnection =
+{conn(struck, 7)}
+							m_name = "strike"
+							m_blendValue = 1.0
+						}},
+					]
+					m_blendValueSource = "Parameter"
+					m_param =
+					{{
+						m_id = {p_strike}
+					}}
+					m_blendKeyType = "BlendKey_UserValue"
+					m_bLockBlendOnReset = false
+					m_bSyncCycles = false
+					m_bLoop = true
+					m_bLockWhenWaning = false
+					m_damping =
+					{{
+						_class = "CAnimInputDamping"
+						m_speedFunction = "NoDamping"
+						m_fSpeedScale = 1.0
+						m_fMinSpeed = 0.0
+						m_fMaxTension = 1000.0
+						m_fTension = 100.0
+						m_fDamping = 5.0
+					}}
+"""))
+	weapon = selector("Weapon class (weapon)", (900, 300), classes, p_weapon, 0.25)
+	upper = selector("Upper body one-offs (upper)", (1200, 200), [weapon] + [sequence(r, (900, 100 - 60 * k)) for k, r in enumerate(upper_rows)],
+					p_upper, 0.15)
+	# loose (0..1): how much of the legs' own upper body (the jog's arm swing and trunk) shows through the weapon set -
+	# a carried weapon rides the run instead of freezing the torso (Mark 2026-12-03: "make the upper body animate while
+	# the player jogs"). 0 = the weapon set alone (every attack, guard and draw).
+	loosened = node("CBlendAnimNode", "Weapon set, loosened by the run (loose)", (300, 200), f"""					m_children =
+					[
+						{{
+							m_inputConnection =
+{conn(upper, 7)}
+							m_name = "weapon set"
+							m_blendValue = 0.0
+						}},
+						{{
+							m_inputConnection =
+{conn(body, 7)}
+							m_name = "the legs' own upper body"
+							m_blendValue = 1.0
+						}},
+					]
+					m_blendValueSource = "Parameter"
+					m_param =
+					{{
+						m_id = {p_loose}
+					}}
+					m_blendKeyType = "BlendKey_UserValue"
+					m_bLockBlendOnReset = false
+					m_bSyncCycles = false
+					m_bLoop = true
+					m_bLockWhenWaning = false
+{damping}""")
+	# The mask blends ROTATIONS IN MODEL SPACE: the trunk, arms and head keep the direction the weapon set gives them
+	# whatever the hips under them do. Blended bone-to-parent (the old setting) the wind-up's hip turn was dropped and the
+	# walk's hip sway and trunk counter-twist turned the whole upper body, so a wind-up only read standing still (Mark
+	# 2026-12-03: "prioritize the weapon windup over the walk torso movement ... only blends when standing perfectly still").
+	mask = node("CBoneMaskAnimNode", "Upper body over the legs", (400, 0), f"""					m_weightListName = "upper_body"
+					m_inputConnection1 =
+{conn(body, 5)}
+					m_inputConnection2 =
+{conn(loosened, 5)}
+					m_blendSpace = "BlendSpace_Model_RotationOnly"
+					m_bUseBlendScale = false
+					m_blendValueSource = "Parameter"
+					m_blendParameter =
+					{{
+						m_id = {NONE_ID}
+					}}
+					m_timingBehavior = "UseChild1"
+					m_flTimingBlend = 0.5
+					m_flRootMotionBlend = 0.0
+					m_footMotionTiming = "Child1"
+					m_bResetChild1 = false
+					m_bResetChild2 = false
+""")
+	# planted (0..1): how much of the weapon set's OWN hips and legs shows instead of the movement layer's - a fighter who
+	# stands still to attack steps, drops and turns the hips with the blow (Mark 2026-12-03: "I want to see the bodies
+	# movement behind all the attacks"). 0 = the legs belong to the movement layer (walking, crouched, in the air).
+	planted = node("CBlendAnimNode", "Standing attack: the weapon set's own legs (planted)", (550, 0), f"""					m_children =
+					[
+						{{
+							m_inputConnection =
+{conn(mask, 7)}
+							m_name = "upper body over the legs"
+							m_blendValue = 0.0
+						}},
+						{{
+							m_inputConnection =
+{conn(loosened, 7)}
+							m_name = "the weapon set, whole body"
+							m_blendValue = 1.0
+						}},
+					]
+					m_blendValueSource = "Parameter"
+					m_param =
+					{{
+						m_id = {p_planted}
+					}}
+					m_blendKeyType = "BlendKey_UserValue"
+					m_bLockBlendOnReset = false
+					m_bSyncCycles = false
+					m_bLoop = true
+					m_bLockWhenWaning = false
+{damping}""")
+	node("CRootAnimNode", "Final animation output", (700, 0), f"""					m_inputConnection =
+{conn(planted, 5)}
+""")
+
+	def fparam(name, i, lo, hi):
+		return f"""			{{
+				_class = "CFloatAnimParameter"
+				m_name = "{name}"
+				m_id =
+				{{
+					m_id = {i}
+				}}
+				m_previewButton = "ANIMPARAM_BUTTON_NONE"
+				m_bUseMostRecentValue = false
+				m_bAutoReset = false
+				m_fDefaultValue = 0.0
+				m_fMinValue = {lo}
+				m_fMaxValue = {hi}
+			}},
+"""
+
+	def iparam(name, i, hi):
+		return f"""			{{
+				_class = "CIntAnimParameter"
+				m_name = "{name}"
+				m_id =
+				{{
+					m_id = {i}
+				}}
+				m_previewButton = "ANIMPARAM_BUTTON_NONE"
+				m_bUseMostRecentValue = true
+				m_bAutoReset = false
+				m_defaultValue = 0
+				m_minValue = 0
+				m_maxValue = {hi}
+			}},
+"""
+
+	params = (fparam("move_x", p_mx, -8.0, 8.0) + fparam("move_y", p_my, -8.0, 8.0) + fparam("duck", p_duck, 0.0, 1.0)
+			+ iparam("body", p_body, max(1, len(body_rows))) + iparam("upper", p_upper, max(1, len(upper_rows)))
+			+ iparam("weapon", p_weapon, len(WEAPONS)) + iparam("pose", p_pose, len(POSES) - 1) + fparam("wind", p_wind, 0.0, 1.0)
+			+ iparam("attack", p_attack, len(ATTACKS)) + fparam("lean_x", p_lx, -1.0, 1.0) + fparam("lean_y", p_ly, -1.0, 1.0)
+			+ fparam("loose", p_loose, 0.0, 1.0) + fparam("planted", p_planted, 0.0, 1.0) + fparam("strike", p_strike, 0.0, 1.0) + fparam("swing", p_swing, 0.0, 1.0))
+	text = f"""<!-- kv3 encoding:text:version{{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d}} format:animgraph2:version{{0f7898b8-5471-45c4-9867-cd9c46bcfdb5}} -->
+{{
+	_class = "CAnimationGraph"
+	m_nodeManager =
+	{{
+		_class = "CAnimNodeManager"
+		m_nodes =
+		[
+{"".join(nodes)}		]
+	}}
+	m_pParameterList =
+	{{
+		_class = "CAnimParameterList"
+		m_Parameters =
+		[
+{params}		]
+	}}
+	m_pTagManager =
+	{{
+		_class = "CAnimTagManager"
+		m_tags = [  ]
+	}}
+	m_pMovementManager =
+	{{
+		_class = "CAnimMovementManager"
+		m_MotorList =
+		{{
+			_class = "CAnimMotorList"
+			m_motors = [  ]
+		}}
+		m_MovementSettings =
+		{{
+			_class = "CAnimMovementSettings"
+			m_bShouldCalculateSlope = false
+		}}
+	}}
+	m_pSettingsManager =
+	{{
+		_class = "CAnimGraphSettingsManager"
+		m_settingsGroups =
+		[
+			{{
+				_class = "CAnimGraphGeneralSettings"
+				m_iGridSnap = 16
+			}},
+			{{
+				_class = "CAnimGraphNetworkSettings"
+			}},
+		]
+	}}
+	m_pActivityValuesList =
+	{{
+		_class = "CActivityValueList"
+		m_activities = [  ]
+	}}
+	m_previewModels =
+	[
+		"{pm.MODEL_REL}/{pm.NAME}.vmdl",
+	]
+	m_boneMergeModels = [  ]
+	m_cameraSettings =
+	{{
+		m_flFov = 60.0
+		m_sLockBoneName = "hips"
+		m_bLockCamera = false
+		m_bViewModelCamera = false
+	}}
+}}
+"""
+	with open(os.path.join(pm.MODEL_DIR, "player.vanmgrph"), "w", newline=NL) as f:
+		f.write(text)
+
+
+def render(rig, name, out, count, views=None):
+	action = bpy.data.actions[name]
+	use_action(rig, action)
+	proxy = bpy.data.objects.get("sword_proxy")
+	if proxy is not None:
+		proxy.hide_render = not name.startswith(("onehand", "dagger", "spear", "twohand"))
+	lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+	for i in range(count):
+		f = int(round(lo + (hi - lo) * i / max(1, count - 1)))
+		bpy.context.scene.frame_set(f)
+		pm.render_views(out, rig, tag=f"{name}_{i:02d}_f{f:03d}",
+			views=views or (("front", V(0, -1, 0.05)), ("side", V(-1, 0, 0.05)), ("top", V(0, -0.02, 1))), scale=2.4)
+
+
+def main():
+	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["blockout"]
+	mode, rest = argv[0], argv[1:]
+	bpy.ops.wm.open_mainfile(filepath=pm.RIG_BLEND)
+	rig = bpy.data.objects[pm.RIG_NAME]
+	bpy.context.scene.render.fps = pm.FPS
+	if mode == "blockout":
+		force = "--force" in rest
+		names = [a for a in rest if not a.startswith("--")] or list(CLIPS)
+		blockout(rig, names, force)
+		for n in names:
+			measure(rig, bpy.data.actions[n])
+		use_action(rig, bpy.data.actions[names[0]])
+		bpy.ops.wm.save_mainfile()
+	elif mode == "loosen":
+		loosen(rig, rest)
+		use_action(rig, bpy.data.actions["idle"] if bpy.data.actions.get("idle") else bpy.data.actions[0])
+		bpy.ops.wm.save_mainfile()
+	elif mode == "cock":
+		cock(rig, rest)
+		for n in rest:
+			measure(rig, bpy.data.actions[n])
+		use_action(rig, bpy.data.actions["idle"] if bpy.data.actions.get("idle") else bpy.data.actions[0])
+		bpy.ops.wm.save_mainfile()
+	elif mode == "check":
+		for a in bpy.data.actions:
+			if not rest or a.name in rest:
+				measure(rig, a)
+	elif mode == "export":
+		export(rig, rest)
+	elif mode == "strikeblade":
+		strike_blade(rig)
+	elif mode == "render":
+		render(rig, rest[0], rest[1], int(rest[2]) if len(rest) > 2 else 8)
+	elif mode == "sheet":                                  # sheet <dir> <n> <clip or prefix*> ...: n frames of each, front + side
+		for a in sorted(bpy.data.actions, key=lambda a: a.name):
+			if any(a.name == r or (r.endswith("*") and a.name.startswith(r[:-1])) for r in rest[2:]):
+				render(rig, a.name, rest[0], int(rest[1]), views=(("front", V(0.25, -1, 0.12)), ("side", V(-1, -0.1, 0.08))))
+	else:
+		raise SystemExit(f"unknown mode {mode}")
+
+
+if __name__ == "__main__":
+	main()

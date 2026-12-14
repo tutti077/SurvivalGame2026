@@ -1,0 +1,10 @@
+// Skiff: bone pins, bushes and grips (128 px over 1 m) - Blender/scripts/create_skiff.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.600"
+	PixelFlatShading "1.000"
+	PixelTexCoordScale "[1.000 1.000]"
+	TextureColor "models/vehicles/skiff/skiff_bone.png"
+}

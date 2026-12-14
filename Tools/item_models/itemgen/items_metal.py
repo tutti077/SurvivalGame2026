@@ -334,6 +334,53 @@ _pick("pickaxe_titanium", "titanium")
 _pick("pickaxe_reforged", "reforged")
 
 
+def cultivator_tine(rng, tier, x0, z0, length=0.13, r=0.008):
+	"""One planting tine off the cultivator's head bar: out along +X, hooking down toward -Z at the tip."""
+	path = np.array([(x0 + length * t, 0.0, z0 - 0.055 * t ** 2.2) for t in np.linspace(0, 1, 7)])
+	return path_tube(rng, path, radius=r, segs=5, jitter=0.12 if tier.name == "scrap" else 0.05,
+					 radius_fn=lambda u: 1.0 - 0.7 * u, mat=M_EDGE)
+
+
+def _cultivator(name, tier, tines):
+	"""Cultivator (Mark 2026-11-30): a long haft, a seed hopper riding on it with a feed tube down to the head, and the head's
+	planting tines - one dibber tine on the scrap cultivator (sows one seed), three spread along Z on the iron one (sows three)."""
+	t = TIERS[tier]
+
+	@item(name, "tools", surface="metal", roughness=t.rough)
+	def build(rng):
+		m = haft(rng, t, 0.92)
+		x0 = 0.94
+		span = 0.17 if tines > 1 else 0.0
+		# socket on the end of the haft and the head bar across it (along Z)
+		m.add(tube(rng, length=0.06, radius=0.02, segs=6, rings=2, jitter=0.06, mat=M_DARK, axis="x").translate(x0 - 0.05, 0, 0))
+		m.add(box(size=(0.032, 0.026, span + 0.05), center=(x0 + 0.012, 0, 0), mat=M_METAL, jitter=0.08, rng=rng))
+		for k in range(tines):
+			z = 0.0 if tines == 1 else -span / 2 + span * k / (tines - 1)
+			m.add(cultivator_tine(rng, t, x0 + 0.02, z, length=0.15 if tines == 1 else 0.12, r=0.011 if tines == 1 else 0.008))
+		# seed hopper on top of the haft (+Z) and the feed tube down to the head
+		hx = 0.64
+		if t.name == "scrap":
+			can = lathe([(0.038, 0.0), (0.042, 0.02), (0.04, 0.07), (0.044, 0.095)], segs=7, mat=M_PATCH, rng=rng, jitter=0.1,
+						closed_top=False, closed_bottom=True, cap_mat=M_DARK)
+			m.add(can.translate(hx, 0, 0.02))
+			m.add(lash(rng, hx - 0.03, 0.019, width=0.06, turns=5))
+			m.add(patch_plate(rng, hx + 0.005, 0.07, 0.03, 0.03, side=1, y0=0.04))
+		else:
+			m.add(box(size=(0.11, 0.07, 0.085), center=(hx, 0, 0.065), mat=M_METAL, jitter=0.04, rng=rng))
+			m.add(box(size=(0.12, 0.08, 0.012), center=(hx, 0, 0.11), mat=M_DARK, jitter=0.04, rng=rng))
+			for dx in (-0.04, 0.04):
+				for sy in (-1, 1):
+					m.add(rivet(rng, hx + dx, sy * 0.036, 0.075))
+		feed = np.array([(hx + 0.05, 0, 0.035), (hx + 0.15, 0, 0.03), (x0 - 0.06, 0, 0.026), (x0 - 0.01, 0, 0.018)])
+		m.add(path_tube(rng, feed, radius=0.008, segs=5, jitter=0.08, mat=M_DARK))
+		return butt_at_origin(m), cells_of(t)
+	return build
+
+
+_cultivator("cultivator_scrap", "scrap", 1)
+_cultivator("cultivator_iron", "iron", 3)
+
+
 @item("pickaxe_plasma", "tools", surface="metal", roughness=0.5)
 def pickaxe_plasma(rng):
 	t = TIERS["plasma"]

@@ -12,6 +12,8 @@ namespace Survival;
 /// <item><b>Harvest</b> — aiming at a matured plant prompts "Harvest &lt;plant&gt;"; a bolted plant prompts for
 /// its seeds. E harvests. Single plants disappear, bushes regrow.</item>
 /// <item><b>Uproot</b> — the hoe aimed at any plant prompts Attack1 to hoe it out for one seed.</item>
+/// <item><b>Cultivate</b> — with a cultivator out (<see cref="ToolCultivator"/>) the seed comes from its menu, straight out of
+/// the bag, and Attack1 sows its whole pattern; the cultivator draws the ghosts and says the prompt, harvest stays on E.</item>
 /// </list>
 /// Every request goes to the host through this component (<see cref="FarmingAuthority"/>) — RPCs must
 /// live on the networked pawn, not on the locally cloned tool prefab.
@@ -105,6 +107,24 @@ public sealed class PlayerFarming : Component
 			return;
 		}
 
+		// The cultivator sows its own pattern (ghosts, LMB, prompt); E still harvests a ready plant under the aim.
+		var cultivator = _equipment?.GetActiveTool<ToolCultivator>();
+		if ( cultivator is not null )
+		{
+			HideGhost();
+			if ( !string.IsNullOrEmpty( cultivator.PromptText ) )
+			{
+				FocusedPlant = null;
+				SetPrompt( cultivator.PromptText, cultivator.PromptKey );
+				return;
+			}
+
+			TickFocusWithoutSeed( seedHint: false );
+			if ( GameInput.Pressed( SowAction ) && FocusedPlant is not null && FocusedPlant.IsValid() && FocusedPlant.CanHarvest )
+				OwnerRequestHarvest( FocusedPlant );
+			return;
+		}
+
 		_activeSeedId = ResolveActiveSeedId();
 		if ( string.IsNullOrWhiteSpace( _activeSeedId ) )
 		{
@@ -116,8 +136,8 @@ public sealed class PlayerFarming : Component
 			TickSowPreview();
 		}
 
-		var usePressed = Input.Pressed( SowAction );
-		var clickPressed = Input.Pressed( SowClickAction );
+		var usePressed = GameInput.Pressed( SowAction );
+		var clickPressed = GameInput.Pressed( SowClickAction );
 
 		// A ready plant under the aim wins E — even with a seed selected the ghost there is red anyway.
 		if ( usePressed && FocusedPlant is not null && FocusedPlant.IsValid() && FocusedPlant.CanHarvest )
@@ -224,7 +244,7 @@ public sealed class PlayerFarming : Component
 	/// No seed selected: a harvestable plant under the aim prompts to pick it; tilled soil with seeds
 	/// in the bag hints to equip them. Scanned on an interval — nothing here is per frame.
 	/// </summary>
-	void TickFocusWithoutSeed()
+	void TickFocusWithoutSeed( bool seedHint = true )
 	{
 		if ( Time.NowDouble < _nextHintScanAt )
 			return;
@@ -252,7 +272,7 @@ public sealed class PlayerFarming : Component
 			return;
 		}
 
-		SetPrompt( HasAnySeeds() ? "Equip seeds to sow" : string.Empty );
+		SetPrompt( seedHint && HasAnySeeds() ? "Equip seeds to sow" : string.Empty );
 	}
 
 	static string BuildHarvestPrompt( FarmPlant plant )
@@ -366,6 +386,24 @@ public sealed class PlayerFarming : Component
 		RpcHostSow( seedId, point );
 	}
 
+	/// <summary>Owner: one cultivator click - the host lays the held cultivator's pattern round <paramref name="center"/> turned to <paramref name="yawDegrees"/>.</summary>
+	public void OwnerRequestCultivate( string seedId, Vector3 center, float yawDegrees )
+	{
+		if ( !GameObject.IsValid() || string.IsNullOrWhiteSpace( seedId ) )
+			return;
+
+		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+		{
+			if ( !FarmingAuthority.TryCultivate( GameObject, seedId, center, yawDegrees, SowReachMeters, out var planted, out var reason ) && LogFarming )
+				Log.Info( $"[PlayerFarming] Cultivate rejected: {reason}" );
+			else if ( LogFarming )
+				Log.Info( $"[PlayerFarming] Cultivated {planted} x {seedId}" );
+			return;
+		}
+
+		RpcHostCultivate( seedId, center, yawDegrees );
+	}
+
 	/// <summary>Owner: pick a matured / bolted plant.</summary>
 	public void OwnerRequestHarvest( FarmPlant plant )
 	{
@@ -427,6 +465,17 @@ public sealed class PlayerFarming : Component
 
 		if ( !FarmingAuthority.TrySow( GameObject, seedId, point, SowReachMeters, out var reason ) && LogFarming )
 			Log.Info( $"[PlayerFarming] Host sow rejected: {reason}" );
+	}
+
+	[Rpc.Host]
+	void RpcHostCultivate( string seedId, Vector3 center, float yawDegrees )
+	{
+		if ( !Networking.IsHost || !GameObject.IsValid() || !IsCallerTheOwner() )
+			return;
+
+		// Reach is the host's own; the pattern comes from the cultivator the host sees in the main hand.
+		if ( !FarmingAuthority.TryCultivate( GameObject, seedId, center, yawDegrees, SowReachMeters, out _, out var reason ) && LogFarming )
+			Log.Info( $"[PlayerFarming] Host cultivate rejected: {reason}" );
 	}
 
 	[Rpc.Host]

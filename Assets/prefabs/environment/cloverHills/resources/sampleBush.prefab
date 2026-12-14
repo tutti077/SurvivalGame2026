@@ -26,7 +26,7 @@
         "MaterialGroup": null,
         "MaterialOverride": null,
         "Materials": null,
-        "Model": "models/environment/cloverHills/groundFoliage/blueberry_bush2.vmdl",
+        "Model": "models/environment/cloverHills/groundFoliage/blueberry_bush2_v2.vmdl",
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
         "OnComponentEnabled": null,

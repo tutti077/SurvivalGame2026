@@ -1,0 +1,363 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+{
+	rootNode =
+	{
+		_class = "RootNode"
+		children =
+		[
+			{
+				_class = "ModelModifierList"
+				children =
+				[
+					{
+						_class = "ModelModifier_ScaleAndMirror"
+						note = "The engine human sources are in centimetres (citizen_human_male.vmdl does the same)."
+						scale = 0.3937
+						mirror_x = false
+						mirror_y = false
+						mirror_z = false
+						flip_bone_forward = false
+						swap_left_and_right_bones = false
+					},
+				]
+			},
+			{
+				_class = "MaterialGroupList"
+				children =
+				[
+					{
+						_class = "DefaultMaterialGroup"
+						remaps =
+						[
+							{
+								from = "male_body.vmat"
+								to = "models/player/stasis_suit/stasis_suit.vmat"
+							},
+							{
+								from = "underwear.vmat"
+								to = "models/player/stasis_suit/stasis_suit_fabric.vmat"
+							},
+							{
+								from = "stasis_boots.vmat"
+								to = "models/player/stasis_suit/stasis_boots.vmat"
+							},
+						]
+						use_global_default = false
+						global_default_material = ""
+					},
+					{
+						_class = "MaterialGroup"
+						name = "wingsuit_band"
+						remaps =
+						[
+							{
+								from = "models/player/stasis_suit/stasis_suit.vmat"
+								to = "models/player/stasis_suit/stasis_suit_band.vmat"
+							},
+						]
+					},
+				]
+			},
+			{
+				_class = "RenderMeshList"
+				children =
+				[
+					{
+						_class = "RenderMeshFile"
+						name = "boot_L"
+						filename = "models/player/stasis_suit/stasis_boots.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = "ankle_L"
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "stasis_boot_L" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "boot_R"
+						filename = "models/player/stasis_suit/stasis_boots.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = "ankle_R"
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "stasis_boot_R" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "chest"
+						filename = "models/citizen_human/bodies/male/citizen_human_body_male.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_chest" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "legs"
+						filename = "models/citizen_human/bodies/male/citizen_human_body_male.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_legs", "human_male_underwear" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "chest_lod1"
+						filename = "models/citizen_human/bodies/male/citizen_human_male_LOD1.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_chest_LOD1" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "legs_lod1"
+						filename = "models/citizen_human/bodies/male/citizen_human_male_LOD1.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_legs_LOD1" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "chest_lod2"
+						filename = "models/citizen_human/bodies/male/citizen_human_male_LOD2.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_chest_LOD2" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "legs_lod2"
+						filename = "models/citizen_human/bodies/male/citizen_human_male_LOD2.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_legs_LOD2" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "chest_lod3"
+						filename = "models/citizen_human/bodies/male/citizen_human_male_LOD3.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_chest_LOD3" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "legs_lod3"
+						filename = "models/citizen_human/bodies/male/citizen_human_male_LOD3.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = true
+							exception_list = [ "human_male_legs_LOD3" ]
+						}
+					},
+				]
+			},
+			{
+				_class = "LODGroupList"
+				children =
+				[
+					{
+						_class = "LODGroup"
+						switch_threshold = 0.0
+						meshes =
+						[
+							"chest",
+							"legs",
+							"boot_L",
+							"boot_R",
+						]
+					},
+					{
+						_class = "LODGroup"
+						switch_threshold = 10.0
+						meshes =
+						[
+							"chest_lod1",
+							"legs_lod1",
+							"boot_L",
+							"boot_R",
+						]
+					},
+					{
+						_class = "LODGroup"
+						switch_threshold = 20.0
+						meshes =
+						[
+							"chest_lod2",
+							"legs_lod2",
+							"boot_L",
+							"boot_R",
+						]
+					},
+					{
+						_class = "LODGroup"
+						switch_threshold = 40.0
+						meshes =
+						[
+							"chest_lod3",
+							"legs_lod3",
+							"boot_L",
+							"boot_R",
+						]
+					},
+				]
+			},
+			{
+				_class = "BodyGroupList"
+				children =
+				[
+					{
+						_class = "BodyGroup"
+						name = "Chest"
+						children =
+						[
+							{
+								_class = "BodyGroupChoice"
+								meshes =
+								[
+									"chest",
+									"chest_lod1",
+									"chest_lod2",
+									"chest_lod3",
+								]
+							},
+							{
+								_class = "BodyGroupChoice"
+								meshes = [  ]
+							},
+						]
+						hidden_in_tools = false
+					},
+					{
+						_class = "BodyGroup"
+						name = "Legs"
+						children =
+						[
+							{
+								_class = "BodyGroupChoice"
+								meshes =
+								[
+									"legs",
+									"legs_lod1",
+									"legs_lod2",
+									"legs_lod3",
+								]
+							},
+							{
+								_class = "BodyGroupChoice"
+								meshes = [  ]
+							},
+						]
+						hidden_in_tools = false
+					},
+					{
+						_class = "BodyGroup"
+						name = "Feet"
+						children =
+						[
+							{
+								_class = "BodyGroupChoice"
+								meshes =
+								[
+									"boot_L",
+									"boot_R",
+								]
+							},
+							{
+								_class = "BodyGroupChoice"
+								meshes = [  ]
+							},
+						]
+						hidden_in_tools = false
+					},
+				]
+			},
+		]
+		model_archetype = ""
+		primary_associated_entity = ""
+		anim_graph_name = ""
+		base_model_name = ""
+	}
+}

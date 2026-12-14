@@ -42,7 +42,6 @@ public sealed partial class PlayerAugments
 	readonly Dictionary<string, TriggerState> _triggerStates = new( StringComparer.OrdinalIgnoreCase );
 	readonly Dictionary<AugmentAbility, double> _passiveCooldownUntil = new();
 	readonly Dictionary<string, double> _hostCooldownUntil = new( StringComparer.OrdinalIgnoreCase );
-	readonly List<(EntityLocomotion Entity, double Until)> _hostPins = new();
 	readonly List<AugmentDefinition> _wheelEntries = new();
 
 	int _bindsValidatedVersion = -1;
@@ -210,10 +209,7 @@ public sealed partial class PlayerAugments
 		// Every peer draws the synced beams; the host alone deals their damage.
 		DrawLaserEyes();
 		if ( HasHostAuthority )
-		{
-			TickHostPins();
 			TickLaserEyesHost();
-		}
 
 		if ( !IsLocalManagingClient() )
 			return;
@@ -243,7 +239,7 @@ public sealed partial class PlayerAugments
 	{
 		for ( var i = 0; i < BindCount; i++ )
 		{
-			if ( string.IsNullOrWhiteSpace( _binds[i] ) || !Input.Pressed( BindActions[i] ) )
+			if ( string.IsNullOrWhiteSpace( _binds[i] ) || !GameInput.Pressed( BindActions[i] ) )
 				continue;
 
 			OwnerTryActivate( _binds[i] );
@@ -293,14 +289,14 @@ public sealed partial class PlayerAugments
 				return;
 			}
 
-			if ( Input.Pressed( WheelAction ) )
+			if ( GameInput.Pressed( WheelAction ) )
 			{
 				_wheelPressedAtReal = RealTime.GlobalNow;
 				_wheelPressTracking = true;
 				return;
 			}
 
-			if ( !Input.Down( WheelAction ) )
+			if ( !GameInput.Down( WheelAction ) )
 			{
 				_wheelPressTracking = false;
 				return;
@@ -326,7 +322,7 @@ public sealed partial class PlayerAugments
 			return;
 		}
 
-		if ( Input.Released( WheelAction ) )
+		if ( GameInput.Released( WheelAction ) )
 			CloseWheel( pick: true );
 	}
 
@@ -452,7 +448,7 @@ public sealed partial class PlayerAugments
 	}
 
 	static bool NeedsHostEffect( AugmentAbility ability ) =>
-		ability is AugmentAbility.SonicBurst or AugmentAbility.WarCry;
+		ability is AugmentAbility.SonicBurst or AugmentAbility.WarCry or AugmentAbility.DownwardStrike or AugmentAbility.WristBlade;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -466,6 +462,14 @@ public sealed partial class PlayerAugments
 				return movement is not null && movement.TryAugmentRecoverySlide( def );
 			case AugmentAbility.LaserEyes:
 				return StartLaserEyes( def );
+			case AugmentAbility.DownwardStrike:
+				return movement is not null && movement.TryAugmentDownwardStrike( def );
+			case AugmentAbility.AcrobaticShot:
+				// Owner leap; the shot goes through the normal bow fire path, so the host spends the arrow (PlayerCombat.AcrobaticShot.cs).
+				return movement is not null && movement.TryAugmentAcrobaticShot( def );
+			case AugmentAbility.WristBlade:
+				// Owner swaps its hands to the blades; the host does the same on its own clock (PlayerCombat.WristBlade.cs).
+				return Components.Get<PlayerCombat>() is { } combat && combat.OwnerBeginWristBlade( def );
 			default:
 				return true;
 		}
@@ -509,8 +513,7 @@ public sealed partial class PlayerAugments
 					if ( Vector3.DistanceBetween( origin, locomotion.GameObject.WorldPosition ) > radius )
 						continue;
 
-					locomotion.HostSetTrapped( true, locomotion.GameObject.WorldPosition );
-					_hostPins.Add( (locomotion, now + Math.Max( 0.5f, def.EffectSeconds )) );
+					StatusEffects.HostApply( locomotion.GameObject, StatusEffectCatalog.SnaredId, this, Math.Max( 0.5f, def.EffectSeconds ), quiet: true );
 					locomotion.Components.Get<EntityBrain>()?.HostStun( Math.Max( 0.5f, def.EffectSeconds ) );
 				}
 				break;
@@ -527,26 +530,15 @@ public sealed partial class PlayerAugments
 					brain.HostProvoke( GameObject );
 				}
 				break;
-		}
-	}
 
-	/// <summary>Host: release Sonic Burst pins when their time is up.</summary>
-	void TickHostPins()
-	{
-		if ( _hostPins.Count == 0 )
-			return;
+			case AugmentAbility.DownwardStrike:
+				// The dive is the owner's movement; the host accepts it and resolves the landing (PlayerCombat.DownwardStrike.cs).
+				Components.Get<PlayerCombat>()?.HostBeginDownwardStrike( def );
+				break;
 
-		var now = Time.NowDouble;
-		for ( var i = _hostPins.Count - 1; i >= 0; i-- )
-		{
-			var (entity, until) = _hostPins[i];
-			if ( now < until )
-				continue;
-
-			if ( entity is not null && entity.IsValid() )
-				entity.HostSetTrapped( false );
-
-			_hostPins.RemoveAt( i );
+			case AugmentAbility.WristBlade:
+				Components.Get<PlayerCombat>()?.HostBeginWristBlade( def );
+				break;
 		}
 	}
 

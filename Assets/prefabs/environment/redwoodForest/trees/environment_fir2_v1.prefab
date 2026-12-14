@@ -75,7 +75,9 @@
         "StumpWoodMin": 3,
         "StumpWoodMax": 4,
         "WoodDropMin": 0,
-        "WoodDropMax": 0
+        "WoodDropMax": 0,
+        "FiberDropMin": 8,
+        "FiberDropMax": 12
       }
     ],
     "Children": []

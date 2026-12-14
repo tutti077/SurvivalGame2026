@@ -149,12 +149,12 @@ partial class PlayerMovement
 			: GameObject.WorldRotation;
 
 		var wish = Vector3.Zero;
-		if ( Input.Down( "Forward" ) ) wish += look.Forward;
-		if ( Input.Down( "Backward" ) ) wish -= look.Forward;
-		if ( Input.Down( "Left" ) ) wish += look.Left;
-		if ( Input.Down( "Right" ) ) wish += look.Right;
-		if ( Input.Down( JumpInputAction ) ) wish += Vector3.Up;
-		if ( Input.Down( SneakInputAction ) ) wish -= Vector3.Up;
+		if ( GameInput.Down( "Forward" ) ) wish += look.Forward;
+		if ( GameInput.Down( "Backward" ) ) wish -= look.Forward;
+		if ( GameInput.Down( "Left" ) ) wish += look.Left;
+		if ( GameInput.Down( "Right" ) ) wish += look.Right;
+		if ( GameInput.Down( JumpInputAction ) ) wish += Vector3.Up;
+		if ( GameInput.Down( SneakInputAction ) ) wish -= Vector3.Up;
 
 		if ( wish.LengthSquared < 1e-6f )
 			return;
@@ -183,10 +183,10 @@ partial class PlayerMovement
 		ClearActionIfPressed( SneakInputAction );
 		if ( !string.IsNullOrWhiteSpace( SprintInputAction ) )
 			ClearActionIfPressed( SprintInputAction );
-		if ( Input.Pressed( "Attack1" ) || Input.Down( "Attack1" ) )
-			Input.SetAction( "Attack1", false );
-		if ( Input.Pressed( "Attack2" ) || Input.Down( "Attack2" ) )
-			Input.SetAction( "Attack2", false );
+		if ( GameInput.Pressed( "Attack1" ) || GameInput.Down( "Attack1" ) )
+			GameInput.Suppress( "Attack1" );
+		if ( GameInput.Pressed( "Attack2" ) || GameInput.Down( "Attack2" ) )
+			GameInput.Suppress( "Attack2" );
 		return true;
 	}
 }

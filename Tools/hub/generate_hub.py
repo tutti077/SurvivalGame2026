@@ -23,6 +23,7 @@ Re-running overwrites the outputs; component and object guids are derived from n
 import json
 import math
 import os
+import sys
 import uuid
 
 import numpy as np
@@ -811,25 +812,293 @@ def build_fort(col, side, centre, yaw, m):
 	return fort
 
 
-def build_portal_piece(m):
-	"""The buildable purple portal (build_pieces.json 'hub_portal'): a 3 m ring on a plinth, purple disc, the
-	HubPortal (ToHub) and the build-piece components every piece carries. Build pieces are centred on their bounding
-	box (the placer lifts them by their half height), so the 3.4 m tall piece is authored 1.7 m below its origin."""
-	z0 = -1.7  # floor of the piece relative to its origin
+# ---------------------------------------------------------------------------------------------------------------------
+# The buildable ring gate (build_pieces.json 'hub_portal', Mark 2026-11-30): a standing ring on a stepped plinth, a dial
+# pedestal at its right hand (+Y), a power cell at its left. E on the pedestal powers it up over 5 s (HubPortal):
+# the clamp lamps light one by one, the cell charges, and the liquid surface runs in from the rim, bubbles, surges
+# out and settles. Models are faceted itemgen meshes (Tools/item_models/itemgen) with a 256 px grained palette.
+#
+# Frame (metres): the gate faces -X (the side the pedestal leans toward), the ring stands in the YZ plane. The prefab
+# origin is the centre of the PLINTH - the piece's BuildModuleDimensions.SizesMeters row - so the placer sits the
+# plinth on the ground (like the bed, whose headboard rises above its row); the ring rises above the box.
+# ---------------------------------------------------------------------------------------------------------------------
+
+GATE_VERSION = "v1"
+GATE_NAME = f"hub_portal_gate_{GATE_VERSION}"
+GATE_LAMP = f"hub_portal_lamp_{GATE_VERSION}"
+GATE_SURFACE = f"hub_portal_surface_{GATE_VERSION}"
+GATE_DIR = f"models/hub/{GATE_NAME}"
+BASE_W, BASE_D, BASE_H = 5.4, 1.8, 0.3   # plinth: width along Y, depth along X, height = the SizesMeters row
+RING_C = 1.58                            # ring centre above the ground (the inner lip 2 cm under the plinth top)
+RING_I, RING_O, RING_T = 1.3, 1.72, 0.2  # inner (opening) radius, outer radius, half depth along X
+SURFACE_R = 1.34                         # the liquid sheet runs 4 cm under the inner lip
+CLAMPS = [330, 10, 50, 90, 130, 170, 210]  # clamp angles (deg from +Y toward +Z), in lamp lighting order: pad side first
+PAD_XY = (-0.3, 2.3)                     # dial pedestal on the plinth
+PAD_TILT = 32.0                          # its top leans toward -X by this much
+CELL_XY = (0.0, -2.3)                    # power cell
+
+
+def _gate_kit():
+	sys.path.insert(0, os.path.join(ROOT, "Tools", "item_models"))
+	from itemgen import export, preview
+	from itemgen.texture import Cell
+	from itemgen import mesh as M
+	return export, preview, Cell, M
+
+
+def _to_engine(m):
+	"""The OBJ round trip yaws a mesh +90 deg about Z (itemgen-obj-import-yaw; items_stations.centered does the same),
+	so every gate mesh is pre-rotated -90 deg and lands in the engine as authored."""
+	return m.rotate("z", -90)
+
+
+def _rot_x(m, deg):
+	"""Rotate about X so a part authored on top of the ring (angle 90) moves to `deg` round it (Y toward Z)."""
+	a = math.radians(deg - 90.0)
+	c, s = math.cos(a), math.sin(a)
+	return m.transform([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def make_portal_gate():
+	"""Writes the gate (+ lamp lens + liquid sheet) models under Assets/models/hub/hub_portal_gate_v1/ and returns the
+	world-space (metres, prefab frame) lamp spots for the prefab. Deletes older gate versions."""
+	export, preview, Cell, M = _gate_kit()
+	rng = np.random.default_rng(20261130)
+	out_dir = os.path.join(ASSETS, GATE_DIR)
+	for old in os.listdir(os.path.join(ASSETS, "models", "hub")):
+		if old.startswith("hub_portal_gate_") and old != GATE_NAME:
+			import shutil
+			shutil.rmtree(os.path.join(ASSETS, "models", "hub", old))
+	os.makedirs(out_dir, exist_ok=True)
+
+	def C(rgb, d=10, **kw):
+		b = np.array(rgb, float)
+		return Cell(tuple(b), noise=kw.pop("noise", 0.08), tones=[tuple(np.clip(b - d, 0, 255)), tuple(b),
+				  tuple(np.clip(b + d, 0, 255))], **kw)
+
+	cells = [
+		C((78, 80, 92), 9, blotch=(66, 66, 78), blotch_amt=0.4),          # 0 ring body: weathered slate
+		C((52, 52, 62), 6),                                               # 1 the ring's track channel
+		C((126, 104, 70), 10, streak="x", streak_amt=0.12),               # 2 clamps / feet: dull brass
+		C((118, 114, 106), 10, speckle=(98, 96, 90), speckle_density=0.02),  # 3 plinth sides: pale stone
+		C((102, 99, 94), 8, blotch=(90, 88, 84), blotch_amt=0.35),        # 4 plinth top: worn flags
+		C((48, 50, 56), 6),                                               # 5 dial keys / cell body: dark iron
+		C((70, 72, 80), 8, streak="y", streak_amt=0.1),                   # 6 pedestal / cell fins
+		C((60, 46, 78), 8),                                               # 7 conduits: violet-dark sheath
+	]
+	gz = -BASE_H / 2  # ground, prefab frame (origin = plinth centre)
+	m = M.Mesh()
+
+	# Plinth: a lower slab with cut corners and a narrower upper step, so the edge reads as two courses.
+	def slab(w, d, z0, h, cut, mat_side, mat_top):
+		pts = [(-d / 2 + cut, -w / 2), (d / 2 - cut, -w / 2), (d / 2, -w / 2 + cut), (d / 2, w / 2 - cut),
+			   (d / 2 - cut, w / 2), (-d / 2 + cut, w / 2), (-d / 2, w / 2 - cut), (-d / 2, -w / 2 + cut)]
+		p = M.prism(pts, h, z0=z0, mat=mat_top, side_mat=mat_side, rng=rng, jitter=0.02)
+		return p
+	m.add(slab(BASE_W, BASE_D, gz, 0.18, 0.28, 3, 4))
+	m.add(slab(BASE_W - 0.4, BASE_D - 0.36, gz + 0.18, BASE_H - 0.18, 0.2, 3, 4))
+
+	# Ring: an 8-point section (chamfered inner lip, a recessed track on both faces) swept round 26 uneven steps.
+	sec = [(RING_I, -0.13), (RING_I, 0.13), (1.36, RING_T), (1.42, RING_T), (1.45, 0.16), (1.57, 0.16),
+		   (1.6, RING_T), (1.66, RING_T), (RING_O, 0.14), (RING_O, -0.14), (1.66, -RING_T), (1.6, -RING_T),
+		   (1.57, -0.16), (1.45, -0.16), (1.42, -RING_T), (1.36, -RING_T)]
+	steps = 26
+	angs = (np.arange(steps) + (rng.random(steps) - 0.5) * 0.45) * (2 * math.pi / steps)
+	grid = np.zeros((steps, len(sec), 3))
+	for i, a in enumerate(angs):
+		for j, (r, x) in enumerate(sec):
+			rr = r * (1 + (rng.random() - 0.5) * 0.012)
+			grid[i, j] = (x, rr * math.cos(a), gz + RING_C + rr * math.sin(a))
+	ring_mesh = M.from_quads_grid(grid, closed_u=True, closed_v=True, mat=0)
+	ring_c = np.array([0.0, 0.0, gz + RING_C])
+	# One sweep, one winding: if the outer band faces in, every face does.
+	cen = ring_mesh.centroids()
+	rad = np.hypot(cen[:, 1], cen[:, 2] - ring_c[2])
+	outer = rad > RING_O - 0.02
+	radial = np.column_stack([np.zeros(len(cen)), cen[:, 1], cen[:, 2] - ring_c[2]]) / rad[:, None]
+	if np.einsum("ij,ij->i", ring_mesh.normals()[outer], radial[outer]).mean() < 0:
+		ring_mesh.flip()
+	ring_mesh.mat[(rad > 1.44) & (rad < 1.58) & (np.abs(cen[:, 0]) < 0.185)] = 1
+	m.add(ring_mesh)
+
+	# Clamps: brass blocks gripping the ring, wider outside than in, each with a lamp lens on both faces.
+	lamps = []
+	for k, deg in enumerate(CLAMPS):
+		wide, narrow, depth = 0.4, 0.28, 0.27
+		pts = [(-narrow / 2, 1.56), (narrow / 2, 1.56), (wide / 2, 1.86), (-wide / 2, 1.86)]  # (tangent, radius)
+		cl = M.prism([(p[1] - 1.71, p[0]) for p in pts], 2 * depth, z0=-depth, mat=2, rng=rng, jitter=0.015)
+		# prism extrudes along Z: lay it so Z -> X (depth), its 2D x -> radius (Z), 2D y -> tangent (Y)
+		cl.transform([[0, 0, 1], [0, 1, 0], [1, 0, 0]]).flip()  # the swap is a mirror: flip the winding back
+		cl.translate(0, 0, 1.71)
+		_rot_x(cl, deg)
+		cl.translate(0, 0, gz + RING_C)
+		m.add(cl)
+		a = math.radians(deg)
+		lamps.append((k, (-depth - 0.01, 1.74 * math.cos(a), gz + RING_C + 1.74 * math.sin(a))))
+		lamps.append((k, (depth + 0.01, 1.74 * math.cos(a), gz + RING_C + 1.74 * math.sin(a))))
+
+	# Feet: two brass wedges where the ring enters the plinth.
+	for side in (-1, 1):
+		ft = M.prism([(-0.32, 0.0), (0.32, 0.0), (0.26, 0.44), (-0.26, 0.4)], 0.62, z0=-0.31, mat=2, rng=rng, jitter=0.02)
+		ft.transform([[0, 0, 1], [1, 0, 0], [0, 1, 0]])  # 2D x -> Y, 2D y -> Z, extrusion -> X
+		ft.translate(0, side * 1.28, gz + BASE_H - 0.02)
+		m.add(ft)
+
+	# Dial pedestal: an octagonal column, a tilted octagonal top, eight blank keys round a centre button (a lamp).
+	px, py = PAD_XY
+	top_z = gz + BASE_H + 0.86
+	col = M.lathe([(0.27, 0.0), (0.25, 0.09), (0.17, 0.12), (0.15, 0.7), (0.2, 0.8)], segs=8, mat=6, rng=rng, jitter=0.05)
+	col.translate(px, py, gz + BASE_H)
+	m.add(col)
+	tilt = math.radians(PAD_TILT)
+	R = np.array([[math.cos(tilt), 0, -math.sin(tilt)], [0, 1, 0], [math.sin(tilt), 0, math.cos(tilt)]])  # +Z leans to -X
+
+	def on_top(part):
+		part.transform(R)
+		part.translate(px, py, top_z)
+		return part
+	oct8 = [(0.33 * math.cos(math.pi / 8 + i * math.pi / 4), 0.33 * math.sin(math.pi / 8 + i * math.pi / 4)) for i in range(8)]
+	m.add(on_top(M.prism(oct8, 0.09, z0=-0.09, mat=6, side_mat=5, rng=rng, jitter=0.02)))
+	for i in range(8):
+		a = i * math.pi / 4 + rng.random() * 0.05
+		m.add(on_top(M.box((0.085, 0.085, 0.04), (0.215 * math.cos(a), 0.215 * math.sin(a), 0.02), mat=5, jitter=0.15, rng=rng)))
+	pad_lamp = tuple(R @ np.array([0.0, 0.0, 0.012]) + np.array([px, py, top_z]))
+
+	# Power cell: a dark iron cabinet with fins, a lamp window on its front face.
+	cx, cy = CELL_XY
+	m.add(M.box((0.5, 0.5, 0.62), (cx, cy, gz + BASE_H + 0.31), mat=5, jitter=0.03, rng=rng))
+	m.add(M.prism([(-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3)], 0.08, z0=gz + BASE_H + 0.62, mat=6, taper=0.75, rng=rng,
+				  jitter=0.02).translate(cx, cy, 0))
+	for k in range(3):
+		for side in (-1, 1):
+			m.add(M.box((0.34, 0.03, 0.46), (cx, cy + side * (0.27 + 0.02 * k), gz + BASE_H + 0.3 - 0.04 * k), mat=6, jitter=0.05, rng=rng))
+	cell_lamp = (cx - 0.26, cy, gz + BASE_H + 0.36)
+
+	# Conduits: pedestal and cell to the ring feet along the plinth top.
+	m.add(M.box((0.12, 1.85 - 1.0, 0.07), (px, (py + 1.45) / 2 + 0.2, gz + BASE_H + 0.035), mat=7, jitter=0.1, rng=rng))
+	m.add(M.box((0.12, 0.8, 0.07), (cx, (cy - 1.5) / 2 + 0.05, gz + BASE_H + 0.035), mat=7, jitter=0.1, rng=rng))
+
+	m.drop_degenerate()
+	lo, hi = m.bounds()
+	preview_mesh = m.copy()
+	_to_engine(m)
+	out, img = export.export_item(ROOT, "hub", GATE_NAME, m, cells, rng, surface="metal", roughness=0.8, specular=0.4,
+								  import_scale=U)
+	# Exact collision from the render mesh (a hull would fill the opening).
+	vmdl_path = os.path.join(out, f"{GATE_NAME}.vmdl")
+	vmdl = open(vmdl_path, encoding="utf-8").read()
+	start = vmdl.index('_class = "PhysicsHullFromRender"')
+	end = vmdl.index("}", start)
+	vmdl = vmdl[:start] + '_class = "PhysicsMeshFromRender"\n\t\t\t\t\t\tparent_bone = ""\n\t\t\t\t\t\tsurface_prop = "metal"\n' \
+		   '\t\t\t\t\t\tcollision_tags = "solid"\n\t\t\t\t\t' + vmdl[end:]
+	with open(vmdl_path, "w", newline="\n") as f:
+		f.write(vmdl)
+	preview_mesh.uv = m.uv
+	prev_dir = os.path.join(ROOT, "Tools", "hub", "preview")
+	os.makedirs(prev_dir, exist_ok=True)
+	preview.render(preview_mesh, img, size=512, azimuth=-35).save(os.path.join(prev_dir, f"{GATE_NAME}.png"))
+	print(f"gate {len(m.tris)} tris, {hi[0] - lo[0]:.2f} x {hi[1] - lo[1]:.2f} x {hi[2] - lo[2]:.2f} m (z {lo[2]:.2f}..{hi[2]:.2f})")
+
+	# Lamp lens: an octagonal puck facing +-X (symmetric, so no roll needed on the ring), unlit glow (hub_portal_lamp.shader).
+	lens = M.prism([(0.075 * math.cos(i * math.pi / 4 + math.pi / 8), 0.075 * math.sin(i * math.pi / 4 + math.pi / 8))
+					for i in range(8)], 0.04, z0=-0.02, mat=0)
+	lens.transform([[0, 0, 1], [0, 1, 0], [1, 0, 0]]).flip()
+	_to_engine(lens)
+	lens.uv = np.zeros((len(lens.tris), 3, 2))
+	export.write_obj(os.path.join(out, f"{GATE_LAMP}.obj"), lens, GATE_LAMP)
+	_write_model(out, GATE_LAMP, f"{GATE_DIR}/{GATE_LAMP}.vmat", physics=False)
+	with open(os.path.join(out, f"{GATE_LAMP}.vmat"), "w", newline="\n") as f:
+		f.write("// Hub portal lamp lens (Tools/hub/generate_hub.py): unlit, HubPortal sets its PortalLampGlow attribute\n"
+				"Layer0\n{\n\tshader \"shaders/hub_portal_lamp.shader\"\n}\n")
+
+	# Liquid sheet: a polar grid (fine enough for the surge to bulge), UV = disc coords, radius 1 at the inner lip.
+	rings_r = [0.0, 0.05, 0.12, 0.2, 0.29, 0.38, 0.47, 0.56, 0.65, 0.73, 0.8, 0.86, 0.91, 0.95, 0.98, 1.0, SURFACE_R / RING_I]
+	segs = 40
+	sheet = []
+	uvs = []
+	for i in range(len(rings_r) - 1):
+		for j in range(segs):
+			a0, a1 = 2 * math.pi * j / segs, 2 * math.pi * (j + 1) / segs
+			r0, r1 = rings_r[i], rings_r[i + 1]
+			quad = [(r0, a0), (r1, a0), (r1, a1), (r0, a1)]
+			pts = [(r * math.cos(a), r * math.sin(a)) for r, a in quad]
+			for tri in ((0, 1, 2), (0, 2, 3)) if i > 0 else ((1, 2, 0),):
+				sheet.append([(0.0, pts[t][0] * RING_I, pts[t][1] * RING_I) for t in tri])
+				uvs.append([(pts[t][0], 1.0 - pts[t][1]) for t in tri])  # the OBJ import flips V: lands as (x, y)
+	sh = M.Mesh(np.array(sheet, float), np.zeros(len(sheet), int))
+	if sh.normals()[0][0] > 0:  # face the front (-X); the shader draws both sides
+		sh.tris = sh.tris[:, ::-1, :]
+		uvs = [u[::-1] for u in uvs]
+	_to_engine(sh)
+	sh.uv = np.array(uvs, float)
+	export.write_obj(os.path.join(out, f"{GATE_SURFACE}.obj"), sh, GATE_SURFACE)
+	_write_model(out, GATE_SURFACE, f"{GATE_DIR}/{GATE_SURFACE}.vmat", physics=False)
+	with open(os.path.join(out, f"{GATE_SURFACE}.vmat"), "w", newline="\n") as f:
+		f.write("// Hub portal liquid sheet (Tools/hub/generate_hub.py): Code/Hub/HubPortal.cs sets PortalForm / PortalClose\n"
+				"Layer0\n{\n\tshader \"shaders/hub_portal_surface.shader\"\n}\n")
+	return {"lamps": lamps, "pad": pad_lamp, "cell": cell_lamp, "objs": [
+		f"Assets/{GATE_DIR}/{n}.obj" for n in (GATE_NAME, GATE_LAMP, GATE_SURFACE)]}
+
+
+def _write_model(out, name, vmat, physics):
+	export, _, _, _ = _gate_kit()
+	text = export.VMDL.format(name=name, vmat=vmat, obj=f"{GATE_DIR}/{name}.obj", scale=U, surface="default")
+	if not physics:
+		start = text.index("\t\t\t{\n\t\t\t\t_class = \"PhysicsShapeList\"")
+		end = text.index("\t\t\t{\n\t\t\t\t_class = \"RenderMeshList\"")
+		text = text[:start] + text[end:]
+	with open(os.path.join(out, f"{name}.vmdl"), "w", newline="\n") as f:
+		f.write(text)
+
+
+def build_portal_piece(gate):
+	"""The buildable ring gate (build_pieces.json 'hub_portal'): the gate model with its exact mesh collider, the
+	liquid sheet, the lamps HubPortal lights, and the build-piece components every piece carries. The root's box is
+	the plinth (BuildPiece re-sizes it to the SizesMeters row, 5.4 x 1.8 x 0.3 m) and the origin is its centre."""
+	gz = -BASE_H / 2
 	root = Node("hub_portal", tags="buildpiece")
-	root.comp("Sandbox.BoxCollider", Center=f"0,0,{(z0 + 0.15) * U:.4g}", IsTrigger=False,
-			  Scale=f"{1.2 * U:.4g},{3.4 * U:.4g},{0.3 * U:.4g}", Static=True, Surface=None)
+	root.comp("Sandbox.BoxCollider", Center="0,0,0", IsTrigger=False,
+			  Scale=f"{BASE_D * U:.4g},{BASE_W * U:.4g},{BASE_H * U:.4g}", Static=True, Surface=None)
 	root.comp("Survival.DamageReceiver", DamageMultiplier=1)
 	root.comp("Survival.BuildPiece", IsBlueprint=False, PieceId="hub_portal")
-	root.comp("Survival.HubPortal", Kind="ToHub", RadiusMeters=1.3, CentreHeightMeters=z0 + 1.8 + 1.7,
-			  HubPrefab={"_type": "gameobject", "prefab": "prefabs/hub/hub.prefab"}, HubPositionMeters="0,0,3000")
-	box(root, "Plinth", (0, 0, z0 + 0.15), (1.2, 3.4, 0.3), m["neon"], collide=False)
-	ring(root, "Ring", (0, 0, z0 + 1.8), 1.5, 1.08, 0.22, m["purple"], plane="yz", count=16, collide=True)
-	disc = Node("Disc", (0, 0, z0 + 1.8), parent=root)
-	for i in range(8):
-		box(disc, f"Disc{i}", (0, 0, 0), (0.05, 2.9, 2.9 * math.tan(math.radians(11.25)) * 1.02), m["portal"],
-			collide=False, rot=quat(roll=i * 22.5))
-	point_light(root, "Glow", (0, 0, z0 + 1.8), "0.7,0.35,1,1", 6)
+	portal = root.comp("Survival.HubPortal", Kind="ToHub", RadiusMeters=1.25, CentreHeightMeters=gz + RING_C,
+					   SlabDepthMeters=0.35, NeedsPower=True, PowerUpSeconds=5.0, StayOpenSeconds=60.0,
+					   HubPrefab={"_type": "gameobject", "prefab": "prefabs/hub/hub.prefab"}, HubPositionMeters="0,0,-3000")
+
+	body = Node("Gate", parent=root)
+	renderer(body, f"{GATE_DIR}/{GATE_NAME}.vmdl")
+	body.comp("Sandbox.ModelCollider", IsTrigger=False, Model=f"{GATE_DIR}/{GATE_NAME}.vmdl", Static=True, Surface=None)
+
+	sheet = Node("Surface", (0, 0, gz + RING_C), parent=root)
+	sheet_r = renderer(sheet, f"{GATE_DIR}/{GATE_SURFACE}.vmdl")
+	sheet_r["RenderType"] = "Off"  # no shadow from a glowing liquid
+	sheet_r["__enabled"] = False   # HubPortal shows it while charging / open
+
+	lamp_root = Node("Lamps", parent=root)
+	ring_lamps = []
+	for i, (k, pos) in enumerate(gate["lamps"]):
+		n = Node(f"Lamp{k}{'F' if pos[0] < 0 else 'B'}", pos, parent=lamp_root)
+		r = renderer(n, f"{GATE_DIR}/{GATE_LAMP}.vmdl")
+		r["RenderType"] = "Off"
+		ring_lamps.append(comp_ref(n, r))
+	pad = Node("PadButton", gate["pad"], quat(pitch=-(90.0 - PAD_TILT), yaw=180.0), (1.3, 1.3, 1.3), parent=lamp_root)
+	pad_r = renderer(pad, f"{GATE_DIR}/{GATE_LAMP}.vmdl")
+	pad_r["RenderType"] = "Off"
+	pad.comp("Survival.HubKiosk", Kind="PortalDial", Prompt="Power Portal", ReachMeters=2.5, LookConeDegrees=35.0,
+			 TargetHeightMeters=0.0)
+	cell = Node("CellWindow", gate["cell"], None, (1.0, 1.7, 2.6), parent=lamp_root)
+	cell_r = renderer(cell, f"{GATE_DIR}/{GATE_LAMP}.vmdl")
+	cell_r["RenderType"] = "Off"
+
+	glow = Node("Glow", (-0.3, 0, gz + RING_C), parent=root)
+	light = glow.comp("Sandbox.PointLight", LightColor="0,0,0,1", Radius=7 * U, Attenuation=1.0, Shadows=False,
+					  FogMode="Disabled", FogStrength=0.0)
+
+	portal["Surface"] = comp_ref(sheet, sheet_r)
+	portal["RingLamps"] = ring_lamps
+	portal["PadLamp"] = comp_ref(pad, pad_r)
+	portal["CellLamp"] = comp_ref(cell, cell_r)
+	portal["Glow"] = comp_ref(glow, light)
 	return root
 
 
@@ -857,5 +1126,10 @@ if __name__ == "__main__":
 	barrel_model = make_barrel()
 	hub = build_hub(mats, barrel_model)
 	print("hub objects:", count(hub), "->", write_prefab(hub, "prefabs/hub/hub.prefab"))
-	piece = build_portal_piece(mats)
+	gate = make_portal_gate()
+	piece = build_portal_piece(gate)
 	print("portal objects:", count(piece), "->", write_prefab(piece, "prefabs/build/hub_portal.prefab"))
+	sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+	from write_blends import write_blends
+	# The editable .blend beside every model: the barrel and the three gate parts.
+	write_blends(["Assets/models/hub/barrel/barrel.obj"] + gate["objs"], "Tools/hub/generate_hub.py")

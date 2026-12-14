@@ -6,6 +6,7 @@ poly, 128 texels per meter ... waist high to like shoulder height, maybe 5 varia
 Run headless from the repo root:
   "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python "Blender/scripts/create_cloverhills_bushes.py"
   ... -- render <out dir>     also renders one 3/4 view PNG per bush into <out dir> (EEVEE, alpha-clipped cards)
+  ... -- only leafy_bush6_v1,leafy_bush7_v1 [render <out dir>]     builds just those (the others and the row .blend are left alone)
 
 Built from create_cloverhills_forage.py's blueberry bush (imported, never edited): the same vase of woody stems,
 the same folded alpha leaf cards cut from the forage sheet's two leaf-sprig tiles, the same forage.vmat — minus
@@ -22,6 +23,11 @@ never by scaling the finished mesh — scaling would change the card size and wi
   leafy_bush3_v1     1.25 m   1.48 m      upright vase
   leafy_bush4_v1     1.36 m   1.40 m      lopsided, leaning one way
   leafy_bush5_v1     1.48 m   1.60 m      tall, full (shoulder high on the 1.8 m pawn)
+  Smaller and bigger ones (Mark 2026-12-01: "some bigger and smaller than the ones we currently have"):
+  leafy_bush6_v1     0.64 m   1.27 m      knee high tuft (the 0.5 m cards set the least size)
+  leafy_bush7_v1     0.80 m   1.34 m      low mound (thigh high)
+  leafy_bush8_v1     1.90 m   2.10 m      head high, broad
+  leafy_bush9_v1     2.40 m   2.60 m      thicket, taller than the pawn
 
 Outputs
 -------
@@ -113,6 +119,10 @@ BUSHES = [
 	( "leafy_bush3_v1", 463, 1.25, 1.48, 7, ( 0.35, 0.62, 0.8 ), Vector( ( 0, 0, 0 ) ), 6 ),
 	( "leafy_bush4_v1", 464, 1.36, 1.40, 8, ( 0.28, 0.55, 0.78 ), Vector( ( 0.38, 0.12, 0 ) ), 7 ),
 	( "leafy_bush5_v1", 465, 1.48, 1.60, 10, ( 0.25, 0.48, 0.7, 0.85 ), Vector( ( 0, 0, 0 ) ), 9 ),
+	( "leafy_bush6_v1", 466, 0.62, 1.05, 4, ( 0.5, ), Vector( ( 0, 0, 0 ) ), 5 ),
+	( "leafy_bush7_v1", 467, 0.80, 1.20, 5, ( 0.35, 0.65 ), Vector( ( 0.08, -0.05, 0 ) ), 6 ),
+	( "leafy_bush8_v1", 468, 1.90, 2.10, 12, ( 0.22, 0.42, 0.6, 0.76, 0.88 ), Vector( ( 0, 0, 0 ) ), 11 ),
+	( "leafy_bush9_v1", 469, 2.40, 2.60, 15, ( 0.18, 0.34, 0.5, 0.64, 0.76, 0.88 ), Vector( ( -0.2, 0.25, 0 ) ), 13 ),
 ]
 
 
@@ -213,12 +223,18 @@ def render_each( objects, out_dir ):
 
 def main() -> None:
 	argv = sys.argv[sys.argv.index( "--" ) + 1:] if "--" in sys.argv else []
+	only = None
+	if argv and argv[0] == "only":
+		only = set( argv[1].split( "," ) )
+		argv = argv[2:]
 	gp._reset_scene()
 	os.makedirs( fg.MODEL_DIR, exist_ok=True )
 	material = fg._get_material( os.path.join( fg.MAT_DIR, fg.PALETTE_PNG ) )
 
 	objects = []
 	for index, ( name, seed, th, tw, stems, side_ts, lean, skirt ) in enumerate( BUSHES ):
+		if only is not None and name not in only:
+			continue
 		m = build_fitted( name, seed, th, tw, stems, side_ts, lean, skirt )
 		obj = fg.to_object( name, m, material )
 		obj.location = ( index * LAYOUT_SPACING, 0.0, 0.0 )
@@ -237,11 +253,12 @@ def main() -> None:
 		with open( path, "w", newline="\n" ) as f:
 			f.write( gp.VMDL_TEMPLATE.format( material=f"{fg.MAT_REL_DIR}/{fg.MATERIAL_NAME}.vmat", fbx=f"{fg.MODEL_REL_DIR}/{obj.name}.fbx" ) )
 
-	os.makedirs( os.path.dirname( BLEND_PATH ), exist_ok=True )
-	if os.path.exists( BLEND_PATH ):
-		os.remove( BLEND_PATH )
-	bpy.ops.wm.save_as_mainfile( filepath=BLEND_PATH )
-	print( f"[bushes] saved {BLEND_PATH}" )
+	if only is None:
+		os.makedirs( os.path.dirname( BLEND_PATH ), exist_ok=True )
+		if os.path.exists( BLEND_PATH ):
+			os.remove( BLEND_PATH )
+		bpy.ops.wm.save_as_mainfile( filepath=BLEND_PATH )
+		print( f"[bushes] saved {BLEND_PATH}" )
 
 	if len( argv ) >= 2 and argv[0] == "render":
 		_render_material( material )

@@ -33,6 +33,9 @@ LODs: lod0-3 switching at 100 / 200 / 300 m (switch_threshold 400 / 800 / 1200).
 go to RENDER_DIR (set it to a scratch folder; default is outside the repo's Assets).
 """
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import bmesh
 import json
 import math
@@ -522,7 +525,7 @@ def export_fbx(objs, rel_path):
 	for o in objs:
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
 							 global_scale=1.0, axis_forward='-Z', axis_up='Y', mesh_smooth_type='FACE',
 							 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
 

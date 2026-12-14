@@ -69,7 +69,7 @@ partial class PlayerMovement
 		if ( !LedgeGrabEnabled || IsLedgePulling )
 			return;
 
-		if ( string.IsNullOrWhiteSpace( JumpInputAction ) || !Input.Pressed( JumpInputAction ) )
+		if ( string.IsNullOrWhiteSpace( JumpInputAction ) || !GameInput.Pressed( JumpInputAction ) )
 			return;
 
 		// Training Wheels: Space is winch retract — there is no applicable ledge grab in that scheme.
@@ -120,7 +120,7 @@ partial class PlayerMovement
 		if ( !JumpLedgeGrabEnabled || IsLedgePulling )
 			return;
 
-		if ( string.IsNullOrWhiteSpace( JumpInputAction ) || !Input.Pressed( JumpInputAction ) )
+		if ( string.IsNullOrWhiteSpace( JumpInputAction ) || !GameInput.Pressed( JumpInputAction ) )
 			return;
 
 		// Rope: the grapple path owns Space. Wingsuit: Space stows the suit.

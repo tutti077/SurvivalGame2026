@@ -35,17 +35,13 @@ public static class AmmoCatalog
 		return recipe is null ? 0f : Math.Max( 0f, recipe.Damage );
 	}
 
-	/// <summary>Ammo that sets a creature alight on hit: total burn damage over seconds (recipe burnDamage / burnSeconds).</summary>
-	public static bool TryGetAmmoBurn( string resourceId, out float damage, out float seconds )
+	/// <summary>The status effect this ammo puts on what it hits (recipe <c>statusEffect</c>: fire arrows -> <c>onFire</c>), or empty.</summary>
+	public static string GetAmmoStatusEffect( string resourceId )
 	{
-		damage = 0f;
-		seconds = 0f;
-		if ( string.IsNullOrWhiteSpace( resourceId ) || !CraftingRecipeCatalog.TryGetRecipeByOutput( resourceId, out var recipe ) || recipe is null || recipe.BurnDamage <= 0f )
-			return false;
+		if ( string.IsNullOrWhiteSpace( resourceId ) || !CraftingRecipeCatalog.TryGetRecipeByOutput( resourceId, out var recipe ) || recipe is null )
+			return string.Empty;
 
-		damage = recipe.BurnDamage;
-		seconds = Math.Max( 0.5f, recipe.BurnSeconds );
-		return true;
+		return recipe.StatusEffect?.Trim() ?? string.Empty;
 	}
 
 	public static bool TryGetWeaponAmmoType( string weaponResourceId, out string ammoType )

@@ -57,34 +57,47 @@ public sealed class BackgroundMusic : Component
 	{
 		Stop();
 
-		if ( string.IsNullOrWhiteSpace( TrackPath ) )
+		_music = StartTrack( TrackPath, Loop, "[BackgroundMusic]" );
+		if ( _music is null )
 			return;
 
-		if ( !FileSystem.Mounted.FileExists( TrackPath ) )
+		_music.Volume = EffectiveVolume;
+		_appliedVolume = _music.Volume;
+	}
+
+	/// <summary>
+	/// Starts a 2D track on the Music mixer (shared with <see cref="BiomeMusicSystem"/>). The caller sets the volume and
+	/// multiplies it by <see cref="AudioVolumeSettings.MusicVolume"/>. Null (with a warning) when the file is missing.
+	/// </summary>
+	internal static MusicPlayer StartTrack( string trackPath, bool loop, string logTag )
+	{
+		if ( string.IsNullOrWhiteSpace( trackPath ) )
+			return null;
+
+		if ( !FileSystem.Mounted.FileExists( trackPath ) )
 		{
-			Log.Warning( $"[BackgroundMusic] Missing track '{TrackPath}'." );
-			return;
+			Log.Warning( $"{logTag} Missing track '{trackPath}'." );
+			return null;
 		}
 
-		_music = MusicPlayer.Play( FileSystem.Mounted, TrackPath );
-		if ( _music is null )
+		var music = MusicPlayer.Play( FileSystem.Mounted, trackPath );
+		if ( music is null )
 		{
-			Log.Warning( $"[BackgroundMusic] Failed to play '{TrackPath}'." );
-			return;
+			Log.Warning( $"{logTag} Failed to play '{trackPath}'." );
+			return null;
 		}
 
 		// Force non-spatial / global — without ListenLocal the track sits at world Position
 		// (default origin) and fades with distance like a proximity emitter.
-		_music.ListenLocal = true;
-		_music.Repeat = Loop;
+		music.ListenLocal = true;
+		music.Repeat = loop;
 
 		// On the Music mixer, so the sound effects slider (every other mixer) never scales it.
 		var mixer = AudioVolumeSettings.MusicMixer;
 		if ( mixer is not null )
-			_music.TargetMixer = mixer;
+			music.TargetMixer = mixer;
 
-		_music.Volume = EffectiveVolume;
-		_appliedVolume = _music.Volume;
+		return music;
 	}
 
 	public void Stop()

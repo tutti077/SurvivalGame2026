@@ -55,8 +55,9 @@ public sealed partial class Vehicle
 		=> IsFlipped && !IsBroken && viewer is { IsValid: true }
 		   && viewer.Components.Get<PlayerMovement>() is { IsSeated: false };
 
-	/// <summary>Is there anything for this viewer's E on the vehicle (flip or get in)?</summary>
-	public bool CanUse( GameObject viewer ) => CanFlip( viewer ) || CanEnter( viewer );
+	/// <summary>Is there anything for this viewer's E on the vehicle (crank when looking at it, flip, or get in)?</summary>
+	public bool CanUse( GameObject viewer, bool lookingAtCrank = false )
+		=> ( lookingAtCrank && CanCrank( viewer ) ) || CanFlip( viewer ) || CanEnter( viewer );
 
 	/// <summary>Host: validate once, then the body's owner shoves from where the pawn stands.</summary>
 	public bool HostTryFlip( GameObject pawn )

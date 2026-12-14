@@ -14,12 +14,6 @@ public sealed class CircuitLever : Component, ICircuitDevice
 	[Property, Group( "Lever" ), Title( "Use reach (m)" ), Range( 1f, 8f )]
 	public float UseReachMeters { get; set; } = 3f;
 
-	[Property, Group( "Lever" ), Title( "On color" )]
-	public Color OnColor { get; set; } = new( 0.62f, 0.62f, 0.66f );
-
-	[Property, Group( "Lever" ), Title( "Off color" )]
-	public Color OffColor { get; set; } = new( 0.4f, 0.4f, 0.44f );
-
 	[Property, Group( "Debug" ), Title( "Log lever" )]
 	public bool LogLever { get; set; }
 
@@ -31,9 +25,14 @@ public sealed class CircuitLever : Component, ICircuitDevice
 	public bool HasHostAuthority =>
 		GameObject.Network is not { Active: true } || Networking.IsHost;
 
-	ModelRenderer _renderer;
-	bool _visualOn;
-	bool _visualApplied;
+	/// <summary>The <c>Handle</c> child (origin at the pivot, Blender/scripts/create_build_props.py) leans forward (+X)
+	/// while on and back while off.</summary>
+	const float HandleTiltDegrees = 35f;
+	const float HandleDegreesPerSecond = 420f;
+
+	GameObject _handle;
+	Rotation _handleRest;
+	float _handleDegrees = float.NaN;
 
 	bool IsPreviewGhost => Components.Get<BuildPiece>() is { IsPreviewGhost: true } || GameObject.Tags.Has( "buildpreview" );
 
@@ -42,13 +41,23 @@ public sealed class CircuitLever : Component, ICircuitDevice
 	protected override void OnStart()
 	{
 		base.OnStart();
-		ApplyVisual( force: true );
+		foreach ( var child in GameObject.Children )
+		{
+			if ( child.IsValid() && child.Name == "Handle" )
+			{
+				_handle = child;
+				_handleRest = child.LocalRotation;
+				break;
+			}
+		}
+
+		TickHandle( snap: true );
 	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		ApplyVisual( force: false );
+		TickHandle( snap: false );
 	}
 
 	/// <summary>Host: E on the lever. Reach is the caller's job (owner trace, host re-check in the RPC).</summary>
@@ -73,22 +82,17 @@ public sealed class CircuitLever : Component, ICircuitDevice
 		return (user.WorldPosition - GameObject.WorldPosition).LengthSquared <= reach * reach;
 	}
 
-	void ApplyVisual( bool force )
+	void TickHandle( bool snap )
 	{
-		if ( !force && _visualApplied && _visualOn == IsOn )
+		if ( _handle is null || !_handle.IsValid() )
 			return;
 
-		_visualApplied = true;
-		_visualOn = IsOn;
-
-		if ( IsPreviewGhost )
+		var target = IsOn && !IsPreviewGhost ? HandleTiltDegrees : -HandleTiltDegrees;
+		if ( !snap && _handleDegrees == target )
 			return;
 
-		_renderer ??= Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants );
-		if ( _renderer is null || !_renderer.IsValid() )
-			return;
-
-		_renderer.Tint = IsOn ? OnColor : OffColor;
+		_handleDegrees = snap || float.IsNaN( _handleDegrees ) ? target : _handleDegrees.Approach( target, HandleDegreesPerSecond * Time.Delta );
+		_handle.LocalRotation = _handleRest * Rotation.FromAxis( Vector3.Left, _handleDegrees );
 	}
 
 	/// <summary>Placed lever under the viewer's crosshair within <paramref name="reachMeters"/> (ghosts never count).</summary>

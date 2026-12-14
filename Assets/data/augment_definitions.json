@@ -14,7 +14,7 @@
       "id": "augment_impact_heels",
       "displayName": "Impact Heels",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Reduced fall damage and landing stagger.",
+      "description": "Reduced fall damage and landing stun.",
       "school": "",
       "category": "Movement",
       "slots": [
@@ -233,7 +233,7 @@
       "id": "augment_acrobatic_shot",
       "displayName": "Acrobatic Shot",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Leap and backflip while firing a shot — a quick escape.",
+      "description": "Bow in hand and arrows in the bag: spring up and back into a backflip, loose a full-draw shot from the top of the leap, and land crouched.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
@@ -247,9 +247,12 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
+      "ability": "AcrobaticShot",
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "effectSeconds": 0.2,
+      "effectScale": 1.5
     },
     {
       "id": "augment_ledge_grip",
@@ -508,7 +511,7 @@
       "id": "augment_downward_strike",
       "displayName": "Downward Strike",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Slam downward faster and land a downward strike.",
+      "description": "In the air: stop dead and dive straight down with your weapon raised, then slam everyone within 2 m in front of you as you land.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -522,9 +525,13 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
+      "ability": "DownwardStrike",
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "effectSeconds": 3,
+      "effectScale": 24,
+      "effectRadiusMeters": 2
     },
     {
       "id": "augment_upward_slash",
@@ -733,7 +740,7 @@
       "id": "augment_wrist_blade",
       "displayName": "Wrist Blade",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Deploys a wrist blade for 20 s — go into a flurry of stabs.",
+      "description": "Stows your weapon and drives a blade out of each forearm for 3 s — hold attack for a flurry of jabs.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -747,10 +754,11 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
+      "ability": "WristBlade",
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "effectSeconds": 20
+      "effectSeconds": 3
     },
     {
       "id": "augment_climbing_claws",

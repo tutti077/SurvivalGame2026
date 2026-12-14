@@ -1,4 +1,11 @@
 {
+  "shared": {
+    "trackGiveUpSeconds": 15,
+    "coldTrailSeconds": 2.5,
+    "reengageFightSeconds": 6,
+    "turnDegreesPerSecond": 200,
+    "stareConeHalfAngleDegrees": 15
+  },
   "animals": {
     "fox": {
       "threatResponse": "harass",

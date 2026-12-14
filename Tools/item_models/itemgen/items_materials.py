@@ -439,6 +439,7 @@ def fuel(rng):
 	m.add(box(size=(0.12, 0.03, 0.012), center=(0, 0, 0.283), mat=1))
 	m.add(lathe([(0.018, 0.25), (0.018, 0.275), (0.0, 0.278)], segs=8, mat=2, rng=rng, jitter=0.05).translate(0.06, 0, 0))
 	m.add(box(size=(0.06, 0.004, 0.03), center=(-0.04, -0.058, 0.2), mat=3))
+	m.scale(2.0, 1.55, 1.62)  # a 5 gallon can: 0.34 x 0.17 x 0.47 m
 	return ground(m), cells
 
 

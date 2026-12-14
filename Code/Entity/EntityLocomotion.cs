@@ -221,36 +221,37 @@ public sealed partial class EntityLocomotion : Component
 	public bool IsAirborne => _isFalling;
 	public bool IsSpawnSettling => false;
 
-	/// <summary>Held by a <see cref="BearTrap"/> — brains stop driving and the feet are pinned where they were caught.</summary>
-	public bool IsTrapped { get; private set; }
+	/// <summary>
+	/// Host: the <c>snared</c> status is on this body (a trap, a bola, Sonic Burst, Medusa Eye) — brains stop driving and
+	/// the feet are pinned where they were caught.
+	/// </summary>
+	public bool IsSnared { get; private set; }
 
-	Vector3 _trappedAnchor;
+	Vector3 _snareAnchor;
 
 	public event Action Landed;
 
 	/// <summary>
-	/// Host: pin / free the body. The trap owns the timer; the brains read <see cref="IsTrapped"/>.
-	/// <paramref name="anchorWorld"/> is the trap centre — the feet are pulled there (XY) and held.
+	/// Host: pin / free the body. Only the status system calls this (<see cref="StatusEffectTicker"/>: the <c>snared</c>
+	/// entry starting and ending) — snare sources apply the status through <see cref="StatusEffects.HostApply"/>.
 	/// </summary>
-	public void HostSetTrapped( bool trapped, Vector3 anchorWorld = default )
+	internal void HostSetSnared( bool snared )
 	{
-		if ( IsTrapped == trapped )
+		if ( IsSnared == snared )
 			return;
 
-		IsTrapped = trapped;
-		if ( !trapped )
+		IsSnared = snared;
+		if ( !snared )
 			return;
 
-		var pos = GameObject.WorldPosition;
-		_trappedAnchor = new Vector3( anchorWorld.x, anchorWorld.y, pos.z );
-		GameObject.WorldPosition = _trappedAnchor;
+		_snareAnchor = GameObject.WorldPosition;
 
 		Agent ??= Components.Get<NavMeshAgent>();
 		if ( Agent is not null && Agent.IsValid() )
 		{
 			Agent.Stop();
 			// The agent must agree on where the body is, or UpdatePosition drags it back off the plate.
-			Agent.SetAgentPosition( _trappedAnchor );
+			Agent.SetAgentPosition( _snareAnchor );
 		}
 	}
 
@@ -404,7 +405,7 @@ public sealed partial class EntityLocomotion : Component
 
 		if ( _isFalling )
 			TickFall();
-		else
+		else if ( !IsSwimming )
 		{
 			TickForwardOnlyMoveGate();
 			TickGroundSupport();
@@ -412,11 +413,11 @@ public sealed partial class EntityLocomotion : Component
 			// Ground Z is softened in OnUpdate (render rate) so elevation eases visually.
 		}
 
-		// Trapped: nothing (agent drift, shoves, the rigidbody) moves the feet off the plate.
-		if ( IsTrapped && !_isFalling )
+		// Snared: nothing (agent drift, shoves, the rigidbody) moves the feet off the spot.
+		if ( IsSnared && !_isFalling )
 		{
 			var pos = GameObject.WorldPosition;
-			GameObject.WorldPosition = new Vector3( _trappedAnchor.x, _trappedAnchor.y, pos.z );
+			GameObject.WorldPosition = new Vector3( _snareAnchor.x, _snareAnchor.y, pos.z );
 		}
 	}
 
@@ -441,9 +442,14 @@ public sealed partial class EntityLocomotion : Component
 		// Off screen and far from every viewer, the render-rate clip + glue (2-4 traces) run every
 		// OffscreenStepFrames-th frame: the fixed tick still clips and checks support, and the glue's ease
 		// gets the skipped time, so the body is where it would have been — nobody sees the in-between Z.
-		var skipVisualStep = !_isFalling && SkipOffscreenStep();
+		TickWaterSense();
+		var onFoot = !_isFalling && !IsSwimming;
+		var skipVisualStep = onFoot && SkipOffscreenStep();
 
-		if ( !_isFalling )
+		if ( IsSwimming )
+			TickSwimMove();
+
+		if ( onFoot )
 		{
 			SyncAgentAttachment();
 			TickRebakeCoast();
@@ -455,7 +461,7 @@ public sealed partial class EntityLocomotion : Component
 
 		// Stick feet before measuring velocity so Z corrections don't pulse the walk anim.
 		// Runs even without a skinned body — placeholder animals still need terrain Z.
-		if ( !_isFalling )
+		if ( onFoot )
 		{
 			if ( skipVisualStep )
 				_glueDtCarry += Time.Delta;
@@ -472,7 +478,9 @@ public sealed partial class EntityLocomotion : Component
 		var velocity = (position - _lastPosition) / dt;
 		_lastPosition = position;
 
-		if ( _coasting )
+		if ( IsSwimming )
+			velocity = _swimVelocity;
+		else if ( _coasting )
 			velocity = _coastVelocity;
 		else if ( !_isFalling && Agent is not null && Agent.IsValid() && Agent.IsNavigating )
 			velocity = Agent.WishVelocity.WithZ( 0f );
@@ -481,7 +489,9 @@ public sealed partial class EntityLocomotion : Component
 
 		// Coasting: the agent's wish is zero (its tile is gone) — feed the anim the carried velocity, or
 		// the run cycle snaps to idle and back on every rebake.
-		var animWish = _coasting
+		var animWish = IsSwimming
+			? _swimVelocity
+			: _coasting
 			? _coastVelocity
 			: !_isFalling && Agent is not null && Agent.IsValid()
 				? Agent.WishVelocity.WithZ( 0f )
@@ -491,11 +501,13 @@ public sealed partial class EntityLocomotion : Component
 		{
 			AnimHelper.WithVelocity( velocity );
 			AnimHelper.WithWishVelocity( animWish );
-			AnimHelper.IsGrounded = !_isFalling;
+			AnimHelper.IsGrounded = !_isFalling && !SwimPose;
+			AnimHelper.IsSwimming = SwimPose;
 			AnimHelper.LookAtEnabled = false;
 		}
 
-		UpdateBodyFacing( velocity );
+		if ( !IsSwimming )
+			UpdateBodyFacing( velocity );
 	}
 
 	// ---- off-screen throttle (2026-11-04: 53 of 59 bodies were off screen, 70-735 m away; their per-frame
@@ -577,7 +589,8 @@ public sealed partial class EntityLocomotion : Component
 
 		AnimHelper.WithVelocity( _proxyVelocity );
 		AnimHelper.WithWishVelocity( _proxyVelocity.WithZ( 0f ) );
-		AnimHelper.IsGrounded = true;
+		AnimHelper.IsGrounded = !SwimPose;
+		AnimHelper.IsSwimming = SwimPose;
 		AnimHelper.LookAtEnabled = false;
 	}
 
@@ -881,7 +894,7 @@ public sealed partial class EntityLocomotion : Component
 			return;
 		}
 
-		if ( !stale || !_agentAttached || IsTrapped )
+		if ( !stale || !_agentAttached || IsSnared )
 			return;
 
 		// Moving with a recent wish → carry it; standing / mid-swing → hold (velocity zero), but detach
@@ -1193,6 +1206,13 @@ public sealed partial class EntityLocomotion : Component
 		// The loaded chunk's meshed height grid (the surface that is drawn and collided with, ~0.1 us), not the
 		// generator sample (~18 us, the whole height pipeline): 41 animals asking two or three times a frame cost ~1 ms.
 		var meters = TerrainWorldUnits.EngineToMeters( worldPos );
+		// Dug ground (a voxel column): the floor under the feet - a scav in its own tunnel stands in it, not on the
+		// original surface over it (T-038). Undug chunks keep the meshed grid.
+		if ( _cachedTerrain.TrySampleVoxelWalkGroundMeters( meters.x, meters.y, meters.z, out var voxelZMeters ) )
+		{
+			groundZEngine = TerrainWorldUnits.MetersToEngine( voxelZMeters );
+			return true;
+		}
 		if ( !_cachedTerrain.TrySampleMeshedGroundMeters( meters.x, meters.y, out var groundZMeters ) )
 			return false;
 
@@ -1518,7 +1538,7 @@ public sealed partial class EntityLocomotion : Component
 
 		var dt = Math.Max( Time.Delta, 1e-4f );
 		var root = GameObject.WorldPosition;
-		if ( _hasVisualPrevRoot && !_isFalling && !IsTrapped )
+		if ( _hasVisualPrevRoot && !_isFalling && !IsSnared )
 		{
 			var hop = (root - _visualPrevRoot).WithZ( 0f );
 			var length = hop.Length;

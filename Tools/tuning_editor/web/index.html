@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuning editor - SurvivalGame2026</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">Tuning editor <span id="build" class="muted"></span></div>
+  <input id="filter" type="search" placeholder="Find a row, value or column…" autocomplete="off">
+  <input id="note" type="text" placeholder="Change note (optional, saved with each edit)" autocomplete="off">
+</header>
+<nav id="groups"></nav>
+<nav id="files"></nav>
+<main id="main"><p class="muted">Loading…</p></main>
+<aside id="drawer" hidden>
+  <div class="drawer-head"><span id="drawer-title"></span><button id="drawer-close" title="Close (Esc)">✕</button></div>
+  <div id="drawer-body"></div>
+</aside>
+<div id="toasts"></div>
+<script src="/app.js"></script>
+</body>
+</html>

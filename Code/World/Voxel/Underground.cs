@@ -5,15 +5,59 @@ using Sandbox;
 
 namespace Survival;
 
-/// <summary>How a dug face shows what it is made of (the terrain splat has grass, soil, rock and a darkening channel - no new material).</summary>
+/// <summary>How a dug face shows what it is made of (the terrain splat's ground tiles: dirt, sand, rock, and a darkening channel).</summary>
 public enum UndergroundLook
 {
-	/// <summary>The surface rule: soil, then rock from 4–8 m down.</summary>
+	/// <summary>No underground (the voxelTest prototype): dirt, then rock from 4–8 m down.</summary>
 	None,
 	Rock,
 	Sand,
-	/// <summary>Dark rust-brown (the splat's tilled-earth colour over the soil tile).</summary>
+	/// <summary>Dark rust-brown (the splat's tilled-earth colour over the sand tile).</summary>
 	Ore,
+	/// <summary>The topsoil: the dirt tile (Amber Dunes: sand, <see cref="Underground.InBiome"/>).</summary>
+	Dirt,
+}
+
+/// <summary>The dirt band right under the surface, over the first layer (<see cref="Underground.Topsoil"/>).</summary>
+public sealed class UndergroundTopsoilData
+{
+	/// <summary>How deep the dirt goes under the original surface (m). 0 = no band: the first layer starts at the surface.</summary>
+	public float DepthMeters { get; set; } = 2f;
+	/// <summary>What one chip of the band hands over in Amber Dunes, where it is sand (elsewhere the pickaxe's own dirt yield).</summary>
+	public string DunesResourceId { get; set; } = "resource_sand";
+}
+
+/// <summary>
+/// How bumpy a dug face is, by what it is made of (<see cref="Underground.Relief"/>, <see cref="VoxelMesher"/>): the mesher
+/// pushes each vertex of dug ground in and out along its normal by up to these heights and facets the faces, so rock and
+/// dirt read as modelled lumps instead of a tile on a flat wall (Mark 2026-11-30: "i want it to have like bumps or whatever
+/// through modeling. look at flint in enshrouded"). Undug ground is never moved: the column swap stays invisible.
+/// </summary>
+public sealed class UndergroundReliefData
+{
+	/// <summary>Rock (layers, stone pockets, cliff bodies, ore): the biggest in / out push (m).</summary>
+	public float RockMeters { get; set; } = 0.2f;
+	/// <summary>Dirt (the topsoil band, dug walls): softer clods (m).</summary>
+	public float DirtMeters { get; set; } = 0.14f;
+	/// <summary>Sand (pockets, the dunes' band): nearly smooth (m).</summary>
+	public float SandMeters { get; set; } = 0.03f;
+	/// <summary>Size of one lump (m); a finer grain half a metre across rides on top.</summary>
+	public float LumpMeters { get; set; } = 1.1f;
+}
+
+/// <summary>
+/// How the sky's light fades down dug holes (<see cref="Underground.SkyLight"/>, <see cref="VoxelSkyLight"/>; Mark 2026-12-02:
+/// dark underground, but a vertical shaft is not pitch black at the bottom "unless really really deep"). Light travels through
+/// dug air from the opening: one metre per metre up or down, <see cref="SidewaysCost"/> metres per metre sideways.
+/// </summary>
+public sealed class UndergroundSkyLightData
+{
+	/// <summary>Path length (m) at which half the sky light is left: ~5 m down a shaft = half as bright as the open ground.</summary>
+	public float HalfLightMeters { get; set; } = 5f;
+	/// <summary>Path length (m) at which no sky light is left (it fades out over the last 40 % of this).</summary>
+	public float DarkMeters { get; set; } = 100f;
+	/// <summary>How much dearer a metre sideways is than a metre down (whole number): 6 = a tunnel 10 m in from a shaft is near black.</summary>
+	public float SidewaysCost { get; set; } = 6f;
 }
 
 public sealed class UndergroundPocketData
@@ -42,7 +86,7 @@ public sealed class UndergroundLayerData
 	public string DisplayName { get; set; } = string.Empty;
 	/// <summary>The lowest pickaxe tier that chips this layer.</summary>
 	public int PickaxeTier { get; set; } = 1;
-	/// <summary>"soil" = the surface rule (dirt, then stone 4–8 m down); "rock" = stone all through.</summary>
+	/// <summary>"soil" = dirt all through; "rock" = stone all through.</summary>
 	public string Base { get; set; } = "soil";
 	public List<UndergroundPocketData> Pockets { get; set; } = new();
 	/// <summary>Chance that one 64 m square of this layer holds a loot room.</summary>
@@ -63,8 +107,10 @@ public sealed class UndergroundRoomData
 /// <summary>What the ground is at one point under the surface (<see cref="Underground.Sample"/>).</summary>
 public readonly record struct UndergroundPoint( int Layer, bool Bedrock, int PickaxeTier, string ResourceId, UndergroundLook Look, bool RockBase )
 {
-	/// <summary>The surface: any pickaxe, the surface yield rule.</summary>
+	/// <summary>No underground here (the prototype, ground not loaded): any pickaxe, the surface yield rule.</summary>
 	public static readonly UndergroundPoint Surface = new( 0, false, 1, null, UndergroundLook.None, false );
+	/// <summary>The topsoil band: any pickaxe, dirt (the pickaxe's dirt yield).</summary>
+	public static readonly UndergroundPoint TopsoilDirt = new( 0, false, 1, null, UndergroundLook.Dirt, false );
 }
 
 /// <summary>One generated loot room: an empty box under the ground with a chest in the middle of its floor.</summary>
@@ -97,6 +143,20 @@ public static class Underground
 
 	public static float LayerThicknessMeters { get; private set; } = 100f;
 
+	/// <summary>
+	/// The dirt band (Mark 2026-11-30: "a dirt material ... the brownish layer just under the surface of clover hills,
+	/// redwood forest, azure coast, ivory alps ... can be dug up with just pickaxes, same as rock, the layer directly beneath
+	/// it"; depth "2 m"): the first <see cref="UndergroundTopsoilData.DepthMeters"/> under the original surface are dirt for
+	/// any pickaxe, then the first layer's rock. Amber Dunes, the one land biome not named, keep sand there.
+	/// </summary>
+	public static UndergroundTopsoilData Topsoil { get; private set; } = new() { DepthMeters = 0f };
+
+	/// <summary>Modelled bumps on dug faces (<see cref="UndergroundReliefData"/>); the defaults when the JSON has no <c>relief</c>.</summary>
+	public static UndergroundReliefData Relief { get; private set; } = new();
+
+	/// <summary>How the sky's light fades down dug holes (<see cref="UndergroundSkyLightData"/>); the defaults when the JSON has no <c>skyLight</c>.</summary>
+	public static UndergroundSkyLightData SkyLight { get; private set; } = new();
+
 	public static IReadOnlyList<UndergroundLayerData> Layers
 	{
 		get
@@ -124,6 +184,9 @@ public static class Underground
 		LayerList.Clear();
 		RoomList.Clear();
 		PickaxeTiers.Clear();
+		Topsoil = new UndergroundTopsoilData { DepthMeters = 0f };
+		Relief = new UndergroundReliefData();
+		SkyLight = new UndergroundSkyLightData();
 		try
 		{
 			if ( !FileSystem.Mounted.FileExists( FilePath ) )
@@ -135,6 +198,26 @@ public static class Underground
 			if ( file is null )
 				return;
 			LayerThicknessMeters = Math.Max( 8f, file.LayerThicknessMeters );
+			if ( file.Topsoil is { } topsoil )
+			{
+				topsoil.DepthMeters = Math.Clamp( topsoil.DepthMeters, 0f, LayerThicknessMeters );
+				Topsoil = topsoil;
+			}
+			if ( file.Relief is { } relief )
+			{
+				relief.RockMeters = Math.Clamp( relief.RockMeters, 0f, 0.24f );   // past ~half a cell the faces fold
+				relief.DirtMeters = Math.Clamp( relief.DirtMeters, 0f, 0.24f );
+				relief.SandMeters = Math.Clamp( relief.SandMeters, 0f, 0.24f );
+				relief.LumpMeters = Math.Max( 0.25f, relief.LumpMeters );
+				Relief = relief;
+			}
+			if ( file.SkyLight is { } sky )
+			{
+				sky.HalfLightMeters = Math.Max( 0.5f, sky.HalfLightMeters );
+				sky.DarkMeters = Math.Clamp( sky.DarkMeters, 2f, 400f );
+				sky.SidewaysCost = Math.Clamp( MathF.Round( sky.SidewaysCost ), 1f, 20f );
+				SkyLight = sky;
+			}
 			foreach ( var layer in file.Layers ?? new() )
 			{
 				if ( layer is null )
@@ -204,8 +287,11 @@ public static class Underground
 	/// </summary>
 	public static UndergroundPoint Sample( int seed, float x, float y, float z, float depthMeters )
 	{
-		if ( LayerList.Count == 0 || depthMeters <= 0f )
+		if ( LayerList.Count == 0 )
 			return UndergroundPoint.Surface;
+		// The topsoil band; ground raised above the original surface (the hoe's Raise) is dirt too
+		if ( depthMeters < Topsoil.DepthMeters || depthMeters <= 0f )
+			return UndergroundPoint.TopsoilDirt;
 		var index = (int)(depthMeters / LayerThicknessMeters);
 		if ( index >= LayerList.Count )
 			return new UndergroundPoint( LayerList.Count, true, int.MaxValue, null, UndergroundLook.Rock, true );
@@ -224,6 +310,25 @@ public static class Underground
 		}
 		return new UndergroundPoint( index, false, layer.PickaxeTier, null, layer.RockBase ? UndergroundLook.Rock : UndergroundLook.None, layer.RockBase );
 	}
+
+	/// <summary>
+	/// How much of the ground at a vertex is Amber Dunes (0..1) from its splat weights (Clover / Redwood / Amber land shares
+	/// + Mountain in A): the dunes' land share, out where the Ivory Alps' mountain weight takes over (the shader's 0.5 rule).
+	/// </summary>
+	public static float DuneShare( Color weights )
+	{
+		var land = weights.r + weights.g + weights.b;
+		if ( land <= 1e-4f )
+			return 0f;
+		var amber = Math.Clamp( ((weights.b / land) - 0.4f) / 0.2f, 0f, 1f );
+		return amber * (1f - Math.Clamp( (weights.a - 0.4f) / 0.2f, 0f, 1f ));
+	}
+
+	/// <summary>A point of the topsoil band in its biome: under Amber Dunes it is sand (the sand tile, sand to the pickaxe), dirt everywhere else.</summary>
+	public static UndergroundPoint InBiome( UndergroundPoint point, Color weights )
+		=> point.Look == UndergroundLook.Dirt && DuneShare( weights ) >= 0.5f
+			? point with { Look = UndergroundLook.Sand, ResourceId = string.IsNullOrWhiteSpace( Topsoil.DunesResourceId ) ? null : Topsoil.DunesResourceId }
+			: point;
 
 	/// <summary>
 	/// The loot room of one 64 m chunk in one layer, if it has one: its key, where its centre is, how far under the surface
@@ -316,8 +421,8 @@ public static class Underground
 
 	static float Unit( uint h ) => (h & 0xFFFFFF) / 16777216f;
 
-	/// <summary>Trilinear value noise 0..1 on the unit lattice, smoothstep-eased.</summary>
-	static float ValueNoise( int seed, float x, float y, float z )
+	/// <summary>Trilinear value noise 0..1 on the unit lattice, smoothstep-eased (also the mesher's dug-face relief).</summary>
+	internal static float ValueNoise( int seed, float x, float y, float z )
 	{
 		var fx = MathF.Floor( x );
 		var fy = MathF.Floor( y );
@@ -351,6 +456,9 @@ public static class Underground
 	sealed class UndergroundFile
 	{
 		public float LayerThicknessMeters { get; set; } = 100f;
+		public UndergroundTopsoilData Topsoil { get; set; }
+		public UndergroundReliefData Relief { get; set; }
+		public UndergroundSkyLightData SkyLight { get; set; }
 		public List<UndergroundLayerData> Layers { get; set; } = new();
 		public List<UndergroundRoomData> Rooms { get; set; } = new();
 		public Dictionary<string, int> PickaxeTiers { get; set; } = new();

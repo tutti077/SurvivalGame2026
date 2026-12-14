@@ -2588,7 +2588,7 @@
 				m_bAutoReset = false
 				m_defaultValue = 0
 				m_minValue = 0
-				m_maxValue = 4
+				m_maxValue = 6
 			},
 			{
 				_class = "CIntAnimParameter"
@@ -2602,7 +2602,7 @@
 				m_bAutoReset = false
 				m_defaultValue = 0
 				m_minValue = 0
-				m_maxValue = 2
+				m_maxValue = 3
 			},
 			{
 				_class = "CIntAnimParameter"
@@ -3109,8 +3109,6 @@
 	}
 	m_previewModels = 
 	[
-		"models/citizen_human/citizen_human_male.vmdl",
-		"models/citizen_human/citizen_human_female.vmdl",
 		"models/citizen_human/human.vmdl",
 	]
 	m_boneMergeModels = 

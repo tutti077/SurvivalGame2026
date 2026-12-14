@@ -578,6 +578,77 @@ public static class BuildNavMeshSync
 		ScheduleLocalBake( scene, chunkBounds );
 	}
 
+	/// <summary>
+	/// Dug ground (Mark 2026-12-02: "make the nav rebake after some time so they can leave the area or chase other players
+	/// back out the hole"): the area a voxel stroke changed is rebaked once no stroke has landed there for this long, so a
+	/// tunnel being dug is not rebaked swing by swing (console <c>nav_dig_delay</c>).
+	/// </summary>
+	public static double DugGroundNavDelaySeconds = 10.0;
+	/// <summary>Digging that never pauses (a player shaping a base) still rebakes at least this often.</summary>
+	const double DugGroundMaxWaitSeconds = 45.0;
+	/// <summary>Half extent cap of one dug-ground bake (units): a tunnel and its room, never half a chunk set.</summary>
+	const float MaxDugBakeHalfExtent = 1600f;
+
+	static readonly Dictionary<Scene, PendingLocalBake> _pendingDugBakes = new();
+
+	/// <summary>Host: a voxel stroke changed the ground inside <paramref name="bounds"/> (engine units).</summary>
+	public static void NotifyGroundEdited( Scene scene, BBox bounds )
+	{
+		if ( !scene.IsValid() || !IsNavAuthority() )
+			return;
+
+		var now = Time.NowDouble;
+		if ( !_pendingDugBakes.TryGetValue( scene, out var pending ) )
+		{
+			pending = new PendingLocalBake { Bounds = bounds, FirstRequestedAt = now };
+			_pendingDugBakes[scene] = pending;
+		}
+		else
+			pending.Bounds = UnionBounds( pending.Bounds, bounds );
+
+		pending.ExecuteAt = Math.Min( now + DugGroundNavDelaySeconds, pending.FirstRequestedAt + DugGroundMaxWaitSeconds );
+	}
+
+	[ConCmd( "nav_dig_delay" )]
+	public static void ConCmdDugGroundDelay( float seconds = 10f )
+	{
+		DugGroundNavDelaySeconds = Math.Max( 0.5f, seconds );
+		Log.Info( $"[BuildNav] dug ground rebakes {DugGroundNavDelaySeconds:0.#} s after the last stroke there (at most {DugGroundMaxWaitSeconds:0} s after the first)" );
+	}
+
+	/// <summary>
+	/// The dug area's tiles again, from the voxel chunks' colliders (static, so the bake rasterises them). Incremental
+	/// (<see cref="NavMesh.RequestTilesGeneration"/>, no hitch) and without an unload, so the old tiles stand until the new
+	/// ones land. Entities are told so a digging scav can hand back to nav.
+	/// </summary>
+	static void TickDugGroundBake( Scene scene )
+	{
+		if ( !_pendingDugBakes.TryGetValue( scene, out var pending ) || Time.NowDouble < pending.ExecuteAt )
+			return;
+
+		var navMesh = scene.NavMesh;
+		if ( navMesh is null || !navMesh.IsEnabled )
+		{
+			_pendingDugBakes.Remove( scene );
+			return;
+		}
+
+		if ( navMesh.IsGenerating )
+			return;
+
+		_pendingDugBakes.Remove( scene );
+		var b = pending.Bounds;
+		var center = b.Center;
+		var half = Vector3.Min( b.Size * 0.5f, new Vector3( MaxDugBakeHalfExtent ) );
+		var bounds = new BBox( center - half, center + half );
+		EnsureBuildTraversalSettings( scene );
+		EnsureNavBoundsCover( navMesh, bounds );
+		RememberRecentBake( bounds );
+		Log.Info( $"[BuildNav] dug ground rebake around {bounds.Center} size {bounds.Size}" );
+		navMesh.RequestTilesGeneration( bounds );
+		NotifyEnemiesNavUpdated( scene );
+	}
+
 	static Scene _bakeTickScene;
 	static double _bakeTickAt;
 
@@ -595,6 +666,7 @@ public static class BuildNavMeshSync
 		_bakeTickAt = now;
 
 		TickDeferredRemovalBakes( scene );
+		TickDugGroundBake( scene );
 
 		if ( !_pendingLocalBakes.TryGetValue( scene, out var pending ) )
 			return;

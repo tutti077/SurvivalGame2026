@@ -4,7 +4,7 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Locomotion hooks combat hands to <see cref="PlayerMovement"/>. Melee swings, the guard and staggers do not cap the pawn
+/// Locomotion hooks combat hands to <see cref="PlayerMovement"/>. Melee swings, the guard and stuns do not cap the pawn
 /// here any more: they scale ground speed by the combat footwork shares (<see cref="CurrentFootworkState"/> →
 /// <see cref="PlayerMovement.GetCombatFootworkScale"/>, Mark 2026-11-14 spec), and the camera stays free — the swing basis
 /// follows the look at the phase turn rate instead (<see cref="GetSwingTurnDegrees"/>). What is left here: an aimed bow

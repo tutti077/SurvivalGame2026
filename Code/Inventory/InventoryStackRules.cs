@@ -32,6 +32,9 @@ public static class InventoryStackRules
 
 		ref var dest = ref slots[slotIndex];
 
+		if ( TryAttachHeld( ref dest, ref held ) )
+			return true;
+
 		if ( dest.IsEmpty )
 		{
 			var place = ResourceCatalog.ClampAddToStack( held.ResourceId, 0, held.Count );
@@ -126,6 +129,14 @@ public static class InventoryStackRules
 			return MergeHeldIntoSlot( slots, targetSlotIndex, ref held );
 
 		ref var target = ref slots[targetSlotIndex];
+		if ( TryAttachHeld( ref target, ref held ) )
+		{
+			// The rest of the dragged stack goes back where it came from (that slot was emptied by the pick-up).
+			if ( !held.IsEmpty && IsValidIndex( slots, sourceSlotIndex ) )
+				MergeHeldIntoSlot( slots, sourceSlotIndex, ref held );
+			return true;
+		}
+
 		if ( !target.IsEmpty && !string.Equals( target.ResourceId, held.ResourceId, StringComparison.OrdinalIgnoreCase ) )
 			return SwapDragToSlot( slots, sourceSlotIndex, targetSlotIndex, ref held );
 
@@ -339,6 +350,23 @@ public static class InventoryStackRules
 		}
 
 		return total;
+	}
+
+	/// <summary>
+	/// Dropping a stack on an item that takes it as an attachment (a feather on the headdress,
+	/// <see cref="ItemAttachmentCatalog"/>): one of the held stack is used up and the item's id gains the variant bit.
+	/// Runs before the swap, so the item is not displaced. False for every other pair.
+	/// </summary>
+	public static bool TryAttachHeld( ref InventorySlot dest, ref InventoryCursorStack held )
+	{
+		if ( dest.IsEmpty || held.IsEmpty || dest.Count != 1 )
+			return false;
+		if ( !ItemAttachmentCatalog.TryAttach( dest.ResourceId, held.ResourceId, out var newId ) )
+			return false;
+
+		dest.ResourceId = newId;
+		ReduceHeld( ref held, 1 );
+		return true;
 	}
 
 	static void ReduceHeld( ref InventoryCursorStack held, int amount )

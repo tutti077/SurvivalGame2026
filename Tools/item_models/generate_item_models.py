@@ -13,6 +13,8 @@ Tools/item_models/preview/sheet_<category>.png so the result can be inspected wi
 Frames: resources / armor / plants / seeds / trophies are centred on X,Y standing on z = 0; held
 tools and weapons have the handle along +X with the butt at the origin (Code/Player/HeldModelFit.cs).
 Metres authored Z-up, written as a Y-up OBJ; the vmdl's import_scale 40 gives 40 units per metre.
+Each built item also gets <name>.blend beside its OBJ (Blender headless, Tools/write_blends.py) so it can be
+edited by hand and re-exported; --no-blend skips that step.
 """
 import os
 import sys
@@ -22,15 +24,17 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 
 from itemgen import export, preview  # noqa: E402
+from write_blends import write_blends  # noqa: E402
 from itemgen import items_resources, items_held, items_wearables  # noqa: E402
-from itemgen import items_nature, items_fish, items_metal, items_materials, items_heads, items_stations, items_husbandry  # noqa: E402
+from itemgen import items_nature, items_fish, items_metal, items_materials, items_heads, items_stations, items_husbandry, items_arrows  # noqa: E402
 
 SEED = 2026
 
 
-MODULES = [items_resources, items_held, items_wearables, items_nature, items_fish, items_metal, items_materials, items_heads, items_stations, items_husbandry]
+MODULES = [items_resources, items_held, items_wearables, items_nature, items_fish, items_metal, items_materials, items_heads, items_stations, items_husbandry, items_arrows]
 
 
 def all_items():
@@ -63,6 +67,7 @@ def main(argv):
 	prev_dir = os.path.join(HERE, "preview")
 	os.makedirs(prev_dir, exist_ok=True)
 	sheets = {}
+	objs = []
 	for it in items:
 		rng = np.random.default_rng(SEED + sum(map(ord, it["name"])))
 		mesh, cells = it["build"](rng)
@@ -70,6 +75,7 @@ def main(argv):
 		out_dir, img = export.export_item(ROOT, it["category"], it["name"], mesh, cells, rng, surface=it["surface"],
 										 roughness=it["roughness"], specular=it["specular"],
 										 import_scale=it.get("import_scale", export.IMPORT_SCALE))
+		objs.append(os.path.join(out_dir, f"{it['name']}.obj"))
 		lo, hi = mesh.bounds()
 		size = hi - lo
 		print(f"{it['category']:10s} {it['name']:24s} {len(mesh.tris):5d} tris  {size[0]:.2f} x {size[1]:.2f} x {size[2]:.2f} m")
@@ -79,6 +85,8 @@ def main(argv):
 	for cat_name, entries in sheets.items():
 		preview.contact_sheet(entries).save(os.path.join(prev_dir, f"sheet_{cat_name}.png"))
 	print(f"{len(items)} models written; previews in {prev_dir}")
+	if "--no-blend" not in argv:
+		write_blends(objs, "Tools/item_models/generate_item_models.py")
 
 
 if __name__ == "__main__":

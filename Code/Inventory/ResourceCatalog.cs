@@ -83,6 +83,13 @@ public static class ResourceCatalog
 			: resourceId;
 	}
 
+	/// <summary>
+	/// The id every catalog looks an item up by: canonical, without its variant (<see cref="ItemVariants"/>:
+	/// <c>headdress#5</c> is still the headdress). Ids that are stored or compared keep the variant - use
+	/// <see cref="NormalizeResourceId"/> there.
+	/// </summary>
+	public static string BaseId( string resourceId ) => NormalizeResourceId( ItemVariants.BaseId( resourceId ) );
+
 	public static bool ResourceIdsMatch( string a, string b )
 	{
 		if ( string.IsNullOrWhiteSpace( a ) || string.IsNullOrWhiteSpace( b ) )
@@ -115,7 +122,7 @@ public static class ResourceCatalog
 
 	public static ResourceDefinition Resolve( string resourceId )
 	{
-		resourceId = NormalizeResourceId( resourceId );
+		resourceId = BaseId( resourceId );
 
 		if ( !string.IsNullOrWhiteSpace( resourceId ) && Definitions.TryGetValue( resourceId, out var def ) && def.IsValid() )
 			return def.ToCatalogEntry();
@@ -139,7 +146,7 @@ public static class ResourceCatalog
 
 	public static int GetMaxStack( string resourceId )
 	{
-		resourceId = NormalizeResourceId( resourceId );
+		resourceId = BaseId( resourceId );
 
 		if ( !string.IsNullOrWhiteSpace( resourceId ) && Definitions.TryGetValue( resourceId, out var def ) && def.IsValid() )
 			return Math.Max( 1, def.MaxStack );
@@ -173,7 +180,7 @@ public static class ResourceCatalog
 		if ( string.IsNullOrWhiteSpace( resourceId ) )
 			return null;
 
-		resourceId = NormalizeResourceId( resourceId );
+		resourceId = BaseId( resourceId );
 
 		// Prefer catalog paths without FileExists — existence checks are flaky on joining clients.
 		if ( Definitions.TryGetValue( resourceId, out var def ) && def.IsValid() && !string.IsNullOrWhiteSpace( def.Icon ) )
@@ -227,7 +234,7 @@ public static class ResourceCatalog
 		if ( string.IsNullOrWhiteSpace( resourceId ) )
 			return null;
 
-		resourceId = NormalizeResourceId( resourceId );
+		resourceId = BaseId( resourceId );
 
 		if ( IconCache.TryGetValue( resourceId, out var cached ) )
 			return cached;

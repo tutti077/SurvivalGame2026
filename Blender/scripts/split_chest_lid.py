@@ -6,8 +6,11 @@ The artist FBX (models/building/chest.fbx) is modelled OPEN: one mesh of nine lo
 knuckles, a hasp. This script separates the loose parts, sorts them into body and lid, finds the hinge (the lid's
 lowest edge), rotates the lid SHUT onto the rim, and exports one FBX with two meshes:
 
-    chest_body  - the box and everything that stays put, at the original origin
+    chest_body  - the box and everything that stays put
     chest_lid   - the lid and hasp tongue, CLOSED, still in the body's frame
+
+both shifted so the CLOSED chest's bbox is centred on the origin, like every build piece (the printed size is the
+SizesMeters row and the prefab BoxCollider; the printed shift is how far placed chests' roots move).
 
 plus chest_body.vmdl / chest_lid.vmdl (import_scale 0.4, materials/building/chest.vmat like the original). The
 prefab nests the pivot: Lid (at the printed hinge offset) > LidMesh (at minus that offset) > renderer, and ChestLid
@@ -18,6 +21,9 @@ Run (prints the part table, then writes):
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/split_chest_lid.py
 """
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import math
 import os
 from mathutils import Vector, Matrix
@@ -91,7 +97,7 @@ def render_closed(body_o, lid_o, hinge, mat=None):
 	scene.collection.objects.link(cam)
 	scene.camera = cam
 	os.makedirs(RENDER_DIR, exist_ok=True)
-	centre = Vector((0.0, -0.1, -0.2))
+	centre = Vector((0.0, -0.05, 0.0))
 	for tag, yaw, dist, elev in (("front", -60.0, 1.6, 0.9), ("back", 70.0, 1.3, 0.7)):
 		a = math.radians(yaw)
 		cam.location = centre + Vector((math.cos(a) * dist, math.sin(a) * dist, elev))
@@ -174,6 +180,23 @@ def main():
 		p.data.transform(Matrix.Translation(hinge) @ rot @ Matrix.Translation(-hinge) @ p.matrix_world)
 		p.matrix_world = Matrix.Identity(4)
 
+	# Build pieces are bbox-centred (BuildPieceCollider puts an origin-centred box of the SizesMeters row on the root):
+	# shift the CLOSED chest so its bbox centre is the origin. Rumple's origin was the centre of the OPEN chest, which
+	# left the shut chest's top at the origin and the box poking 0.44 m above the lid (2026-11-25).
+	all_vs = [v for p in body_parts + lid_parts for v in world_verts(p)]
+	c_lo = Vector((min(v.x for v in all_vs), min(v.y for v in all_vs), min(v.z for v in all_vs)))
+	c_hi = Vector((max(v.x for v in all_vs), max(v.y for v in all_vs), max(v.z for v in all_vs)))
+	recentre = (c_lo + c_hi) * 0.5
+	for p in body_parts + lid_parts:
+		p.data.transform(Matrix.Translation(-recentre))
+	hinge = hinge - recentre
+	size = c_hi - c_lo
+	u = UNITS_PER_BLENDER_METER
+	print(f"[chest] re-centred by {tuple(round(c, 4) for c in recentre)} m (engine {-recentre.y * u:.3f},{recentre.x * u:.3f},"
+		  f"{recentre.z * u:.3f}: placed chests move their root by this, rotated, to keep the mesh in place)")
+	print(f"[chest] SizesMeters[\"chest\"] = new( {size.x:.3f}f, {size.y:.3f}f, {size.z:.3f}f )  (table X = width along engine Y, "
+		  f"Y = depth, Z = height); prefab BoxCollider.Scale (engine) = {size.y * u:.2f},{size.x * u:.2f},{size.z * u:.2f}")
+
 	def join(objs, name):
 		for o in bpy.data.objects:
 			o.select_set(o in objs)
@@ -202,7 +225,7 @@ def main():
 	for o in bpy.data.objects:
 		o.select_set(o in (body_o, lid_o))
 	bpy.context.view_layer.objects.active = body_o
-	bpy.ops.export_scene.fbx(filepath=out, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=out, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
 							 global_scale=1.0, axis_forward='-Z', axis_up='Y', mesh_smooth_type='FACE',
 							 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
 

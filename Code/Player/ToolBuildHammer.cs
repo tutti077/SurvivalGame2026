@@ -316,7 +316,7 @@ public sealed class ToolBuildHammer : Component
 			return;
 
 		// Quick tap/release → build menu. Hold on a piece → demolish (no accidental deletes).
-		if ( Input.Pressed( OpenMenuAction ) )
+		if ( GameInput.Pressed( OpenMenuAction ) )
 		{
 			_openMenuHeld = true;
 			_demolishedThisHold = false;
@@ -325,7 +325,7 @@ public sealed class ToolBuildHammer : Component
 			return;
 		}
 
-		if ( _openMenuHeld && Input.Down( OpenMenuAction ) )
+		if ( _openMenuHeld && GameInput.Down( OpenMenuAction ) )
 		{
 			if ( !_demolishedThisHold
 			     && !IsBuildMenuOpen
@@ -339,7 +339,7 @@ public sealed class ToolBuildHammer : Component
 			return;
 		}
 
-		if ( !_openMenuHeld && !Input.Released( OpenMenuAction ) )
+		if ( !_openMenuHeld && !GameInput.Released( OpenMenuAction ) )
 			return;
 
 		_openMenuHeld = false;
@@ -365,19 +365,19 @@ public sealed class ToolBuildHammer : Component
 
 		if ( !IsRepairMode )
 		{
-			// Hardcoded Q/E so snap cycle isn't lost if Use/Menu share those keys.
-			// Q/E walks the slots of the current seam: the built corner stays where it is and the
+			// Snap prev / next (Q / E by default; GameInput lets them share keys with Use and the grapple)
+			// walks the slots of the current seam: the built corner stays where it is and the
 			// next corner of the held piece lands on it. The remembered corner has to let go for
 			// that frame — handed to the picker it would win over the new index and the press
 			// would do nothing — and is re-captured from whatever the new slot shows.
-			if ( Input.Pressed( SnapPrevAction ) || Input.Keyboard.Pressed( "q" ) )
+			if ( GameInput.Pressed( SnapPrevAction ) )
 			{
 				_snapAnchorIndex--;
 				_heldAnchorSnapIndex = -1;
 				_heldAnchorDirty = true;
 			}
 
-			if ( Input.Pressed( SnapNextAction ) || Input.Keyboard.Pressed( "e" ) )
+			if ( GameInput.Pressed( SnapNextAction ) )
 			{
 				_snapAnchorIndex++;
 				_heldAnchorSnapIndex = -1;
@@ -397,13 +397,8 @@ public sealed class ToolBuildHammer : Component
 				{
 					_wheelAccumulator -= notches;
 
-					// Hardcoded physical Ctrl for fine rotate — not a rebindable action. Shift used to
-					// do this and collided with sprint.
-					var fine = Input.Keyboard.Down( "ctrl" )
-					           || Input.Keyboard.Down( "leftctrl" )
-					           || Input.Keyboard.Down( "rightctrl" )
-					           || Input.Keyboard.Down( "leftcontrol" )
-					           || Input.Keyboard.Down( "rightcontrol" );
+					// Fine rotate is its own action (Ctrl by default). Shift used to do this and collided with sprint.
+					var fine = GameInput.Down( "BuildFineRotate" );
 					var step = fine ? FineYawStep : ScrollYawStep;
 					_yawDegrees += notches * step;
 					_debugYawScrolled = true;
@@ -415,7 +410,7 @@ public sealed class ToolBuildHammer : Component
 			}
 		}
 
-		if ( Input.Released( PlaceAction ) )
+		if ( GameInput.Released( PlaceAction ) )
 		{
 			if ( IsRepairMode )
 				TryRepairLookedAtBuildPiece();

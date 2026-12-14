@@ -97,7 +97,7 @@ public sealed class InventoryMenuInputOverlay : Panel
 		PollAttack1MenuPointer();
 		PollAttack2MenuPointer();
 		PollMiddleMenuPointer();
-		_pageDrag?.Invoke( _softCursorPos, Input.Down( "Attack1" ) );
+		_pageDrag?.Invoke( _softCursorPos, GameInput.KeyDown( GameInput.LeftMouse ) );
 
 		// A text entry on the page (pin naming) owns the keyboard — no E-to-equip while typing.
 		if ( _menuController is not { IsTextCaptureActive: true } )
@@ -106,7 +106,7 @@ public sealed class InventoryMenuInputOverlay : Panel
 
 	void PollMiddleMenuPointer()
 	{
-		if ( !Input.Pressed( "mouse3" ) )
+		if ( !GameInput.KeyPressed( GameInput.MiddleMouse ) )
 			return;
 
 		_pageMiddleSelect?.Invoke( _softCursorPos );
@@ -115,7 +115,7 @@ public sealed class InventoryMenuInputOverlay : Panel
 	/// <summary>Inventory soft-cursor + E (HandHarvest): mark hovered ammo stack as preferred.</summary>
 	void PollEquipAmmoOnUse()
 	{
-		if ( !Input.Pressed( "HandHarvest" ) )
+		if ( !GameInput.Pressed( "HandHarvest" ) )
 			return;
 
 		if ( _inventoryInteraction is null )
@@ -230,7 +230,7 @@ public sealed class InventoryMenuInputOverlay : Panel
 	{
 		var pos = _softCursorPos;
 
-		if ( Input.Pressed( "Attack1" ) )
+		if ( GameInput.KeyPressed( GameInput.LeftMouse ) )
 		{
 			if ( _tabSelect is not null && _tabSelect.Invoke( pos ) )
 				return;
@@ -258,10 +258,10 @@ public sealed class InventoryMenuInputOverlay : Panel
 		}
 
 		// While held: keep scrollbar drag alive even if cursor leaves the thin strip.
-		if ( _craftingScrollbarDragging && Input.Down( "Attack1" ) )
+		if ( _craftingScrollbarDragging && GameInput.KeyDown( GameInput.LeftMouse ) )
 			_craftingScrollbarPointer?.Invoke( pos, true );
 
-		if ( Input.Released( "Attack1" ) )
+		if ( GameInput.KeyReleased( GameInput.LeftMouse ) )
 		{
 			if ( _craftingScrollbarDragging )
 			{
@@ -310,7 +310,7 @@ public sealed class InventoryMenuInputOverlay : Panel
 
 	void PollAttack2MenuPointer()
 	{
-		if ( !Input.Pressed( "Attack2" ) )
+		if ( !GameInput.KeyPressed( GameInput.RightMouse ) )
 			return;
 
 		var pos = _softCursorPos;

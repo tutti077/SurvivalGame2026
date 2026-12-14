@@ -43,7 +43,7 @@ public static class ItemWorldModelCatalog
 		if ( string.IsNullOrWhiteSpace( resourceId ) )
 			return 1f;
 		EnsureLoaded();
-		return ScaleByResourceId.TryGetValue( ResourceCatalog.NormalizeResourceId( resourceId ), out var scale ) ? scale : 1f;
+		return ScaleByResourceId.TryGetValue( ResourceCatalog.BaseId( resourceId ), out var scale ) ? scale : 1f;
 	}
 
 	/// <summary>The model for an item id; <paramref name="variantRoll"/> picks among the id's variants (any int, wrapped).</summary>
@@ -54,7 +54,7 @@ public static class ItemWorldModelCatalog
 			return false;
 
 		EnsureLoaded();
-		if ( !ByResourceId.TryGetValue( ResourceCatalog.NormalizeResourceId( resourceId ), out var paths ) || paths.Length == 0 )
+		if ( !ByResourceId.TryGetValue( ResourceCatalog.BaseId( resourceId ), out var paths ) || paths.Length == 0 )
 			return false;
 		modelPath = paths[(int)((uint)variantRoll % (uint)paths.Length)];
 		return true;
@@ -66,7 +66,7 @@ public static class ItemWorldModelCatalog
 		if ( string.IsNullOrWhiteSpace( resourceId ) || string.IsNullOrWhiteSpace( modelPath ) )
 			return false;
 		EnsureLoaded();
-		if ( !ByResourceId.TryGetValue( ResourceCatalog.NormalizeResourceId( resourceId ), out var paths ) )
+		if ( !ByResourceId.TryGetValue( ResourceCatalog.BaseId( resourceId ), out var paths ) )
 			return false;
 		foreach ( var path in paths )
 		{

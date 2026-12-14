@@ -94,6 +94,13 @@ public static class SkyPresetCatalog
 		}
 	}
 
+	/// <summary>Re-read <c>data/sky_presets.json</c> (TuningDataReload: the tuning editor saved it).</summary>
+	public static void Reload()
+	{
+		_loaded = false;
+		EnsureLoaded();
+	}
+
 	public static void EnsureLoaded()
 	{
 		if ( _loaded )

@@ -31,23 +31,11 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 	Panel _objectivesEntries;
 	Panel _rewardsBlock;
 	Panel _rewardsEntries;
-	Panel _questList;
+	UiScrollView _questList;
 	Panel _questContent;
-	Panel _scrollTrack;
-	Panel _scrollThumb;
-	float _questScrollY;
-	bool _draggingThumb;
-	float _dragStartMouseY;
-	float _dragStartScrollY;
-	float _lastThumbTop = -1f;
-	float _lastThumbHeight = -1f;
 
-	const float ScrollBarWidth = CraftingRecipeListPanel.ScrollBarWidth;
-	const float MinThumbHeight = 24f;
-
-	// Deterministic list layout (style px): every item has a known height so clicks and scroll
-	// range come from arithmetic, not from Box.Rect — which lags/misreports once the content
-	// panel is offset by `top` for scrolling (the same quirk the crafting list works around).
+	// Deterministic list layout (style px): every item has a known height so row picks come from
+	// arithmetic, not from row Box.Rects — which lag the content `top` offset for a frame after a scroll.
 	const float RowHeight = CraftingMenuSection.RecipeRowHeight;
 	const float ItemGap = 4f * CraftingMenuSection.LayoutScale;
 	const float HeaderHeight = 36f;
@@ -60,16 +48,12 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 	/// Fixed height of the quest detail block: name row, then Description / Task / Objectives (and
 	/// Rewards once quests carry any). Three objectives need about 305 px at the detail font sizes;
 	/// at the old 300 px with the old larger text a three-objective quest ran out of the block.
-	/// Title + this + <see cref="ViewHeight"/> + the two section gaps fill the section's fixed height.
+	/// The list below takes whatever the section has left.
 	/// </summary>
 	const float DetailHeight = 355f;
 
-	/// <summary>
-	/// Deliberately not a whole number of rows: a height flush with a row hid that the list
-	/// continues. This leaves about half of the next quest peeking under the fold, and keeps
-	/// title + detail + list inside the section's fixed height.
-	/// </summary>
-	const float ViewHeight = 410f;
+	/// <summary>Shortest the list gets (three rows) — the section height floor keeps it above this.</summary>
+	const float ListMinHeight = 3f * ( RowHeight + ItemGap );
 
 	string _selectedQuestId;
 	bool _menuOpen;
@@ -91,8 +75,10 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		_sectionRoot.Style.Set( "align-items", "stretch" );
 		_sectionRoot.Style.Set( "gap", $"{10f * CraftingMenuSection.LayoutScale}px" );
 		_sectionRoot.Style.Width = Length.Percent( 100 );
+		// Same box as the crafting section (fills the menu column above the vitals strip, follows the
+		// window height), so the column keeps one size when the page flips between Crafting and Quests.
+		_sectionRoot.Style.Height = Length.ViewHeight( CraftingMenuSection.SectionViewHeightPercent );
 		_sectionRoot.Style.MinHeight = Length.Pixels( CraftingMenuSection.MinSectionHeight );
-		_sectionRoot.Style.MaxHeight = Length.Pixels( CraftingMenuSection.MinSectionHeight );
 		_sectionRoot.Style.Set( "overflow", "hidden" );
 		_sectionRoot.Style.Set( "flex-shrink", "0" );
 
@@ -140,46 +126,17 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		_objectivesBlock = CreateDetailBlock( detail, "Objectives", out _objectivesEntries );
 		_rewardsBlock = CreateDetailBlock( detail, "Rewards", out _rewardsEntries );
 
-		// Viewport (fixed height, clips) + absolutely positioned content moved by wheel scroll.
-		// The soft-cursor menu never gets real mouse events, so CSS overflow scrolling is inert here.
-		_questList = new Panel { Parent = _sectionRoot };
-		_questList.Style.Set( "position", "relative" );
+		// The list fills what the title and detail leave of the section (it grows with the window), and
+		// scrolls behind the theme scrollbar. Soft-cursor menu: the HUD forwards wheel and Attack1 here.
+		_questList = new UiScrollView { Parent = _sectionRoot };
 		_questList.Style.Set( "width", "100%" );
-		UiStyle.Surface( _questList, UiSurface.Sunken );
-		_questList.Style.Set( "overflow", "hidden" );
-		_questList.Style.Height = Length.Pixels( ViewHeight );
-		_questList.Style.MinHeight = Length.Pixels( ViewHeight );
-		_questList.Style.MaxHeight = Length.Pixels( ViewHeight );
-		_questList.Style.Set( "flex-shrink", "0" );
+		_questList.Style.Set( "flex-grow", "1" );
+		_questList.Style.Set( "flex-shrink", "1" );
+		_questList.Style.Set( "flex-basis", "0px" );
+		_questList.Style.MinHeight = Length.Pixels( ListMinHeight );
 
-		_questContent = new Panel { Parent = _questList };
-		_questContent.Style.Set( "position", "absolute" );
-		_questContent.Style.Set( "left", "0" );
-		_questContent.Style.Set( "right", $"{ScrollBarWidth + 4f}px" );
-		_questContent.Style.Set( "top", "0px" );
-		_questContent.Style.Set( "flex-direction", "column" );
-		_questContent.Style.Set( "gap", $"{4f * CraftingMenuSection.LayoutScale}px" );
-		_questContent.Style.Set( "flex-shrink", "0" );
-
-		// Visible scrollbar, same chrome as the crafting list (track + draggable thumb).
-		_scrollTrack = new Panel { Parent = _questList };
-		_scrollTrack.Style.Set( "position", "absolute" );
-		_scrollTrack.Style.Set( "top", "0" );
-		_scrollTrack.Style.Set( "bottom", "0" );
-		_scrollTrack.Style.Set( "right", "0" );
-		_scrollTrack.Style.Width = Length.Pixels( ScrollBarWidth );
-		_scrollTrack.Style.Set( "z-index", "30" );
-		_scrollTrack.Style.Set( "pointer-events", "none" );
-
-		_scrollThumb = new Panel { Parent = _scrollTrack };
-		_scrollThumb.Style.Set( "position", "absolute" );
-		_scrollThumb.Style.Set( "left", "2px" );
-		_scrollThumb.Style.Set( "right", "2px" );
-		_scrollThumb.Style.Set( "top", "0px" );
-		_scrollThumb.Style.Height = Length.Pixels( MinThumbHeight );
-		_scrollThumb.Style.Set( "z-index", "31" );
-		_scrollThumb.Style.Set( "pointer-events", "none" );
-		UiStyle.ScrollBar( _scrollTrack, _scrollThumb );
+		_questContent = _questList.Content;
+		_questContent.Style.Set( "gap", $"{ItemGap}px" );
 
 		BuildQuestRows();
 
@@ -241,7 +198,7 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		_contentHeightStyle = 0f;
 		_builtContentVersion = QuestCatalog.ContentVersion;
 		_builtOrderSignature = ComputeOrderSignature();
-		SetScrollY( 0f );
+		_questList.ScrollToTop();
 
 		// Main Quests read as a timeline: done ones, then the one you're working on directly
 		// under the last completed, then the locked "?????" rows (no extra label).
@@ -261,17 +218,20 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 			}
 		}
 
-		if ( !hasSide )
-			return;
-
-		BuildListHeader( "Side Quests" );
-		foreach ( var quest in QuestCatalog.All )
+		if ( hasSide )
 		{
-			if ( quest is null || string.IsNullOrWhiteSpace( quest.Id ) || !quest.Side )
-				continue;
+			BuildListHeader( "Side Quests" );
+			foreach ( var quest in QuestCatalog.All )
+			{
+				if ( quest is null || string.IsNullOrWhiteSpace( quest.Id ) || !quest.Side )
+					continue;
 
-			BuildQuestRow( quest );
+				BuildQuestRow( quest );
+			}
 		}
+
+		// Range is right on the first frame; the laid-out height takes over once the rows have a box.
+		_questList.SetContentHeightHint( _contentHeightStyle );
 	}
 
 	void BuildMainRowsInState( QuestState state )
@@ -292,157 +252,29 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 	static int ComputeOrderSignature() =>
 		QuestTracker.CountByState( QuestState.Locked ) * 1000 + QuestTracker.CountByState( QuestState.Completed );
 
-	// ---- Scrollbar (soft-cursor: track/thumb are hit-tested by rect, not by panel events) ----
+	// ---- Scrolling (soft cursor: the HUD forwards Attack1 and the wheel while this page is open) ----
 
-	/// <summary>Overlay Attack1 routed here while the quests page is open: press to jump/drag, release to end.</summary>
+	/// <summary>Overlay Attack1 while the quests page is open: press on the bar to jump / drag, release to end.</summary>
 	public bool TryHandleScrollbarPointer( Vector2 screenPos, bool pressed )
 	{
-		if ( !pressed )
-		{
-			if ( !_draggingThumb )
-				return false;
-
-			_draggingThumb = false;
-			return true;
-		}
-
-		if ( _draggingThumb )
-		{
-			UpdateDragFromScreenY( screenPos.y );
-			return true;
-		}
-
-		if ( !_menuOpen || !_panelVisible || GetMaxScrollY() <= 1f )
+		if ( _questList is null || !_questList.IsValid() )
 			return false;
 
-		if ( !IsOverScrollbar( screenPos ) )
+		// A release always reaches the list, so a drag never outlives the page flip that hid it.
+		if ( pressed && !_questList.IsDragging && ( !_menuOpen || !_panelVisible ) )
 			return false;
 
-		if ( !IsOverThumb( screenPos ) )
-			JumpToTrackAtScreenY( screenPos.y );
-
-		_draggingThumb = true;
-		_dragStartMouseY = screenPos.y;
-		_dragStartScrollY = _questScrollY;
-		return true;
+		return _questList.TryHandlePointer( screenPos, pressed );
 	}
 
-	bool IsOverScrollbar( Vector2 screenPos )
-	{
-		if ( _scrollTrack is null || !_scrollTrack.IsValid() )
-			return false;
-
-		var track = _scrollTrack.Box.Rect;
-		if ( track.Width <= 1f || track.Height <= 1f )
-			return false;
-
-		var pad = 4f * MathF.Max( 1f, ScreenScale() );
-		return screenPos.x >= track.Left - pad && screenPos.x <= track.Right + pad
-		       && screenPos.y >= track.Top - pad && screenPos.y <= track.Bottom + pad;
-	}
-
-	bool IsOverThumb( Vector2 screenPos )
-	{
-		if ( _scrollTrack is null || !_scrollTrack.IsValid() )
-			return false;
-
-		var track = _scrollTrack.Box.Rect;
-		var scale = MathF.Max( 1f, ScreenScale() );
-		var thumbH = GetThumbHeightStyle() * scale;
-		var travel = MathF.Max( 0f, track.Height - thumbH );
-		var maxY = GetMaxScrollY();
-		var t = maxY > 0f ? Math.Clamp( _questScrollY / maxY, 0f, 1f ) : 0f;
-		var thumbTop = track.Top + t * travel;
-		return screenPos.y >= thumbTop - 2f && screenPos.y <= thumbTop + thumbH + 2f;
-	}
-
-	void JumpToTrackAtScreenY( float screenY )
-	{
-		if ( _scrollTrack is null || !_scrollTrack.IsValid() )
-			return;
-
-		var scale = MathF.Max( 0.001f, ScreenScale() );
-		var thumbH = GetThumbHeightStyle();
-		var travel = MathF.Max( 1f, ViewHeight - thumbH );
-		var localYStyle = ( screenY - _scrollTrack.Box.Rect.Top ) / scale - thumbH * 0.5f;
-		var t = Math.Clamp( localYStyle / travel, 0f, 1f );
-		SetScrollY( t * GetMaxScrollY() );
-	}
-
-	void UpdateDragFromScreenY( float screenY )
-	{
-		var scale = MathF.Max( 0.001f, ScreenScale() );
-		var travelStyle = MathF.Max( 1f, ViewHeight - GetThumbHeightStyle() );
-		var dyStyle = ( screenY - _dragStartMouseY ) / scale;
-		SetScrollY( _dragStartScrollY + dyStyle / travelStyle * GetMaxScrollY() );
-	}
-
-	float ScreenScale() => _questList is not null && _questList.IsValid() ? _questList.ScaleToScreen : 1f;
-
-	/// <summary>Known at build time from item heights — valid before the first layout pass.</summary>
-	float GetContentHeightStyle() => _contentHeightStyle;
-
-	float GetThumbHeightStyle()
-	{
-		var contentH = GetContentHeightStyle();
-		if ( contentH <= ViewHeight + 1f )
-			return ViewHeight;
-
-		return Math.Clamp( ViewHeight / contentH * ViewHeight, MinThumbHeight, ViewHeight );
-	}
-
-	/// <summary>Cheap per-frame sync while the page is open — content height is only known after layout.</summary>
-	void UpdateScrollbarVisual()
-	{
-		if ( _scrollTrack is null || !_scrollTrack.IsValid() || _scrollThumb is null || !_scrollThumb.IsValid() )
-			return;
-
-		var maxY = GetMaxScrollY();
-		var canScroll = maxY > 1f;
-		var thumbH = canScroll ? GetThumbHeightStyle() : ViewHeight;
-		var travel = MathF.Max( 0f, ViewHeight - thumbH );
-		var t = canScroll ? Math.Clamp( _questScrollY / maxY, 0f, 1f ) : 0f;
-		var thumbTop = t * travel;
-
-		if ( MathF.Abs( thumbTop - _lastThumbTop ) < 0.25f && MathF.Abs( thumbH - _lastThumbHeight ) < 0.25f )
-			return;
-
-		_lastThumbTop = thumbTop;
-		_lastThumbHeight = thumbH;
-		_scrollTrack.Style.Set( "opacity", canScroll ? "1" : "0.35" );
-		_scrollThumb.Style.Height = Length.Pixels( thumbH );
-		_scrollThumb.Style.Set( "top", $"{thumbTop:0.##}px" );
-	}
-
-	/// <summary>Wheel over the quests page: same notch feel as the crafting list.</summary>
+	/// <summary>Wheel over the quests page: half a page per notch, like the crafting list.</summary>
 	public void ApplyListWheel( Vector2 wheel )
 	{
 		if ( !_menuOpen || !_panelVisible )
 			return;
 
-		var delta = wheel.y;
-		if ( MathF.Abs( wheel.x ) > MathF.Abs( wheel.y ) )
-			delta = wheel.x;
-
-		if ( MathF.Abs( delta ) < 0.01f )
-			return;
-
-		var notches = MathF.Abs( delta ) < 2f
-			? MathF.Sign( delta ) * MathF.Max( 1f, MathF.Abs( delta ) )
-			: MathF.Sign( delta );
-
-		SetScrollY( _questScrollY + notches * CraftingRecipeListPanel.GetNotchStep() );
+		_questList?.ApplyWheel( wheel );
 	}
-
-	void SetScrollY( float y )
-	{
-		_questScrollY = Math.Clamp( y, 0f, GetMaxScrollY() );
-		_questContent?.Style.Set( "top", $"{-_questScrollY:0.##}px" );
-		UpdateScrollbarVisual();
-	}
-
-	/// <summary>Content height comes from the laid-out box (rows + headers), so no per-row bookkeeping.</summary>
-	float GetMaxScrollY() => Math.Max( 0f, GetContentHeightStyle() - ViewHeight );
 
 	void BuildListHeader( string text )
 	{
@@ -521,28 +353,25 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		if ( !_menuOpen || !_panelVisible )
 			return false;
 
-		// Pick by scroll math inside the viewport rect. Row Box.Rects are not used: they lag the
-		// content `top` offset, which selected the row above/below the cursor after scrolling.
-		if ( _questList is null || !_questList.IsValid() )
+		// Only inside the visible list rect (the scrollbar sits outside it; rows scrolled out of view
+		// are never picked). The point becomes a content-space y from the scroll offset, and each row's
+		// place is its laid-out offset from the content box: both rects move together, so the frame of
+		// lag after a scroll cancels out, and the real pitch is used — the nominal 49 px drifted a row
+		// off deep in the list at small windows, where pixel rounding makes rows a little taller.
+		if ( _questList is null || !_questList.IsValid() || !_questList.ViewContains( screenPos ) )
 			return false;
 
-		var view = _questList.Box.Rect;
-		if ( view.Width <= 1f || view.Height <= 1f )
-			return false;
-
+		var view = _questList.ViewRect;
 		var scale = _questList.ScaleToScreen > 0.001f ? _questList.ScaleToScreen : 1f;
-		var scrollbarLeft = view.Right - ( ScrollBarWidth + 4f ) * scale;
-
-		if ( screenPos.x < view.Left || screenPos.x >= scrollbarLeft
-		     || screenPos.y < view.Top || screenPos.y > view.Bottom )
-			return false;
-
-		var localY = ( screenPos.y - view.Top ) / scale + _questScrollY;
+		var localY = ( screenPos.y - view.Top ) / scale + _questList.ScrollY;
+		var contentTop = _questContent.Box.Rect.Top;
 
 		for ( var i = 0; i < _rows.Count && i < _rowTops.Count; i++ )
 		{
-			var top = _rowTops[i];
-			if ( localY < top || localY >= top + RowHeight )
+			var rowRect = _rows[i] is { } r && r.IsValid() ? r.Box.Rect : default;
+			var top = rowRect.Height > 1f ? ( rowRect.Top - contentTop ) / scale : _rowTops[i];
+			var height = rowRect.Height > 1f ? rowRect.Height / scale : RowHeight;
+			if ( localY < top || localY >= top + height )
 				continue;
 
 			var row = _rows[i];
@@ -613,7 +442,7 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		var hasRewards = quest.Rewards is { Count: > 0 };
 		SetBlockVisible( _rewardsBlock, hasRewards );
 		if ( hasRewards )
-			PopulateLines( _rewardsEntries, quest.Rewards, bodyColor );
+			PopulateLines( _rewardsEntries, quest.Rewards.ConvertAll( r => r.DisplayText ), bodyColor );
 	}
 
 	void PopulateObjectives( QuestDefinition quest )
@@ -665,13 +494,7 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		UpdateVisibility();
 	}
 
-	public void TickMenu( bool menuOpen )
-	{
-		if ( !menuOpen || !_panelVisible )
-			return;
-
-		UpdateScrollbarVisual();
-	}
+	public void TickMenu( bool menuOpen ) { }
 
 	public void OnMenuGlobalMouseUp() { }
 

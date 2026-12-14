@@ -223,8 +223,7 @@ public sealed partial class PlayerAugments
 		Log.Info( $"[MedusaEye] host: petrified {root.Name}." );
 
 		var freeze = def.EffectScale > 0f ? def.EffectScale : MedusaDefaultFreezeSeconds;
-		locomotion.HostSetTrapped( true, root.WorldPosition );
-		_hostPins.Add( (locomotion, Time.NowDouble + freeze) );
+		StatusEffects.HostApply( root, StatusEffectCatalog.SnaredId, this, freeze, quiet: true );
 		// Petrified: no swings, no chase, grey tint — a pinned foot alone still lets it hit you.
 		root.Components.Get<EntityBrain>()?.HostStun( freeze );
 	}

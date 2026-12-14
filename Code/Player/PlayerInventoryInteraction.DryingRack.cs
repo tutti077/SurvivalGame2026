@@ -21,7 +21,7 @@ public sealed partial class PlayerInventoryInteraction
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
 		TickDryingRackFocusPrompt( menuOpen );
 
-		if ( menuOpen || !Input.Pressed( ContainerUseAction ) )
+		if ( menuOpen || !GameInput.Pressed( ContainerUseAction ) )
 			return;
 
 		if ( IsBuildHammerPreviewing() || IsGrappleRetractActive() )

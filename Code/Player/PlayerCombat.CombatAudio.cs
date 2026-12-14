@@ -11,10 +11,12 @@ public enum CombatAudioCue : byte
 	HitOther = 1,
 	/// <summary>A light swing stopped by the right guard.</summary>
 	Blocked = 2,
-	/// <summary>A heavy swing stopped by the right guard (the blocker is staggered).</summary>
+	/// <summary>A heavy swing stopped by the right guard (the blocker is stunned).</summary>
 	BlockedHeavy = 3,
 	/// <summary>A chamber: two blades met, the defender's own swing intercepted the incoming one.</summary>
 	Chamber = 4,
+	/// <summary>A timed parry: a block pressed just in time (PlayerCombat.ParryWindow.cs).</summary>
+	Parry = 5,
 }
 
 /// <summary>
@@ -27,8 +29,8 @@ public enum CombatAudioCue : byte
 /// a fleshy thud for a hit on a player and a duller clank for anything else (Mark 2026-11-16: the thud "sounds like we're
 /// hitting corrugated metal ... keep that for when we hit anything but another player"; 4 variants each),
 /// a dry stick clack for a block - "CLACK CLACK" (5), clack + wooden clunk for a blocked heavy (3), and a double clack for a
-/// chamber, fixed pitch so it is always the same. A parry "ting" (<c>melee_parry.sound</c>) is ready for the timed parry,
-/// which does not exist yet - no cue plays it. The events add a little random pitch.
+/// chamber, fixed pitch so it is always the same, and a parry "ting" (<c>melee_parry.sound</c>) - two swords meeting - for
+/// the timed parry (PlayerCombat.ParryWindow.cs). The events add a little random pitch.
 /// </summary>
 public partial class PlayerCombat
 {
@@ -47,17 +49,24 @@ public partial class PlayerCombat
 	[Property, Group( "Combat — Audio" ), Title( "Chamber sound (empty = sounds/combat/melee_chamber)" )]
 	public SoundEvent ChamberSound { get; set; }
 
+	[Property, Group( "Combat — Audio" ), Title( "Parry sound (empty = sounds/combat/melee_parry)" )]
+	public SoundEvent ParrySound { get; set; }
+
 	/// <summary>Host, tests only: the last cue this component broadcast and how many it has.</summary>
 	internal CombatAudioCue TestLastCue { get; private set; }
 	internal int TestCueCount { get; private set; }
 
+	/// <summary>The fleshy "player getting hurt" thud - also played when a campfire sets a player alight (<see cref="PlayerVitals.HostPlayHurtSound"/>).</summary>
+	internal const string HitPlayerSoundDefaultPath = "sounds/combat/melee_hit_player.sound";
+
 	/// <summary>The project event each cue plays when its inspector slot is empty.</summary>
 	static string CueDefaultPath( CombatAudioCue cue ) => cue switch
 	{
-		CombatAudioCue.HitPlayer => "sounds/combat/melee_hit_player.sound",
+		CombatAudioCue.HitPlayer => HitPlayerSoundDefaultPath,
 		CombatAudioCue.HitOther => "sounds/combat/melee_hit_other.sound",
 		CombatAudioCue.Blocked => "sounds/combat/melee_block.sound",
 		CombatAudioCue.BlockedHeavy => "sounds/combat/melee_block_heavy.sound",
+		CombatAudioCue.Parry => "sounds/combat/melee_parry.sound",
 		_ => "sounds/combat/melee_chamber.sound",
 	};
 
@@ -67,6 +76,7 @@ public partial class PlayerCombat
 		CombatAudioCue.HitOther => HitOtherSound,
 		CombatAudioCue.Blocked => BlockedSound,
 		CombatAudioCue.BlockedHeavy => BlockedHeavySound,
+		CombatAudioCue.Parry => ParrySound,
 		_ => ChamberSound,
 	};
 
@@ -86,6 +96,8 @@ public partial class PlayerCombat
 
 	void PlayCombatCueLocal( CombatAudioCue cue, Vector3 at )
 	{
+		DrawCueDebugMarker( cue, at );
+
 		// The event carries its own variants, random pitch and volume.
 		var evt = CueOverride( cue ) ?? ResourceLibrary.Get<SoundEvent>( CueDefaultPath( cue ) );
 		if ( evt is null )

@@ -75,6 +75,9 @@ public static class BuildModuleDimensions
 	/// Beams are <see cref="BeamMeters"/> square with their length on the axis they run along, so a
 	/// vertical post is tall on Z and a horizontal beam is long on X.
 	/// </summary>
+	// SkipHotload: hotload copied the old dictionary into the new type, so a new row only took effect after an editor
+	// restart (the beehive and hub_portal rows both read as missing in play until then).
+	[Sandbox.SkipHotload]
 	static readonly Dictionary<string, Vector3> SizesMeters = new( StringComparer.OrdinalIgnoreCase )
 	{
 		// Floors — thin on Z.
@@ -115,12 +118,14 @@ public static class BuildModuleDimensions
 		// Furniture / stations (unchanged by the wood rename). When a real model lands, use the bounds
 		// printed by Blender/scripts/import_artist_pack.py (building category: bbox centred on the
 		// origin, width X / depth Y / height Z), so the box collider and ground-sit match the mesh.
-		// Chest: Rumple's box1pack.blend imported 2026-10-06 (models/building/chest.vmdl).
-		["chest"] = new( 0.83f, 0.71f, 0.93f ),
+		// Chest: Rumple's chest shut and bbox-centred by Blender/scripts/split_chest_lid.py (chest_body + chest_lid), size it prints.
+		["chest"] = new( 0.826f, 0.614f, 0.491f ),
 		["vehicle_dune_buggy"] = new( 4.2f, 2.5f, 1.7f ),   // ghost / placement box only; the prefab authors the real colliders
 		// Hover platform: 3 × 2 build tiles of deck (6 × 4 m, create_hover_platform.py) plus the console; ghost box only.
 		["vehicle_hover_platform"] = new( 6f, 4f, 1.5f ),
 		["vehicle_pod_scooter"] = new( 1.6f, 0.6f, 1.1f ),   // never placed with the hammer (hidden piece): the size is for vehicle_spawn's ground sit
+		// Skiff: 3.5 m hull, and from the feet of its construction supports to the tiller bar; ghost / placement box only.
+		["vehicle_skiff"] = new( 8f, 3f, 2.4f ),
 		["furniture_campfire"] = new( 0.35f, 0.35f, 0.35f ),
 		// Foot traps (BearTrap): flat plates you walk onto. The solid is the thin base; the
 		// catch volume is the trigger child on the prefab.
@@ -139,8 +144,17 @@ public static class BuildModuleDimensions
 		["augment_station"] = new( 1.88f, 1.63f, 1.69f ),
 		// Roasting spit (create_camp_props.py): pole length, depth, height; stands over a campfire.
 		["roasting_spit"] = new( 2f, 0.3f, 1.2f ),
-		// Bed: 2 m long, 1 m wide, 0.5 m tall — claimable respawn point and the base-raid target.
-		["bed"] = new( 2f, 1f, 0.5f ),
+		// Beehive box (create_camp_props.py `-- hive`, bbox-centred): width along engine Y, depth along X (landing board
+		// included), height - the size it prints. Without a row the placed piece fell back to a 2 m floor plate.
+		["beehive_box"] = new( 0.489f, 0.733f, 0.929f ),
+		// Bed (Blender/scripts/create_build_props.py): 2 m long, 1 m wide, 0.4 m to the mattress top, where BuildBed lays the
+		// sleeper — the headboard rises above the box. Claimable respawn point and the base-raid target.
+		["bed"] = new( 2f, 1f, 0.4f ),
+		// Hub ring gate (Tools/hub/generate_hub.py): the PLINTH only - 5.4 m wide (engine Y), 1.8 m deep, 0.3 m tall -
+		// so the placer sits it on the ground and the solid stays out of the ring's opening; the ring, dial pedestal and
+		// power cell rise above the box with their own mesh collider (like the bed's headboard). Without a row the gate
+		// was placed as a 2 m floor plate with its origin mid-ring, half sunk in the ground.
+		["hub_portal"] = new( 5.4f, 1.8f, 0.3f ),
 		// Circuit pieces: a 0.3 m bulb cube and a 0.2 x 0.2 x 0.3 m lever box. Gates will be 0.15 m cubes.
 		["circuit_light"] = new( 0.3f, 0.3f, 0.3f ),
 		["circuit_lever"] = new( 0.2f, 0.2f, 0.3f ),

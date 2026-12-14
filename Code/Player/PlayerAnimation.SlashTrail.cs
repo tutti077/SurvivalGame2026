@@ -22,6 +22,9 @@ public sealed partial class PlayerAnimation
 	{
 		heel = default;
 		tip = default;
+		// A player: the weapon the player model draws (the engine body's prop below is hidden under it).
+		if ( _ownModel.IsValid() )
+			return TryGetOwnBladeWorld( out heel, out tip );
 		if ( _meleeDemoStick is null || !_meleeDemoStick.IsValid() || !_meleeDemoStick.Enabled )
 			return false;
 

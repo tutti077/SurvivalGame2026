@@ -1,0 +1,102 @@
+{
+  "RootObject": {
+    "__guid": "3d030c1d-2b6f-501a-af09-f567d01f573c",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "fallen_log1_v1",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "37216f04-4677-50ad-a184-ac6b6bac9a78",
+        "__enabled": true,
+        "Flags": 0,
+        "BodyGroups": 18446744073709551615,
+        "CreateAttachments": false,
+        "LodOverride": null,
+        "MaterialGroup": null,
+        "MaterialOverride": null,
+        "Materials": null,
+        "Model": "models/environment/cloverHills/trees/fallenLogs/fallen_log1_v1.vmdl",
+        "RenderOptions": {
+          "GameLayer": true,
+          "OverlayLayer": false,
+          "BloomLayer": false,
+          "AfterUILayer": false
+        },
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
+      },
+      {
+        "__type": "Sandbox.ModelCollider",
+        "__guid": "737c68b3-be9c-5b6d-adf1-55ed2d26c7de",
+        "__enabled": true,
+        "Flags": 0,
+        "ColliderFlags": 0,
+        "Elasticity": null,
+        "Friction": null,
+        "IsTrigger": false,
+        "Model": "models/environment/cloverHills/trees/fallenLogs/fallen_log1_v1.vmdl",
+        "RollingResistance": null,
+        "Static": true,
+        "Surface": null,
+        "SurfaceVelocity": "0,0,0"
+      },
+      {
+        "__type": "Survival.DamageReceiver",
+        "__guid": "c5019296-2cfe-5b95-9629-79eecfd45c98",
+        "__enabled": true,
+        "Flags": 0,
+        "DamageMultiplier": 1
+      },
+      {
+        "__type": "Survival.ChopableTree",
+        "__guid": "7eec69d6-44b3-50b2-99f4-39dd3d3bdacf",
+        "__enabled": true,
+        "Flags": 0,
+        "RequireAxe": true,
+        "WoodResourceId": "resource_woodBasic",
+        "LogChop": false,
+        "MaxHealth": 20,
+        "CurrentHealth": 20,
+        "WoodDropMin": 4,
+        "WoodDropMax": 6,
+        "FiberDropMin": 0,
+        "FiberDropMax": 0,
+        "PersistGone": true
+      },
+      {
+        "__type": "Survival.FallenLog",
+        "__guid": "bae94d93-8ffd-593a-b0d2-fc93954ad465",
+        "__enabled": true,
+        "Flags": 0,
+        "TrunkRadiusMeters": 0.46,
+        "GroundSlackMeters": 0.5
+      }
+    ],
+    "Children": [],
+    "__properties": {
+      "NetworkInterpolation": true,
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {}
+    },
+    "__variables": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

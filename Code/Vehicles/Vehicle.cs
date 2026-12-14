@@ -91,6 +91,7 @@ public sealed partial class Vehicle : Component
 		CollectWheelVisuals();
 		HostSeedHealth();
 		HookFuelStorage();
+		ApplyConstructionLook();
 		HostSettleOnGround();
 	}
 
@@ -104,7 +105,9 @@ public sealed partial class Vehicle : Component
 		if ( !HasHostAuthority )
 			return;
 
-		var restHeight = TerrainWorldUnits.MetersToEngine( IsHover ? HoverHullBottomMeters + HoverMinHeightMeters : SuspensionLengthMeters + WheelRadiusMeters );
+		var restHeight = TerrainWorldUnits.MetersToEngine( IsUnderConstruction && ConstructionOriginHeightMeters >= 0f
+			? ConstructionOriginHeightMeters
+			: IsHover ? HoverRestOriginHeightMeters : SuspensionLengthMeters + WheelRadiusMeters );
 		var origin = WorldPosition;
 		var tr = Scene.Trace.Ray( origin + Vector3.Up * 400f, origin - Vector3.Up * 400f )
 			.IgnoreGameObjectHierarchy( GameObject )
@@ -146,8 +149,14 @@ public sealed partial class Vehicle : Component
 	/// (<see cref="StorageTag"/>) is not a vehicle focus — that part is the chest.
 	/// </summary>
 	public static bool TryFindFocusedVehicle( GameObject viewer, float reachMeters, out Vehicle vehicle )
+		=> TryFindFocusedVehicle( viewer, reachMeters, out vehicle, out _, out _ );
+
+	/// <summary>As above, also giving what the ray landed on: a blueprint's parts and the crank are picked by it.</summary>
+	public static bool TryFindFocusedVehicle( GameObject viewer, float reachMeters, out Vehicle vehicle, out GameObject hitObject, out Vector3 hitPosition )
 	{
 		vehicle = null;
+		hitObject = null;
+		hitPosition = default;
 		if ( viewer is null || !viewer.IsValid() )
 			return false;
 
@@ -175,6 +184,8 @@ public sealed partial class Vehicle : Component
 			return false;
 
 		vehicle = v;
+		hitObject = tr.GameObject;
+		hitPosition = tr.HitPosition;
 		return true;
 	}
 

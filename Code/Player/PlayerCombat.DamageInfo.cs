@@ -19,33 +19,35 @@ public partial class PlayerCombat
 	string _damageInfoText = "";
 
 	/// <summary>Host: one contact of this pawn's swing (a hit, a block or a chamber) - report it to the pawn's owner.</summary>
-	internal void HostReportDamageInfo( float damage, float turnScale, bool heavy, bool blocked, bool chambered )
+	internal void HostReportDamageInfo( float damage, float turnScale, bool heavy, bool blocked, bool chambered, float chargeScale = 1f )
 	{
 		// Scavs and other ownerless fighters have nobody to tell.
 		if ( GameObject.Network is { Active: true, Owner: not null } )
-			RpcOwnerDamageInfo( damage, turnScale, heavy, blocked, chambered );
+			RpcOwnerDamageInfo( damage, turnScale, heavy, blocked, chambered, chargeScale );
 		else if ( GameObject.Network is not { Active: true } )
-			ApplyDamageInfo( damage, turnScale, heavy, blocked, chambered );
+			ApplyDamageInfo( damage, turnScale, heavy, blocked, chambered, chargeScale );
 	}
 
 	[Rpc.Owner]
-	void RpcOwnerDamageInfo( float damage, float turnScale, bool heavy, bool blocked, bool chambered ) =>
-		ApplyDamageInfo( damage, turnScale, heavy, blocked, chambered );
+	void RpcOwnerDamageInfo( float damage, float turnScale, bool heavy, bool blocked, bool chambered, float chargeScale ) =>
+		ApplyDamageInfo( damage, turnScale, heavy, blocked, chambered, chargeScale );
 
-	void ApplyDamageInfo( float damage, float turnScale, bool heavy, bool blocked, bool chambered )
+	void ApplyDamageInfo( float damage, float turnScale, bool heavy, bool blocked, bool chambered, float chargeScale )
 	{
 		_damageInfoAt = Time.Now;
 
 		string turn;
 		var percent = MathF.Round( (turnScale - 1f) * 100f );
 		if ( percent > 0f )
-			turn = $"turn +{percent:0}%";
+			turn = $"accel +{percent:0}%";
 		else if ( percent < 0f )
-			turn = $"turn {percent:0}%";
+			turn = $"accel {percent:0}%";
 		else
-			turn = "turn +0%";
+			turn = "accel +0%";
 
-		var kind = heavy ? "heavy" : "light";
+		// A light held past its windup shows what the hold added ("light +9% hold").
+		var chargePercent = MathF.Round( (chargeScale - 1f) * 100f );
+		var kind = heavy ? "heavy" : chargePercent > 0f ? $"light +{chargePercent:0}% hold" : "light";
 		if ( chambered )
 			_damageInfoText = $"Chambered · {kind}";
 		else if ( blocked )

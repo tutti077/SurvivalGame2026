@@ -12,9 +12,14 @@ public enum HubKioskKind
 	Stratagem,
 	/// <summary>The button by the bar's big screen: E commends the cameraman (<see cref="HubArenaScreen.HostCommend"/>), no menu.</summary>
 	Commend,
+	/// <summary>A ring gate's dial pedestal in the world: E powers up the <see cref="HubPortal"/> on the piece, no menu.</summary>
+	PortalDial,
 }
 
-/// <summary>Something in the hub you look at and press E on. Its board / machine component sits on the same object.</summary>
+/// <summary>
+/// Something you look at and press E on: in the hub (its board / machine component sits on the same object), and the
+/// buildable ring gate's dial pedestal in the world (<see cref="HubKioskKind.PortalDial"/>, its portal on an ancestor).
+/// </summary>
 [Title( "Hub Kiosk" )]
 public sealed class HubKiosk : Component
 {
@@ -49,10 +54,16 @@ public sealed class HubKiosk : Component
 	}
 
 	/// <summary>What the prompt says right now (the commend button follows the screen's state).</summary>
-	public string PromptText =>
-		Kind == HubKioskKind.Commend && Components.Get<HubArenaScreen>( FindMode.EverythingInSelfAndAncestors ) is { } screen
-			? screen.CommendPrompt
-			: Prompt;
+	public string PromptText => Kind switch
+	{
+		HubKioskKind.Commend when Components.Get<HubArenaScreen>( FindMode.EverythingInSelfAndAncestors ) is { } screen
+			=> screen.CommendPrompt,
+		HubKioskKind.PortalDial when Portal is { } portal => portal.DialPrompt,
+		_ => Prompt,
+	};
+
+	/// <summary>The portal a <see cref="HubKioskKind.PortalDial"/> powers (on the same piece).</summary>
+	public HubPortal Portal => Components.Get<HubPortal>( FindMode.EverythingInSelfAndAncestors );
 
 	Vector3 TargetWorld => WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( TargetHeightMeters );
 

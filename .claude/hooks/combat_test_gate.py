@@ -28,11 +28,15 @@ COMBAT_SCOPE = [
     re.compile(r"^code/combat/"),
     re.compile(r"^code/player/playercombat[^/]*\.cs$"),
     re.compile(r"^code/player/melee[^/]*\.cs$"),
+    re.compile(r"^code/player/swordstrikeblade\.cs$"),          # the strike hit path the host sweeps ...
+    re.compile(r"^assets/data/sword_strike_blade\.json$"),       # ... and its table, rewritten by every strike-clip export
+    re.compile(r"^code/player/playerstrikeblade\.cs$"),          # the players' strike hit path (the player model's clips) ...
+    re.compile(r"^assets/data/player_strike_blade\.json$"),      # ... and its table, rewritten by every create_player_anims.py export
     re.compile(r"^code/player/(attackcombattypes|combatrecoverytypes)\.cs$"),
     re.compile(r"^code/player/playeranimation\.hitreaction\.cs$"),
     re.compile(r"^code/player/trainingdummyattacktelegraph\.cs$"),
     re.compile(r"^code/vitals/(vitalsauthority|armormitigation)\.cs$"),
-    re.compile(r"^assets/data/(melee_weapon_classes|melee_block_stagger)\.json$"),
+    re.compile(r"^assets/data/(melee_weapon_classes|melee_block_outcomes)\.json$"),
     re.compile(r"^combat_timings\.csv$"),
 ]
 

@@ -6,14 +6,17 @@ namespace Survival;
 
 /// <summary>
 /// Dev options behind Settings → Dev tools in the in-game menu (Mark 2026-11-06: "We can add more stuff there later on").
-/// The flags are <b>host-wide</b> (<see cref="InfiniteStamina"/>, <see cref="DayLocked"/>, <see cref="ScavDifficulty"/> — only the host changes them;
-/// the per-player static combo and WASD body facing were removed 2026-11-14 for the directional combat). Host-wide values reach clients
-/// by static RPC: a client asks the host once it is connected, the host answers that client, and every host toggle is
-/// broadcast. Until the answer lands a client uses its own saved values (Mark 2026-11-12: the old scene-synced fields
-/// left a joined client on its own defaults — infinite stamina on, clock running — whatever the host chose).
-/// Saved to <c>dev_tools_settings.json</c> in <c>FileSystem.Data</c> and written through on change (the host-wide ones
-/// are the host's last choice). Add a flag here, a row on the Dev tools page (<see cref="GameSettingsMenuSection"/>)
-/// and, when it helps testing, a console toggle.
+/// <para>
+/// <b>Every</b> dev setting is host-wide (Mark 2026-12-04: "Rumple couldn't use the powered Wingsuit ... If I enable something
+/// I want the clients to see it as well. Goes for all settings"): only the host (or an offline player) changes them and every
+/// client runs on the host's values — the stamina / clock / scav / character-creator flags, the wingsuit level, the combat debug
+/// volumes, show-all-recipes, the <see cref="GameHacks"/> flags and the slow-motion time scale. The host's values travel as one
+/// snapshot (<see cref="HostState"/>) by static RPC: a client asks the host once it is connected, the host answers that client,
+/// and every host change is broadcast. Until the answer lands a client uses its own saved values.
+/// </para>
+/// Saved to <c>dev_tools_settings.json</c> in <c>FileSystem.Data</c> and written through on change (the host's last choice;
+/// the <see cref="GameHacks"/> flags are not saved). Add a flag to <see cref="SettingsFile"/> and <see cref="HostState"/>,
+/// a row on the Dev tools page (<see cref="GameSettingsMenuSection"/>) and, when it helps testing, a console toggle.
 /// </summary>
 public static class DevToolsSettings
 {
@@ -24,80 +27,66 @@ public static class DevToolsSettings
 
 	public static event Action Changed;
 
-	/// <summary>Host-wide settings may be changed on this machine: the host, or offline.</summary>
+	/// <summary>Dev settings may be changed on this machine: the host, or offline.</summary>
 	public static bool CanChangeHostSettings => !Networking.IsActive || Networking.IsHost;
 
-	/// <summary>
-	/// Host-wide: stamina costs nothing and every bar stays full (Mark 2026-11-06; on by default, as the basicplayer
-	/// prefab's old per-pawn debug flag was). Read by <see cref="PlayerVitals.InfiniteStamina"/> on every peer.
-	/// </summary>
-	public static bool InfiniteStamina
+	// --- Host snapshot --------------------------------------------------------------------------------------------
+
+	/// <summary>Everything a client takes from the host. One RPC carries it, so a new setting cannot be forgotten in a parameter list.</summary>
+	internal sealed class HostState
 	{
-		get
-		{
-			if ( CanChangeHostSettings )
-			{
-				ForgetHostAnswer();
-				return SavedInfiniteStamina;
-			}
-			RequestFromHostIfNeeded();
-			return _hostInfiniteStamina ?? SavedInfiniteStamina;
-		}
+		public bool InfiniteStamina { get; set; }
+		public bool DayLocked { get; set; }
+		public bool CharacterCreatorOnJoin { get; set; }
+		public int ScavDifficulty { get; set; } = 1;
+		public int WingsuitLevel { get; set; } = 3;
+		public bool ShowDamageVolumes { get; set; }
+		public bool ShowBlockVolumes { get; set; }
+		public bool ShowHitboxes { get; set; }
+		public bool ShowAllRecipes { get; set; }
+		public bool AllCrafting { get; set; }
+		public bool FreeAugments { get; set; }
+		public bool ThermalView { get; set; }
+		public bool DevSupply { get; set; }
+		public bool PodArrivals { get; set; }
+		public bool SwingPathWatch { get; set; }
+		public float TimeScale { get; set; } = 1f;
 	}
 
-	/// <summary>Host-wide: the clock jumps to noon and holds there on every peer (<see cref="EnvironmentDayNightCycle"/>).</summary>
-	public static bool DayLocked
-	{
-		get
-		{
-			if ( CanChangeHostSettings )
-			{
-				ForgetHostAnswer();
-				return SavedDayLocked;
-			}
-			RequestFromHostIfNeeded();
-			return _hostDayLocked ?? SavedDayLocked;
-		}
-	}
-
-	/// <summary>
-	/// Host-wide: the scav difficulty level, 1 (the scav's real difficulty, the dumbest fighter) to
-	/// <see cref="ScavCombatStyleCatalog.LevelCount"/> (God, a stand-in for a human opponent) — Mark 2026-11-15: "make the
-	/// Scav ai a sliding scale". Scav AI runs on the host only; clients read it for the Dev tools label.
-	/// </summary>
-	public static int ScavDifficulty
-	{
-		get
-		{
-			if ( CanChangeHostSettings )
-			{
-				ForgetHostAnswer();
-				return SavedScavDifficulty;
-			}
-			RequestFromHostIfNeeded();
-			return _hostScavDifficulty ?? SavedScavDifficulty;
-		}
-	}
-
-	/// <summary>Client: the host's host-wide values, once its answer arrived (null until then).</summary>
-	static bool? _hostInfiniteStamina, _hostDayLocked;
-	static int? _hostScavDifficulty;
+	/// <summary>Client: the host's snapshot, once its answer arrived (null until then, and always null on the host / offline).</summary>
+	static HostState _host;
 	static RealTimeSince _sinceHostRequest = 999f;
 
-	/// <summary>Offline / hosting: a later join (rejoin, another host) must ask again.</summary>
-	static void ForgetHostAnswer()
-	{
-		_hostInfiniteStamina = _hostDayLocked = null;
-		_hostScavDifficulty = null;
-	}
+	/// <summary>Bumps whenever a host snapshot lands on this client (<see cref="GameHacks.Version"/> folds it in).</summary>
+	internal static int HostStateVersion { get; private set; }
 
 	/// <summary>
-	/// Client: ask the host for its host-wide values until an answer lands (retried every 2 s, so a request sent while
-	/// the join was still settling is not lost). Runs from the getters, which vitals and the day cycle read every frame.
+	/// The host's values on a client (asking for them until they arrive); null on the host / offline, where this machine's
+	/// own values are the live ones. Read from getters that run every frame, so the request is throttled.
 	/// </summary>
+	internal static HostState Remote
+	{
+		get
+		{
+			if ( CanChangeHostSettings )
+			{
+				// A later join (rejoin, another host) must ask again.
+				_host = null;
+				return null;
+			}
+
+			RequestFromHostIfNeeded();
+			return _host;
+		}
+	}
+
+	/// <summary>The values here are the host's: this machine hosts / plays offline, or the host's answer arrived.</summary>
+	public static bool HostSettingsKnown => CanChangeHostSettings || Remote is not null;
+
+	/// <summary>Client: ask the host for its values until an answer lands (retried every 2 s, so a request sent while the join was still settling is not lost).</summary>
 	static void RequestFromHostIfNeeded()
 	{
-		if ( _hostInfiniteStamina.HasValue || _sinceHostRequest < 2f )
+		if ( _host is not null || _sinceHostRequest < 2f )
 			return;
 
 		_sinceHostRequest = 0f;
@@ -111,104 +100,200 @@ public static class DevToolsSettings
 			return;
 
 		using ( Rpc.FilterInclude( caller ) )
-			RpcHostSettings( SavedInfiniteStamina, SavedDayLocked, SavedScavDifficulty );
+			RpcHostSettings( JsonSerializer.Serialize( BuildHostState() ) );
 	}
 
-	/// <summary>Host → clients: the host's host-wide values (answer to a join request, or a toggle).</summary>
+	/// <summary>Host → clients: the host's snapshot (answer to a join request, or a change).</summary>
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
-	static void RpcHostSettings( bool infiniteStamina, bool dayLocked, int scavDifficulty )
+	static void RpcHostSettings( string json )
 	{
 		if ( Networking.IsHost )
 			return;
 
-		_hostInfiniteStamina = infiniteStamina;
-		_hostDayLocked = dayLocked;
-		_hostScavDifficulty = scavDifficulty;
+		HostState state;
+		try
+		{
+			state = JsonSerializer.Deserialize<HostState>( json );
+		}
+		catch ( Exception ex )
+		{
+			Log.Warning( $"[DevTools] host settings unreadable: {ex.Message}" );
+			return;
+		}
+
+		if ( state is null )
+			return;
+
+		var recipesChanged = _host is null ? state.ShowAllRecipes != SavedShowAllRecipes : _host.ShowAllRecipes != state.ShowAllRecipes;
+		_host = state;
+		HostStateVersion++;
+		ApplySceneTimeScale( state.TimeScale );
+		if ( recipesChanged )
+			RecipeKnowledge.NotifyListChanged();
 		Changed?.Invoke();
 	}
 
-	/// <summary>Host: push the current host-wide values to every client.</summary>
-	static void BroadcastHostSettings()
+	static HostState BuildHostState()
+	{
+		EnsureLoaded();
+		return new HostState
+		{
+			InfiniteStamina = _cached.InfiniteStamina,
+			DayLocked = _cached.DayLocked,
+			CharacterCreatorOnJoin = _cached.CharacterCreatorOnJoin,
+			ScavDifficulty = SavedScavDifficulty,
+			WingsuitLevel = SavedWingsuitLevel,
+			ShowDamageVolumes = _cached.ShowDamageVolumes,
+			ShowBlockVolumes = _cached.ShowBlockVolumes,
+			ShowHitboxes = _cached.ShowHitboxes,
+			ShowAllRecipes = _cached.ShowAllRecipes,
+			AllCrafting = GameHacks.LocalAllCrafting,
+			FreeAugments = GameHacks.LocalFreeAugments,
+			ThermalView = GameHacks.LocalThermalView,
+			DevSupply = GameHacks.LocalDevSupply,
+			PodArrivals = GameHacks.LocalPodArrivals,
+			SwingPathWatch = GameHacks.LocalSwingPathWatch,
+			TimeScale = SlowMotionScale,
+		};
+	}
+
+	/// <summary>Host: push the current values to every client (also called by <see cref="GameHacks"/> on a flag change).</summary>
+	internal static void BroadcastHostSettings()
 	{
 		if ( Networking.IsActive && Networking.IsHost )
-			RpcHostSettings( SavedInfiniteStamina, SavedDayLocked, SavedScavDifficulty );
+			RpcHostSettings( JsonSerializer.Serialize( BuildHostState() ) );
 	}
+
+	/// <summary>Host / offline: apply <paramref name="change"/> to the saved settings, save, broadcast. False on a client (nothing changes).</summary>
+	static bool HostChange( Func<SettingsFile, bool> change )
+	{
+		if ( !CanChangeHostSettings )
+			return false;
+
+		EnsureLoaded();
+		if ( change( _cached ) )
+			Save();
+
+		BroadcastHostSettings();
+		Changed?.Invoke();
+		return true;
+	}
+
+	/// <summary>Host / offline: notify after a <see cref="GameHacks"/> flag changed.</summary>
+	internal static void NotifyHostChanged()
+	{
+		BroadcastHostSettings();
+		Changed?.Invoke();
+	}
+
+	// --- Settings -------------------------------------------------------------------------------------------------
+
+	/// <summary>Stamina costs nothing and every bar stays full (Mark 2026-11-06; on by default). Read by <see cref="PlayerVitals.InfiniteStamina"/> on every peer.</summary>
+	public static bool InfiniteStamina => Remote?.InfiniteStamina ?? SavedInfiniteStamina;
+
+	/// <summary>The clock jumps to noon and holds there on every peer (<see cref="EnvironmentDayNightCycle"/>).</summary>
+	public static bool DayLocked => Remote?.DayLocked ?? SavedDayLocked;
+
+	/// <summary>
+	/// The scav difficulty level, 1 (the scav's real difficulty, the dumbest fighter) to <see cref="ScavCombatStyleCatalog.LevelCount"/>
+	/// (God, a stand-in for a human opponent) — Mark 2026-11-15: "make the Scav ai a sliding scale". Scav AI runs on the host only;
+	/// clients read it for the Dev tools label.
+	/// </summary>
+	public static int ScavDifficulty => Remote is { } host ? Math.Clamp( host.ScavDifficulty, 1, ScavCombatStyleCatalog.LevelCount ) : SavedScavDifficulty;
+
+	/// <summary>
+	/// A player with no saved character gets Settings → Character on their first join (Mark 2026-12-02). Off by default.
+	/// Read once per pawn by <see cref="PlayerCharacter"/>.
+	/// </summary>
+	public static bool CharacterCreatorOnJoin => Remote?.CharacterCreatorOnJoin ?? SavedCharacterCreatorOnJoin;
+
+	/// <summary>
+	/// Which wingsuit every pawn flies, 1 - <see cref="PlayerMovement.WingsuitLevelCount"/> (Mark 2026-11-24: "This wingsuit level is
+	/// for the developer, so put it in dev commands"). 1 drag suit, 2 light wingsuit, 3 wingsuit, 4 powered wingsuit; 5 hoverboard is
+	/// console only (hidden from the Dev tools stepper, <see cref="PlayerMovement.WingsuitMenuLevelCount"/>). Read by each pawn's owner
+	/// at deploy, so a client flies the host's level.
+	/// </summary>
+	public static int WingsuitLevel => Remote is { } host ? Math.Clamp( host.WingsuitLevel, 1, PlayerMovement.WingsuitLevelCount ) : SavedWingsuitLevel;
+
+	/// <summary>
+	/// Combat debug volumes (Mark 2026-11-25: "so we can see where swords damage is actually being applied, where blocks block, and
+	/// where the players hitbox actually is"). Drawn on every peer by <c>PlayerCombat.DebugVolumes.cs</c> from state combat already holds.
+	/// </summary>
+	public static bool ShowDamageVolumes => Remote?.ShowDamageVolumes ?? Saved.ShowDamageVolumes;
+
+	public static bool ShowBlockVolumes => Remote?.ShowBlockVolumes ?? Saved.ShowBlockVolumes;
+
+	public static bool ShowHitboxes => Remote?.ShowHitboxes ?? Saved.ShowHitboxes;
+
+	/// <summary>
+	/// Crafting, build hammer and augment station menus list every recipe instead of only the ones the player knows (Mark 2026-11-30,
+	/// <see cref="RecipeKnowledge"/>). Mirrored onto the pawn (<see cref="PlayerCrafting.ShowAllRecipesHack"/>) so the host lets the
+	/// player use them. Off = discovery, the game's real behaviour.
+	/// </summary>
+	public static bool ShowAllRecipes => Remote?.ShowAllRecipes ?? SavedShowAllRecipes;
 
 	/// <summary>This machine's saved choice: the live value on the host / offline, the fallback on a client.</summary>
-	internal static bool SavedInfiniteStamina
+	internal static bool SavedInfiniteStamina => Saved.InfiniteStamina;
+
+	internal static bool SavedDayLocked => Saved.DayLocked;
+
+	internal static bool SavedCharacterCreatorOnJoin => Saved.CharacterCreatorOnJoin;
+
+	internal static bool SavedShowAllRecipes => Saved.ShowAllRecipes;
+
+	internal static int SavedScavDifficulty => Math.Clamp( Saved.ScavDifficulty, 1, ScavCombatStyleCatalog.LevelCount );
+
+	internal static int SavedWingsuitLevel => Math.Clamp( Saved.WingsuitLevel, 1, PlayerMovement.WingsuitLevelCount );
+
+	static SettingsFile Saved
 	{
-		get { EnsureLoaded(); return _cached.InfiniteStamina; }
+		get { EnsureLoaded(); return _cached; }
 	}
 
-	internal static bool SavedDayLocked
-	{
-		get { EnsureLoaded(); return _cached.DayLocked; }
-	}
+	// --- Host setters (false on a client) -------------------------------------------------------------------------
 
-	internal static int SavedScavDifficulty
-	{
-		get { EnsureLoaded(); return Math.Clamp( _cached.ScavDifficulty, 1, ScavCombatStyleCatalog.LevelCount ); }
-	}
+	public static bool HostSetInfiniteStamina( bool value ) => HostChange( s => Swap( ref s.InfiniteStamina, value ) );
 
-	/// <summary>Host / offline: set infinite stamina for everyone. False on a client.</summary>
-	public static bool HostSetInfiniteStamina( bool value )
+	public static bool HostSetDayLocked( bool value ) => HostChange( s => Swap( ref s.DayLocked, value ) );
+
+	public static bool HostSetCharacterCreatorOnJoin( bool value ) => HostChange( s => Swap( ref s.CharacterCreatorOnJoin, value ) );
+
+	public static bool HostSetScavDifficulty( int level ) =>
+		HostChange( s => Swap( ref s.ScavDifficulty, Math.Clamp( level, 1, ScavCombatStyleCatalog.LevelCount ) ) );
+
+	public static bool HostSetWingsuitLevel( int level ) =>
+		HostChange( s => Swap( ref s.WingsuitLevel, Math.Clamp( level, 1, PlayerMovement.WingsuitLevelCount ) ) );
+
+	public static bool HostSetShowDamageVolumes( bool value ) => HostChange( s => Swap( ref s.ShowDamageVolumes, value ) );
+
+	public static bool HostSetShowBlockVolumes( bool value ) => HostChange( s => Swap( ref s.ShowBlockVolumes, value ) );
+
+	public static bool HostSetShowHitboxes( bool value ) => HostChange( s => Swap( ref s.ShowHitboxes, value ) );
+
+	public static bool HostSetShowAllRecipes( bool value )
 	{
-		if ( !CanChangeHostSettings )
+		var was = ShowAllRecipes;
+		if ( !HostChange( s => Swap( ref s.ShowAllRecipes, value ) ) )
 			return false;
-
-		EnsureLoaded();
-		if ( _cached.InfiniteStamina != value )
-		{
-			_cached.InfiniteStamina = value;
-			Save();
-		}
-
-		BroadcastHostSettings();
-		Changed?.Invoke();
+		if ( was != value )
+			RecipeKnowledge.NotifyListChanged();
 		return true;
 	}
 
-	/// <summary>Host / offline: lock (or release) the clock at noon for everyone. False on a client.</summary>
-	public static bool HostSetDayLocked( bool value )
+	static bool Swap<T>( ref T field, T value )
 	{
-		if ( !CanChangeHostSettings )
+		if ( Equals( field, value ) )
 			return false;
-
-		EnsureLoaded();
-		if ( _cached.DayLocked != value )
-		{
-			_cached.DayLocked = value;
-			Save();
-		}
-
-		BroadcastHostSettings();
-		Changed?.Invoke();
+		field = value;
 		return true;
 	}
 
-	/// <summary>Host / offline: set the scav difficulty level (clamped to the ladder). False on a client.</summary>
-	public static bool HostSetScavDifficulty( int level )
-	{
-		if ( !CanChangeHostSettings )
-			return false;
-
-		EnsureLoaded();
-		level = Math.Clamp( level, 1, ScavCombatStyleCatalog.LevelCount );
-		if ( _cached.ScavDifficulty != level )
-		{
-			_cached.ScavDifficulty = level;
-			Save();
-		}
-
-		BroadcastHostSettings();
-		Changed?.Invoke();
-		return true;
-	}
+	// --- Resync ---------------------------------------------------------------------------------------------------
 
 	/// <summary>
 	/// Resync (Mark 2026-11-16: "we constantly get desynced when you make changes, maybe there's a way to add manual
 	/// resync button to dev tools"): the host sends every networked object's full snapshot to the clients again
-	/// (<c>GameObject.Network.Refresh</c>) and repeats the host-wide dev settings. Anyone may ask; the host does it.
+	/// (<c>GameObject.Network.Refresh</c>) and repeats the dev settings. Anyone may ask; the host does it.
 	/// </summary>
 	public static void RequestResync()
 	{
@@ -248,6 +333,106 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] resync: {count} networked objects sent again (asked by {Rpc.Caller?.DisplayName ?? "host"})." );
 	}
 
+	// --- Slow motion ----------------------------------------------------------------------------------------------
+
+	/// <summary>
+	/// Slow motion (Mark 2026-11-28: "a slowmo combat button in dev commands so i can toggle it and take a really close
+	/// look at the animations"): the whole scene runs at a fraction of its speed on every peer - swings, movement and the
+	/// clock alike, so combat keeps its proportions. The state is the scene's own time scale (not saved; a new scene starts at
+	/// full speed); it rides in the host snapshot, so a client that joins while it is on slows down too.
+	/// </summary>
+	public const float SlowMotionDefaultScale = 0.2f;
+
+	/// <summary>The scene on this machine runs slowed down (this toggle, or a demo that set its own time scale).</summary>
+	public static bool SlowMotion => Sandbox.Game.ActiveScene is { } scene && scene.IsValid() && scene.TimeScale < 0.99f;
+
+	/// <summary>The scene's time scale on this machine (1 = full speed).</summary>
+	public static float SlowMotionScale => Sandbox.Game.ActiveScene is { } scene && scene.IsValid() ? scene.TimeScale : 1f;
+
+	/// <summary>Host / offline: slow the scene to <paramref name="scale"/> (or back to full speed) for everyone. False on a client.</summary>
+	public static bool HostSetSlowMotion( bool on, float scale = SlowMotionDefaultScale )
+	{
+		if ( !CanChangeHostSettings )
+			return false;
+
+		ApplySceneTimeScale( on ? Math.Clamp( scale, 0.05f, 1f ) : 1f );
+		NotifyHostChanged();
+		return true;
+	}
+
+	static void ApplySceneTimeScale( float timeScale )
+	{
+		if ( Sandbox.Game.ActiveScene is { } scene && scene.IsValid() )
+			scene.TimeScale = Math.Clamp( timeScale, 0.05f, 1f );
+	}
+
+	// --- Console --------------------------------------------------------------------------------------------------
+
+	static bool IsOn( string value ) => value.Trim() is "1" or "true" or "on";
+
+	static void WarnHostOnly( string command ) => Log.Warning( $"[DevTools] {command}: host only (the host's value applies to everyone)." );
+
+	[ConCmd( "character_creator" )]
+	public static void ConCmdCharacterCreator( string value = null )
+	{
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetCharacterCreatorOnJoin( IsOn( value ) ) )
+			WarnHostOnly( "character_creator" );
+		Log.Info( $"[DevTools] character creator on first join (everyone): {(CharacterCreatorOnJoin ? "on" : "off")}" );
+	}
+
+	[ConCmd( "recipes_show_all" )]
+	public static void ConCmdShowAllRecipes( string value = null )
+	{
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetShowAllRecipes( IsOn( value ) ) )
+			WarnHostOnly( "recipes_show_all" );
+		Log.Info( $"[DevTools] show all recipes (everyone): {(ShowAllRecipes ? "on" : "off - only recipes each player knows")}" );
+	}
+
+	[ConCmd( "combat_volumes" )]
+	public static void ConCmdCombatVolumes( string kind = null, string value = null )
+	{
+		var on = value is null ? (bool?)null : IsOn( value );
+		var ok = true;
+		switch ( kind?.Trim().ToLowerInvariant() )
+		{
+			case null or "":
+				break;
+			case "damage":
+				ok = HostSetShowDamageVolumes( on ?? !ShowDamageVolumes );
+				break;
+			case "block":
+				ok = HostSetShowBlockVolumes( on ?? !ShowBlockVolumes );
+				break;
+			case "hitbox" or "hitboxes":
+				ok = HostSetShowHitboxes( on ?? !ShowHitboxes );
+				break;
+			case "all":
+				var all = on ?? !(ShowDamageVolumes && ShowBlockVolumes && ShowHitboxes);
+				ok = HostSetShowDamageVolumes( all ) & HostSetShowBlockVolumes( all ) & HostSetShowHitboxes( all );
+				break;
+			default:
+				Log.Warning( "[DevTools] combat_volumes: damage | block | hitbox | all, then optional 1 / 0." );
+				break;
+		}
+
+		if ( !ok )
+			WarnHostOnly( "combat_volumes" );
+		Log.Info( $"[DevTools] combat volumes (everyone): damage {(ShowDamageVolumes ? "on" : "off")}, block {(ShowBlockVolumes ? "on" : "off")}, hitbox {(ShowHitboxes ? "on" : "off")}" );
+	}
+
+	[ConCmd( "wingsuit_level" )]
+	public static void ConCmdWingsuitLevel( string value = null )
+	{
+		if ( !string.IsNullOrWhiteSpace( value ) )
+		{
+			if ( !int.TryParse( value.Trim(), out var level ) )
+				Log.Warning( $"[DevTools] wingsuit_level: a level 1-{PlayerMovement.WingsuitLevelCount}." );
+			else if ( !HostSetWingsuitLevel( level ) )
+				WarnHostOnly( "wingsuit_level" );
+		}
+		Log.Info( $"[DevTools] wingsuit level (everyone, next deploy): {WingsuitLevel} {PlayerMovement.WingsuitLevelName( WingsuitLevel )}" );
+	}
+
 	[ConCmd( "net_resync" )]
 	public static void ConCmdResync() => RequestResync();
 
@@ -259,7 +444,7 @@ public static class DevToolsSettings
 			if ( !int.TryParse( value.Trim(), out var level ) )
 				Log.Warning( $"[DevTools] scav_difficulty: a level 1-{ScavCombatStyleCatalog.LevelCount}." );
 			else if ( !HostSetScavDifficulty( level ) )
-				Log.Warning( "[DevTools] scav_difficulty: host only." );
+				WarnHostOnly( "scav_difficulty" );
 		}
 		Log.Info( $"[DevTools] scav difficulty: {ScavDifficulty} {ScavCombatStyleCatalog.Current.Name} (of {ScavCombatStyleCatalog.LevelCount})" );
 	}
@@ -267,18 +452,41 @@ public static class DevToolsSettings
 	[ConCmd( "stamina_infinite" )]
 	public static void ConCmdInfiniteStamina( string value = null )
 	{
-		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetInfiniteStamina( value.Trim() is "1" or "true" or "on" ) )
-			Log.Warning( "[DevTools] stamina_infinite: host only." );
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetInfiniteStamina( IsOn( value ) ) )
+			WarnHostOnly( "stamina_infinite" );
 		Log.Info( $"[DevTools] infinite stamina (everyone): {(InfiniteStamina ? "on" : "off")}" );
+	}
+
+	[ConCmd( "slowmo" )]
+	public static void ConCmdSlowMotion( string value = null )
+	{
+		var text = value?.Trim().ToLowerInvariant();
+		var ok = true;
+		if ( string.IsNullOrEmpty( text ) )
+			ok = HostSetSlowMotion( !SlowMotion );
+		else if ( text is "0" or "off" or "false" )
+			ok = HostSetSlowMotion( false );
+		else if ( text is "1" or "on" or "true" )
+			ok = HostSetSlowMotion( true );
+		else if ( float.TryParse( text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var scale ) )
+			ok = HostSetSlowMotion( scale < 0.99f, scale );
+		else
+			Log.Warning( "[DevTools] slowmo: nothing (toggle), 0 / 1, or a speed such as 0.1." );
+
+		if ( !ok )
+			WarnHostOnly( "slowmo" );
+		Log.Info( $"[DevTools] slow motion (everyone): {(SlowMotion ? $"on, {SlowMotionScale:0.##}x" : "off")}" );
 	}
 
 	[ConCmd( "day_lock" )]
 	public static void ConCmdDayLock( string value = null )
 	{
-		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetDayLocked( value.Trim() is "1" or "true" or "on" ) )
-			Log.Warning( "[DevTools] day_lock: host only." );
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetDayLocked( IsOn( value ) ) )
+			WarnHostOnly( "day_lock" );
 		Log.Info( $"[DevTools] daytime lock (everyone): {(DayLocked ? "on" : "off")}" );
 	}
+
+	// --- File -----------------------------------------------------------------------------------------------------
 
 	static void EnsureLoaded()
 	{
@@ -293,7 +501,7 @@ public static class DevToolsSettings
 			if ( !FileSystem.Data.FileExists( FileName ) )
 				return;
 
-			_cached = JsonSerializer.Deserialize<SettingsFile>( FileSystem.Data.ReadAllText( FileName ) ) ?? new SettingsFile();
+			_cached = JsonSerializer.Deserialize<SettingsFile>( FileSystem.Data.ReadAllText( FileName ), JsonOptions ) ?? new SettingsFile();
 		}
 		catch ( Exception ex )
 		{
@@ -313,13 +521,24 @@ public static class DevToolsSettings
 		}
 	}
 
-	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, IncludeFields = true };
 
+	/// <summary>Fields (not properties) so <see cref="Swap{T}"/> can take them by ref; <c>IncludeFields</c> keeps the JSON unchanged.</summary>
 	sealed class SettingsFile
 	{
-		public bool InfiniteStamina { get; set; } = true;
-		public bool DayLocked { get; set; }
+		public bool InfiniteStamina = true;
+		public bool DayLocked;
+		/// <summary>Players with no saved character get the character page on their first join (off while testing).</summary>
+		public bool CharacterCreatorOnJoin;
 		/// <summary>1 = easiest (the scav's real difficulty).</summary>
-		public int ScavDifficulty { get; set; } = 1;
+		public int ScavDifficulty = 1;
+		/// <summary>The wingsuit level (<see cref="PlayerMovement.WingsuitLevelCount"/>); 3 = the plain wingsuit.</summary>
+		public int WingsuitLevel = 3;
+		/// <summary>Combat debug volumes: the swing's damage sweep, the guard's catch volumes, the pawns' hit colliders.</summary>
+		public bool ShowDamageVolumes;
+		public bool ShowBlockVolumes;
+		public bool ShowHitboxes;
+		/// <summary>Menus list every recipe, known or not.</summary>
+		public bool ShowAllRecipes;
 	}
 }

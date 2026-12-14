@@ -41,13 +41,13 @@ public sealed partial class PlayerInventoryInteraction
 			}
 
 			// Roof torn down while crafting → the bench stops working, same as walking away.
-			if ( !IsWorkbenchWithinKeepOpenRange() || !OpenWorkbench.IsSheltered || Input.Pressed( ContainerUseAction ) )
+			if ( !IsWorkbenchWithinKeepOpenRange() || !OpenWorkbench.IsSheltered || GameInput.Pressed( ContainerUseAction ) )
 				_menu.SetMenuOpen( false );
 
 			return;
 		}
 
-		if ( menuOpen || !Input.Pressed( ContainerUseAction ) )
+		if ( menuOpen || !GameInput.Pressed( ContainerUseAction ) )
 			return;
 
 		if ( IsBuildHammerPreviewing() )

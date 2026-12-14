@@ -12,7 +12,7 @@ namespace Survival;
 /// <see cref="EntityBrain.BrawlTeam"/> with its own <see cref="EntityCombat.DifficultyLevel"/>, and a transient referee
 /// that plays the rounds one after another and logs <c>[Brawl]</c> lines and a <c>RESULT</c> tally. The fighters use the
 /// normal scav path end to end — chase, attack tokens (2 attackers at a time, as against a player), duel AI, stamina,
-/// staggers, friendly fire inside the mob.
+/// stuns, friendly fire inside the mob.
 /// </summary>
 public static class ScavBrawl
 {

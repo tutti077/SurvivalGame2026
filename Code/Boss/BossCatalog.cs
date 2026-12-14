@@ -23,6 +23,13 @@ public static class BossCatalog
 		}
 	}
 
+	/// <summary>Re-read <c>data/bosses.json</c> (TuningDataReload: the tuning editor saved it).</summary>
+	public static void Reload()
+	{
+		_loaded = false;
+		EnsureLoaded();
+	}
+
 	public static void EnsureLoaded()
 	{
 		if ( _loaded )

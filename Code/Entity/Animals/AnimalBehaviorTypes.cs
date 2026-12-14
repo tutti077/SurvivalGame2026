@@ -198,8 +198,38 @@ public sealed class AnimalLootRow
 
 sealed class AnimalBehaviorFile
 {
+	[JsonPropertyName( "shared" )]
+	public AnimalBrainSharedData Shared { get; set; }
+
 	[JsonPropertyName( "animals" )]
 	public Dictionary<string, AnimalBehaviorData> Animals { get; set; }
+}
+
+/// <summary>
+/// Brain rules every species shares (the <c>"shared"</c> block of <c>data/animal_behaviors.json</c>; were constants on
+/// AnimalBrain until 2026-11-30, moved so the tuning editor can show them). Defaults are the old constants.
+/// </summary>
+public sealed class AnimalBrainSharedData
+{
+	/// <summary>No fresh sight/sound for this long while tracking → lose interest (also the dormant give-up).</summary>
+	[JsonPropertyName( "trackGiveUpSeconds" )]
+	public float TrackGiveUpSeconds { get; set; } = 15f;
+
+	/// <summary>Arrived at the last-known spot with nothing sensed this long → trail is cold, back to wander/graze.</summary>
+	[JsonPropertyName( "coldTrailSeconds" )]
+	public float ColdTrailSeconds { get; set; } = 2.5f;
+
+	/// <summary>Predator that turns to fight ignores the low-health flee gate this long.</summary>
+	[JsonPropertyName( "reengageFightSeconds" )]
+	public float ReengageFightSeconds { get; set; } = 6f;
+
+	/// <summary>How fast an animal turns to face where it is going (no rotating on a dime).</summary>
+	[JsonPropertyName( "turnDegreesPerSecond" )]
+	public float TurnDegreesPerSecond { get; set; } = 200f;
+
+	/// <summary>Player aim within this half-angle of the animal counts as staring at it (remote-player fallback).</summary>
+	[JsonPropertyName( "stareConeHalfAngleDegrees" )]
+	public float StareConeHalfAngleDegrees { get; set; } = 15f;
 }
 
 /// <summary>Resolved behavior (engine units + seconds). Converted once from meters at load.</summary>

@@ -1,0 +1,92 @@
+{
+  "RootObject": {
+    "__guid": "5a48b7c9-b89b-4185-903b-c6ad87518254",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "environment_elm7_v77",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "grapple",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 0,
+    "__properties": {
+      "NetworkInterpolation": true,
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {},
+      "NavMesh": {
+        "Enabled": false,
+        "IncludeStaticBodies": true,
+        "IncludeKeyframedBodies": true,
+        "EditorAutoUpdate": false,
+        "AgentHeight": 64,
+        "AgentRadius": 16,
+        "AgentStepSize": 18,
+        "AgentMaxSlope": 40,
+        "ExcludedBodies": "",
+        "IncludedBodies": "",
+        "DeferGeneration": false,
+        "CustomBounds": false
+      }
+    },
+    "__variables": [],
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "77627b85-548f-4db8-9180-c0045b41016e",
+        "__enabled": true,
+        "Model": "models/environment/cloverHills/trees/elmTest/environment_elm7_v77.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1",
+        "BodyGroups": 18446744073709551615
+      },
+      {
+        "__type": "Sandbox.ModelCollider",
+        "__guid": "25e43992-97f7-46d6-bc83-8a5180f0a555",
+        "__enabled": true,
+        "Model": "models/environment/cloverHills/trees/elmTest/environment_elm7_v77.vmdl",
+        "IsTrigger": false,
+        "Static": true
+      },
+      {
+        "__type": "Survival.DamageReceiver",
+        "__guid": "3c148d0b-9285-43f8-9f7f-23b5f5a945ac",
+        "__enabled": true,
+        "DamageMultiplier": 1
+      },
+      {
+        "__type": "Survival.ChopableTree",
+        "__guid": "fcc26721-e45a-43b1-b1de-c5653c2def3b",
+        "__enabled": true,
+        "RequireAxe": true,
+        "WoodResourceId": "resource_woodBasic",
+        "LogChop": false,
+        "MaxHealth": 40,
+        "CurrentHealth": 40,
+        "StumpModel": "models/environment/cloverHills/trees/elmTest/environment_elm7_stump_v77.vmdl",
+        "StumpTopMeters": 1.88,
+        "FelledLogPrefab": "prefabs/environment/cloverHills/trees/elmTest/environment_elm_log_v77.prefab",
+        "StumpHealth": 12,
+        "StumpWoodMin": 3,
+        "StumpWoodMax": 4,
+        "WoodDropMin": 0,
+        "WoodDropMax": 0,
+        "FiberDropMin": 8,
+        "FiberDropMax": 12
+      }
+    ],
+    "Children": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

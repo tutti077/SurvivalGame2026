@@ -12,6 +12,8 @@ namespace Survival;
 /// the world load (<c>TerrainWorldManager.BeginWorldLoad</c>) hands the file back to <see cref="WorldScatterIdentity"/>, so a
 /// spire planted again after a restart comes back as broken as it was, and one that is gone is gone from the far ring too.
 /// A scratch world (terrainTest) deletes the file with the rest of its play state (<see cref="WorldSaveIO.WipePlayState"/>).
+/// <para>The same file holds the scattered <see cref="ChopableTree.PersistGone"/> objects broken for good - the fallen logs
+/// (<see cref="FallenLog"/>): key -> <see cref="ChopableTree.StageGone"/>, in Gone too; the load re-applies the stage.</para>
 /// </summary>
 public static class MinedRockSave
 {

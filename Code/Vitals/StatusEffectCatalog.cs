@@ -14,13 +14,13 @@ public sealed class StatusEffectData
 {
 	public string Id { get; set; } = string.Empty;
 	public string DisplayName { get; set; } = string.Empty;
-	/// <summary>Tooltip flavour line under the name.</summary>
+	/// <summary>Flavour line (what it is, how to end it). Data only today - the HUD square shows the name and seconds.</summary>
 	public string Description { get; set; } = string.Empty;
 	/// <summary>Project-relative icon (e.g. <c>ui/status/rested.png</c>).</summary>
 	public string Icon { get; set; } = string.Empty;
 	/// <summary>Slot tint behind the icon, "r,g,b[,a]" in 0–1.</summary>
 	public string FallbackColor { get; set; } = "0.5,0.5,0.5,1";
-	/// <summary>True = buff (green-ish framing), false = debuff (red framing).</summary>
+	/// <summary>True = buff (green frame on the HUD square), false = debuff (red frame).</summary>
 	public bool IsBuff { get; set; } = true;
 
 	/// <summary>Percent change to max health (20 = +20%).</summary>
@@ -34,22 +34,21 @@ public sealed class StatusEffectData
 	/// <summary>Stamina per second while active.</summary>
 	public float StaminaPerSecond { get; set; }
 
-	/// <summary>Human-readable modifier lines for the HUD tooltip.</summary>
-	public IEnumerable<string> DescribeModifiers()
-	{
-		if ( MaxHealthPercent != 0f )
-			yield return $"{Signed( MaxHealthPercent )}% max health";
-		if ( MaxStaminaPercent != 0f )
-			yield return $"{Signed( MaxStaminaPercent )}% max stamina";
-		if ( FoodDurationPercent != 0f )
-			yield return $"Food lasts {Signed( FoodDurationPercent )}% longer";
-		if ( HealthPerSecond != 0f )
-			yield return $"{Signed( HealthPerSecond )} HP/s";
-		if ( StaminaPerSecond != 0f )
-			yield return $"{Signed( StaminaPerSecond )} stamina/s";
-	}
-
-	static string Signed( float value ) => value > 0f ? $"+{value:0.#}" : $"{value:0.#}";
+	/// <summary>
+	/// How long the effect lasts when the source does not say (a campfire, a fire arrow). Sources that time it
+	/// themselves (a trap's hold, the wet dry-off) pass their own seconds.
+	/// </summary>
+	public float DefaultSeconds { get; set; } = 5f;
+	/// <summary>
+	/// Damage per second dealt to anything that has the effect - players, animals, raiders - through its
+	/// <see cref="DamageReceiver"/>, credited to whoever applied it (<see cref="StatusEffectTicker"/>). Players take it
+	/// without armor. Unlike <see cref="HealthPerSecond"/>, which only moves a player's own pool.
+	/// </summary>
+	public float DamagePerSecond { get; set; }
+	/// <summary>Getting into water ends the effect (on fire).</summary>
+	public bool RemovedByWater { get; set; }
+	/// <summary>Sound event played at the target, on every peer, when the effect starts (not on a refresh): the snare snap.</summary>
+	public string ApplySound { get; set; } = string.Empty;
 }
 
 /// <summary>Loads <c>data/status_effects.json</c>. Adding a buff or debuff is a JSON edit.</summary>
@@ -59,6 +58,17 @@ public static class StatusEffectCatalog
 
 	/// <summary>Comfort / shelter buff id (see <see cref="PlayerVitals"/> comfort partial).</summary>
 	public const string RestedId = "rested";
+
+	/// <summary>Burning: a lit campfire underfoot, a fire arrow (<see cref="StatusEffects.HostApply"/>).</summary>
+	public const string OnFireId = "onFire";
+
+	/// <summary>
+	/// Feet caught: the one hold every snare uses - foot trap / bear trap (<see cref="BearTrap"/>), bola
+	/// (<see cref="BolaProjectile"/>), Sonic Burst and Medusa Eye. While it runs a player cannot move, jump, roll or
+	/// grapple (<see cref="PlayerMovement.IsSnared"/>) and a creature is pinned (<see cref="EntityLocomotion.IsSnared"/>);
+	/// the status timer is the hold, so ending the status frees the victim.
+	/// </summary>
+	public const string SnaredId = "snared";
 
 	static readonly List<StatusEffectData> Effects = new();
 	static readonly Dictionary<string, StatusEffectData> ById = new( StringComparer.OrdinalIgnoreCase );

@@ -9,17 +9,20 @@ namespace Survival;
 /// <list type="number">
 /// <item><b>Chamber</b> — the defender's own swing mirrors the incoming attack and is either still held in its windup
 /// (the blow is stopped, then the held swing strikes) or releases within ±<see cref="PlayerCombat.ChamberToleranceSeconds"/> of
-/// this contact (<see cref="MeleeAttackTypes.Mirror"/>: overhead vs overhead, left vs
+/// this contact, or (a player pawn) was tapped within <see cref="PlayerCombat.ChamberWindowHostSeconds"/> before it and
+/// still winds up (<see cref="MeleeAttackTypes.Mirror"/>: overhead vs overhead, stab vs stab, left vs
 /// right, right vs left): the blades meet, nobody is hurt, the incoming swing stops as if blocked and the chambering swing
-/// carries on.</item>
+/// carries on - a held or tapped one strikes after <see cref="PlayerCombat.ChamberStrikeDelaySeconds"/>.</item>
 /// <item><b>Directional block</b> — the guard is up and active (<see cref="PlayerCombat.BlockActivationSeconds"/> after it
-/// rose), the attacker is inside the front arc (<see cref="PlayerCombat.MeleeBlockFrontArcDegrees"/>), the attack ray met
+/// rose; a parry press, in the last <see cref="PlayerCombat.ParryWindowSeconds"/> of the arrow, at once), the attacker is inside the front arc (<see cref="PlayerCombat.MeleeBlockFrontArcDegrees"/>), the attack ray met
 /// the body-radius shell first, and the effective guard direction (a switch takes
 /// <see cref="PlayerCombat.BlockSwitchSeconds"/>) is the side the blade comes in from (<see cref="ResolveIncomingSide"/>) — the
 /// attacker's own side when it stands off to the defender's left / right, else left / right by where the swing started
-/// relative to the defender and up for an overhead. Projectiles ignore the direction.</item>
+/// relative to the defender and up for an overhead. A Wrist Blade jab from the front is met by
+/// whichever guard is raised (Mark 2026-12-02 default: "blocked by any raised guard facing it"). Projectiles ignore the
+/// direction.</item>
 /// </list>
-/// Outcome costs come from <see cref="MeleeBlockStaggerCatalog"/>.
+/// Outcome costs come from <see cref="MeleeBlockOutcomeCatalog"/>.
 /// </summary>
 public static class MeleeBlockResolution
 {
@@ -134,7 +137,7 @@ public static class MeleeBlockResolution
 
 		if ( TryChamber( defender, in contact ) )
 		{
-			outcome = MeleeBlockStaggerCatalog.Chamber();
+			outcome = MeleeBlockOutcomeCatalog.Chamber();
 			trace = new MeleeBlockValidationTrace { WasChambered = true, OutcomeId = outcome.OutcomeId };
 			return true;
 		}
@@ -153,9 +156,23 @@ public static class MeleeBlockResolution
 		bool? physical = null;
 		bool PhysicallyMet( in MeleeBlockContact c ) => physical ??= TryPhysicalIntercept( defender, blockDir, in c );
 
-		// The guard needs BlockActivationSeconds after it rose before it covers its side. Until then it stops only a
-		// blade that runs into the weapon on its way up (Mark 2026-11-23).
-		if ( contact.HitSandboxTime + 1e-4 < defender.ServerBlockActiveFromSandbox && !PhysicallyMet( in contact ) )
+		// A guard pressed in the parry window (PlayerCombat.ParryWindow.cs, the yellow arrow) covers its side at once.
+		// The window ends with the arrow: the attacker's release, else the usual blade travel before this contact.
+		var parryPress = false;
+		if ( !contact.IgnoreGuardDirection )
+		{
+			var arrowEndAt = contact.AttackerRoot.IsValid()
+			                 && contact.AttackerRoot.Components.Get<PlayerCombat>( FindMode.EverythingInSelfAndDescendants ) is { } attackerCombat
+				? attackerCombat.HostSwingReleasedAtSandbox
+				: double.NaN;
+			if ( double.IsNaN( arrowEndAt ) )
+				arrowEndAt = contact.HitSandboxTime - PlayerCombat.ChamberContactLeadSeconds;
+			parryPress = defender.HostIsParryPress( arrowEndAt );
+		}
+
+		// Any other guard needs BlockActivationSeconds after it rose before it covers its side. Until then it stops only
+		// a blade that runs into the weapon on its way up (Mark 2026-11-23).
+		if ( !parryPress && contact.HitSandboxTime + 1e-4 < defender.ServerBlockActiveFromSandbox && !PhysicallyMet( in contact ) )
 		{
 			rejectReason = MeleeBlockRejectReason.BlockStartedAfterHit;
 			trace = new MeleeBlockValidationTrace { WasBlocking = true, BlockDirection = blockDir, RejectReason = rejectReason };
@@ -165,6 +182,10 @@ public static class MeleeBlockResolution
 
 		var angle = ComputeIncomingAngleFromAttacker( defender, contact.AttackerPosition );
 		var incoming = contact.IgnoreGuardDirection ? blockDir : ResolveIncomingSideLatched( defender, contact.AttackerRoot, contact.AttackType );
+		// A Wrist Blade jab from the front comes straight up the middle: any raised guard covers it (from a flank it is
+		// that flank's side, like every swing).
+		if ( contact.AttackType == MeleeAttackTypes.Stab && incoming == SwingDirs.Up )
+			incoming = blockDir;
 		trace = new MeleeBlockValidationTrace
 		{
 			IncomingAngleDegrees = angle,
@@ -202,7 +223,12 @@ public static class MeleeBlockResolution
 			return false;
 		}
 
-		outcome = MeleeBlockStaggerCatalog.Resolve( IsAttackerSwingHeavy( contact.AttackerRoot ) );
+		outcome = MeleeBlockOutcomeCatalog.Resolve( IsAttackerSwingHeavy( contact.AttackerRoot ) );
+
+		// A guard pressed just in time is a parry (PlayerCombat.ParryWindow.cs): free, and the attacker pays instead.
+		if ( parryPress )
+			outcome = outcome with { WasParried = true, StaminaCost = 0f, HealthDamage = 0f };
+
 		trace = trace with
 		{
 			RejectReason = MeleeBlockRejectReason.None,
@@ -261,6 +287,7 @@ public static class MeleeBlockResolution
 		{
 			defender.HostOnChambered( attacker );
 			defender.HostReleaseHeldSwingAfterChamber();
+			defender.HostHoldChamberedStrike( attacker );
 			Log.Info( $"[MeleeChamber] {defender.GameObject.Name} held {MeleeAttackTypes.Label( heldType )} met {contact.AttackerRoot.Name}'s "
 			          + $"{MeleeAttackTypes.Label( contact.AttackType )} - blocked, the held swing strikes next" );
 			return true;
@@ -271,7 +298,7 @@ public static class MeleeBlockResolution
 
 		var tolerance = Math.Max( 0f, defender.ChamberToleranceSeconds );
 		if ( Math.Abs( contact.HitSandboxTime - releaseStart ) > tolerance + 1e-4 )
-			return false;
+			return TryWindowChamber( defender, attacker, in contact );
 
 		if ( defenderType != MeleeAttackTypes.Mirror( contact.AttackType ) )
 			return false;
@@ -284,11 +311,34 @@ public static class MeleeBlockResolution
 	}
 
 	/// <summary>
+	/// Host, a player pawn only (scavs keep the timed chamber): a <b>tapped</b> mirrored swing started within
+	/// <see cref="PlayerCombat.ChamberWindowHostSeconds"/> before this blade landed and still winding up, from the front arc
+	/// (Mark 2026-11-25: "If the player hits attack in the mirrored direction of the incoming attack during that blue window
+	/// then it should block the incoming attack and automatically start attacking with the chambered blow") - the blow is
+	/// stopped, and the tapped swing strikes once the chambered attacker has had time to guard (PlayerCombat.ChamberWindow.cs).
+	/// </summary>
+	static bool TryWindowChamber( PlayerCombat defender, PlayerCombat attacker, in MeleeBlockContact contact )
+	{
+		if ( defender.IsEntityFighter || !defender.TryGetServerWindowChamberSwing( contact.HitSandboxTime, out var tappedType )
+		     || tappedType != MeleeAttackTypes.Mirror( contact.AttackType )
+		     || !IsInsideFrontArc( defender, ComputeIncomingAngleFromAttacker( defender, contact.AttackerPosition ) ) )
+			return false;
+
+		defender.HostOnChambered( attacker );
+		defender.HostHoldChamberedStrike( attacker );
+		Log.Info( $"[MeleeChamber] {defender.GameObject.Name} tapped {MeleeAttackTypes.Label( tappedType )} in the window met "
+		          + $"{contact.AttackerRoot.Name}'s {MeleeAttackTypes.Label( contact.AttackType )} - blocked, the chambered blow strikes in "
+		          + $"{defender.LastChamberStrikeDelaySeconds:0.00}s" );
+		return true;
+	}
+
+	/// <summary>
 	/// The guard side that stops this attack. An attacker standing off to the defender's side (more than
 	/// <see cref="PlayerCombat.MeleeBlockFlankDegrees"/> from its facing) is blocked on that side whatever the swing
 	/// (Mark 2026-11-16: "if they do overhead or anything else, right block. because they're to my RIGHT"). An attacker
 	/// in front: up for an overhead, else left / right by where the swing started (its tip at progress 0) relative to
-	/// the defender's facing.
+	/// the defender's facing. A Wrist Blade jab from the front reads as up too: it comes straight up the middle, and any
+	/// raised guard covers (from a flank it is that flank's side like every swing).
 	/// </summary>
 	public static byte ResolveIncomingSide( PlayerCombat defender, GameObject attackerRoot, byte attackType )
 	{
@@ -296,7 +346,7 @@ public static class MeleeBlockResolution
 		// (Mark 2026-11-18: "if were really close it tells him itll hit him from the wrong side" - up close a small
 		// sidestep put the attacker past the flank angle and the marker called the attacker's side while the blade came
 		// round the other). Out of reach, or an overhead, the rules below decide.
-		if ( attackType != MeleeAttackTypes.Forward && defender is not null && defender.GameObject.IsValid()
+		if ( attackType is MeleeAttackTypes.Left or MeleeAttackTypes.Right && defender is not null && defender.GameObject.IsValid()
 		     && MeleeGuardGeometry.TryFindBodyEntry( defender, TryGetAttackerCombat( attackerRoot ), attackType, out var entry ) )
 		{
 			var right = new Angles( 0f, GetFacingYawDegrees( defender ), 0f ).ToRotation().Right;
@@ -313,7 +363,7 @@ public static class MeleeBlockResolution
 				return angle > 0f ? SwingDirs.Right : SwingDirs.Left;
 		}
 
-		if ( attackType == MeleeAttackTypes.Forward )
+		if ( attackType is MeleeAttackTypes.Forward or MeleeAttackTypes.Stab )
 			return SwingDirs.Up;
 
 		var attacker = TryGetAttackerCombat( attackerRoot );

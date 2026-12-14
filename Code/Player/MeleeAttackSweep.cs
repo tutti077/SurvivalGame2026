@@ -19,7 +19,7 @@ public static class MeleeAttackSweep
 		int maxTargetsHit,
 		bool allowMultipleHits,
 		float damage,
-		float stagger,
+		float stun,
 		byte attackState,
 		byte attackType,
 		byte attackSwingDir,
@@ -106,7 +106,7 @@ public static class MeleeAttackSweep
 			blockFirstOutcome = outcome;
 		}
 
-		// Body-shell hit before body => block intercept (JSON HP / stamina / stagger).
+		// Body-shell hit before body => block intercept (JSON HP / stamina / stun).
 		if ( blockFirstDefender is not null && blockFirstDist <= bodyHitDist + 1e-4f )
 		{
 			var dedupId = blockFirstDefender.GameObject.Id;
@@ -137,7 +137,7 @@ public static class MeleeAttackSweep
 			if ( logHits )
 			{
 				Log.Info(
-					$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED by {blockFirstDefender.GameObject.Name} outcome={blockFirstOutcome.OutcomeId} hp={blockFirstOutcome.HealthDamage:0.#} stam={blockFirstOutcome.StaminaCost:0.#} stagger={blockFirstOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
+					$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED by {blockFirstDefender.GameObject.Name} outcome={blockFirstOutcome.OutcomeId} hp={blockFirstOutcome.HealthDamage:0.#} stam={blockFirstOutcome.StaminaCost:0.#} stun={blockFirstOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
 			}
 
 			return true;
@@ -154,7 +154,7 @@ public static class MeleeAttackSweep
 			return false;
 
 		var bodyDmgAmount = damage;
-		var bodyStaggerApplied = stagger;
+		var bodyStunApplied = stun;
 		var wasBlocked = false;
 		var incomingAngle = 0f;
 		PlayerCombat blockingCombat = null;
@@ -167,7 +167,7 @@ public static class MeleeAttackSweep
 			blockingCombat?.NotifyAuthoritativeMeleeBlockIntercepted();
 			blockingCombat?.ServerApplyBlockOutcome( in blockOutcome, attackerCombat, bodyHitPos );
 			bodyDmgAmount = 0f;
-			bodyStaggerApplied = blockOutcome.DurationSeconds;
+			bodyStunApplied = blockOutcome.DurationSeconds;
 
 			onHitReported?.Invoke( new MeleeHitResult
 			{
@@ -188,14 +188,14 @@ public static class MeleeAttackSweep
 			if ( logHits )
 			{
 				Log.Info(
-					$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED body-path {bodyReceiver.GameObject.Name} outcome={blockOutcome.OutcomeId} hp={blockOutcome.HealthDamage:0.#} stagger={blockOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
+					$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED body-path {bodyReceiver.GameObject.Name} outcome={blockOutcome.OutcomeId} hp={blockOutcome.HealthDamage:0.#} stun={blockOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
 			}
 
 			return true;
 		}
 
 		var bodyDealt = bodyReceiver.TakeDamage( bodyDmgAmount, attackerCombat );
-		attackerCombat.ApplyMeleeStaggerToVictim( bodyReceiver, bodyStaggerApplied );
+		attackerCombat.ApplyMeleeStunToVictim( bodyReceiver, bodyStunApplied );
 		targetsHitCount++;
 
 		onHitReported?.Invoke( new MeleeHitResult
@@ -216,7 +216,7 @@ public static class MeleeAttackSweep
 		if ( logHits )
 		{
 			Log.Info(
-				$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} hit {bodyReceiver.GameObject.Name} dmg={bodyDealt:0.#} stagger={bodyStaggerApplied:0.#} angle={incomingAngle:0.#}° targets={targetsHitCount}{swingLogNote}" );
+				$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} hit {bodyReceiver.GameObject.Name} dmg={bodyDealt:0.#} stun={bodyStunApplied:0.#} angle={incomingAngle:0.#}° targets={targetsHitCount}{swingLogNote}" );
 		}
 
 		return true;
@@ -236,7 +236,7 @@ public static class MeleeAttackSweep
 		int maxTargetsHit,
 		bool allowMultipleHits,
 		float damage,
-		float stagger,
+		float stun,
 		byte attackState,
 		byte attackType,
 		ushort attackInstanceId,
@@ -253,10 +253,10 @@ public static class MeleeAttackSweep
 
 		var hitCapReached = false;
 		hitCapReached |= SubSweep( scene, attackerRoot, attackerCombat, radius, maxSubstepLength, tipA, tipB, hitVictimRootIds,
-			maxTargetsHit, allowMultipleHits, damage, stagger, attackState, attackType, attackInstanceId, swingLogNote, logHits,
+			maxTargetsHit, allowMultipleHits, damage, stun, attackState, attackType, attackInstanceId, swingLogNote, logHits,
 			ref targetsHitCount, ref hitCapReached, onHitReported );
 		hitCapReached |= SubSweep( scene, attackerRoot, attackerCombat, radius, maxSubstepLength, heelA, heelB, hitVictimRootIds,
-			maxTargetsHit, allowMultipleHits, damage, stagger, attackState, attackType, attackInstanceId, swingLogNote, logHits,
+			maxTargetsHit, allowMultipleHits, damage, stun, attackState, attackType, attackInstanceId, swingLogNote, logHits,
 			ref targetsHitCount, ref hitCapReached, onHitReported );
 		return hitCapReached;
 	}
@@ -273,7 +273,7 @@ public static class MeleeAttackSweep
 		int maxTargetsHit,
 		bool allowMultipleHits,
 		float damage,
-		float stagger,
+		float stun,
 		byte attackState,
 		byte attackType,
 		ushort attackInstanceId,
@@ -308,7 +308,7 @@ public static class MeleeAttackSweep
 
 			var t0 = a + dir * (len * (i / (float)steps));
 			var t1 = a + dir * (len * ((i + 1) / (float)steps));
-			if ( TryConsumeSphereHit( scene, attackerRoot, attackerCombat, radius, t0, t1, hitVictimRootIds, damage, stagger,
+			if ( TryConsumeSphereHit( scene, attackerRoot, attackerCombat, radius, t0, t1, hitVictimRootIds, damage, stun,
 				    attackState, attackType, attackInstanceId, swingLogNote, logHits, ref targetsHitCount, onHitReported ) )
 			{
 				if ( !allowMultipleHits || targetsHitCount >= maxTargetsHit )
@@ -331,7 +331,7 @@ public static class MeleeAttackSweep
 		Vector3 segB,
 		HashSet<Guid> hitVictimRootIds,
 		float damage,
-		float stagger,
+		float stun,
 		byte attackState,
 		byte attackType,
 		ushort attackInstanceId,
@@ -373,7 +373,7 @@ public static class MeleeAttackSweep
 			return false;
 
 		var dmgAmount = damage;
-		var staggerAppliedAmount = stagger;
+		var stunAppliedAmount = stun;
 		var wasBlocked = false;
 		var incomingAngle = 0f;
 		PlayerCombat blockingCombat = null;
@@ -407,14 +407,14 @@ public static class MeleeAttackSweep
 			if ( logHits )
 			{
 				Log.Info(
-					$"[PlayerCombat/MeleeSweep] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED {dmg.GameObject.Name} outcome={blockOutcome.OutcomeId} hp={blockOutcome.HealthDamage:0.#} stagger={blockOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
+					$"[PlayerCombat/MeleeSweep] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED {dmg.GameObject.Name} outcome={blockOutcome.OutcomeId} hp={blockOutcome.HealthDamage:0.#} stun={blockOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
 			}
 
 			return true;
 		}
 
 		var dealt = dmg.TakeDamage( dmgAmount, attackerCombat );
-		attackerCombat.ApplyMeleeStaggerToVictim( dmg, staggerAppliedAmount );
+		attackerCombat.ApplyMeleeStunToVictim( dmg, stunAppliedAmount );
 
 		targetsHitCount++;
 
@@ -436,7 +436,7 @@ public static class MeleeAttackSweep
 		if ( logHits )
 		{
 			Log.Info(
-				$"[PlayerCombat/MeleeSweep] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} hit {dmg.GameObject.Name} dmg={dealt:0.#} stagger={staggerAppliedAmount:0.#} angle={incomingAngle:0.#}° targets={targetsHitCount}{swingLogNote}" );
+				$"[PlayerCombat/MeleeSweep] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} hit {dmg.GameObject.Name} dmg={dealt:0.#} stun={stunAppliedAmount:0.#} angle={incomingAngle:0.#}° targets={targetsHitCount}{swingLogNote}" );
 		}
 
 		return true;

@@ -34,7 +34,7 @@ public sealed partial class PlayerInventoryInteraction
 	void TickBlueprintAccess()
 	{
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
-		var pressed = !menuOpen && Input.Pressed( BlueprintBuildAction );
+		var pressed = !menuOpen && GameInput.Pressed( BlueprintBuildAction );
 		TickBlueprintFocusPrompt( menuOpen, force: pressed );
 
 		if ( !pressed )

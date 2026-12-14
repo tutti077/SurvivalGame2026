@@ -31,6 +31,9 @@ Clips (sequence names played by SkinnedModelRenderer.Sequence.Name), 30 fps, all
 Metres per cycle = speed x cycle length; play the clip at PlaybackRate = actual speed / clip speed to keep feet planted.
 """
 import bpy, bmesh, math, os, struct, sys, zlib
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
 
@@ -1066,7 +1069,7 @@ def export_clip(rig, path):
 	bpy.ops.object.select_all(action="DESELECT")
 	rig.select_set(True)
 	bpy.context.view_layer.objects.active = rig
-	bpy.ops.export_scene.fbx(
+	blend_beside.export_fbx(
 		filepath=path, use_selection=True, object_types={"ARMATURE"}, add_leaf_bones=False,
 		bake_anim=True, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
 		bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0, bake_anim_step=1.0,
@@ -1323,7 +1326,7 @@ def main(check_only=False):
 		for o in [rig] + meshes:
 			o.select_set(True)
 		bpy.context.view_layer.objects.active = rig
-		bpy.ops.export_scene.fbx(
+		blend_beside.export_fbx(
 			filepath=os.path.join(MODEL_DIR, NAME + ".fbx"), use_selection=True, object_types={"ARMATURE", "MESH"},
 			add_leaf_bones=False, bake_anim=False, mesh_smooth_type="OFF", path_mode="STRIP", embed_textures=False,
 			apply_unit_scale=True, apply_scale_options="FBX_SCALE_NONE", bake_space_transform=False,

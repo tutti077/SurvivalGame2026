@@ -23,7 +23,7 @@ public sealed partial class PlayerInventoryInteraction
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
 		TickCampfireFocusPrompt( menuOpen );
 
-		if ( menuOpen || !Input.Pressed( CampfireUseAction ) )
+		if ( menuOpen || !GameInput.Pressed( CampfireUseAction ) )
 			return;
 
 		if ( IsBuildHammerPreviewing() || IsGrappleRetractActive() )

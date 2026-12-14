@@ -95,6 +95,10 @@ public sealed partial class TerrainWorldManager
 	/// </summary>
 	float CameraWaterDepthMeters( Vector3 worldPosition )
 	{
+		// The hub sits enclosed 3 km under the map: no lake or river above it reaches down there.
+		if ( HubWorld.Encloses( worldPosition ) )
+			return float.MinValue;
+
 		var z = TerrainWorldUnits.EngineToMeters( worldPosition.z );
 		var best = float.MinValue;
 		if ( SeaSurfaceHeightAt( worldPosition ) is { } seaZ )

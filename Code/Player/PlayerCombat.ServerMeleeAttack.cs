@@ -76,7 +76,7 @@ public partial class PlayerCombat
 		if ( _serverMeleeAttack is not null )
 			return false;
 
-		// Cannot start a swing while the guard is still up, recovery / stagger / feint locks attacks, or stamina is exhausted.
+		// Cannot start a swing while the guard is still up, recovery / stun / feint locks attacks, or stamina is exhausted.
 		if ( IsAuthoritativeMeleeBlocking || IsAttackLocked )
 			return false;
 
@@ -92,13 +92,30 @@ public partial class PlayerCombat
 		ResolveAttackTypeFromCursorDir( intent.SwingDir );
 
 	/// <summary>Resolves attack type from cursor cardinal using <see cref="SouthpawSwing"/> (call once when attack starts).</summary>
-	public byte ResolveAttackTypeFromCursorDir( byte cursorDir ) =>
-		MeleeAttackTypes.FromCursorDir( cursorDir, SouthpawSwing );
+	public byte ResolveAttackTypeFromCursorDir( byte cursorDir )
+	{
+		if ( IsWristBladeOut || (cursorDir == SwingDirs.Up && HeldWeaponThrustsOnUp()) )
+			return MeleeAttackTypes.Stab;
+		return MeleeAttackTypes.FromCursorDir( cursorDir, SouthpawSwing );
+	}
+
+	/// <summary>The held weapon's profile turns the cursor's up side into a thrust (<c>upAttack: stab</c>: spear, dagger, fist).</summary>
+	bool HeldWeaponThrustsOnUp() =>
+		EquipmentCatalog.TryGet( ResolveMeleeEquippedId(), out var profile )
+		&& string.Equals( profile.UpAttack, "stab", StringComparison.OrdinalIgnoreCase );
 
 	/// <summary>Playtest logger (<see cref="PlaytestLog"/>): the host swing in flight — heavy flag and attack type; false between swings.</summary>
 	internal bool TryGetServerSwingInfo( out bool heavy, out byte attackType )
 	{
 		var runtime = _serverMeleeAttack;
+		// A Downward Strike landing is a heavy overhead (PlayerCombat.DownwardStrike.cs).
+		if ( runtime is null && _hostDownwardStrikeResolving )
+		{
+			heavy = true;
+			attackType = MeleeAttackTypes.Forward;
+			return true;
+		}
+
 		if ( runtime is null )
 		{
 			heavy = false;
@@ -111,27 +128,46 @@ public partial class PlayerCombat
 		return true;
 	}
 
-	/// <summary>Base swing damage, grown by the held weapon's workbench upgrade tier (<see cref="EquipmentUpgrade"/>).</summary>
-	public float GetMeleeWeaponBaseDamage() =>
-		EquipmentUpgrade.ScaleStat(
-			MeleeWeaponBaseDamage > 0f ? MeleeWeaponBaseDamage : AttackCombatConstants.DefaultMeleeWeaponDamage,
-			GetActiveWeaponTier() );
+	/// <summary>
+	/// Base swing damage, grown by the held weapon's workbench upgrade tier (<see cref="EquipmentUpgrade"/>). A player's
+	/// swing hits for the held weapon's profile <c>statModifiers.damage</c> (the number its tooltip shows; Last Oasis values
+	/// since T-046, 2026-12-02: club 35, bone sword 45). Bare hands, a weapon with no damage (Wrist Blade) and every entity
+	/// (scavs hold <c>club_wood</c> but keep their own prefab tuning) hit for <see cref="MeleeWeaponBaseDamage"/>.
+	/// </summary>
+	public float GetMeleeWeaponBaseDamage()
+	{
+		var pawnBase = MeleeWeaponBaseDamage > 0f ? MeleeWeaponBaseDamage : AttackCombatConstants.DefaultMeleeWeaponDamage;
+		var weaponDamage = 0f;
+		if ( string.IsNullOrEmpty( EntityWeaponProfileId() )
+		     && EquipmentCatalog.TryGet( ResolveMeleeEquippedId(), out var profile )
+		     && !string.IsNullOrWhiteSpace( profile.WeaponClass ) )
+			weaponDamage = profile.StatModifiers?.Damage ?? 0f;
+
+		return EquipmentUpgrade.ScaleStat( weaponDamage > 0f ? weaponDamage : pawnBase, GetActiveWeaponTier() );
+	}
 
 	/// <summary>
 	/// Damage of one swing: base weapon damage × the combat multiplier (× the class heavy multiplier for a heavy) × the
-	/// turn damage scale (<see cref="TurnDamageScale"/>), rounded.
+	/// turn damage scale (<see cref="TurnDamageScale"/>), rounded. A light held past its windup carries
+	/// <paramref name="chargeScale"/> (<see cref="LightChargeDamageScale"/>); a heavy never does.
 	/// </summary>
-	public float GetMeleeDamage( bool isHeavy = false, float turnScale = 1f )
+	public float GetMeleeDamage( bool isHeavy = false, float turnScale = 1f, float chargeScale = 1f )
 	{
 		var raw = GetMeleeWeaponBaseDamage() * ComputeMeleeCombatDamageMultiplier() * Math.Max( 0f, turnScale );
 		if ( isHeavy )
 			raw *= GetMeleeWeaponTimings().HeavyDamageMultiplier;
+		else
+			raw *= Math.Max( 1f, chargeScale );
 		return MathF.Round( raw, MidpointRounding.AwayFromZero );
 	}
 
 	/// <summary>Host: charge the heavy's extra stamina once, when the swing turns heavy. False = cannot pay → it stays light.</summary>
 	internal bool HostTrySpendHeavyStamina()
 	{
+		// Wrist Blade jabs never turn heavy (PlayerCombat.WristBlade.cs).
+		if ( IsWristBladeOut )
+			return false;
+
 		var extra = GetHeavyExtraStaminaCost();
 		return extra <= 1e-4f || HostTrySpendCombatStamina( extra, afterBlock: false );
 	}
@@ -159,22 +195,32 @@ public partial class PlayerCombat
 	}
 
 	/// <summary>
-	/// Host: a landed hit staggers the victim. A pawn's combat decides first (hard-stagger protection, its swing is cut),
+	/// Host: a landed hit stuns the victim. A pawn's combat decides first (hard-stun protection, its swing is cut),
 	/// then its animation plays the reaction; a scav runs the same rules on its own <see cref="PlayerCombat"/> and
 	/// <see cref="EntityCombat"/> shows it (guard down, sword at rest, no attack until it ends).
+	/// <param name="staggerSeconds">How long the stagger after the stun lasts (≤ 0: the victim's own
+	/// <see cref="StaggeredForgetSeconds"/>); a special gives its own (the Downward Strike's 2 s).</param>
 	/// </summary>
-	public void ApplyMeleeStaggerToVictim( DamageReceiver receiver, float stagger )
+	public void ApplyMeleeStunToVictim( DamageReceiver receiver, float stun, float staggerSeconds = -1f )
 	{
-		if ( stagger <= 1e-4f || receiver is null || !receiver.GameObject.IsValid() )
+		if ( stun <= 1e-4f || receiver is null || !receiver.GameObject.IsValid() )
 			return;
 
 		var vitals = CombatAuthority.ResolvePlayerVitalsForDamageReceiver( receiver );
 		if ( vitals is null )
 		{
 			var entity = receiver.GameObject.Root?.Components.Get<EntityCombat>( FindMode.EverythingInSelfAndDescendants );
+			// A landed hit staggers the victim and clears the striker's stagger (PlayerCombat.Stagger.cs).
+			if ( entity?.Combat is { } hitCombat && hitCombat != this )
+			{
+				hitCombat.HostStagger( "took a hit", staggerSeconds );
+				// ... and gives the attacker's back.
+				HostClearStagger( "landed a hit" );
+			}
+			var entityHard = _serverMeleeAttack is { IsHeavy: true } || _hostDownwardStrikeResolving;
 			if ( entity?.Combat is { } entityCombat && entityCombat != this
-			     && entityCombat.HostTryStagger( stagger, _serverMeleeAttack is { IsHeavy: true } ) )
-				entity.HostOnStaggered( stagger );
+			     && entityCombat.HostTryStun( stun, entityHard, entityHard ? 0f : GetMeleeWeaponTimings().LightStunProtectionSeconds ) )
+				entity.HostOnStunned( stun );
 			return;
 		}
 
@@ -189,24 +235,32 @@ public partial class PlayerCombat
 		if ( victimAnimation is null || victimAnimation.GameObject == GameObject )
 			return;
 
-		// The victim's combat decides first: a hard stagger (heavy) inside its protection window does not stagger, and
-		// a stagger interrupts the victim's own swing (PlayerCombat.Exchange.cs).
-		var hard = _serverMeleeAttack is { IsHeavy: true };
+		// The victim's combat decides first: a hard stun (heavy) inside its protection window does not stun, and
+		// a stun interrupts the victim's own swing (PlayerCombat.Exchange.cs).
+		var hard = _serverMeleeAttack is { IsHeavy: true } || _hostDownwardStrikeResolving;
+		var lightProtection = hard ? 0f : GetMeleeWeaponTimings().LightStunProtectionSeconds;
 		var victimCombat = victimAnimation.Components.Get<PlayerCombat>();
-		if ( victimCombat is not null && victimCombat != this && !victimCombat.HostTryStagger( stagger, hard ) )
+		// A landed hit staggers the victim, hard-stun protection or not (PlayerCombat.Stagger.cs).
+		if ( victimCombat is not null && victimCombat != this )
+		{
+			victimCombat.HostStagger( "took a hit", staggerSeconds );
+			// ... and gives the attacker's back.
+			HostClearStagger( "landed a hit" );
+		}
+		if ( victimCombat is not null && victimCombat != this && !victimCombat.HostTryStun( stun, hard, lightProtection ) )
 			return;
 
-		victimAnimation.ServerBeginHitReaction( stagger );
+		victimAnimation.ServerBeginHitReaction( stun );
 	}
 
 	/// <summary>
-	/// Host: start one phased swing — windup (<paramref name="windupOverride"/>, the host's chain / counter / class
+	/// Host: start one phased swing — windup (<paramref name="windupOverride"/>, the host's chain / riposte / class
 	/// choice, or the class windup; minus <paramref name="telegraphedSeconds"/>, the time an entity already showed its
 	/// cocked pose before committing; for a remote owner's click, the trip it took to reach the host,
 	/// <see cref="HostOwnerLatencySeconds"/>; 0 for the host's own pawn), then the release and the recovery.
 	/// </summary>
 	public void ServerStartMeleeAttackAction( in AttackReleaseIntent intent, float telegraphedSeconds, string swingLogNote,
-		bool canTurnHeavy = false, float windupOverride = -1f, int comboStep = 1 )
+		bool canTurnHeavy = false, float windupOverride = -1f, int comboStep = 1, bool isRiposte = false, bool isCounter = false )
 	{
 		if ( !GameObject.IsValid() || !IsServerSideForMeleeAuthority() )
 			return;
@@ -230,12 +284,13 @@ public partial class PlayerCombat
 		// Press/release already snapped the clip — don't abort before the strike is scheduled.
 		if ( animation is null || !animation.HasActiveMeleeSwingPresentation )
 			animation?.AbortMeleeAttackAnimClip( "new swing" );
+		// Staggered (a hit taken, a heavy blocked): this swing winds up and releases slower (PlayerCombat.Stagger.cs).
 		_serverMeleeAttack = new ServerMeleeAttackRuntime( this, intent, telegraphedSeconds, swingLogNote, canTurnHeavy: canTurnHeavy,
-			windupOverride: windupOverride, comboStep: comboStep );
+			windupOverride: windupOverride, comboStep: comboStep, isRiposte: isRiposte, isCounter: isCounter, windupScale: AttackWindupScale );
 
 		var attackType = ResolveAttackTypeFromIntent( intent );
 		LogMeleePhasePulse( "Swing start",
-			$"type={MeleeAttackTypes.Label( attackType )} step={comboStep} telegraphed={telegraphedSeconds:0.###}s windRemaining={_serverMeleeAttack.WindupRemainingSeconds:0.###}s active={MeleeAttackPath.GetActiveDurationSeconds( this ):0.###}s seq={intent.IntentSequence}" );
+			$"type={MeleeAttackTypes.Label( attackType )} step={comboStep}{(isRiposte ? " riposte" : "")}{(isCounter ? " counter" : "")}{(_serverMeleeAttack.WindupScale > 1f ? " staggered" : "")} side x{_serverMeleeAttack.DirectionScale:0.##} telegraphed={telegraphedSeconds:0.###}s windRemaining={_serverMeleeAttack.WindupRemainingSeconds:0.###}s active={MeleeAttackPath.GetActiveDurationSeconds( this ):0.###}s seq={intent.IntentSequence}" );
 		LogMeleePhaseEnter( "windup start",
 			$"remaining={_serverMeleeAttack.WindupRemainingSeconds:0.###}s (class windup {GetMeleeWindupSeconds():0.###}s)" );
 
@@ -250,8 +305,8 @@ public partial class PlayerCombat
 		// host-owned object often never reach joining clients (host still runs it locally → host sees clients).
 		if ( GameObject.Network is { Active: true } && Networking.IsHost && ClientMeleeSwingTraceDebug )
 		{
-			// Peers replay the swing on the host's windup (a chained / counter windup differs from the class one).
-			_deferredSwingVisualIntent = intent with { HostWindupSeconds = _serverMeleeAttack.WindupRemainingSeconds };
+			// Peers replay the swing on the host's windup (a chained / riposte windup differs from the class one).
+			_deferredSwingVisualIntent = intent with { HostWindupSeconds = _serverMeleeAttack.WindupRemainingSeconds, IsRiposte = isRiposte, IsCounter = isCounter };
 			_deferSwingVisualBroadcast = true;
 		}
 	}
@@ -382,11 +437,22 @@ public partial class PlayerCombat
 				ClearOwnerMeleeBusyExpect( "local swing end" );
 		}
 
+		HostTickDownwardStrike();
 		HostPublishHeavyHold();
+		HostPublishRiposteSwing();
+		HostPublishCounterSwing();
+		HostPublishSwingTempo();
 
 		// A chained follow-up takes over the moment the runtime hands over; a stored press fires once the pawn is free.
 		HostTickPendingSwing();
+
+		// The swing just moved on (a release opened, a chain took over): the player model's graph parameters are set again
+		// from this state, so the frame's bones show it whichever of the two components ticked first.
+		if ( _serverMeleeAttack is not null && !IsEntityFighter )
+			(_ownModelAnimation ??= Components.Get<PlayerAnimation>( FindMode.EverythingInSelf ))?.PreBonesOwnModel();
 	}
+
+	PlayerAnimation _ownModelAnimation;
 
 	/// <summary>
 	/// True when this pawn's swing clip is actually playing on this machine. The arc overlay is a
@@ -415,7 +481,8 @@ public partial class PlayerCombat
 			return;
 
 		var windup = intent.HostWindupSeconds > 0f ? intent.HostWindupSeconds : -1f;
-		_clientSwingTracePlayback = new ServerMeleeAttackRuntime( this, intent, 0f, "client-trace", visualOnly: true, windupOverride: windup );
+		_clientSwingTracePlayback = new ServerMeleeAttackRuntime( this, intent, 0f, "client-trace", visualOnly: true, windupOverride: windup,
+			isRiposte: intent.IsRiposte, isCounter: intent.IsCounter );
 	}
 
 	/// <summary>Local owner ticks remote swing overlays — proxy pawns may not receive OnUpdate.</summary>
@@ -463,6 +530,7 @@ public partial class PlayerCombat
 			// above (authority only — playback is not ticked there anymore).
 			pc.TickClientSwingTracePlaybackOnly( scene );
 			pc.TickSwingVfx();
+			pc.DrawDebugVolumes();
 
 			if ( pc.IsLocalCombatDriver() )
 				continue;
@@ -559,7 +627,7 @@ public partial class PlayerCombat
 		var drawnArcYawKeys = scratch.DrawnArcYawKeys;
 		var hitRadius = Math.Max( 2f, MeleeHitVolumeThickness );
 		var drawSpheres = MeleeDebugDrawSamplePointsEnabled;
-		var sampleCount = MeleeAttackPath.GetArcPathSampleCount( this, attackType, degreeStep );
+		var sampleCount = MeleeAttackPath.GetArcPathSampleCount( attackType, degreeStep );
 		var maxRotationSpokes = MeleeAttackPath.GetRotationDebugSpokeCount( degreeStep );
 
 		if ( drawOverlay )
@@ -928,19 +996,25 @@ public partial class PlayerCombat
 		readonly ushort _sequence;
 		readonly ushort _instanceId;
 		float _windup;
-		/// <summary>Light windup before any heavy hold (the feint cutoff and the chamber timing measure against it).</summary>
-		readonly float _lightWindup;
 		float _active;
 		readonly float _radius;
 		readonly float _substep;
 		readonly string _swingNote;
 		readonly bool _logHits;
 		readonly bool _visualOnly;
-		/// <summary>Clicked swings (players, scavs): still held when the light windup ends → heavy (the training dummy never turns heavy).</summary>
+		/// <summary>Clicked swings (players, scavs): still held when the light windup ends → it charges, and at the heavy windup it is a heavy (the training dummy never does).</summary>
 		readonly bool _canTurnHeavy;
 		readonly float _heavyWindup;
 		bool _heavyDecided;
 		bool _isHeavy;
+		/// <summary>
+		/// Charged light (Mark 2026-11-28): the light windup ran out with the button still down - the swing hangs and strikes
+		/// the moment the button comes up, its damage sliding with the hold (<see cref="PlayerCombat.LightChargeDamageScale"/>);
+		/// still held at the heavy windup it turns heavy.
+		/// </summary>
+		bool _charging;
+		float _chargeStartElapsed;
+		float _chargeScale = 1f;
 		/// <summary>Heavy, button still down on the host's view: the cocked pose hangs until the release (never by itself).</summary>
 		bool _heavyHolding;
 		/// <summary>Heavy morph: elapsed time of the last side change, how long the weapon takes to settle there, and how long until it is a heavy again.</summary>
@@ -950,12 +1024,17 @@ public partial class PlayerCombat
 		bool HasMorphed => !float.IsNegativeInfinity( _morphedElapsed );
 		/// <summary>Elapsed time from which a held heavy is (again) a heavy: the heavy windup, or the re-arm after the last morph.</summary>
 		float HeavyArmedElapsed => HasMorphed ? _morphedElapsed + _morphRearm : _heavyWindup;
-		/// <summary>Combo step of this swing (1 from neutral; the last chainable step recovers for the combo end).</summary>
+		/// <summary>This swing's place in its chain (1 from neutral); nothing depends on it but the logs and the entity's plan.</summary>
 		readonly int _comboStep;
+		/// <summary>Started inside the riposte window (PlayerCombat.Riposte.cs); turning heavy drops it.</summary>
+		readonly bool _riposte;
+		/// <summary>The counter after a parry (PlayerCombat.ParryWindow.cs): a heavy from the start, never held.</summary>
+		readonly bool _counter;
 		bool _strikeCueSent;
 		bool _heavyReadySent;
 		/// <summary>Turn damage: the body's unwrapped yaw and the elapsed time when the release opened (NaN: no body tracker).</summary>
 		float _releaseBodyYaw0 = float.NaN;
+		Vector3 _releasePosition0;
 		float _releaseStartElapsed;
 		readonly bool _allowMultiple;
 		readonly int _maxTargets;
@@ -992,24 +1071,42 @@ public partial class PlayerCombat
 			bool visualOnly = false,
 			bool canTurnHeavy = false,
 			float windupOverride = -1f,
-			int comboStep = 1 )
+			int comboStep = 1,
+			bool isRiposte = false,
+			bool isCounter = false,
+			float windupScale = 1f )
 		{
 			_pc = pc;
+			WindupScale = Math.Max( 1f, windupScale );
 			_intent = intent;
 			_attackType = pc.ResolveAttackTypeFromIntent( intent );
+			// The side's own windup (left / right / overhead, PlayerCombat.DirectionTiming.cs); a riposte and the counter keep theirs.
+			DirectionScale = isRiposte || isCounter ? 1f : pc.DirectionWindupScale( _attackType );
 			_sequence = intent.IntentSequence;
 			_instanceId = _nextMeleeAttackInstanceId++;
 			_visualOnly = visualOnly;
 			var t = pc.GetMeleeWeaponTimings();
-			// Windup: the host's choice (chain / counter / class) when given; entities that already showed their cocked
+			// Windup: the host's choice (chain / riposte / class) when given; entities that already showed their cocked
 			// pose before committing play only the rest of it.
-			var classWindup = windupOverride >= 0f ? windupOverride : t.WindupSeconds;
+			// A replay is handed the host's finished windup: no second scale.
+			var classWindup = visualOnly && windupOverride >= 0f
+				? windupOverride
+				: (windupOverride >= 0f ? windupOverride : t.WindupSeconds) * WindupScale * DirectionScale;
 			_windup = Math.Max( 0f, classWindup - Math.Max( 0f, telegraphedSeconds ) );
-			_lightWindup = _windup;
-			_active = MeleeAttackPath.GetActiveDurationSeconds( pc );
-			_canTurnHeavy = canTurnHeavy && !visualOnly;
-			_heavyWindup = Math.Max( _windup, t.HeavyWindupSeconds - Math.Max( 0f, telegraphedSeconds ) );
+			_active = MeleeAttackPath.GetActiveDurationSeconds( pc ) * WindupScale;
+			_counter = isCounter;
+			_canTurnHeavy = canTurnHeavy && !visualOnly && !_counter;
+			// The counter after a parry (PlayerCombat.ParryWindow.cs) is a heavy from the start, on the windup the host gave
+			// it: no hold, no morph, the heavy's release and recovery and every heavy defence outcome; replays draw the same.
+			if ( _counter )
+			{
+				_heavyDecided = true;
+				_isHeavy = true;
+				_active = Math.Max( 0.04f, t.HeavyActiveSeconds ) * WindupScale;
+			}
+			_heavyWindup = Math.Max( _windup, t.HeavyWindupSeconds * WindupScale * DirectionScale - Math.Max( 0f, telegraphedSeconds ) );
 			_comboStep = Math.Max( 1, comboStep );
+			_riposte = isRiposte;
 			_radius = Math.Max( 2f, pc.MeleeHitVolumeThickness );
 			_substep = Math.Max( 4f, pc.MeleeSweepSubstepLength );
 			_swingNote = swingNote;
@@ -1033,6 +1130,7 @@ public partial class PlayerCombat
 		void LatchIncomingSides()
 		{
 			_latchedSides.Clear();
+			_latchedDefenders.Clear();
 			// A client's replay never answers with a guess of its own: the host's side is sent to each defender.
 			var attacker = _pc.GameObject;
 			if ( _visualOnly || !attacker.IsValid() || attacker.Scene is not { } scene )
@@ -1050,9 +1148,89 @@ public partial class PlayerCombat
 
 				var side = MeleeBlockResolution.ResolveIncomingSide( defender, attacker, _attackType );
 				_latchedSides[defender.GameObject.Id] = side;
-				defender.HostSendIncomingSide( attacker.Id, _attackType, side );
+				_latchedDefenders.Add( defender );
+			}
+
+			SendLatchedSides();
+		}
+
+		/// <summary>Defenders that got a latched side for this swing (the heavy decision re-sends them the strike time).</summary>
+		readonly List<PlayerCombat> _latchedDefenders = new();
+
+		/// <summary>
+		/// Each latched defender's owner hears the guard side and when this swing is due to release (the chamber window's
+		/// blue arrow, PlayerCombat.ChamberWindow.cs). At the windup start, on a morph and on the heavy decision only.
+		/// </summary>
+		void SendLatchedSides()
+		{
+			var attacker = _pc.GameObject;
+			var releaseIn = (float)(PredictedReleaseSandbox - Time.NowDouble);
+			for ( var i = _latchedDefenders.Count - 1; i >= 0; i-- )
+			{
+				var defender = _latchedDefenders[i];
+				if ( !defender.IsValid() || !defender.GameObject.IsValid()
+				     || !_latchedSides.TryGetValue( defender.GameObject.Id, out var side ) )
+				{
+					_latchedDefenders.RemoveAt( i );
+					continue;
+				}
+
+				defender.HostSendIncomingSide( attacker.Id, _attackType, side, releaseIn );
 			}
 		}
+
+		/// <summary>
+		/// Host time this swing is due to release: the scheduled windup end, or for a held heavy its earliest strike (the
+		/// heavy windup, or the settle after a morph) - a heavy held past that strikes on a release nobody can predict.
+		/// </summary>
+		internal double PredictedReleaseSandbox
+		{
+			get
+			{
+				// A charging light strikes on a release nobody can predict: now is the earliest.
+				if ( _charging )
+					return Time.NowDouble;
+				if ( !_heavyHolding )
+					return _startedAtSandbox + _windup;
+
+				var earliest = HasMorphed ? _morphedElapsed + _morphSettle : _heavyWindup;
+				return _startedAtSandbox + Math.Max( earliest, Elapsed );
+			}
+		}
+
+		/// <summary>Host time this swing released - its windup pose, and with it the defender's arrow, ended (NaN: still
+		/// winding up). The timed parry's window ends here (PlayerCombat.ParryWindow.cs).</summary>
+		internal double ReleasedAtSandbox => _loggedAttackPhase ? _startedAtSandbox + _releaseStartElapsed : double.NaN;
+
+		/// <summary>Host time the release's own clock reads zero: the end of the windup, which the tick that opened the
+		/// release may have run a part of a frame after (NaN: still winding up). The hit path is read on this clock, so the
+		/// strike clip that is drawn is set on it too (PlayerAnimation.OwnModel.cs).</summary>
+		internal double ReleaseClockZeroSandbox => _loggedAttackPhase ? _startedAtSandbox + _windup : double.NaN;
+
+		/// <summary>The release is over (the swing is in its recovery).</summary>
+		internal bool ReleaseEnded => !float.IsNaN( _releaseEndedElapsed );
+
+		/// <summary>Host: a chambered blow strikes no earlier than this elapsed time (NaN: no floor). PlayerCombat.ChamberWindow.cs.</summary>
+		float _strikeFloorElapsed = float.NaN;
+
+		/// <summary>
+		/// Host: this swing just chambered a blow - it keeps winding up until <paramref name="strikeAtSandbox"/> at least, so
+		/// the chambered attacker has time to raise its guard (Mark 2026-11-25). Nothing once the release opened.
+		/// </summary>
+		internal void HoldStrikeUntil( double strikeAtSandbox )
+		{
+			if ( _visualOnly || _loggedAttackPhase )
+				return;
+
+			_strikeFloorElapsed = (float)(strikeAtSandbox - _startedAtSandbox);
+			_windup = Math.Max( _windup, _strikeFloorElapsed );
+		}
+
+		/// <summary>Host: this swing was started at most <paramref name="maxLeadSeconds"/> before <paramref name="atSandbox"/>
+		/// and is still winding up then, its button already let go (a tapped swing; a held one is the held chamber).</summary>
+		internal bool IsTappedWindupStartedWithin( double atSandbox, float maxLeadSeconds ) =>
+			!_visualOnly && IsInWindupPhase && !_heavyHolding && !IsWindupHeld
+			&& atSandbox >= _startedAtSandbox && atSandbox - _startedAtSandbox <= maxLeadSeconds;
 
 		internal bool TryGetLatchedSide( PlayerCombat defender, out byte side )
 		{
@@ -1062,12 +1240,39 @@ public partial class PlayerCombat
 
 		internal byte AttackType => _attackType;
 
+		/// <summary>Tempo scale this swing started with: over 1 when its pawn was staggered (PlayerCombat.Stagger.cs). It stretches
+		/// the windup and the release (active phase) alike.</summary>
+		internal float WindupScale { get; }
+
+		/// <summary>Windup scale of the side this swing started from (the class row's left / right / overhead scale; 1 for a
+		/// riposte and the counter). It scales the light and the heavy windup only, never the release.</summary>
+		internal float DirectionScale { get; }
+
 		/// <summary>
 		/// Replay only: the release opens when this machine shows the strike (<see cref="StrikeShown"/>), not on a clock
 		/// of its own - the ribbon belongs to the swing clip, and a held heavy, a morph or a chained windup all strike
 		/// at a time only the clip's cue knows.
 		/// </summary>
 		bool _awaitStrikeShown;
+
+		/// <summary>Replay: the host stopped this swing at this share of its arc (a block / chamber); -1 = not stopped.</summary>
+		float _deflectAt = -1f;
+
+		/// <summary>
+		/// Replay: the host reports the swing was blocked at <paramref name="progress01"/> of its arc - the ribbon stops
+		/// there (what a late notice already drew past it is trimmed) and the replay ends when it gets there.
+		/// </summary>
+		internal void DeflectAt( float progress01, Vector3 contactWorld )
+		{
+			if ( !_visualOnly )
+				return;
+
+			_deflectAt = Math.Clamp( progress01, 0f, 1f );
+			DeflectContact = contactWorld;
+		}
+
+		/// <summary>Replay of a blocked swing: where the guard caught it (the ribbon's outer edge never reaches past it).</summary>
+		internal Vector3? DeflectContact { get; private set; }
 
 		/// <summary>This machine's swing clip just fired its strike: the replay's release (the slash ribbon) starts now.</summary>
 		internal void StrikeShown( byte attackType )
@@ -1104,6 +1309,15 @@ public partial class PlayerCombat
 
 		internal int ComboStep => _comboStep;
 
+		/// <summary>A riposte: a light swing started inside the riposte window (a riposte held into a heavy is a plain heavy).</summary>
+		internal bool IsRiposte => _riposte && !_isHeavy;
+
+		/// <summary>The counter after a parry: a heavy from the start on the riposte windup (PlayerCombat.ParryWindow.cs).</summary>
+		internal bool IsCounter => _counter;
+
+		/// <summary>The recovery this swing got; NaN until the release has ended.</summary>
+		internal float RecoverySecondsScheduled => float.IsNaN( _releaseEndedElapsed ) ? float.NaN : _recoverySeconds;
+
 		/// <summary>Host time the recovery ends; NaN until the release has ended.</summary>
 		internal double RecoveryEndSandbox =>
 			float.IsNaN( _releaseEndedElapsed ) ? double.NaN : _startedAtSandbox + _releaseEndedElapsed + _recoverySeconds;
@@ -1131,6 +1345,13 @@ public partial class PlayerCombat
 
 		internal bool IsHeavyHolding => _heavyHolding;
 
+		/// <summary>The end of the windup is the strike: the swing is already decided, cannot turn heavy, or its button came
+		/// up. False while it is still held - then <see cref="Tick"/> starts the charge instead (the same test it makes).</summary>
+		internal bool StrikesWhenWindupEnds => _heavyDecided || !_canTurnHeavy || _pc.HostWasPrimaryAttackReleased( _sequence );
+
+		/// <summary>A light held past its windup, not yet a heavy: it strikes on release (combat_test).</summary>
+		internal bool IsCharging => _charging;
+
 		/// <summary>The heavy morph may move this swing: a held heavy, or a clicked swing not yet past its heavy decision.</summary>
 		internal bool CanMorph => !_visualOnly && _canTurnHeavy && (_heavyHolding || !_heavyDecided);
 
@@ -1145,38 +1366,30 @@ public partial class PlayerCombat
 		}
 
 		/// <summary>
-		/// Host time the release starts / started; null while a heavy is still held (its strike waits for the release) or
-		/// the release is already over. The chamber compares it with an incoming blade's contact time.
+		/// Host time the release starts / started; null while a charging light or a heavy is still held (its strike waits
+		/// for the release) or the release is already over. The chamber compares it with an incoming blade's contact time.
 		/// </summary>
 		internal double? ReleaseStartSandbox
 		{
 			get
 			{
-				if ( _heavyHolding || !float.IsNaN( _releaseEndedElapsed ) )
+				if ( _charging || _heavyHolding || !float.IsNaN( _releaseEndedElapsed ) )
 					return null;
 				return _startedAtSandbox + _windup;
 			}
 		}
 
 		/// <summary>
-		/// The guard can feint this swing: before <paramref name="cutoffFraction"/> of the light windup (+ the round-trip
-		/// slack), or at any point before it turns heavy while the attack button is still <paramref name="held"/> (Mark
-		/// 2026-11-16: holding a light that has yet to go heavy, the guard ditches the attack and goes into block; the slack
-		/// covers a guard press the owner made just before its heavy decision). A heavy cannot be feinted - the guard
-		/// button starts the morph instead.
+		/// The guard can feint this swing: at any point of its windup (Mark 2026-12-02) - a tapped light up to its release,
+		/// a light still held or charging, a held heavy morphed or not (2026-11-27). Once it strikes (a tapped light's
+		/// release, a charged light or a heavy let go) it is committed.
 		/// </summary>
-		internal bool CanFeint( float cutoffFraction, float slackSeconds, bool held )
-		{
-			if ( _visualOnly || !IsInWindupPhase )
-				return false;
-
-			var limit = held && _canTurnHeavy ? _lightWindup : cutoffFraction * _lightWindup;
-			return Elapsed < limit + slackSeconds;
-		}
+		internal bool CanFeint => !_visualOnly && IsInWindupPhase;
 
 		/// <summary>
 		/// Turn damage scale for a hit now (<see cref="PlayerCombat.TurnDamageScale"/>): the body's average turn speed
-		/// over the release so far (its turn this frame in the release's first frame).
+		/// and its average sideways speed over the release so far (in the release's first frame: its turn this frame, no
+		/// footwork yet).
 		/// </summary>
 		float TurnScaleSoFar( float elapsed )
 		{
@@ -1185,12 +1398,16 @@ public partial class PlayerCombat
 
 			var span = elapsed - _releaseStartElapsed;
 			float rate;
+			var leftSpeed = 0f;
 			if ( span > 0.02f )
+			{
 				rate = (_pc.SwingBodyYawUnwrapped() - _releaseBodyYaw0) / span;
+				leftSpeed = _pc.SwingMetersTowardLeft( _pc.WorldPosition - _releasePosition0 ) / span;
+			}
 			else
 				rate = _pc.Components.Get<PlayerMovement>( FindMode.EverythingInSelf )?.BodyTurnRateDegreesPerSecond ?? 0f;
 
-			_pc.LastTurnDamageScale = _pc.TurnDamageScale( _attackType, rate );
+			_pc.LastTurnDamageScale = _pc.TurnDamageScale( _attackType, rate, leftSpeed );
 			return _pc.LastTurnDamageScale;
 		}
 
@@ -1225,18 +1442,55 @@ public partial class PlayerCombat
 			var elapsed = Elapsed;
 			var t = _pc.GetMeleeWeaponTimings();
 
-			// End of the light windup: button still held (no release reached the host) and the heavy's extra stamina
-			// paid → heavy: the cocked pose keeps hanging to the heavy windup, then the heavy release hits harder.
-			if ( !_heavyDecided && elapsed >= _windup )
+			// End of the light windup: the button already came up → the light strikes now. Still held (no release reached
+			// the host) → it charges: the draw keeps creeping back and the swing strikes the moment the button comes up.
+			if ( !_heavyDecided && !_charging && elapsed >= _windup )
 			{
-				_heavyDecided = true;
-				if ( _canTurnHeavy && !_pc.HostWasPrimaryAttackReleased( _sequence ) && _pc.HostTrySpendHeavyStamina() )
+				if ( _canTurnHeavy && !_pc.HostWasPrimaryAttackReleased( _sequence ) )
 				{
+					_charging = true;
+					_chargeStartElapsed = Math.Min( _windup, _heavyWindup );
+					_pc.LogMeleePhasePulse( "Charge", $"held past the windup — strikes on release, a heavy from {_heavyWindup:0.###}s" );
+				}
+				else
+					_heavyDecided = true;
+			}
+
+			// Charged light (Mark 2026-11-28): let go before the heavy windup it strikes at once as a light whose damage
+			// slides with the hold; held to the heavy windup (and the heavy's extra stamina paid) it is a heavy. The release
+			// counts from when it reached the host, not from this tick.
+			if ( _charging )
+			{
+				var released = _pc.HostWasPrimaryAttackReleased( _sequence );
+				var at = released
+					? Math.Clamp( (float)(_pc.HostPrimaryAttackReleasedAtSandbox - _startedAtSandbox), _chargeStartElapsed, Math.Max( _chargeStartElapsed, elapsed ) )
+					: elapsed;
+				if ( at >= _heavyWindup && _pc.HostTrySpendHeavyStamina() )
+				{
+					_charging = false;
+					_heavyDecided = true;
 					_isHeavy = true;
 					_heavyHolding = true;
-					_active = Math.Max( 0.04f, t.HeavyActiveSeconds );
-					_pc.LogMeleePhasePulse( "Heavy", $"held past the windup — strikes on release (≥ {_heavyWindup:0.###}s), x{t.HeavyDamageMultiplier:0.##} damage" );
+					_active = Math.Max( 0.04f, t.HeavyActiveSeconds ) * WindupScale;
+					_pc.LogMeleePhasePulse( "Heavy", $"held to the heavy windup — strikes on release, x{t.HeavyDamageMultiplier:0.##} damage" );
+					// The defenders were told the light's release: now it is the heavy's earliest strike.
+					SendLatchedSides();
 				}
+				else if ( released )
+				{
+					// (Held past the heavy windup with a bar that cannot pay the heavy: it stays a fully charged light and
+					// still strikes only on release - a held swing never fires by itself, Mark 2026-12-03.)
+					_charging = false;
+					_heavyDecided = true;
+					var span = _heavyWindup - _chargeStartElapsed;
+					var charge01 = span > 1e-3f ? Math.Clamp( (at - _chargeStartElapsed) / span, 0f, 1f ) : 1f;
+					_chargeScale = _pc.LightChargeDamageScale( charge01 );
+					_pc.LastLightChargeScale = _chargeScale;
+					_windup = elapsed;
+					_pc.LogMeleePhasePulse( "Charge", $"let go at {at:0.###}s ({charge01:0.##} of the way to a heavy) — strikes now, x{_chargeScale:0.###} damage" );
+				}
+				else
+					_windup = Math.Max( _windup, elapsed + 0.05f );
 			}
 
 			// Heavy: hang in the cocked pose while the button is down - never released by itself (Mark 2026-11-16); the
@@ -1257,7 +1511,7 @@ public partial class PlayerCombat
 						if ( elapsed < HeavyArmedElapsed )
 						{
 							_isHeavy = false;
-							_active = MeleeAttackPath.GetActiveDurationSeconds( _pc );
+							_active = MeleeAttackPath.GetActiveDurationSeconds( _pc ) * WindupScale;
 							_pc.LogMeleePhasePulse( "Heavy morph", $"let go {elapsed - _morphedElapsed:0.###}s after the side change (re-arm {_morphRearm:0.###}s) — strikes as a light" );
 						}
 						_windup = Math.Max( elapsed, _morphedElapsed + _morphSettle );
@@ -1269,7 +1523,11 @@ public partial class PlayerCombat
 					_windup = Math.Max( _heavyWindup, elapsed + 0.05f );
 			}
 
-			// Replay: stay cocked until the strike shows here; a swing whose clip is gone (feint, stagger, cut) ends.
+			// A chambered blow waits for its strike floor (HoldStrikeUntil), whatever the rules above scheduled.
+			if ( !float.IsNaN( _strikeFloorElapsed ) && !_heavyHolding && !_loggedAttackPhase )
+				_windup = Math.Max( _windup, _strikeFloorElapsed );
+
+			// Replay: stay cocked until the strike shows here; a swing whose clip is gone (feint, stun, cut) ends.
 			if ( _awaitStrikeShown )
 			{
 				if ( elapsed > 30f || (elapsed > 0.25f && !_pc.IsSwingAnimPlayingForArcOverlay()) )
@@ -1279,23 +1537,25 @@ public partial class PlayerCombat
 
 			// Heavy-ready glint for every other peer, at the heavy windup on the host's clock - and again after each morph,
 			// once it re-armed while still held.
-			if ( _isHeavy && !_heavyReadySent && elapsed >= HeavyArmedElapsed && (_heavyHolding || !HasMorphed) )
+			// (A counter is a heavy from the start, never held: no glint.)
+			if ( _isHeavy && !_heavyReadySent && !_counter && elapsed >= HeavyArmedElapsed
+			     && (_heavyHolding || !HasMorphed) )
 			{
 				_heavyReadySent = true;
 				_pc.ServerBroadcastHeavyReady();
 			}
 
-			// Recovery (the follow-through): the swing still owns the pawn (no guard, footwork + turn rate). When it runs out
-			// a chained click takes over (Last Oasis: every chained swing plays its follow-through first).
+			// Recovery (the follow-through): the swing still owns the pawn (no guard, footwork + turn rate). A chained click
+			// cuts it: the next swing winds up the moment the release ends, or the moment the click lands in the recovery
+			// (Mark 2026-11-27: "if were chaining attacks we dont do the previous attack's recovery phase").
 			if ( !float.IsNaN( _releaseEndedElapsed ) )
 			{
 				var recoveryEnd = _releaseEndedElapsed + _recoverySeconds;
-				if ( elapsed < recoveryEnd )
-					return true;
+				if ( !_visualOnly
+				     && _pc.HostTryTakeChain( _startedAtSandbox + _releaseEndedElapsed, _startedAtSandbox + Math.Min( elapsed, recoveryEnd ) ) )
+					return false;
 
-				if ( !_visualOnly )
-					_pc.HostTryTakeChain( _startedAtSandbox + _releaseEndedElapsed, _startedAtSandbox + recoveryEnd );
-				return false;
+				return elapsed < recoveryEnd;
 			}
 
 			var windEnd = _windup;
@@ -1319,6 +1579,7 @@ public partial class PlayerCombat
 			{
 				_loggedAttackPhase = true;
 				_releaseBodyYaw0 = _pc.SwingBodyYawUnwrapped();
+				_releasePosition0 = _pc.WorldPosition;
 				_releaseStartElapsed = elapsed;
 				if ( !_strikeCueSent )
 				{
@@ -1329,25 +1590,54 @@ public partial class PlayerCombat
 					$"duration={_active:0.###}s type={MeleeAttackTypes.Label( _attackType )} step={_comboStep} heavy={_isHeavy}" );
 			}
 
+			// Replay of a blocked swing: the ribbon runs to where the host stopped it, never past (PlayerCombat.SwingDeflect.cs).
+			if ( _deflectAt >= 0f && (elapsed >= activeEnd || (elapsed - windEnd) / Math.Max( 1e-4f, _active ) >= _deflectAt) )
+			{
+				_pc.AdvanceAttackPath( _attackType, Math.Max( _deflectAt, 1e-4f ), MeleeAttackStates.Active,
+					_pc.GetMeleeCombatBasisYaw( _attackType ), ref _debugDrawScratch, allowOverlay );
+				_debugDrawScratch.Reset();
+				return false;
+			}
+
 			if ( elapsed >= activeEnd )
 			{
 				// The last frame of the window usually lands short of 1: close the ribbon to the end of the arc.
 				_pc.FeedSwingVfxFromDamageArc( _attackType, 1f );
 				_debugDrawScratch.Reset();
+				if ( !_visualOnly )
+					_pc.FlushSwingPathWatch( _attackType );
 				_releaseEndedElapsed = activeEnd;
+				_pc.FreezeMeleeSwingPitchFollow();
 				TrySendCompletion();
 
-				_recoverySeconds = _pc.RecoveryFor( t, _isHeavy, _comboStep );
-				_pc.LogMeleePhaseEnter( "recovery", $"duration={_recoverySeconds:0.###}s step={_comboStep}" );
+				_recoverySeconds = RecoveryFor( t, _isHeavy, IsRiposte );
+				_pc.LogMeleePhaseEnter( "recovery", $"duration={_recoverySeconds:0.###}s step={_comboStep}{(IsRiposte ? " riposte" : "")}" );
+				// A chain already waiting takes over on this very tick (the recovery is skipped).
+				if ( !_visualOnly && _pc.HostTryTakeChain( _startedAtSandbox + _releaseEndedElapsed, _startedAtSandbox + elapsed ) )
+					return false;
 				return elapsed < _releaseEndedElapsed + _recoverySeconds;
 			}
 
 			var activeLen = Math.Max( 1e-4f, _active );
 			var activeElapsed = Math.Min( elapsed - windEnd, activeLen );
 			var activeT01 = Math.Clamp( activeElapsed / activeLen, 0f, 1f );
+			// The strike clip starts with the release: sweep its blade where the clip has it at this time, nothing while a
+			// side cut is still unwinding behind the head (SwordStrikeBlade). A staggered swing plays its clip slower by the
+			// same scale (PlayerAnimation.MeleeSwing.cs), so the blade is read on the clip's own clock.
+			// A player reads its own model's clip (PlayerStrikeBlade); a feral the engine human's.
+			if ( PlayerStrikeBlade.TryReleaseProgress( _pc, _attackType, activeElapsed / WindupScale, activeLen / WindupScale, out var ownT01, out var sweeping ) )
+			{
+				if ( !sweeping )
+					return true;
+				activeT01 = ownT01;
+			}
+			else if ( !SwordStrikeBlade.TryReleaseProgress( _attackType, activeElapsed / WindupScale, activeLen / WindupScale, out activeT01 ) )
+				return true;
 			const byte segState = MeleeAttackStates.Active;
 
 			_pc.SampleServerMeleeBladeWorld( _attackType, activeT01, out var tip, out var heel );
+			if ( GameHacks.SwingPathWatch && !_visualOnly )
+				_pc.RecordSwingPathSample( _attackType, activeElapsed, activeT01, tip, heel );
 			_pc.AdvanceAttackPath( _attackType, activeT01, segState, _pc.GetMeleeCombatBasisYaw( _attackType ),
 				ref _debugDrawScratch, allowOverlay );
 
@@ -1359,11 +1649,15 @@ public partial class PlayerCombat
 				return true;
 			}
 
+			// Dev tools > damage volumes: this frame's sweep (the host's while it still deals damage; a client's replay).
+			if ( DevToolsSettings.ShowDamageVolumes && (_visualOnly || !_stopHitValidation) )
+				_pc.DrawDamageSweepDebug( _attackType, _prevTip, tip, _prevHeel, heel, _visualOnly );
+
 			if ( !_visualOnly && !_stopHitValidation )
 			{
 				const byte hitState = MeleeAttackStates.Active;
-				var damage = _pc.GetMeleeDamage( _isHeavy, TurnScaleSoFar( elapsed ) );
-				var stagger = _isHeavy ? t.HeavyHitStaggerSeconds : t.HitStaggerSeconds;
+				var damage = _pc.GetMeleeDamage( _isHeavy, TurnScaleSoFar( elapsed ), _chargeScale );
+				var stun = _isHeavy ? t.HeavyHitStunSeconds : t.HitStunSeconds;
 				var hitRadius = Math.Max( 2f, _pc.MeleeHitVolumeThickness );
 				var basis = _pc.GetMeleeCombatBasisRotation( _attackType );
 				var rayOrigin = MeleeAttackPath.GetSwingPivotWorld( attacker, _pc, _attackType, basis );
@@ -1384,7 +1678,7 @@ public partial class PlayerCombat
 					_maxTargets,
 					_allowMultiple,
 					damage,
-					stagger,
+					stun,
 					hitState,
 					_attackType,
 					_instanceId,
@@ -1406,7 +1700,7 @@ public partial class PlayerCombat
 						_maxTargets,
 						_allowMultiple,
 						damage,
-						stagger,
+						stun,
 						hitState,
 						_attackType,
 						_intent.SwingDir,
@@ -1421,6 +1715,9 @@ public partial class PlayerCombat
 				// (PlayerCombat.CombatRecovery). A landed hit keeps sweeping (no more hit checks) to the end of the release.
 				if ( _stopHitValidation && (_wasBlocked || _wasChambered) )
 				{
+					// Every peer stops the ribbon and the blade here and plays the rebound (PlayerCombat.SwingDeflect.cs).
+					_pc.HostBroadcastSwingDeflected( _attackType, activeT01, _pc.LastMeleeHitResult.TargetId,
+						_pc.LastMeleeHitResult.HitPosition );
 					_debugDrawScratch.Reset();
 					TrySendCompletion();
 					return false;
@@ -1434,6 +1731,7 @@ public partial class PlayerCombat
 
 		void OnHit( MeleeHitResult hit )
 		{
+			hit = hit with { WasRiposte = IsRiposte };
 			_anyHit = true;
 			_totalDamageDealt += hit.DamageApplied;
 			_pc.LastMeleeHitResult = hit;
@@ -1446,13 +1744,18 @@ public partial class PlayerCombat
 
 			// Practice readout for the swing's owner (settings: show damage information).
 			if ( !_visualOnly )
-				_pc.HostReportDamageInfo( hit.DamageApplied, _pc.LastTurnDamageScale, _isHeavy, hit.WasBlocked, hit.WasChambered );
+				_pc.HostReportDamageInfo( hit.DamageApplied, _pc.LastTurnDamageScale, _isHeavy, hit.WasBlocked, hit.WasChambered,
+						_isHeavy ? 1f : _chargeScale );
 
 			// A blade landing (blocks / chambers sound from ServerApplyBlockOutcome): a fleshy thud on another player, the
 			// duller one on anything else (Mark 2026-11-16).
 			if ( !_visualOnly && !hit.WasBlocked && !hit.WasChambered )
 				_pc.ServerBroadcastCombatCue( IsPlayerTarget( hit.TargetId ) ? CombatAudioCue.HitPlayer : CombatAudioCue.HitOther,
 					hit.HitPosition );
+
+			// A riposte that lands shows green sparks where it struck (a blocked one goes green in ServerApplyBlockOutcome).
+			if ( !_visualOnly && hit.WasRiposte && !hit.WasBlocked && !hit.WasChambered )
+				_pc.ServerBroadcastRiposteHitSparks( hit.HitPosition );
 		}
 
 		/// <summary>A player pawn (scavs and animals have their own vitals, not <see cref="PlayerVitals"/>).</summary>

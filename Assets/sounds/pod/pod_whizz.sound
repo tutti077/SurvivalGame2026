@@ -1,0 +1,21 @@
+{
+  "UI": false,
+  "Volume": "1.00,1.00,0",
+  "Pitch": "0.97,1.03,0",
+  "Decibels": 100,
+  "SelectionMode": "Random",
+  "Sounds": [
+    "sounds/pod/whizz_01.vsnd",
+    "sounds/pod/whizz_02.vsnd",
+    "sounds/pod/whizz_03.vsnd"
+  ],
+  "Occlusion": false,
+  "Reflections": true,
+  "AirAbsorption": true,
+  "Transmission": true,
+  "OcclusionRadius": 64,
+  "DistanceAttenuation": true,
+  "ResourceVersion": 0,
+  "__version": 0,
+  "__references": []
+}

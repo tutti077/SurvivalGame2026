@@ -29,7 +29,7 @@ public sealed class AnimalSpawnButton : Component
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
-		if ( string.IsNullOrWhiteSpace( InputAction ) || !Input.Pressed( InputAction ) )
+		if ( string.IsNullOrWhiteSpace( InputAction ) || !GameInput.Pressed( InputAction ) )
 			return;
 
 		SpawnAnimal();

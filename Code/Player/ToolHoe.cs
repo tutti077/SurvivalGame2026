@@ -105,9 +105,6 @@ public sealed class ToolHoe : Component
 		if ( !IsLocalDriver() )
 			return;
 
-		// Dev: console `swing` holds the attack action for a few frames (GameHacks) - the tool may update before PlayerCombat does
-		GameHacks.ApplySimulatedInput( TillAction );
-
 		if ( _menu is not null && _menu.IsMenuOpen )
 		{
 			HidePreview();
@@ -118,7 +115,7 @@ public sealed class ToolHoe : Component
 		}
 
 		// Tap Attack2: open the picker; tap again: close it (the build hammer's tap, without its demolish hold)
-		if ( !string.IsNullOrWhiteSpace( OpenMenuAction ) && Input.Pressed( OpenMenuAction ) )
+		if ( !string.IsNullOrWhiteSpace( OpenMenuAction ) && GameInput.Pressed( OpenMenuAction ) )
 			SetMenuOpen( !IsMenuOpen );
 
 		if ( IsMenuOpen )
@@ -133,7 +130,7 @@ public sealed class ToolHoe : Component
 		if ( Mode == HoeMode.Till && !(_terraform?.Target is { IsReady: true } && TryTraceGround( out _ )) )
 		{
 			UpdateTillPreview();
-			if ( !Input.Pressed( TillAction ) )
+			if ( !GameInput.Pressed( TillAction ) )
 				return;
 			if ( FocusedPlant is not null && FocusedPlant.IsValid() )
 				RequestUproot();
@@ -259,7 +256,7 @@ public sealed class ToolHoe : Component
 		if ( target is null || !target.IsReady )
 			return;
 
-		if ( !string.IsNullOrWhiteSpace( GradeModeAction ) && Input.Pressed( GradeModeAction ) )
+		if ( !string.IsNullOrWhiteSpace( GradeModeAction ) && GameInput.Pressed( GradeModeAction ) )
 		{
 			if ( Mode == HoeMode.Grade )
 				ToggleGradeSlope();
@@ -269,12 +266,12 @@ public sealed class ToolHoe : Component
 
 		if ( !TryTraceGround( out var tr ) )
 		{
-			if ( LogTilling && Input.Down( TillAction ) )
+			if ( LogTilling && GameInput.Down( TillAction ) )
 				Log.Info( $"[ToolHoe] {Mode}: no world ground under the aim within reach (a tilled tile, prop or piece does not take a ground stroke)" );
 			return;
 		}
-		if ( LogTilling && Input.Down( TillAction ) )
-			Log.Info( $"[ToolHoe] {Mode}: aim on {tr.GameObject?.Name} at {tr.Distance:0} u, pressed {Input.Pressed( TillAction )}" );
+		if ( LogTilling && GameInput.Down( TillAction ) )
+			Log.Info( $"[ToolHoe] {Mode}: aim on {tr.GameObject?.Name} at {tr.Distance:0} u, pressed {GameInput.Pressed( TillAction )}" );
 
 		switch ( Mode )
 		{
@@ -290,8 +287,8 @@ public sealed class ToolHoe : Component
 				};
 				var affordable = _terraform.CanAffordStroke( paint, out _ );
 				DrawPatch( tr.HitPosition, affordable ? color : VoxelBrushRings.BlockedColor );
-				var pressed = Input.Pressed( TillAction );
-				var held = Input.Down( TillAction ) && Time.NowDouble >= _nextPaintAt;
+				var pressed = GameInput.Pressed( TillAction );
+				var held = GameInput.Down( TillAction ) && Time.NowDouble >= _nextPaintAt;
 				if ( (!pressed && !held) || !affordable )
 					return;
 				_nextPaintAt = Time.NowDouble + Math.Max( 0.05f, PaintSeconds );
@@ -303,7 +300,7 @@ public sealed class ToolHoe : Component
 				// One layer per press - the dirt it costs should be a deliberate spend, not a held stream
 				var affordable = _terraform.CanAffordStroke( VoxelBrushMode.Raise, out _ );
 				DrawPatch( tr.HitPosition, affordable ? RaiseRingColor : VoxelBrushRings.BlockedColor );
-				if ( !Input.Pressed( TillAction ) || !affordable )
+				if ( !GameInput.Pressed( TillAction ) || !affordable )
 					return;
 				RequestGround( tr.HitPosition, PaintRadiusMeters, VoxelBrushMode.Raise, SquarePatch, RaiseLayerMeters );
 				return;
@@ -313,7 +310,7 @@ public sealed class ToolHoe : Component
 				// One patch per press, like Raise: every stroke costs a stone
 				var affordable = _terraform.CanAffordStroke( VoxelBrushMode.PaintCobble, out _ );
 				DrawPatch( tr.HitPosition, affordable ? CobbleRingColor : VoxelBrushRings.BlockedColor );
-				if ( !Input.Pressed( TillAction ) || !affordable )
+				if ( !GameInput.Pressed( TillAction ) || !affordable )
 					return;
 				RequestGround( tr.HitPosition, PaintRadiusMeters, VoxelBrushMode.PaintCobble, SquarePatch );
 				return;
@@ -322,7 +319,7 @@ public sealed class ToolHoe : Component
 			{
 				var affordable = _terraform.CanAffordStroke( VoxelBrushMode.Flatten, out _ );
 				var planned = VoxelBrushRings.DrawRakeRing( Pawn.Scene, target, tr.HitPosition, GradeRadiusMeters, GradeSlope ) && affordable;
-				if ( !Input.Pressed( TillAction ) || !planned )
+				if ( !GameInput.Pressed( TillAction ) || !planned )
 					return;
 				RequestGround( tr.HitPosition, GradeRadiusMeters, GradeSlope ? VoxelBrushMode.Slope : VoxelBrushMode.Flatten );
 				return;

@@ -8,6 +8,25 @@ public sealed class BuildPieceCost
 	public int Amount { get; set; }
 }
 
+/// <summary>
+/// One craftable part of a vehicle blueprint (<c>"vehicleParts"</c> on a vehicle piece). The hammer only lays
+/// the blueprint down; each part is then paid for and built on its own by looking at it and pressing E
+/// (<c>Vehicle.Construction.cs</c>).
+/// </summary>
+public sealed class VehiclePartData
+{
+	public string Id { get; set; } = string.Empty;
+	public string DisplayName { get; set; } = string.Empty;
+	/// <summary>Name of the prefab child that holds this part's renderers and colliders. Empty = the whole prefab.</summary>
+	public string Object { get; set; } = string.Empty;
+	/// <summary>
+	/// The construction supports: must be built before any other part, taken away when the last part is
+	/// built, and its materials are put on the ground beside the finished vehicle.
+	/// </summary>
+	public bool Scaffold { get; set; }
+	public List<BuildPieceCost> Costs { get; set; } = new();
+}
+
 public sealed class BuildPieceData
 {
 	public string Id { get; set; } = string.Empty;
@@ -29,8 +48,14 @@ public sealed class BuildPieceData
 	/// </summary>
 	public bool Vehicle { get; set; }
 	/// <summary>
+	/// The parts a vehicle blueprint is built from, in menu order (<c>"vehicleParts"</c>). A vehicle with
+	/// none is one part: the whole prefab, paid for with <see cref="Costs"/>.
+	/// </summary>
+	public List<VehiclePartData> VehicleParts { get; set; } = new();
+	/// <summary>
 	/// Build menu tab (<c>"tab"</c>): <c>building</c> (walls, floors, roofs, stairs, beams, doors), <c>crafting</c>
-	/// (stations, machines, vehicles, the beehive) or <c>furniture</c> (chest, bed, campfire, traps, circuit parts).
+	/// (stations, machines, the beehive), <c>furniture</c> (chest, bed, campfire, traps, circuit parts) or
+	/// <c>vehicles</c> (every vehicle: the hammer lays down its blueprint, the parts are built on it).
 	/// The menu's All tab shows every tab; the repair tool shows on all of them.
 	/// </summary>
 	public string Tab { get; set; } = BuildMenuTabs.Building;
@@ -56,6 +81,7 @@ public static class BuildMenuTabs
 	public const string Crafting = "crafting";
 	public const string Building = "building";
 	public const string Furniture = "furniture";
+	public const string Vehicles = "vehicles";
 
 	public static readonly (string Id, string Title)[] Order =
 	[
@@ -63,6 +89,7 @@ public static class BuildMenuTabs
 		(Crafting, "Crafting"),
 		(Building, "Building"),
 		(Furniture, "Furniture"),
+		(Vehicles, "Vehicles"),
 	];
 
 	/// <summary>Does <paramref name="piece"/> belong on <paramref name="tab"/>? The repair tool is on every tab.</summary>

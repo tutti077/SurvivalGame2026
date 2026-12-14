@@ -113,14 +113,24 @@ public static class SeaWaves
 	const float Lean = 0.9f;
 	/// <summary>Width of the chop's spectrum in log-wavelength.</summary>
 	const float ChopSpectrumWidth = 0.7f;
-	/// <summary>Width of the spectrum in log-wavelength: wide enough that the 100–190 m swells carry real height offshore.</summary>
-	const float SpectrumWidth = 0.9f;
+	/// <summary>
+	/// Width of the spectrum in log-wavelength. 0.6 (2026-12-02, was 0.9) keeps the height in a few swells round the peak,
+	/// so the deep sea runs in trains of steep faces (ramps for a speedboat) instead of a wide, gentle mix.
+	/// </summary>
+	const float SpectrumWidth = 0.6f;
+	/// <summary>
+	/// The spectrum's peak wavelength (m) at energy 0 (calm), 0.25 (the default sea) and 1 (storm). 2026-12-02 (Mark: "waves
+	/// … like little ramps/jumps in the swells … when speedboating across the deeper waters"): 28 / 45 / 90, was 35 / 70 /
+	/// 160 — the same height on shorter swells, so the faces stand steeper (deep sea, default weather: 95th-percentile face
+	/// 14° over a boat's 6 m, was 9.5°; storm 25°, was 18°).
+	/// </summary>
+	const float PeakCalmMeters = 28f, PeakDefaultMeters = 45f, PeakStormMeters = 90f;
 
 	static SwellState _spectrumCache;
 
 	/// <summary>
-	/// The swell for this weather. Energy 0 = calm (0.3× the setting, peak ~35 m), 0.25 = the default sea (1×, peak
-	/// ~70 m), 1 = storm (2.8×, peak ~160 m). The chop's shares peak at ~2.6 m in a calm, ~4 m in the default sea and ~9 m
+	/// The swell for this weather. Energy 0 = calm (0.3× the setting, peak ~28 m), 0.25 = the default sea (1×, peak
+	/// ~45 m), 1 = storm (2.8×, peak ~90 m). The chop's shares peak at ~2.6 m in a calm, ~4 m in the default sea and ~9 m
 	/// in a storm (a breeze raises short steep wavelets; it takes a blow to build long chop). Cached: the same inputs
 	/// return the same instance (no per-frame allocation).
 	/// </summary>
@@ -132,7 +142,7 @@ public static class SeaWaves
 			&& MathF.Abs( cached.ChopSetting - tuning.ChopAmplitudeMeters ) < 1e-4f )
 			return cached;
 		var height = b < 0.25f ? Lerp( 0.3f, 1f, b / 0.25f ) : 1f + ((b - 0.25f) / 0.75f * 1.8f);
-		var peak = b < 0.25f ? Lerp( 35f, 70f, b / 0.25f ) : Lerp( 70f, 160f, (b - 0.25f) / 0.75f );
+		var peak = b < 0.25f ? Lerp( PeakCalmMeters, PeakDefaultMeters, b / 0.25f ) : Lerp( PeakDefaultMeters, PeakStormMeters, (b - 0.25f) / 0.75f );
 		var weights = new float[SwellCount];
 		var sum = 0f;
 		for ( var i = 0; i < SwellCount; i++ )

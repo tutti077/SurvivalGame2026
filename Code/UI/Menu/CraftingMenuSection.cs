@@ -341,15 +341,15 @@ public sealed class CraftingMenuSection : IPlayerMenuSection
 
 			if ( workbenchOpen )
 			{
-				// Workbench view lists the bench's recipe set (unlocked only).
-				if ( !recipe.IsUnlockedByDefault || !recipe.AppearsAtStation( Workbench.StationId ) )
+				// Workbench view lists the bench's recipe set (known only — RecipeKnowledge).
+				if ( !RecipeKnowledge.IsListed( recipe.Id ) || !recipe.AppearsAtStation( Workbench.StationId ) )
 					continue;
 			}
 			else if ( !allCrafting )
 			{
 				// Personal menu: hand-craftable recipes (stations lists "inventory"), plus
 				// station-gated recipes while that station is nearby (campfire food).
-				if ( !recipe.IsUnlockedByDefault )
+				if ( !RecipeKnowledge.IsListed( recipe.Id ) )
 					continue;
 
 				var handCraftable = recipe.AppearsAtStation( PlayerCrafting.InventoryStationId );
@@ -357,7 +357,9 @@ public sealed class CraftingMenuSection : IPlayerMenuSection
 				if ( !handCraftable && !atStation )
 					continue;
 			}
-			// allCrafting hack: personal menu lists every recipe regardless of unlock / station.
+			// allCrafting hack: personal menu lists every recipe regardless of station (still only known ones).
+			else if ( !RecipeKnowledge.IsListed( recipe.Id ) )
+				continue;
 
 			AddListRow( rowParent, recipe.Id, CraftingRecipeCatalog.ResolveIconPath( recipe ), recipe.DisplayName, null );
 		}
@@ -531,6 +533,7 @@ public sealed class CraftingMenuSection : IPlayerMenuSection
 		CraftingRecipeCatalog.ContentVersion
 		^ (ResourceDefinitionCatalog.ContentVersion << 16)
 		^ (GameHacks.Version << 24)
+		^ (RecipeKnowledge.ListVersion << 8)
 		^ (nearStations << 29);
 
 	public void ApplyRecipeListWheel( Vector2 wheel )

@@ -258,10 +258,19 @@ public sealed partial class TerrainWorldManager
 		if ( !VoxelReady || UndergroundSeedOrNull is not { } seed )
 			return UndergroundPoint.Surface;
 		var m = TerrainWorldUnits.EngineToMeters( pointEngine );
+		// The topsoil is sand under Amber Dunes (Underground.InBiome): the biome from the column's seed style or the chunk's splat
+		var weights = new Color( 1f, 0f, 0f, 0f );
 		if ( _voxelColumns.TryGetValue( VoxelCoordAt( m.x, m.y ), out var column ) )
-			return column.Set.Field.UndergroundAt( m );
+		{
+			column.Set.Style?.Invoke( m.x, m.y, out weights, out _ );
+			return Underground.InBiome( column.Set.Field.UndergroundAt( m ), weights );
+		}
 		// Undug heightfield: depth under the meshed ground
-		return TryHeightfieldZMeters( m.x, m.y, out var groundZ ) ? Underground.Sample( seed, m.x, m.y, m.z, groundZ - m.z ) : UndergroundPoint.Surface;
+		if ( !TryHeightfieldZMeters( m.x, m.y, out var groundZ ) )
+			return UndergroundPoint.Surface;
+		if ( _loaded.TryGetValue( VoxelCoordAt( m.x, m.y ), out var entry ) )
+			TryChunkSplat( entry, m.x, m.y, out weights, out _ );
+		return Underground.InBiome( Underground.Sample( seed, m.x, m.y, m.z, groundZ - m.z ), weights );
 	}
 
 	/// <summary>Usage: <c>underground_info</c> — the layers, the column under the camera (depth, rooms carved) and the rooms found in this world; <c>underground_info reload</c> re-reads data/underground.json first.</summary>
@@ -270,7 +279,7 @@ public sealed partial class TerrainWorldManager
 	{
 		if ( string.Equals( arg, "reload", StringComparison.OrdinalIgnoreCase ) )
 			Underground.Reload();
-		Log.Info( $"[Underground] layers of {Underground.LayerThicknessMeters:0} m, bedrock from {Underground.BedrockDepthMeters:0} m down" );
+		Log.Info( $"[Underground] layers of {Underground.LayerThicknessMeters:0} m, bedrock from {Underground.BedrockDepthMeters:0} m down; topsoil {Underground.Topsoil.DepthMeters:0.#} m of dirt (sand under the dunes: {Underground.Topsoil.DunesResourceId})" );
 		for ( var i = 0; i < Underground.Layers.Count; i++ )
 		{
 			var l = Underground.Layers[i];

@@ -24,4 +24,6 @@ public enum EquippedItemActions
 	Mine = 1 << 9,
 	/// <summary>Bola: hold the block button to wind up, release to throw (<c>PlayerCombat.Bola.cs</c>). No melee or ranged paths.</summary>
 	Bola = 1 << 10,
+	/// <summary>Cultivator: sow seeds picked from its menu straight from the bag (<see cref="ToolCultivator"/>). No melee or ranged paths.</summary>
+	Sow = 1 << 11,
 }

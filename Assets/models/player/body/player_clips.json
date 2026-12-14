@@ -1,0 +1,1093 @@
+{
+	"clips": [
+		{
+			"name": "acrobatic_shot_air",
+			"loop": true,
+			"fade": 0.08,
+			"group": "body",
+			"speed": 0.0,
+			"index": 1
+		},
+		{
+			"name": "acrobatic_shot_land",
+			"loop": false,
+			"fade": 0.05,
+			"group": "body",
+			"speed": 0.0,
+			"index": 2
+		},
+		{
+			"name": "bow_aim",
+			"loop": true,
+			"fade": 0.1,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 6,
+			"pose": 1
+		},
+		{
+			"name": "bow_draw",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 6,
+			"pose": 2
+		},
+		{
+			"name": "bow_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 6,
+			"pose": 0
+		},
+		{
+			"name": "bow_shoot",
+			"loop": false,
+			"fade": 0.03,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 6,
+			"attack": 1
+		},
+		{
+			"name": "climb",
+			"loop": true,
+			"fade": 0.15,
+			"group": "body",
+			"speed": 0.0,
+			"index": 3
+		},
+		{
+			"name": "crouch_idle",
+			"loop": true,
+			"fade": 0.25,
+			"group": "loco",
+			"speed": 0.0
+		},
+		{
+			"name": "crouch_walk_b",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.2
+		},
+		{
+			"name": "crouch_walk_f",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.6
+		},
+		{
+			"name": "crouch_walk_l",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.4
+		},
+		{
+			"name": "crouch_walk_r",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.4
+		},
+		{
+			"name": "dagger_block_l",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 6
+		},
+		{
+			"name": "dagger_block_r",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 7
+		},
+		{
+			"name": "dagger_block_up",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 8
+		},
+		{
+			"name": "dagger_combat_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 1
+		},
+		{
+			"name": "dagger_heavy_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 4
+		},
+		{
+			"name": "dagger_heavy_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 5
+		},
+		{
+			"name": "dagger_heavy_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 6
+		},
+		{
+			"name": "dagger_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 0
+		},
+		{
+			"name": "dagger_light_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 1
+		},
+		{
+			"name": "dagger_light_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 2
+		},
+		{
+			"name": "dagger_light_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 3
+		},
+		{
+			"name": "dagger_stab",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"attack": 7
+		},
+		{
+			"name": "dagger_stunned",
+			"loop": true,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 2
+		},
+		{
+			"name": "dagger_swap_mid",
+			"loop": true,
+			"fade": 0.125,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 10
+		},
+		{
+			"name": "dagger_wind_l",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 3
+		},
+		{
+			"name": "dagger_wind_r",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 4
+		},
+		{
+			"name": "dagger_wind_stab",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 9
+		},
+		{
+			"name": "dagger_wind_up",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 2,
+			"pose": 5
+		},
+		{
+			"name": "double_jump",
+			"loop": false,
+			"fade": 0.06,
+			"group": "body",
+			"speed": 0.0,
+			"index": 4
+		},
+		{
+			"name": "fall",
+			"loop": true,
+			"fade": 0.2,
+			"group": "body",
+			"speed": 0.0,
+			"index": 5
+		},
+		{
+			"name": "fist_block_l",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 6
+		},
+		{
+			"name": "fist_block_r",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 7
+		},
+		{
+			"name": "fist_block_up",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 8
+		},
+		{
+			"name": "fist_combat_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 1
+		},
+		{
+			"name": "fist_heavy_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"attack": 4
+		},
+		{
+			"name": "fist_heavy_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"attack": 5
+		},
+		{
+			"name": "fist_heavy_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"attack": 6
+		},
+		{
+			"name": "fist_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 0
+		},
+		{
+			"name": "fist_light_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"attack": 1
+		},
+		{
+			"name": "fist_light_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"attack": 2
+		},
+		{
+			"name": "fist_light_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"attack": 3
+		},
+		{
+			"name": "fist_stunned",
+			"loop": true,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 2
+		},
+		{
+			"name": "fist_swap_mid",
+			"loop": true,
+			"fade": 0.125,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 10
+		},
+		{
+			"name": "fist_wind_l",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 3
+		},
+		{
+			"name": "fist_wind_r",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 4
+		},
+		{
+			"name": "fist_wind_up",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 5,
+			"pose": 5
+		},
+		{
+			"name": "flail",
+			"loop": true,
+			"fade": 0.1,
+			"group": "body",
+			"speed": 0.0,
+			"index": 6
+		},
+		{
+			"name": "grapple_dangle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "body",
+			"speed": 0.0,
+			"index": 7
+		},
+		{
+			"name": "grapple_dangle_b",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "grapple_dangle_f",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "grapple_dangle_l",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "grapple_dangle_r",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "grapple_shoot",
+			"loop": false,
+			"fade": 0.05,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 1
+		},
+		{
+			"name": "hold_item",
+			"loop": true,
+			"fade": 0.2,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 2
+		},
+		{
+			"name": "idle",
+			"loop": true,
+			"fade": 0.25,
+			"group": "loco",
+			"speed": 0.0
+		},
+		{
+			"name": "jump",
+			"loop": false,
+			"fade": 0.06,
+			"group": "body",
+			"speed": 0.0,
+			"index": 8
+		},
+		{
+			"name": "land",
+			"loop": false,
+			"fade": 0.05,
+			"group": "body",
+			"speed": 0.0,
+			"index": 9
+		},
+		{
+			"name": "mantle",
+			"loop": false,
+			"fade": 0.08,
+			"group": "body",
+			"speed": 0.0,
+			"index": 10
+		},
+		{
+			"name": "onehand_block_l",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 6
+		},
+		{
+			"name": "onehand_block_r",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 7
+		},
+		{
+			"name": "onehand_block_up",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 8
+		},
+		{
+			"name": "onehand_combat_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 1
+		},
+		{
+			"name": "onehand_heavy_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"attack": 4
+		},
+		{
+			"name": "onehand_heavy_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"attack": 5
+		},
+		{
+			"name": "onehand_heavy_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"attack": 6
+		},
+		{
+			"name": "onehand_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 0
+		},
+		{
+			"name": "onehand_light_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"attack": 1
+		},
+		{
+			"name": "onehand_light_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"attack": 2
+		},
+		{
+			"name": "onehand_light_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"attack": 3
+		},
+		{
+			"name": "onehand_stunned",
+			"loop": true,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 2
+		},
+		{
+			"name": "onehand_swap_mid",
+			"loop": true,
+			"fade": 0.125,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 10
+		},
+		{
+			"name": "onehand_wind_l",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 3
+		},
+		{
+			"name": "onehand_wind_r",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 4
+		},
+		{
+			"name": "onehand_wind_up",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 1,
+			"pose": 5
+		},
+		{
+			"name": "run_b",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 4.5
+		},
+		{
+			"name": "run_f",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 4.5
+		},
+		{
+			"name": "run_l",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 4.5
+		},
+		{
+			"name": "run_r",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 4.5
+		},
+		{
+			"name": "sit",
+			"loop": true,
+			"fade": 0.25,
+			"group": "body",
+			"speed": 0.0,
+			"index": 11
+		},
+		{
+			"name": "spear_block_l",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 6
+		},
+		{
+			"name": "spear_block_r",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 7
+		},
+		{
+			"name": "spear_block_up",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 8
+		},
+		{
+			"name": "spear_combat_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 1
+		},
+		{
+			"name": "spear_heavy_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 4
+		},
+		{
+			"name": "spear_heavy_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 5
+		},
+		{
+			"name": "spear_heavy_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 6
+		},
+		{
+			"name": "spear_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 0
+		},
+		{
+			"name": "spear_light_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 1
+		},
+		{
+			"name": "spear_light_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 2
+		},
+		{
+			"name": "spear_light_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 3
+		},
+		{
+			"name": "spear_stab",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"attack": 7
+		},
+		{
+			"name": "spear_stunned",
+			"loop": true,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 2
+		},
+		{
+			"name": "spear_swap_mid",
+			"loop": true,
+			"fade": 0.125,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 10
+		},
+		{
+			"name": "spear_wind_l",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 3
+		},
+		{
+			"name": "spear_wind_r",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 4
+		},
+		{
+			"name": "spear_wind_stab",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 9
+		},
+		{
+			"name": "spear_wind_up",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 3,
+			"pose": 5
+		},
+		{
+			"name": "sprint_f",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 5.85
+		},
+		{
+			"name": "stagger",
+			"loop": false,
+			"fade": 0.06,
+			"group": "body",
+			"speed": 0.0,
+			"index": 12
+		},
+		{
+			"name": "swim_f",
+			"loop": true,
+			"fade": 0.3,
+			"group": "body",
+			"speed": 0.0,
+			"index": 13
+		},
+		{
+			"name": "swim_idle",
+			"loop": true,
+			"fade": 0.3,
+			"group": "body",
+			"speed": 0.0,
+			"index": 14
+		},
+		{
+			"name": "twohand_block_l",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 6
+		},
+		{
+			"name": "twohand_block_r",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 7
+		},
+		{
+			"name": "twohand_block_up",
+			"loop": true,
+			"fade": 0.15,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 8
+		},
+		{
+			"name": "twohand_combat_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 1
+		},
+		{
+			"name": "twohand_heavy_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"attack": 4
+		},
+		{
+			"name": "twohand_heavy_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"attack": 5
+		},
+		{
+			"name": "twohand_heavy_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"attack": 6
+		},
+		{
+			"name": "twohand_idle",
+			"loop": true,
+			"fade": 0.2,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 0
+		},
+		{
+			"name": "twohand_light_l",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"attack": 1
+		},
+		{
+			"name": "twohand_light_r",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"attack": 2
+		},
+		{
+			"name": "twohand_light_up",
+			"loop": false,
+			"fade": 0.05,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"attack": 3
+		},
+		{
+			"name": "twohand_stunned",
+			"loop": true,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 2
+		},
+		{
+			"name": "twohand_swap_mid",
+			"loop": true,
+			"fade": 0.125,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 10
+		},
+		{
+			"name": "twohand_wind_l",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 3
+		},
+		{
+			"name": "twohand_wind_r",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 4
+		},
+		{
+			"name": "twohand_wind_up",
+			"loop": false,
+			"fade": 0.12,
+			"group": "weapon",
+			"speed": 0.0,
+			"weapon": 4,
+			"pose": 5
+		},
+		{
+			"name": "walk_b",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.2
+		},
+		{
+			"name": "walk_f",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.6
+		},
+		{
+			"name": "walk_l",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.0
+		},
+		{
+			"name": "walk_r",
+			"loop": true,
+			"fade": 0.2,
+			"group": "loco",
+			"speed": 1.0
+		},
+		{
+			"name": "wingsuit",
+			"loop": true,
+			"fade": 0.25,
+			"group": "body",
+			"speed": 0.0,
+			"index": 15
+		},
+		{
+			"name": "wingsuit_b",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "wingsuit_f",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "wingsuit_l",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		},
+		{
+			"name": "wingsuit_r",
+			"loop": true,
+			"fade": 0.25,
+			"group": "lean",
+			"speed": 0.0
+		}
+	]
+}

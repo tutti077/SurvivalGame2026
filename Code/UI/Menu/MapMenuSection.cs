@@ -710,7 +710,7 @@ public sealed class MapMenuSection : IPlayerMenuSection
 
 		TickPan( screenPos, held );
 
-		var drawHeld = Input.Down( "Attack2" );
+		var drawHeld = GameInput.KeyDown( GameInput.RightMouse );
 		if ( !drawHeld )
 		{
 			if ( _dragging )

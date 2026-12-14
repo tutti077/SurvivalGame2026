@@ -69,9 +69,89 @@ public static class FarmingAuthority
 		return true;
 	}
 
-	/// <summary>Host/offline: plant one <paramref name="seedId"/> from the pawn's hotbar / bag at <paramref name="point"/>.</summary>
+	/// <summary>Host/offline: plant one <paramref name="seedId"/> from the pawn's hotbar / bag at <paramref name="point"/> (a seed in the hand).</summary>
 	public static bool TrySow( GameObject pawn, string seedId, Vector3 point, float reachMeters, out string reason )
 	{
+		if ( !TryResolveSower( pawn, ref seedId, out var inventory, out reason ) )
+			return false;
+
+		if ( !WithinReach( pawn, point, reachMeters ) )
+		{
+			reason = "out of reach";
+			return false;
+		}
+
+		return TryPlantOne( inventory, seedId, point, 0f, out reason );
+	}
+
+	/// <summary>
+	/// Host/offline: one cultivator click (<see cref="ToolCultivator"/>). The pattern comes from the cultivator in the main hand
+	/// (<c>sowCount</c> / <c>sowSpacingMeters</c> on its equipment profile), never from the client: <paramref name="center"/> and
+	/// <paramref name="yawDegrees"/> are all the client says. Each seed of the pattern is checked on its own (reach, tilled soil,
+	/// spacing, one seed in the bag) and planted where it passes; one durability tick when at least one went in.
+	/// </summary>
+	public static bool TryCultivate( GameObject pawn, string seedId, Vector3 center, float yawDegrees, float reachMeters, out int planted, out string reason )
+	{
+		planted = 0;
+		if ( !TryResolveSower( pawn, ref seedId, out var inventory, out reason ) )
+			return false;
+
+		var equipment = pawn.Components.Get<PlayerEquipment>();
+		var cultivatorId = equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? string.Empty;
+		if ( equipment is null || !equipment.MainHandHasAction( EquippedItemActions.Sow ) || !EquipmentCatalog.TryGet( cultivatorId, out var profile ) )
+		{
+			reason = "no cultivator equipped";
+			return false;
+		}
+
+		if ( ToolDurability.IsActiveToolBroken( pawn ) )
+		{
+			reason = "cultivator broken";
+			return false;
+		}
+
+		var scene = pawn.Scene.IsValid() ? pawn.Scene : Sandbox.Game.ActiveScene;
+		FarmingRules.SowPattern( center, yawDegrees, profile.SowCount, profile.SowSpacingMeters, PatternScratch );
+		reason = "nothing sown";
+		for ( var i = 0; i < PatternScratch.Count; i++ )
+		{
+			if ( !FarmingRules.TryResolveSowSurface( scene, pawn, PatternScratch[i], out var surface ) )
+			{
+				reason = "not tilled soil";
+				continue;
+			}
+
+			if ( !WithinReach( pawn, surface, reachMeters ) )
+			{
+				reason = "out of reach";
+				continue;
+			}
+
+			if ( TryPlantOne( inventory, seedId, surface, yawDegrees, out var why ) )
+				planted++;
+			else
+			{
+				reason = why;
+				if ( why == NoSeedReason )
+					break;
+			}
+		}
+
+		if ( planted <= 0 )
+			return false;
+
+		// Real effect only: a click that planted nothing costs no wear.
+		ToolDurability.HostAddWearToActiveTool( pawn );
+		reason = string.Empty;
+		return true;
+	}
+
+	static readonly System.Collections.Generic.List<Vector3> PatternScratch = new();
+	const string NoSeedReason = "no seed in inventory";
+
+	static bool TryResolveSower( GameObject pawn, ref string seedId, out PlayerInventory inventory, out string reason )
+	{
+		inventory = null;
 		reason = string.Empty;
 		if ( pawn is null || !pawn.IsValid() )
 		{
@@ -86,19 +166,19 @@ public static class FarmingAuthority
 			return false;
 		}
 
-		var inventory = pawn.Components.Get<PlayerInventory>();
+		inventory = pawn.Components.Get<PlayerInventory>();
 		if ( inventory is null || !inventory.HasHostAuthority )
 		{
 			reason = "no inventory";
 			return false;
 		}
 
-		if ( !WithinReach( pawn, point, reachMeters ) )
-		{
-			reason = "out of reach";
-			return false;
-		}
+		return true;
+	}
 
+	/// <summary>Sow rule, one seed out of hotbar / bag, spawn the plant turned to <paramref name="yawDegrees"/>.</summary>
+	static bool TryPlantOne( PlayerInventory inventory, string seedId, Vector3 point, float yawDegrees, out string reason )
+	{
 		if ( !FarmingRules.CanSowAt( point, out var tile, out reason ) )
 			return false;
 
@@ -113,12 +193,12 @@ public static class FarmingAuthority
 		var cost = new[] { new CraftingIngredient { ResourceId = seedId, Amount = 1 } };
 		if ( !inventory.HostTryConsumeResources( cost ) )
 		{
-			reason = "no seed in inventory";
+			reason = NoSeedReason;
 			return false;
 		}
 
 		var spawnAt = new Vector3( point.x, point.y, tile is not null ? tile.SurfaceZ : point.z );   // painted tilled ground: the aim point sits on the surface
-		var plantGo = prefab.Clone( new Transform( spawnAt, Rotation.Identity ) );
+		var plantGo = prefab.Clone( new Transform( spawnAt, Rotation.FromYaw( yawDegrees ) ) );
 		plantGo.Name = $"plant_{seedId}";
 
 		var plant = plantGo.Components.Get<FarmPlant>();

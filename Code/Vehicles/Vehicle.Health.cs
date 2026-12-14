@@ -8,6 +8,7 @@ namespace Survival;
 /// (<see cref="DamageReceiver.TakeDamage"/> routes to <see cref="HostApplyDamage"/>). At zero the host
 /// puts every rider out, scatters the storage contents (fuel included) on the ground as world drops,
 /// and destroys the vehicle. <see cref="MaxHealth"/> 100 = ten light sword hits (Mark, 2026-10-02).
+/// A vehicle that is still a blueprint also drops the materials of every part built so far.
 /// </summary>
 public sealed partial class Vehicle
 {
@@ -50,6 +51,7 @@ public sealed partial class Vehicle
 
 		IsBroken = true;
 		HostEjectAll();
+		HostDropConstructionMaterials();   // a blueprint gives back what was built into it
 		HostDumpStorage();
 		GameObject.Destroy();
 	}

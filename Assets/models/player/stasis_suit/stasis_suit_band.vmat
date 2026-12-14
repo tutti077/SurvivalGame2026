@@ -1,0 +1,7 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.900"
+	TextureColor "models/player/stasis_suit/stasis_suit_band.png"
+}

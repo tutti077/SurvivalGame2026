@@ -31,7 +31,9 @@ public sealed class NameplateTuning
 	[JsonPropertyName( "combatVisibleSeconds" )] public float CombatVisibleSeconds { get; set; } = 1.5f;
 	[JsonPropertyName( "targetHoldSeconds" )] public float TargetHoldSeconds { get; set; } = 0.3f;
 	[JsonPropertyName( "targetingMeters" )] public float TargetingMeters { get; set; } = 30f;
-	[JsonPropertyName( "playerNameMeters" )] public float PlayerNameMeters { get; set; } = 20f;
+	[JsonPropertyName( "playerNameMeters" )] public float PlayerNameMeters { get; set; } = 30f;
+	/// <summary>Another player's name shows while the view points within this many degrees of their head (Mark 2026-12-02: "if youre looking in their direction").</summary>
+	[JsonPropertyName( "playerNameConeDegrees" )] public float PlayerNameConeDegrees { get; set; } = 20f;
 	[JsonPropertyName( "hostileColor" )] public string HostileColor { get; set; } = "#d8261e";
 	[JsonPropertyName( "neutralColor" )] public string NeutralColor { get; set; } = "#e0b21d";
 	[JsonPropertyName( "friendlyColor" )] public string FriendlyColor { get; set; } = "#46c246";

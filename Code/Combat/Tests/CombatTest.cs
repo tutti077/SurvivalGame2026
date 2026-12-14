@@ -12,24 +12,31 @@ namespace Survival;
 /// scene through <see cref="CombatAuthority.ValidateAndApplyPrimaryMelee"/> — the same host path a
 /// player's swing takes. Expected numbers are read from the live tuning (weapon class, exchange rules, block
 /// outcomes), so retuning never fails it; broken behaviour does. Covers the directional exchange (Mark 2026-11-14):
-/// windup / release / recovery, chaining + combo windups + combo end, input buffer, feint, directional block and its
-/// counter window, heavy charge, blocked-heavy stagger, hit interrupts, stagger protection, chamber, turn rate,
-/// exhaustion, and the punch.
+/// windup / release / recovery, chaining (no cap, no speed-up, no slowdown), input buffer, feint, directional block and its
+/// riposte (windup, recovery, flag, window edges), heavy charge, blocked-heavy stun, hit interrupts, stun protection, chamber (timed, held, the tapped chamber window and its delayed blow), turn rate,
+/// exhaustion, the Wrist Blade jab (any guard blocks it from the front) and the punch.
 /// Console: one <c>[CombatTest] PASS|FAIL</c> line per case, then <c>[CombatTest] RESULT …</c>.
 /// </summary>
 public sealed class CombatTest : Component
 {
 	const string Tag = "[CombatTest]";
-	const string PawnPrefab = "prefabs/player/basicplayer.prefab";
+	internal const string PawnPrefab = "prefabs/player/basicplayer.prefab";
 
 	/// <summary>Weapon both pawns hold: a real hotbar item, so class timings, the melee-item gate and durability all run.</summary>
 	const string WeaponId = "club_wood";
 
 	/// <summary>Arena origin: far above any scene content so nothing else is in the sweep.</summary>
-	static readonly Vector3 ArenaOrigin = new( 0f, 0f, 30000f );
+	internal static readonly Vector3 ArenaOrigin = new( 0f, 0f, 30000f );
 
 	readonly List<string> _failures = new();
 	int _passed;
+	int _skipped;
+
+	/// <summary>
+	/// Cases whose name contains one of these are logged SKIP and left out of the count (Mark 2026-11-30: "skip parry
+	/// cases for now" - the parry press lands on the 0.18 s window edge). Empty this to run them again.
+	/// </summary>
+	static readonly string[] SkippedCaseKeywords = { "parry" };
 	GameObject _attackerGo;
 	GameObject _defenderGo;
 	PlayerCombat _attacker;
@@ -108,7 +115,8 @@ public sealed class CombatTest : Component
 
 		var total = _passed + _failures.Count;
 		var verdict = _failures.Count == 0 ? "ALL PASS" : $"{_failures.Count} FAILED: {string.Join( ", ", _failures )}";
-		Log.Info( $"{Tag} RESULT {_passed}/{total} passed — {verdict}" );
+		var skipped = _skipped > 0 ? $" ({_skipped} skipped: {string.Join( ", ", SkippedCaseKeywords )})" : "";
+		Log.Info( $"{Tag} RESULT {_passed}/{total} passed — {verdict}{skipped}" );
 		GameObject.Destroy();
 	}
 
@@ -136,19 +144,19 @@ public sealed class CombatTest : Component
 
 		var t = MeleeWeaponClassCatalog.Resolve( MeleeWeaponClassCatalog.DefaultClassId );
 		Check( "default class timings sane",
-			t.WindupSeconds > 0f && t.ComboWindupSeconds > 0f && t.ActiveSeconds > 0f && t.RecoverySeconds > 0f
-			&& t.ComboEndRecoverySeconds >= t.RecoverySeconds && t.HeavyWindupSeconds >= t.WindupSeconds
-			&& t.HeavyDamageMultiplier > 1f && t.HitStaggerSeconds > 0f && t.HeavyHitStaggerSeconds >= t.HitStaggerSeconds
+			t.WindupSeconds > 0f && t.ActiveSeconds > 0f && t.RecoverySeconds > 0f
+			&& t.HeavyWindupSeconds >= t.WindupSeconds
+			&& t.HeavyDamageMultiplier > 1f && t.HitStunSeconds > 0f && t.HeavyHitStunSeconds >= t.HitStunSeconds
 			&& t.ReachForwardMeters > 0f && t.StaminaHeavyCost >= t.StaminaCost,
-			$"{t.ClassId}: windup {t.WindupSeconds} combo {t.ComboWindupSeconds} release {t.ActiveSeconds} recovery {t.RecoverySeconds} "
-			+ $"combo end {t.ComboEndRecoverySeconds} heavy {t.HeavyWindupSeconds} x{t.HeavyDamageMultiplier}" );
+			$"{t.ClassId}: windup {t.WindupSeconds} release {t.ActiveSeconds} recovery {t.RecoverySeconds} "
+			+ $"heavy {t.HeavyWindupSeconds} x{t.HeavyDamageMultiplier}" );
 
 		Check( "a blocked heavy keeps the attacker's initiative",
-			t.RecoveryBlockedHeavySeconds < t.HeavyBlockStaggerSeconds,
-			$"blocked heavy recovery {t.RecoveryBlockedHeavySeconds} s must be shorter than the blocker's stagger {t.HeavyBlockStaggerSeconds} s" );
+			t.RecoveryBlockedHeavySeconds < t.HeavyBlockStunSeconds,
+			$"blocked heavy recovery {t.RecoveryBlockedHeavySeconds} s must be shorter than the blocker's stun {t.HeavyBlockStunSeconds} s" );
 
-		var block = MeleeBlockStaggerCatalog.Resolve();
-		var chamber = MeleeBlockStaggerCatalog.Chamber();
+		var block = MeleeBlockOutcomeCatalog.Resolve();
+		var chamber = MeleeBlockOutcomeCatalog.Chamber();
 		Check( "a correct block prevents damage; a chamber costs nothing",
 			block.HealthDamage <= 0f && block.StaminaCost > 0f && chamber.WasChambered && chamber.StaminaCost <= 0f && chamber.HealthDamage <= 0f,
 			$"block row {block.HealthDamage} HP / {block.StaminaCost} st; chamber {chamber.HealthDamage} HP / {chamber.StaminaCost} st" );
@@ -189,7 +197,7 @@ public sealed class CombatTest : Component
 
 	/// <summary>Strip a cloned pawn down to what the host simulates for a remote client. Component toggles
 	/// made while the clone was still disabled did not stick, so this runs on the live object.</summary>
-	static void MakeScripted( GameObject go )
+	internal static void MakeScripted( GameObject go )
 	{
 		// A pawn without an enabled PlayerController never reads input (PlayerCombat.IsLocalCombatDriver),
 		// so the test drives it like the host drives a remote client's pawn. Everything that only
@@ -255,6 +263,10 @@ public sealed class CombatTest : Component
 		return SwingDirs.Up;
 	}
 
+	/// <summary>The attacker's windup scale for a click on <paramref name="cursorDir"/> (its class row's left / right / overhead scale).</summary>
+	float SideScale( byte cursorDir ) =>
+		_attacker.GetMeleeWeaponTimings().WindupScaleFor( _attacker.ResolveAttackTypeFromCursorDir( cursorDir ) );
+
 	static void DisableAll<T>( GameObject go ) where T : Component
 	{
 		foreach ( var c in go.Components.GetAll<T>( FindMode.EverythingInSelfAndDescendants ) )
@@ -286,8 +298,9 @@ public sealed class CombatTest : Component
 				$"code {res.DebugCode}: {res.DebugDetail}" );
 			Check( "swing spends class stamina", MathF.Abs( stSpent - t.StaminaCost ) < 0.51f,
 				$"spent {stSpent:0.##}, want {t.StaminaCost:0.##}" );
-			Check( "a swing from neutral winds up the class windup", MathF.Abs( _attacker.TestSwingWindupSeconds - t.WindupSeconds ) < 1e-3f,
-				$"windup {_attacker.TestSwingWindupSeconds:0.###} s, want {t.WindupSeconds:0.###} s" );
+			var sideWindup = t.WindupSeconds * t.WindupScaleFor( _attacker.TestSwingAttackType );
+			Check( "a swing from neutral winds up the class windup (x its side's scale)", MathF.Abs( _attacker.TestSwingWindupSeconds - sideWindup ) < 1e-3f,
+				$"windup {_attacker.TestSwingWindupSeconds:0.###} s, want {sideWindup:0.###} s" );
 
 			await WaitUntil( () => Time.NowDouble - startedAt >= t.WindupSeconds - slack, 2f );
 			Check( "no damage during the windup (a claimed hold never shortens it)",
@@ -300,16 +313,16 @@ public sealed class CombatTest : Component
 			Check( "a hit on a player sounds only the player-hit thud",
 				_attacker.TestCueCount == cues + 1 && _attacker.TestLastCue == CombatAudioCue.HitPlayer,
 				$"{_attacker.TestCueCount - cues} cues, last {_attacker.TestLastCue}, want 1: {CombatAudioCue.HitPlayer}" );
-			Check( "victim is staggered", _defender.IsHitReactionActive, "defender not in hit reaction after a clean hit" );
+			Check( "victim is stunned", _defender.IsHitReactionActive, "defender not in hit reaction after a clean hit" );
 			var victimSwing = Swing( _defender, _defenderGo );
-			Check( "a staggered victim cannot start a swing now",
+			Check( "a stunned victim cannot start a swing now",
 				_defender.TestSwingPhase == MeleeSwingPhase.None,
-				$"victim swing during the stagger: code {victimSwing.DebugCode}: {victimSwing.DebugDetail}, phase {_defender.TestSwingPhase}" );
+				$"victim swing during the stun: code {victimSwing.DebugCode}: {victimSwing.DebugDetail}, phase {_defender.TestSwingPhase}" );
 			var reactionStart = Time.NowDouble;
 			await WaitUntil( () => !_defender.IsHitReactionActive, 2f );
 			var reactionLen = (float)(Time.NowDouble - reactionStart);
-			Check( "a light hit staggers for the class hit stagger", reactionLen <= Math.Max( 0.1f, t.HitStaggerSeconds ) + slack,
-				$"stagger lasted {reactionLen:0.###} s, want ≤ {t.HitStaggerSeconds:0.###} s" );
+			Check( "a light hit stuns for the class hit stun", reactionLen <= Math.Max( 0.1f, t.HitStunSeconds ) + slack,
+				$"stun lasted {reactionLen:0.###} s, want ≤ {t.HitStunSeconds:0.###} s" );
 
 			await WaitUntil( () => _attacker.TestSwingPhase == MeleeSwingPhase.Recovery, 2f );
 			Check( "a landed hit still recovers", _attacker.TestSwingPhase == MeleeSwingPhase.Recovery && !_attacker.IsAuthoritativeMeleeBlocking,
@@ -348,12 +361,13 @@ public sealed class CombatTest : Component
 				$"defender lost {hp - _defenderVitals.CurrentHealth:0.##} HP at {reach * 1.8f + 40f:0} u (reach {reach:0} u)" );
 		}
 
-		// 3. Combo: right → left → overhead chained (end of the release, then mid-recovery) — each chained swing winds up
-		//    when the previous recovery (the follow-through) ends, the direction-switched windups are the combo windup, and
-		//    the third swing ends in the combo-end recovery (Mark 2026-11-14, Last Oasis footage).
+		// 3. Chain: five swings chained (end of the release, then mid-recovery clicks) — each chained swing skips the
+		//    previous recovery (Mark 2026-11-27): it winds up the moment the release ends, or at once when clicked in the
+		//    recovery. Nothing caps the chain or changes with its length (Mark 2026-12-03: no 3-hit slowdown, no follow-up
+		//    speed-up): every swing winds up the class windup of its side and the last one recovers the normal recovery.
 		await Reset( reach * 1.8f + 40f, defenderFacesAttacker: true );
 		{
-			var dirs = new[] { SwingDirs.Right, SwingDirs.Left, SwingDirs.Up };
+			var dirs = new[] { SwingDirs.Right, SwingDirs.Left, SwingDirs.Up, SwingDirs.Right, SwingDirs.Left };
 			Swing( dir: dirs[0], comboStep: 1 );
 			var windups = new List<float> { _attacker.TestSwingWindupSeconds };
 			var chainedOk = true;
@@ -363,41 +377,43 @@ public sealed class CombatTest : Component
 			for ( var step = 1; step < dirs.Length; step++ )
 			{
 				var windup = _attacker.TestSwingWindupSeconds;
-				var recoveryEnd = windup + t.ActiveSeconds + t.RecoverySeconds;
-				// Step 2 clicks at the end of the release, step 3 halfway through the recovery: both chain.
-				var clickAt = step == 1
+				// Odd steps click at the end of the release, even ones halfway through the recovery: both chain.
+				var clickAt = step % 2 == 1
 					? windup + t.ActiveSeconds - _attacker.ChainInputWindowSeconds * 0.5f
 					: windup + t.ActiveSeconds + t.RecoverySeconds * 0.5f;
 				var from = startedAt;
 				await WaitUntil( () => Time.NowDouble - from >= clickAt, 2f );
+				var chainAt = Math.Max( (float)(Time.NowDouble - from), windup + t.ActiveSeconds );
 				Swing( dir: dirs[step], comboStep: (byte)(step + 1) );
 				await WaitUntil( () => _attacker.TestComboStep == step + 1, 2f );
 				var nextStart = (float)(Time.NowDouble - from);
 				startedAt = Time.NowDouble;
 				chainedOk &= _attacker.TestComboStep == step + 1 && _attacker.TestSwingPhase == MeleeSwingPhase.Windup;
-				gapOk &= MathF.Abs( nextStart - recoveryEnd ) <= slack;
-				gapNote += $" step {step + 1} at {nextStart:0.###} s (want {recoveryEnd:0.###})";
+				gapOk &= MathF.Abs( nextStart - chainAt ) <= slack;
+				gapNote += $" step {step + 1} at {nextStart:0.###} s (want {chainAt:0.###})";
 				windups.Add( _attacker.TestSwingWindupSeconds );
 			}
 
-			Check( "three swings chain (end-of-release and mid-recovery clicks)", chainedOk, $"combo step {_attacker.TestComboStep}" );
-			Check( "a chained swing winds up when the follow-through ends", gapOk, gapNote.Trim() );
-			Check( "chained swings wind up the combo windup",
-				windups.Count == 3 && MathF.Abs( windups[0] - t.WindupSeconds ) < 1e-3f
-				&& MathF.Abs( windups[1] - t.ComboWindupSeconds ) < 1e-3f && MathF.Abs( windups[2] - t.ComboWindupSeconds ) < 1e-3f,
-				$"windups {string.Join( " → ", windups.ConvertAll( w => $"{w:0.###}" ) )} s, want {t.WindupSeconds} → {t.ComboWindupSeconds} → {t.ComboWindupSeconds}" );
+			Check( "five swings chain, past the old three-hit cap (end-of-release and mid-recovery clicks)", chainedOk, $"chain step {_attacker.TestComboStep} of {dirs.Length}" );
+			Check( "a chained swing skips the recovery (winds up at the release end, or on a click in the recovery)", gapOk, gapNote.Trim() );
+			var windupsOk = windups.Count == dirs.Length;
+			var wantNote = "";
+			for ( var i = 0; i < windups.Count && i < dirs.Length; i++ )
+			{
+				windupsOk &= MathF.Abs( windups[i] - t.WindupSeconds * SideScale( dirs[i] ) ) < 1e-3f;
+				wantNote += $"{(i > 0 ? " → " : "")}{t.WindupSeconds * SideScale( dirs[i] ):0.###}";
+			}
 
-			// A fourth chained click is refused by the combo cap: the third swing recovers for the combo end first.
-			await WaitUntil( () => _attacker.TestSwingPhase == MeleeSwingPhase.Release, 2f );
-			Swing( dir: SwingDirs.Right, comboStep: 4 );
+			Check( "a chained swing winds up the class windup of its side (no speed-up)", windupsOk,
+				$"windups {string.Join( " → ", windups.ConvertAll( w => $"{w:0.###}" ) )} s, want {wantNote}" );
+
+			// Nothing clicked after the last swing: it recovers the normal recovery, however long the chain was.
 			await WaitUntil( () => _attacker.TestSwingPhase == MeleeSwingPhase.Recovery, 2f );
 			var recoveryAt = Time.NowDouble;
-			Check( "the third swing cannot chain (combo cap)", _attacker.TestComboStep == 3 && _attacker.TestSwingPhase == MeleeSwingPhase.Recovery,
-				$"combo step {_attacker.TestComboStep}, phase {_attacker.TestSwingPhase}" );
 			await WaitUntil( () => _attacker.TestSwingPhase != MeleeSwingPhase.Recovery, 2f );
 			var rec = (float)(Time.NowDouble - recoveryAt);
-			Check( "the combo ends in the combo-end recovery", MathF.Abs( rec - t.ComboEndRecoverySeconds ) <= slack,
-				$"recovery {rec:0.###} s, want {t.ComboEndRecoverySeconds:0.###} s" );
+			Check( "the last swing of a chain recovers the normal recovery (no slowdown)", MathF.Abs( rec - t.RecoverySeconds ) <= slack,
+				$"recovery {rec:0.###} s, want {t.RecoverySeconds:0.###} s" );
 			await WaitSwingDone();
 		}
 
@@ -408,12 +424,14 @@ public sealed class CombatTest : Component
 			await WaitUntil( () => Time.NowDouble - startedAt >= t.WindupSeconds + t.ActiveSeconds - _attacker.ChainInputWindowSeconds * 0.5f, 2f );
 			Swing( dir: SwingDirs.Right, comboStep: 2 );
 			await WaitUntil( () => _attacker.TestComboStep == 2, 2f );
-			Check( "a same-direction chain winds up the combo windup too", MathF.Abs( _attacker.TestSwingWindupSeconds - t.ComboWindupSeconds ) < 1e-3f,
-				$"windup {_attacker.TestSwingWindupSeconds:0.###} s, want {t.ComboWindupSeconds:0.###} s" );
+			var sameWant = t.WindupSeconds * SideScale( SwingDirs.Right );
+			Check( "a same-direction chain winds up the class windup too", MathF.Abs( _attacker.TestSwingWindupSeconds - sameWant ) < 1e-3f,
+				$"windup {_attacker.TestSwingWindupSeconds:0.###} s, want {sameWant:0.###} s" );
 			await WaitSwingDone();
 		}
 
-		// 4. Feint: the guard button in the early windup cancels the swing (stamina, short attack lock); in the release it cannot.
+		// 4. Feint: the guard button at any point of the windup cancels the swing (stamina, short attack lock) - a tapped
+		//    light too, right up to its release (Mark 2026-12-02); in the release it cannot.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var hp = _defenderVitals.CurrentHealth;
@@ -435,7 +453,17 @@ public sealed class CombatTest : Component
 			Check( "a feinted swing deals no damage", MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.01f,
 				$"defender lost {hp - _defenderVitals.CurrentHealth:0.##} HP" );
 
+			await WaitUntil( () => !_attacker.IsAttackLocked, 2f );
 			var startedAt = Time.NowDouble;
+			seq = (ushort)(_intentSequence + 1);
+			Swing();
+			await WaitUntil( () => Time.NowDouble - startedAt >= t.WindupSeconds * 0.9f, 2f );
+			var lateFeint = _attacker.TestSwingPhase == MeleeSwingPhase.Windup && _attacker.HostTryFeint( seq );
+			Check( "a tapped light is feinted late in its windup", lateFeint && !_attacker.ServerHasActiveMeleeAttackAction,
+				$"feint {lateFeint} {Time.NowDouble - startedAt:0.###} s after the click (windup {t.WindupSeconds} s, phase {_attacker.TestSwingPhase})" );
+			await WaitUntil( () => !_attacker.IsAttackLocked, 2f );
+
+			startedAt = Time.NowDouble;
 			seq = (ushort)(_intentSequence + 1);
 			Swing();
 			await WaitUntil( () => _attacker.TestSwingPhase == MeleeSwingPhase.Release, 2f );
@@ -445,7 +473,8 @@ public sealed class CombatTest : Component
 		}
 
 		// 4b. Still holding the attack button, the guard ditches the swing at any point before it turns heavy (Mark
-		//     2026-11-16); a held heavy cannot be feinted - the guard button morphs it instead.
+		//     2026-11-16); a held heavy is feinted too, at any point, morphed or not (Mark 2026-11-27: "the inability to feint
+		//     from a heavy" - the owner's let-go of the attack button with right click still down sends this feint).
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var seq = (ushort)(_intentSequence + 1);
@@ -462,15 +491,31 @@ public sealed class CombatTest : Component
 			Swing( heavy: true );
 			await WaitUntil( () => _attacker.TestSwingHeavyHolding, 2f );
 			await Task.DelaySeconds( _attacker.HostLatencySlackSeconds + 0.05f );
-			Check( "a held heavy is not feinted (the guard morphs it)", !_attacker.HostTryFeint( seq ) && _attacker.TestSwingHeavyHolding,
-				$"heavy holding {_attacker.TestSwingHeavyHolding}, phase {_attacker.TestSwingPhase}" );
+			var hp = _defenderVitals.CurrentHealth;
+			var heavyFeinted = _attacker.HostTryFeint( seq );
+			Check( "a held heavy is feinted", heavyFeinted && !_attacker.ServerHasActiveMeleeAttackAction,
+				$"feint {heavyFeinted}, swing active {_attacker.ServerHasActiveMeleeAttackAction}, phase {_attacker.TestSwingPhase}" );
+			ReleaseHeavy();
+			await Task.DelaySeconds( t.HeavyActiveSeconds + 0.1f );
+			Check( "a feinted heavy deals no damage", MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.01f,
+				$"lost {hp - _defenderVitals.CurrentHealth:0.##} HP" );
+			await WaitUntil( () => !_attacker.IsAttackLocked, 2f );
+
+			// Morphed first, then feinted (Mark: "even if they accidentally morph while trying to feint then thats ok").
+			seq = (ushort)(_intentSequence + 1);
+			Swing( heavy: true, dir: SwingDirs.Right );
+			await WaitUntil( () => _attacker.TestSwingHeavyHolding, 2f );
+			var morphedFirst = _attacker.HostTryHeavyMorph( seq, SwingDirs.Left );
+			var morphFeinted = _attacker.HostTryFeint( seq );
+			Check( "a morphed held heavy is feinted", morphedFirst && morphFeinted && !_attacker.ServerHasActiveMeleeAttackAction,
+				$"morph {morphedFirst}, feint {morphFeinted}, swing active {_attacker.ServerHasActiveMeleeAttackAction}" );
 			ReleaseHeavy();
 			await WaitSwingDone();
 		}
 
 		// 5. Directional block: the guard on the side the blade comes in from stops it (no damage, block stamina, the
-		//    guard breaks and needs a fresh press (Mark 2026-11-16), the attacker recovers for the blocked recovery, the
-		//    blocker gets the counter window).
+		//    held guard drops for Guard recovery after a block and rises again by itself (Mark 2026-11-25), the attacker recovers for
+		//    the blocked recovery, the blocker gets the riposte window).
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var incoming = MeleeBlockResolution.ResolveIncomingSide( _defender, _attackerGo, MeleeAttackTypes.Right );
@@ -494,38 +539,74 @@ public sealed class CombatTest : Component
 
 			var hp = _defenderVitals.CurrentHealth;
 			var st = _defenderVitals.CurrentStamina;
+			_attacker.TestLastDeflectProgress = -1f;
+			var swungAt = Time.NowDouble;
 			Swing( dir: SwingDirs.Right );
 			await WaitUntil( () => _attacker.LastMeleeHitResult.WasBlocked || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
 			await WaitUntil( () => !_attacker.ServerHasActiveMeleeAttackAction, 2f );
 			var endedAt = Time.NowDouble;
-			var outcome = MeleeBlockStaggerCatalog.Resolve();
+			var outcome = MeleeBlockOutcomeCatalog.Resolve();
 			var hit = _attacker.LastMeleeHitResult;
 			Check( "the correct guard blocks", hit.WasBlocked && !hit.WasChambered, $"blocked {hit.WasBlocked}, chambered {hit.WasChambered}" );
+			Check( "a guard raised before the parry window is a plain block", !_defender.LastBlockWasParry,
+				"the early guard parried" );
+			// Mark 2026-11-25: the blade and the slash ribbon stop where the guard caught them, never through the defender.
+			Check( "a blocked swing is deflected at the contact, not at the arc's end",
+				_attacker.TestLastDeflectProgress is > 0f and < 1f,
+				$"deflect reported at {_attacker.TestLastDeflectProgress:0.###} of the arc (-1 = none)" );
 			Check( "the block clack plays through the attacker", _attacker.TestLastCue == CombatAudioCue.Blocked,
 				$"attacker's last cue {_attacker.TestLastCue}" );
 			Check( "a block costs the block row (no damage)",
 				MathF.Abs( hp - _defenderVitals.CurrentHealth - outcome.HealthDamage ) < 0.51f
 				&& MathF.Abs( st - _defenderVitals.CurrentStamina - outcome.StaminaCost ) < 1.01f,
 				$"lost {hp - _defenderVitals.CurrentHealth:0.##} hp / {st - _defenderVitals.CurrentStamina:0.##} st, want {outcome.HealthDamage} / {outcome.StaminaCost}" );
-			Check( "a block breaks the guard", !_defender.IsAuthoritativeMeleeBlocking, "the guard is still up after the block" );
+			// Mark 2026-11-25 (P9): a blocked blow lowers the held guard for Guard recovery after a block, then it rises by
+			// itself (checked in case 7) - no fresh press, and pressing again inside the recovery does not bring it back sooner.
+			var recoveryFrom = _defender.TestGuardRecoveryStartedAt;
+			var recoveryUntil = _defender.GuardRecoveryUntilSandbox;
+			var guardRecovery = _defender.GuardRecoveryAfterBlockSecondsOrDefault;
+			Check( "a block lowers the guard for the guard recovery time",
+				recoveryFrom >= swungAt && MathF.Abs( (float)(recoveryUntil - recoveryFrom) - guardRecovery ) < 1e-3f,
+				$"guard recovery {recoveryUntil - recoveryFrom:0.###} s from {recoveryFrom - swungAt:0.###} s after the swing, want {guardRecovery:0.###} s" );
 			RaiseBlock( incoming );
-			Check( "a broken guard stays down while block is still held", !_defender.IsAuthoritativeMeleeBlocking,
-				"the guard came back without a fresh press" );
+			Check( "a held guard does not block during its recovery, pressed again or not",
+				Time.NowDouble >= recoveryUntil || !_defender.IsAuthoritativeMeleeBlocking,
+				$"guard up {Time.NowDouble - recoveryFrom:0.###} s into a {recoveryUntil - recoveryFrom:0.###} s recovery" );
 			await AssertLockout( "blocked", t.RecoveryBlockedSeconds, endedAt, slack );
 
-			// Priority: the blocker drops the guard and counters with the counter windup inside the counter window.
+			// Riposte (Mark 2026-11-25): the blocker drops the guard and ripostes inside the riposte window - the riposte
+			// windup, the riposte recovery, flagged for effects on every peer. The guard recovery does not lock attacks.
 			LowerBlock();
+			await WaitUntil( () => !_defender.IsAuthoritativeMeleeBlocking, 1f );
 			await WaitUntil( () => !_defender.IsAttackLocked, 1f );
+			var previousRiposteHit = _defender.LastMeleeHitResult;
+			var sparksBeforeRiposte = _defender.TestSparkCount;
 			Swing( _defender, _defenderGo );
-			Check( "the blocker's counter winds up the counter windup", MathF.Abs( _defender.TestSwingWindupSeconds - t.CounterWindupSeconds ) < 1e-3f,
-				$"counter windup {_defender.TestSwingWindupSeconds:0.###} s, want {t.CounterWindupSeconds:0.###} s" );
+			Check( "the blocker's riposte winds up the riposte windup", MathF.Abs( _defender.TestSwingWindupSeconds - t.RiposteWindupSeconds ) < 1e-3f,
+				$"riposte windup {_defender.TestSwingWindupSeconds:0.###} s, want {t.RiposteWindupSeconds:0.###} s" );
+			await Task.Frame();
+			var flagged = _defender.TestSwingIsRiposte && _defender.IsRiposteSwing && _defender.RiposteSwingShown;
+			await WaitUntil( () => !float.IsNaN( _defender.TestSwingRecoverySeconds ) || !_defender.ServerHasActiveMeleeAttackAction, 3f );
+			var riposteRecovery = _defender.TestSwingRecoverySeconds;
+			var riposteHit = _defender.LastMeleeHitResult;
+			var hitFlagged = riposteHit.Equals( previousRiposteHit ) || riposteHit.WasRiposte;
+			Check( "a swing in the riposte window is flagged a riposte", flagged && hitFlagged,
+				$"runtime {_defender.TestSwingIsRiposte}, synced {_defender.RiposteSwingShown}, hit flagged {hitFlagged} (hit {!riposteHit.Equals( previousRiposteHit )})" );
+			Check( "a riposte recovers the riposte recovery", MathF.Abs( riposteRecovery - t.RiposteRecoverySeconds ) < 1e-3f,
+				$"recovery {riposteRecovery:0.###} s, want {t.RiposteRecoverySeconds:0.###} s (class {t.RecoverySeconds:0.###} s)" );
+			// Spark colours (Mark 2026-11-25: chamber blue, parry yellow, riposte green).
+			var riposteLanded = !riposteHit.Equals( previousRiposteHit ) && !riposteHit.WasBlocked && !riposteHit.WasChambered;
+			Check( "a riposte that lands throws riposte sparks",
+				riposteLanded && _defender.TestSparkCount > sparksBeforeRiposte && _defender.TestLastSparkKind == CombatSparkKind.Riposte,
+				$"landed {riposteLanded} ({riposteHit.DamageApplied:0.#} dmg), sparks {_defender.TestSparkCount - sparksBeforeRiposte} new, last {_defender.TestLastSparkKind}" );
 			await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 3f );
+			Check( "the riposte flag clears when the swing ends", !_defender.IsRiposteSwing, "still flagged after the swing" );
 		}
 
-		// 5a. Initiative can be traded back (Mark 2026-11-17: a scav's counter after its block always landed - "from the
+		// 5a. Initiative can be traded back (Mark 2026-11-17: a scav's riposte after its block always landed - "from the
 		//     moment the player knows the attack is coming to when it can damage me is just simply too fast"): the blocker
-		//     counters the moment it may, the blocked attacker raises its guard a 0.15 s reaction after its own lock ends,
-		//     and the counter is blocked.
+		//     ripostes the moment it may, the blocked attacker raises its guard a 0.15 s reaction after its own lock ends,
+		//     and the riposte is blocked.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			const float reactionSeconds = 0.15f;
@@ -533,7 +614,7 @@ public sealed class CombatTest : Component
 			await Task.DelaySeconds( _defender.BlockActivationSeconds + 0.1f );
 			// The last hit result still holds the previous case's block: wait for this swing's own result.
 			var previousHit = _attacker.LastMeleeHitResult;
-			var previousCounterHit = _defender.LastMeleeHitResult;
+			var previousRiposteHit = _defender.LastMeleeHitResult;
 			// The attacker's own machine predicts the swing too (a real click); a held guard waits on that prediction.
 			_attacker.TestBeginOwnerSwing( (ushort)(_intentSequence + 1) );
 			Swing( dir: SwingDirs.Right );
@@ -549,8 +630,8 @@ public sealed class CombatTest : Component
 				$"blocked {attackBlocked}, locked {_attacker.IsCombatActionLocked}, owner still predicts {_attacker.TestOwnerSwingPhase} after its swing was blocked" );
 			LowerBlock();
 			await WaitUntil( () => !_defender.IsAttackLocked, 1f );
-			var counter = Swing( _defender, _defenderGo, dir: SwingDirs.Right );
-			var counterType = _defender.ResolveAttackTypeFromCursorDir( SwingDirs.Right );
+			var riposte = Swing( _defender, _defenderGo, dir: SwingDirs.Right );
+			var riposteType = _defender.ResolveAttackTypeFromCursorDir( SwingDirs.Right );
 			var attackerHp = _attackerVitals.CurrentHealth;
 			var sawHitReaction = false;
 			await WaitUntil( () =>
@@ -559,24 +640,72 @@ public sealed class CombatTest : Component
 				return !_attacker.ServerHasActiveMeleeAttackAction && !_attacker.IsCombatActionLocked;
 			}, 2f );
 			var freeAfter = (float)(Time.NowDouble - blockedAt);
-			var counterPhaseAtFree = _defender.TestSwingPhase;
+			var ripostePhaseAtFree = _defender.TestSwingPhase;
 			await Task.DelaySeconds( reactionSeconds );
+			var attackerSparksBefore = _attacker.TestSparkCount;
 			_attacker.TestSubmitBlockIntent( true, _attackerGo.WorldRotation.Angles().yaw,
-				MeleeBlockResolution.ResolveIncomingSide( _attacker, _defenderGo, counterType ) );
+				MeleeBlockResolution.ResolveIncomingSide( _attacker, _defenderGo, riposteType ) );
 			await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 3f );
-			Check( "a blocked attacker can guard the blocker's counter",
-				attackBlocked && counter.Accepted && !_defender.LastMeleeHitResult.Equals( previousCounterHit ) && _defender.LastMeleeHitResult.WasBlocked
+			// A guard this quick lands in the parry window (PlayerCombat.ParryWindow.cs): the parry's yellow wins over green.
+			var riposteSparkKind = _attacker.LastBlockWasParry ? CombatSparkKind.Parry : CombatSparkKind.Riposte;
+			Check( "a blocked riposte throws riposte sparks (parry sparks when the guard parried it)",
+				_defender.LastMeleeHitResult.WasBlocked && _attacker.TestSparkCount > attackerSparksBefore
+				&& _attacker.TestLastSparkKind == riposteSparkKind,
+				$"blocked {_defender.LastMeleeHitResult.WasBlocked}, sparks on the guard {_attacker.TestSparkCount - attackerSparksBefore} new, last {_attacker.TestLastSparkKind}" );
+			Check( "a blocked attacker can guard the blocker's riposte",
+				attackBlocked && riposte.Accepted && !_defender.LastMeleeHitResult.Equals( previousRiposteHit ) && _defender.LastMeleeHitResult.WasBlocked
 				&& attackerHp - _attackerVitals.CurrentHealth < 0.51f,
-				$"attack blocked {attackBlocked}, counter accepted {counter.Accepted}, blocked {_defender.LastMeleeHitResult.WasBlocked}, attacker lost {attackerHp - _attackerVitals.CurrentHealth:0.##} HP; "
+				$"attack blocked {attackBlocked}, riposte accepted {riposte.Accepted}, blocked {_defender.LastMeleeHitResult.WasBlocked}, attacker lost {attackerHp - _attackerVitals.CurrentHealth:0.##} HP; "
 				+ $"attacker free {freeAfter:0.###} s after the block (+{reactionSeconds} s reaction, {_attacker.BlockActivationSeconds} s guard rise), "
-				+ $"counter windup {t.CounterWindupSeconds:0.###} s after a {_defender.LightBlockReactionSeconds:0.###} s block reaction; "
-				+ $"attacker staggered {sawHitReaction}, counter phase when free {counterPhaseAtFree}, counter hit {_defender.LastMeleeHitResult.DamageApplied:0.#} dmg on {_defender.LastMeleeHitResult.TargetsHitCount}" );
+				+ $"riposte windup {t.RiposteWindupSeconds:0.###} s after a {_defender.LightBlockReactionSeconds:0.###} s block reaction; "
+				+ $"attacker stunned {sawHitReaction}, riposte phase when free {ripostePhaseAtFree}, riposte hit {_defender.LastMeleeHitResult.DamageApplied:0.#} dmg on {_defender.LastMeleeHitResult.TargetsHitCount}" );
 			_attacker.TestSubmitBlockIntent( false, _attackerGo.WorldRotation.Angles().yaw );
 		}
 
+		// 5c. Riposte window edges (Mark 2026-11-25): a swing started after the window closed is a plain swing (class windup
+		//     and recovery, no flag); on the host's own pawn the owner's click (its prediction runs first on the same
+		//     component) still gets the riposte - the prediction used to clear the window before the host intake read it.
+		foreach ( var hostOwnClick in new[] { false, true } )
+		{
+			await Reset( close, defenderFacesAttacker: true );
+			RaiseBlock( MeleeBlockResolution.ResolveIncomingSide( _defender, _attackerGo, MeleeAttackTypes.Right ) );
+			await Task.DelaySeconds( _defender.BlockActivationSeconds + 0.1f );
+			var previousHit = _attacker.LastMeleeHitResult;
+			Swing( dir: SwingDirs.Right );
+			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			var blockedAt = Time.NowDouble;
+			var blocked = _attacker.LastMeleeHitResult.WasBlocked && !_attacker.LastMeleeHitResult.Equals( previousHit );
+			LowerBlock();
+			if ( hostOwnClick )
+			{
+				await WaitUntil( () => !_defender.IsAttackLocked, 1f );
+				_defender.TestBeginOwnerSwing( (ushort)(_intentSequence + 1) );
+				var own = Swing( _defender, _defenderGo );
+				Check( "the host's own click in the riposte window is a riposte",
+					blocked && own.Accepted && _defender.TestSwingIsRiposte && MathF.Abs( _defender.TestSwingWindupSeconds - t.RiposteWindupSeconds ) < 1e-3f,
+					$"blocked {blocked}, accepted {own.Accepted}, riposte {_defender.TestSwingIsRiposte}, windup {_defender.TestSwingWindupSeconds:0.###} s (want {t.RiposteWindupSeconds:0.###} s)" );
+			}
+			else
+			{
+				var closesAfter = _defender.LightBlockReactionSeconds + _defender.RiposteWindowSeconds + 0.1f;
+				await WaitUntil( () => Time.NowDouble - blockedAt > closesAfter, 2f );
+				var late = Swing( _defender, _defenderGo );
+				var lateWindup = _defender.TestSwingWindupSeconds;
+				var lateFlag = _defender.TestSwingIsRiposte;
+				await WaitUntil( () => !float.IsNaN( _defender.TestSwingRecoverySeconds ) || !_defender.ServerHasActiveMeleeAttackAction, 3f );
+				var lateRecovery = _defender.TestSwingRecoverySeconds;
+				Check( "a swing after the riposte window is a plain swing",
+					blocked && late.Accepted && !lateFlag && MathF.Abs( lateWindup - t.WindupSeconds ) < 1e-3f && MathF.Abs( lateRecovery - t.RecoverySeconds ) < 1e-3f,
+					$"blocked {blocked}, accepted {late.Accepted}, riposte {lateFlag}, windup {lateWindup:0.###} s / recovery {lateRecovery:0.###} s "
+					+ $"(want {t.WindupSeconds:0.###} / {t.RecoverySeconds:0.###}), swung {Time.NowDouble - blockedAt:0.###} s after the block" );
+			}
+			await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 3f );
+		}
+
 		// 5b. The guard side is locked when the windup starts (Mark 2026-11-17: the red arrow "frequently flips to the other
-		//     side last second"; he chose "lock side per swing"): the defender turns 40° mid-windup - far enough that the
-		//     flank rule alone would now ask for the other side - and the side latched at the start still blocks.
+		//     side last second"; he chose "lock side per swing"): the defender turns mid-windup - 40° or, where the blade
+		//     arrives further round the body (the forehand since 2026-11-30), 55° / 70°: far enough that the side rule alone
+		//     would now ask for the other side - and the side latched at the start still blocks.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			Swing( dir: SwingDirs.Right );
@@ -585,7 +714,7 @@ public sealed class CombatTest : Component
 			var rootYaw = _defenderGo.WorldRotation.Angles().yaw;
 			var turnedYaw = rootYaw;
 			var fresh = latched;
-			foreach ( var turn in new[] { 40f, -40f } )
+			foreach ( var turn in new[] { 40f, -40f, 55f, -55f, 70f, -70f } )
 			{
 				turnedYaw = rootYaw + turn;
 				if ( _defenderGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ) is { } dc )
@@ -602,10 +731,17 @@ public sealed class CombatTest : Component
 			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
 			Check( "the guard side is locked at the windup start",
 				fresh != latched && _attacker.LastMeleeHitResult.WasBlocked && hp - _defenderVitals.CurrentHealth < 0.51f,
-				$"latched {SwingDirs.Letter( latched )}, re-read after the turn {SwingDirs.Letter( fresh )}, blocked {_attacker.LastMeleeHitResult.WasBlocked}, "
+				$"latched {SwingDirs.Letter( latched )}, re-read after the turn to {turnedYaw - rootYaw:0}° {SwingDirs.Letter( fresh )}, blocked {_attacker.LastMeleeHitResult.WasBlocked}, "
 				+ $"defender lost {hp - _defenderVitals.CurrentHealth:0.##} HP" );
 			LowerBlock();
 			await WaitSwingDone();
+
+			// Face the attacker again before the next case reads the incoming side: a defender left turned (up to 70°)
+			// had its body yaw still easing back when that case latched its side.
+			if ( _defenderGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ) is { } back )
+				back.EyeAngles = new Angles( 0f, rootYaw, 0f );
+			_defenderGo.Components.Get<PlayerMovement>( FindMode.EverythingInSelf )?.SnapBodyYawToLook();
+			await Task.Frame();
 		}
 
 		await Reset( close, defenderFacesAttacker: true );
@@ -639,7 +775,8 @@ public sealed class CombatTest : Component
 			var turnedYaw = rootYaw;
 			var pivotTurn = 0f;
 			var pivotLog = "";
-			foreach ( var turn in new[] { 20f, -20f, 30f, -30f, 40f, -40f } )
+			// 50 / 60: the sword-bound side bar (fist 1.22 m, leaning out) needs a bit more turn than the old upright box (P14).
+			foreach ( var turn in new[] { 20f, -20f, 30f, -30f, 40f, -40f, 50f, -50f, 60f, -60f } )
 			{
 				turnedYaw = rootYaw + turn;
 				if ( _defenderGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ) is { } dc )
@@ -703,7 +840,7 @@ public sealed class CombatTest : Component
 				RaiseBlock( side );
 				await Task.Frame();
 				var start = _defender.ServerBlockStartedAtSandbox;
-				MeleeBlockContact At( double time ) => new()
+				MeleeBlockContact At( double time, bool ignoreSide = false ) => new()
 				{
 					AttackerRoot = _attackerGo,
 					AttackerPosition = _attackerGo.WorldPosition,
@@ -713,9 +850,12 @@ public sealed class CombatTest : Component
 					AttackType = MeleeAttackTypes.Right,
 					AttackSwingDir = SwingDirs.Right,
 					HitSandboxTime = time,
-					AttackRayGeometryValidated = true
+					AttackRayGeometryValidated = true,
+					IgnoreGuardDirection = ignoreSide
 				};
-				var justPressed = At( start + rise * 0.05 );
+				// A melee blow on a guard still rising can be a parry press (Mark 2026-11-28: the parry window is the last
+				// ParryWindowSeconds of the arrow) - the rise rule is read on a contact that cannot parry.
+				var justPressed = At( start + rise * 0.05, ignoreSide: true );
 				var nearlyUp = At( start + rise * 0.9 );
 				var earlyBlocked = _defender.TryServerResolveBlock( in justPressed, false, out _, out var earlyReason );
 				var lateBlocked = _defender.TryServerResolveBlock( in nearlyUp, false, out _, out var lateReason );
@@ -724,6 +864,35 @@ public sealed class CombatTest : Component
 					_defender.IsAuthoritativeMeleeBlocking && !earlyBlocked && earlyReason == MeleeBlockRejectReason.BlockStartedAfterHit && lateBlocked,
 					$"guard up {_defender.IsAuthoritativeMeleeBlocking}; 5% risen: blocked {earlyBlocked} ({earlyReason}); 90% risen: blocked {lateBlocked} ({lateReason}), "
 					+ $"weapon {lateMeet.Distance:0}u from the rising guard (catch {catchUnits * 0.9f:0}u there)" );
+
+				var window = PlayerCombat.ParryWindowSeconds;
+				// The attacker is not swinging here: the arrow's end is the blade travel before the contact.
+				var lead = PlayerCombat.ChamberContactLeadSeconds;
+				var inWindow = At( start + lead + window * 0.5 );
+				var beforeWindow = At( start + lead + window + 0.02 );
+				var afterArrow = At( start + lead * 0.5 );
+				var pressBlocked = _defender.TryServerResolveBlock( in inWindow, false, out var pressOutcome, out var pressReason );
+				var earlyParried = _defender.TryServerResolveBlock( in beforeWindow, false, out var heldOutcome, out _ ) && heldOutcome.WasParried;
+				var lateParried = _defender.TryServerResolveBlock( in afterArrow, false, out var lateOutcome, out _ ) && lateOutcome.WasParried;
+				Check( "a guard pressed in the arrow's last moment covers its side at once and parries; earlier or after the arrow does not parry",
+					pressBlocked && pressOutcome.WasParried && !earlyParried && !lateParried,
+					$"pressed {window * 0.5:0.###} s before the arrow's end: blocked {pressBlocked} ({pressReason}), parried {pressOutcome.WasParried}; "
+					+ $"{window + 0.02:0.###} s before it: parried {earlyParried}; {lead * 0.5:0.###} s after it: parried {lateParried} (window {window:0.###} s)" );
+
+				// Bound to the sword (Mark 2026-11-25: "the blue block volume doesn't follow the path of the actual sword"):
+				// every bar runs hilt -> tip (the overhead blade's fist is on the right), and on the way up the blade turns
+				// about the hilt - a straight lerp of the ends shrank it to ~60 % halfway and swung it round the wrong way.
+				MeleeGuardGeometry.GetGuardBar( _defender, SwingDirs.Up, out var overHilt, out var overTip );
+				var bodyRight = Rotation.FromYaw( MeleeGuardGeometry.GetGuardYawDegrees( _defender ) ).Right;
+				MeleeGuardGeometry.GetGuardBar( _defender, side, out var sideHilt, out var sideTip );
+				MeleeGuardGeometry.GetGuardBarAt( _defender, start + rise * 0.5, out var midHilt, out var midTip, out _ );
+				var midLength = (midTip - midHilt).Length;
+				var upLength = (sideTip - sideHilt).Length;
+				var restLength = 1f * _defender.GetPawnUnitsPerMeter();
+				Check( "the guard bar turns like the sword: overhead hilt on the right, full length halfway up",
+					Vector3.Dot( overHilt - overTip, bodyRight ) > 0f && midLength >= Math.Min( upLength, restLength ) - 1f,
+					$"overhead hilt {Vector3.Dot( overHilt - overTip, bodyRight ):0}u right of its tip; half-risen bar {midLength:0}u "
+					+ $"(rest {restLength:0}u, guard {upLength:0}u)" );
 				LowerBlock();
 			}
 		}
@@ -780,8 +949,8 @@ public sealed class CombatTest : Component
 		}
 
 		// 5b. Long guard (Mark 2026-11-16: "Holding block shouldn't eat stamina btw, that costs nothing unless you actually
-		//     block"): a held guard costs nothing however long and whatever side it is moved to; blocking a blow or taking a
-		//     hit breaks it; a fresh press raises it again; no regen while it is up.
+		//     block"): a held guard costs nothing however long and whatever side it is moved to; blocking a blow lowers it,
+		//     taking a hit breaks it; a fresh press raises it again; no regen while it is up.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			const float hold = 3f;
@@ -804,21 +973,24 @@ public sealed class CombatTest : Component
 			await Task.DelaySeconds( _defender.BlockSwitchSeconds + 0.05f );
 			// LastMeleeHitResult still holds an earlier round's block: wait for this swing to bounce off (it ends on contact).
 			var hpBefore = _defenderVitals.CurrentHealth;
+			var longSwungAt = Time.NowDouble;
 			Swing( dir: SwingDirs.Right );
 			await Task.Frame();
 			await WaitUntil( () => !_attacker.ServerHasActiveMeleeAttackAction, 2f );
 			await Task.Frame();
-			Check( "blocking a blow breaks the guard (the drain stops)",
+			Check( "blocking a blow lowers the guard",
 				_attacker.LastMeleeHitResult.WasBlocked && MathF.Abs( hpBefore - _defenderVitals.CurrentHealth ) < 0.51f
-				&& !_defender.IsAuthoritativeMeleeBlocking,
-				$"blocked {_attacker.LastMeleeHitResult.WasBlocked}, guard still up {_defender.IsAuthoritativeMeleeBlocking}" );
+				&& _defender.TestGuardRecoveryStartedAt >= longSwungAt,
+				$"blocked {_attacker.LastMeleeHitResult.WasBlocked}, guard lowered {_defender.TestGuardRecoveryStartedAt >= longSwungAt}" );
 
 			// Let go and press again: a fresh guard, and no regen while it is up.
 			LowerBlock();
 			await Task.Frame();
 			var repressAt = Time.NowDouble;
 			RaiseBlock( incoming );
-			await Task.Frame();
+			// The press lands inside the blocked blow's guard recovery: the guard comes up when that ends.
+			await WaitUntil( () => _defender.IsAuthoritativeMeleeBlocking, 2f );
+			repressAt = Time.NowDouble;
 			st = _defenderVitals.CurrentStamina;
 			await WaitUntil( () => Time.NowDouble - repressAt >= 1.5f, 2.5f );
 			var spentAfterRepress = st - _defenderVitals.CurrentStamina;
@@ -838,7 +1010,53 @@ public sealed class CombatTest : Component
 			await WaitSwingDone();
 		}
 
-		// 6. Heavy: held past the light windup → hangs while held, strikes on release, x class damage, heavy stamina;
+		// 6a. Charged light (Mark 2026-11-28): held past the light windup but let go before the heavy windup → strikes on
+		//     the release as a light (light stamina, light stun rules), its damage sliding with the hold; a light held
+		//     right up to the heavy windup deals the charged-light share of a heavy, never the heavy itself.
+		{
+			var maxScale = _attacker.LightChargeDamageScale( 1f );
+			var wantMax = t.HeavyDamageMultiplier * _attacker.LightChargeMaxShareOfHeavy;
+			Check( "a fully charged light deals the charged-light share of a heavy",
+				MathF.Abs( maxScale - MathF.Max( 1f, wantMax ) ) < 1e-3f && maxScale < t.HeavyDamageMultiplier
+				&& MathF.Abs( _attacker.LightChargeDamageScale( 0f ) - 1f ) < 1e-3f,
+				$"scale at full charge x{maxScale:0.###}, want x{wantMax:0.###} (heavy x{t.HeavyDamageMultiplier:0.##}); at no charge x{_attacker.LightChargeDamageScale( 0f ):0.###}" );
+		}
+
+		if ( t.HeavyWindupSeconds - t.WindupSeconds >= 0.15f )
+		{
+			await Reset( close, defenderFacesAttacker: true );
+			var hp = _defenderVitals.CurrentHealth;
+			var st = _attackerVitals.CurrentStamina;
+			var startedAt = Time.NowDouble;
+			Swing( heavy: true );
+			var letGoAt = (t.WindupSeconds + t.HeavyWindupSeconds) * 0.5f;
+			await WaitUntil( () => Time.NowDouble - startedAt >= letGoAt, 3f );
+			Check( "a light held past its windup hangs, not yet a heavy (no damage while held)",
+				_attacker.TestSwingCharging && !_attacker.TestSwingIsHeavy && _attacker.TestSwingPhase == MeleeSwingPhase.Windup
+				&& MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.01f,
+				$"charging {_attacker.TestSwingCharging}, heavy {_attacker.TestSwingIsHeavy}, phase {_attacker.TestSwingPhase}, lost {hp - _defenderVitals.CurrentHealth:0.##} HP {Time.NowDouble - startedAt:0.###} s after the click" );
+			var releasedAt = Time.NowDouble;
+			var held01 = Math.Clamp( (float)(releasedAt - startedAt - t.WindupSeconds) / (t.HeavyWindupSeconds - t.WindupSeconds), 0f, 1f );
+			ReleaseHeavy();
+			await WaitUntil( () => _defenderVitals.CurrentHealth < hp - 0.01f, 2f );
+			var strikeDelay = (float)(Time.NowDouble - releasedAt);
+			var stSpent = st - _attackerVitals.CurrentStamina;
+			Check( "a charged light strikes on release", strikeDelay <= t.ActiveSeconds + slack,
+				$"first damage {strikeDelay:0.###} s after the release (release {t.ActiveSeconds} s)" );
+			Check( "a charged light is a light (light stamina)", !_attacker.TestSwingIsHeavy && MathF.Abs( stSpent - t.StaminaCost ) < 0.75f,
+				$"heavy {_attacker.TestSwingIsHeavy}, spent {stSpent:0.##}, want {t.StaminaCost:0.##}" );
+			await WaitSwingDone();
+			var dealt = hp - _defenderVitals.CurrentHealth;
+			var scale = _attacker.LastLightChargeScale;
+			var want = _attacker.GetMeleeDamage( chargeScale: scale );
+			var wantScale = _attacker.LightChargeDamageScale( held01 );
+			Check( "a charged light's damage slides with the hold",
+				MathF.Abs( dealt - want ) < 0.51f && MathF.Abs( scale - wantScale ) < 0.03f
+				&& dealt >= light - 0.01f && dealt < _attacker.GetMeleeDamage( isHeavy: true ) - 0.01f,
+				$"dealt {dealt:0.##} at x{scale:0.###} (want {want:0.##}; the hold was {held01:0.##} of the way = x{wantScale:0.###}); light {light:0.##}, heavy {_attacker.GetMeleeDamage( isHeavy: true ):0.##}" );
+		}
+
+		// 6. Heavy: held to the heavy windup → hangs while held, strikes on release, x class damage, heavy stamina;
 		//    held on it never strikes by itself (Mark 2026-11-16) and the hold drains stamina past the drain point.
 		await Reset( close, defenderFacesAttacker: true );
 		{
@@ -862,7 +1080,7 @@ public sealed class CombatTest : Component
 			var stSpent = st - _attackerVitals.CurrentStamina;
 			Check( "heavy strikes on release", strikeDelay <= t.HeavyActiveSeconds + slack,
 				$"first damage {strikeDelay:0.###} s after the release (release {t.HeavyActiveSeconds} s)" );
-			Check( "a heavy hit staggers for the heavy stagger", _defender.IsHitReactionActive, "victim not staggered by the heavy" );
+			Check( "a heavy hit stuns for the heavy stun", _defender.IsHitReactionActive, "victim not stunned by the heavy" );
 			await WaitSwingDone();
 			var dealt = hp - _defenderVitals.CurrentHealth;
 			var want = _attacker.GetMeleeDamage( isHeavy: true );
@@ -955,8 +1173,8 @@ public sealed class CombatTest : Component
 				$"dealt {dealt:0.##}, want {want:0.##}" );
 		}
 
-		// 7. A blocked heavy costs the heavy block row, breaks the guard and staggers the blocker (attacks locked) longer than
-		//    the attacker's blocked recovery.
+		// 7. A blocked heavy costs the heavy block row, lowers the held guard for Guard recovery after a block (it rises again by itself)
+		//    and stuns the blocker (attacks locked) longer than the attacker's blocked recovery.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var incoming = MeleeBlockResolution.ResolveIncomingSide( _defender, _attackerGo, MeleeAttackTypes.Right );
@@ -973,24 +1191,43 @@ public sealed class CombatTest : Component
 			var endedAt = Time.NowDouble;
 			Check( "the correct guard blocks a heavy", _attacker.LastMeleeHitResult.WasBlocked && MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.51f,
 				$"blocked {_attacker.LastMeleeHitResult.WasBlocked}, lost {hp - _defenderVitals.CurrentHealth:0.##} HP" );
-			Check( "a blocked heavy staggers the blocker and breaks the guard",
+			Check( "a blocked heavy stuns the blocker and lowers the guard",
 				_defender.IsAttackLocked && !_defender.IsAuthoritativeMeleeBlocking,
 				$"defender attack-locked {_defender.IsAttackLocked}, still blocking {_defender.IsAuthoritativeMeleeBlocking}" );
-			var heavyRow = MeleeBlockStaggerCatalog.Resolve( heavy: true );
-			var lightRow = MeleeBlockStaggerCatalog.Resolve();
+			var heavyRecoveryFrom = _defender.TestGuardRecoveryStartedAt;
+			var heavyRecoveryUntil = _defender.GuardRecoveryUntilSandbox;
+			Check( "a blocked heavy lowers the guard for the guard recovery time",
+				MathF.Abs( (float)(heavyRecoveryUntil - heavyRecoveryFrom) - _defender.GuardRecoveryAfterBlockSecondsOrDefault ) < 1e-3f,
+				$"guard recovery {heavyRecoveryUntil - heavyRecoveryFrom:0.###} s, want {_defender.GuardRecoveryAfterBlockSecondsOrDefault:0.###} s" );
+			var heavyRow = MeleeBlockOutcomeCatalog.Resolve( heavy: true );
+			var lightRow = MeleeBlockOutcomeCatalog.Resolve();
 			Check( "a blocked heavy costs the heavy block row (more than a light)",
 				MathF.Abs( st - _defenderVitals.CurrentStamina - heavyRow.StaminaCost ) < 1.01f && heavyRow.StaminaCost > lightRow.StaminaCost,
 				$"spent {st - _defenderVitals.CurrentStamina:0.##}, want {heavyRow.StaminaCost} (light block {lightRow.StaminaCost})" );
 			await WaitUntil( () => !_attacker.IsCombatActionLocked, 2f );
 			Check( "the heavy attacker is free before the blocker (keeps the initiative)", _defender.IsAttackLocked,
 				$"attacker free {Time.NowDouble - endedAt:0.###} s after contact, blocker already free" );
+			// Block still held all along (Mark 2026-11-25, P9): mid-recovery the guard stops nothing, pressed again or not.
+			RaiseBlock( incoming );
+			Check( "a held guard stays down through its recovery",
+				Time.NowDouble >= heavyRecoveryUntil || !_defender.IsAuthoritativeMeleeBlocking,
+				$"guard up {Time.NowDouble - heavyRecoveryFrom:0.###} s into a {heavyRecoveryUntil - heavyRecoveryFrom:0.###} s recovery" );
 			await WaitUntil( () => !_defender.IsAttackLocked, 2f );
-			Check( "the block stagger lasts the class time", Time.NowDouble - endedAt <= t.HeavyBlockStaggerSeconds + slack,
-				$"blocker locked {Time.NowDouble - endedAt:0.###} s, want ≤ {t.HeavyBlockStaggerSeconds:0.###} s" );
+			Check( "the block stun lasts the class time", Time.NowDouble - endedAt <= t.HeavyBlockStunSeconds + slack,
+				$"blocker locked {Time.NowDouble - endedAt:0.###} s, want ≤ {t.HeavyBlockStunSeconds:0.###} s" );
+			await WaitUntil( () => _defender.IsAuthoritativeMeleeBlocking && Time.NowDouble >= _defender.ServerBlockActiveFromSandbox, 1f );
+			Check( "the held guard rises again and covers once the block stun ends",
+				_defender.IsAuthoritativeMeleeBlocking && Time.NowDouble >= _defender.ServerBlockActiveFromSandbox
+				&& _defender.ServerBlockStartedAtSandbox >= heavyRecoveryUntil - 1e-3
+				&& _defender.ServerBlockStartedAtSandbox <= heavyRecoveryUntil + slack,
+				$"guard up {_defender.IsAuthoritativeMeleeBlocking}, rose {_defender.ServerBlockStartedAtSandbox - heavyRecoveryUntil:0.###} s after the recovery ended" );
 			LowerBlock();
 		}
 
-		// 8. A stagger interrupts the victim's swing: the attacker's hit lands during the defender's windup.
+		await WristBladeCases( close, slack );
+		await StaggerCases( close, slack );
+
+		// 8. A stun interrupts the victim's swing: the attacker's hit lands during the defender's windup.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var attackerHp = _attackerVitals.CurrentHealth;
@@ -1009,14 +1246,49 @@ public sealed class CombatTest : Component
 			await WaitSwingDone();
 		}
 
-		// 9. Hard-stagger protection: a second hard stagger inside the window does not stagger.
+		// 9. Hard-stun protection: a second hard stun inside the window does not stun.
 		await Reset( close, defenderFacesAttacker: true );
 		{
-			var first = _defender.HostTryStagger( t.HeavyHitStaggerSeconds, hard: true );
-			var second = _defender.HostTryStagger( t.HeavyHitStaggerSeconds, hard: true );
-			var light2 = _defender.HostTryStagger( t.HitStaggerSeconds, hard: false );
-			Check( "repeated hard staggers are protected", first && !second && light2,
-				$"first {first}, second {second} (want false inside {_defender.HardStaggerProtectionSeconds} s), light {light2}" );
+			var first = _defender.HostTryStun( t.HeavyHitStunSeconds, hard: true );
+			var second = _defender.HostTryStun( t.HeavyHitStunSeconds, hard: true );
+			var light2 = _defender.HostTryStun( t.HitStunSeconds, hard: false );
+			Check( "repeated hard stuns are protected", first && !second && light2,
+				$"first {first}, second {second} (want false inside {_defender.HardStunProtectionSeconds} s), light {light2}" );
+		}
+
+		// 9b. Light stun protection (a small weapon's class row, Mark 2026-12-03): a light stun inside the striking weapon's
+		//     window does not stun again; a weapon with no window always stuns.
+		{
+			var first = _defender.HostTryStun( t.HitStunSeconds, hard: false );
+			var inside = _defender.HostTryStun( t.HitStunSeconds, hard: false, lightProtectionSeconds: 1f );
+			var noWindow = _defender.HostTryStun( t.HitStunSeconds, hard: false );
+			await Task.DelaySeconds( 0.25f );
+			var after = _defender.HostTryStun( t.HitStunSeconds, hard: false, lightProtectionSeconds: 0.2f );
+			Check( "repeated light stuns from a small weapon are protected", first && !inside && noWindow && after,
+				$"first {first}, second inside a 1 s window {inside} (want false), a weapon with no window {noWindow}, 0.25 s later against a 0.2 s window {after}" );
+			_defender.TestResetExchange();
+		}
+
+		// 9c. Directional windups (Mark 2026-12-03): each side winds up the class windup x the row's scale for that side,
+		//     and its heavy windup scales the same way.
+		await Reset( reach * 1.8f + 40f, defenderFacesAttacker: true );
+		{
+			var note = "";
+			var ok = true;
+			foreach ( var d in new[] { SwingDirs.Left, SwingDirs.Right, SwingDirs.Up } )
+			{
+				var res = Swing( dir: d );
+				var want = t.WindupSeconds * SideScale( d );
+				var got = _attacker.TestSwingWindupSeconds;
+				ok &= res.Accepted && MathF.Abs( got - want ) < 1e-3f && MathF.Abs( _attacker.SwingDirectionScale - SideScale( d ) ) < 1e-4f;
+				note += $" {SwingDirs.Letter( d )} {got:0.###} s (want {t.WindupSeconds:0.###} x{SideScale( d ):0.##} = {want:0.###})";
+				_attacker.ServerCancelMeleeAttack();
+				await Task.Frame();
+				_attacker.TestResetExchange();
+				await Task.Frame();
+			}
+
+			Check( "each side winds up the class windup x its scale", ok, note.Trim() );
 		}
 
 		// 10. Chamber: the defender's own swing releases as the blade arrives and mirrors the attack (Mark 2026-11-16:
@@ -1032,6 +1304,7 @@ public sealed class CombatTest : Component
 
 			var attackerHp = _attackerVitals.CurrentHealth;
 			var defenderHp = _defenderVitals.CurrentHealth;
+			var chamberSparksBefore = _defender.TestSparkCount;
 			Swing( dir: SwingDirs.Right );
 			var startedAt = Time.NowDouble;
 			await WaitUntil( () => Time.NowDouble - startedAt >= contactDelay - t.WindupSeconds, 2f );
@@ -1042,7 +1315,11 @@ public sealed class CombatTest : Component
 				$"chambered {_attacker.LastMeleeHitResult.WasChambered}, defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP "
 				+ $"(attack R, chamber swing {SwingDirs.Letter( chamberDir )})" );
 			Check( "a chamber costs the defender nothing", MathF.Abs( defenderHp - _defenderVitals.CurrentHealth ) < 0.01f && !_defender.IsHitReactionActive,
-				$"defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP, staggered {_defender.IsHitReactionActive}" );
+				$"defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP, stunned {_defender.IsHitReactionActive}" );
+			Check( "a chamber throws chamber sparks",
+				_attacker.LastMeleeHitResult.WasChambered && _defender.TestSparkCount > chamberSparksBefore
+				&& _defender.TestLastSparkKind == CombatSparkKind.Chamber,
+				$"chambered {_attacker.LastMeleeHitResult.WasChambered}, sparks {_defender.TestSparkCount - chamberSparksBefore} new, last {_defender.TestLastSparkKind}" );
 			await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 2f );
 			Check( "the chambering swing lands on the locked-out attacker", attackerHp - _attackerVitals.CurrentHealth > 0.5f,
 				$"attacker lost {attackerHp - _attackerVitals.CurrentHealth:0.##} HP" );
@@ -1103,14 +1380,226 @@ public sealed class CombatTest : Component
 			await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 2f );
 		}
 
+		// 10c. Chamber window (Mark 2026-11-25: "If the player hits attack in the mirrored direction of the incoming attack
+		//      during that blue window then it should block the incoming attack and automatically start attacking with the
+		//      chambered blow ... we still need to give them window to block it"). A mirrored TAP inside the window, still
+		//      winding up when the blade lands, chambers it; the tapped swing strikes only once the attacker can guard.
+		{
+			var mirrorDir = DirForAttackType( _defender, MeleeAttackTypes.Mirror( _attacker.ResolveAttackTypeFromCursorDir( SwingDirs.Right ) ) );
+			var mirrorType = _defender.ResolveAttackTypeFromCursorDir( mirrorDir );
+			var windowMid = (PlayerCombat.ChamberWindowOpenSeconds + PlayerCombat.ChamberWindowCloseSeconds) * 0.5;
+
+			// The marker's predicted contact matches the blade, so the blue window sits where the host's rule does.
+			await Reset( close, defenderFacesAttacker: true );
+			{
+				var defenderHp = _defenderVitals.CurrentHealth;
+				var startedAt = Time.NowDouble;
+				Swing( dir: SwingDirs.Right );
+				await Task.Frame();
+				var predicted = _defender.TestPredictedIncomingContactAt( _attackerGo, _attacker.TestSwingAttackType );
+				await WaitUntil( () => _defenderVitals.CurrentHealth < defenderHp - 0.01f, 2f );
+				var landed = Time.NowDouble;
+				Check( "the marker predicts when the blade lands", !double.IsNaN( predicted ) && Math.Abs( landed - predicted ) < 0.06,
+					$"predicted {predicted - startedAt:0.###} s after the click, landed {landed - startedAt:0.###} s" );
+				await WaitSwingDone();
+				await WaitUntil( () => !_defender.IsHitReactionActive, 2f );
+			}
+
+			// A tap in the middle of the window chambers the blow and becomes the chambered blow.
+			await Reset( close, defenderFacesAttacker: true );
+			{
+				var attackerHp = _attackerVitals.CurrentHealth;
+				var defenderHp = _defenderVitals.CurrentHealth;
+				var previousHit = _attacker.LastMeleeHitResult;
+				var previousBlow = _defender.LastMeleeHitResult;
+				Swing( dir: SwingDirs.Right );
+				var startedAt = Time.NowDouble;
+				await WaitUntil( () => Time.NowDouble - startedAt >= contactDelay - windowMid, 2f );
+				Swing( _defender, _defenderGo, dir: mirrorDir );
+				await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || _defenderVitals.CurrentHealth < defenderHp - 0.01f
+				                       || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+				var chamberedAt = Time.NowDouble;
+				var phaseAtChamber = _defender.TestSwingPhase;
+				Check( "a mirrored tap in the chamber window chambers the blow",
+					_attacker.LastMeleeHitResult.WasChambered && MathF.Abs( defenderHp - _defenderVitals.CurrentHealth ) < 0.01f
+					&& phaseAtChamber == MeleeSwingPhase.Windup,
+					$"chambered {_attacker.LastMeleeHitResult.WasChambered}, defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP, "
+					+ $"tap {windowMid:0.###} s before the {contactDelay:0.###} s contact, defender swing {phaseAtChamber} at the chamber" );
+
+				// The chambered blow releases after the delay: a riposte's pace, and late enough that the attacker - locked out
+				// for its blocked recovery - has the react time once its guard could stand.
+				var delay = _defender.ChamberStrikeDelaySeconds( _attacker );
+				var at = _attacker.GetMeleeWeaponTimings();
+				var reactLeft = delay + PlayerCombat.ChamberContactLeadSeconds - at.RecoveryBlockedSeconds - _attacker.BlockActivationSeconds;
+				Check( "the chambered blow leaves the attacker time to guard",
+					reactLeft >= PlayerCombat.ChamberCounterReactSeconds - 1e-3f
+					&& delay >= _defender.LightBlockReactionSeconds + _defender.GetMeleeWeaponTimings().RiposteWindupSeconds - 1e-3f,
+					$"delay {delay:0.###} s, attacker free after {at.RecoveryBlockedSeconds:0.###} s + {_attacker.BlockActivationSeconds:0.###} s guard rise -> "
+					+ $"{reactLeft:0.###} s to react (want >= {PlayerCombat.ChamberCounterReactSeconds} s)" );
+
+				await WaitUntil( () => _defender.TestSwingPhase != MeleeSwingPhase.Windup, 2f );
+				var releasedAfter = Time.NowDouble - chamberedAt;
+				// Never sooner than the delay (the rule); later only by a frame stall of the editor (tolerance 0.25 s).
+				Check( "the chambered blow strikes after the chamber delay",
+					releasedAfter >= delay - 0.03 && releasedAfter < delay + 0.25 && MathF.Abs( attackerHp - _attackerVitals.CurrentHealth ) < 0.01f,
+					$"released {releasedAfter:0.###} s after the chamber, want {delay:0.###} s; attacker lost {attackerHp - _attackerVitals.CurrentHealth:0.##} HP before it" );
+				await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 3f );
+				Check( "the chambered blow lands on an attacker that does not guard",
+					!_defender.LastMeleeHitResult.Equals( previousBlow ) && attackerHp - _attackerVitals.CurrentHealth > 0.5f,
+					$"attacker lost {attackerHp - _attackerVitals.CurrentHealth:0.##} HP" );
+				await WaitSwingDone();
+				await WaitUntil( () => !_attacker.IsHitReactionActive, 2f );
+			}
+
+			// The chambered attacker raises its guard a human reaction after it is free: the chambered blow is blocked.
+			await Reset( close, defenderFacesAttacker: true );
+			{
+				var attackerHp = _attackerVitals.CurrentHealth;
+				var previousHit = _attacker.LastMeleeHitResult;
+				var previousBlow = _defender.LastMeleeHitResult;
+				Swing( dir: SwingDirs.Right );
+				var startedAt = Time.NowDouble;
+				await WaitUntil( () => Time.NowDouble - startedAt >= contactDelay - windowMid, 2f );
+				Swing( _defender, _defenderGo, dir: mirrorDir );
+				await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+				var chambered = _attacker.LastMeleeHitResult.WasChambered;
+				await WaitUntil( () => !_attacker.ServerHasActiveMeleeAttackAction && !_attacker.IsCombatActionLocked, 2f );
+				var reaction = PlayerCombat.ChamberCounterReactSeconds * 0.6f;
+				await Task.DelaySeconds( reaction );
+				_attacker.TestSubmitBlockIntent( true, _attackerGo.WorldRotation.Angles().yaw,
+					MeleeBlockResolution.ResolveIncomingSide( _attacker, _defenderGo, mirrorType ) );
+				await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction, 3f );
+				Check( "the chambered attacker can block the chambered blow",
+					chambered && !_defender.LastMeleeHitResult.Equals( previousBlow ) && _defender.LastMeleeHitResult.WasBlocked
+					&& attackerHp - _attackerVitals.CurrentHealth < 0.51f,
+					$"chambered {chambered}, blow blocked {_defender.LastMeleeHitResult.WasBlocked}, attacker lost {attackerHp - _attackerVitals.CurrentHealth:0.##} HP "
+					+ $"(guard raised {reaction:0.###} s after it was free)" );
+				_attacker.TestSubmitBlockIntent( false, _attackerGo.WorldRotation.Angles().yaw );
+				await WaitUntil( () => !_attacker.IsCombatActionLocked && !_defender.IsCombatActionLocked, 2f );
+			}
+
+			// A mirrored tap before the window opens is still winding up when the blade lands: no chamber, the defender is hit.
+			await Reset( close, defenderFacesAttacker: true );
+			{
+				var defenderHp = _defenderVitals.CurrentHealth;
+				var previousHit = _attacker.LastMeleeHitResult;
+				Swing( dir: SwingDirs.Right );
+				var startedAt = Time.NowDouble;
+				// The tap sits in the gap between the two chamber rules: earlier than the window, later than a tap whose
+				// release would meet the contact (the timed chamber: the mirrored side's windup - the tolerance).
+				var timedEdge = t.WindupSeconds * SideScale( mirrorDir ) - _defender.ChamberToleranceSeconds;
+				var early = PlayerCombat.ChamberWindowHostSeconds + Math.Max( 0.02, (timedEdge - PlayerCombat.ChamberWindowHostSeconds) * 0.6 );
+				await WaitUntil( () => Time.NowDouble - startedAt >= contactDelay - early, 2f );
+				Swing( _defender, _defenderGo, dir: mirrorDir );
+				await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || _defenderVitals.CurrentHealth < defenderHp - 0.01f
+				                       || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+				Check( "a mirrored tap before the chamber window does not chamber",
+					!_attacker.LastMeleeHitResult.WasChambered && _defenderVitals.CurrentHealth < defenderHp - 0.01f,
+					$"chambered {_attacker.LastMeleeHitResult.WasChambered}, defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP "
+					+ $"(tap {early:0.###} s before the contact, window {PlayerCombat.ChamberWindowHostSeconds} s)" );
+				await WaitSwingDone();
+				await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction && !_defender.IsHitReactionActive, 2f );
+			}
+		}
+
+		// 10d. Timed parry (Mark 2026-11-25, parry training; 2026-11-28 the window is the last ParryWindowSeconds of the
+		//      arrow, which ends at the release): a guard pressed in the parry window - the yellow arrow - parries: no stamina, the parry ting and yellow sparks, the attacker stunned for its class
+		//      heavy-block stun, the parrier's riposte window open at once (no block reaction lock).
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			var incoming = MeleeBlockResolution.ResolveIncomingSide( _defender, _attackerGo, MeleeAttackTypes.Right );
+			var hp = _defenderVitals.CurrentHealth;
+			var st = _defenderVitals.CurrentStamina;
+			var previousHit = _attacker.LastMeleeHitResult;
+			var sparks = _defender.TestSparkCount;
+			Swing( dir: SwingDirs.Right );
+			await Task.Frame();
+			var predicted = _defender.TestPredictedIncomingContactAt( _attackerGo, _attacker.TestSwingAttackType );
+			// Press like a player: on the first frame the arrow turns yellow (a single sample at a planned time missed the
+			// 0.1 s window on an editor frame spike, 2026-11-28). The arrow ends at the predicted release.
+			var arrowEnd = predicted - PlayerCombat.ChamberContactLeadSeconds;
+			var cueAtPress = IncomingAttackCue.Plain;
+			if ( !double.IsNaN( predicted ) )
+			{
+				await WaitUntil( () =>
+				{
+					_defender.TryGetIncomingAttack( out _, out cueAtPress );
+					return (cueAtPress & IncomingAttackCue.ParryWindow) != 0 || Time.NowDouble >= arrowEnd;
+				}, 2f );
+			}
+
+			var pressedBefore = predicted - Time.NowDouble;
+			RaiseBlock( incoming );
+			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			var contactAt = Time.NowDouble;
+			var hit = _attacker.LastMeleeHitResult;
+			var counterOpen = _defender.CounterWindowOpen && !_defender.IsAttackLocked;
+			Check( "a guard pressed in the parry window parries", hit.WasBlocked && _defender.LastBlockWasParry,
+				$"blocked {hit.WasBlocked}, parried {_defender.LastBlockWasParry}, pressed {pressedBefore:0.###} s before the predicted contact "
+				+ $"(window {PlayerCombat.ChamberContactLeadSeconds + PlayerCombat.ParryWindowSeconds:0.###}..{PlayerCombat.ChamberContactLeadSeconds:0.###} s)" );
+			Check( "the arrow shows the parry window when a press parries", (cueAtPress & IncomingAttackCue.ParryWindow) != 0,
+				$"cue {cueAtPress} at the press, {pressedBefore:0.###} s before the predicted contact" );
+			Check( "a parry costs nothing", MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.01f && MathF.Abs( st - _defenderVitals.CurrentStamina ) < 0.3f,
+				$"lost {hp - _defenderVitals.CurrentHealth:0.##} hp / {st - _defenderVitals.CurrentStamina:0.##} st" );
+			Check( "a parry plays the parry ting and throws parry sparks",
+				_attacker.TestLastCue == CombatAudioCue.Parry && _defender.TestSparkCount > sparks && _defender.TestLastSparkKind == CombatSparkKind.Parry,
+				$"attacker's last cue {_attacker.TestLastCue}, sparks {_defender.TestSparkCount - sparks} new, last {_defender.TestLastSparkKind}" );
+			Check( "a parry opens the counter window at once", counterOpen,
+				$"counter window open {_defender.CounterWindowOpen}, parrier attack-locked {_defender.IsAttackLocked}" );
+			await WaitUntil( () => !_attacker.IsCombatActionLocked, 2f );
+			var stunned = (float)(Time.NowDouble - contactAt);
+			Check( "a parry stuns the attacker for its heavy-block stun",
+				MathF.Abs( stunned - t.HeavyBlockStunSeconds ) <= slack * 2f && t.HeavyBlockStunSeconds > t.RecoveryBlockedSeconds,
+				$"attacker locked {stunned:0.###} s after the parry, want {t.HeavyBlockStunSeconds:0.###} s (blocked recovery {t.RecoveryBlockedSeconds:0.###} s)" );
+			LowerBlock();
+		}
+
+		// 10e. Counter (Mark 2026-12-01: "the first attack after a parry should be a heavy attack with no heavy windup
+		//      requirement. as fast as a light with the damage of a heavy"): the first click in the window a parry opens is a
+		//      heavy from the start - a tap, nothing held - on the riposte windup, for the light's stamina. The window is
+		//      opened directly here (the timed press itself is case 10d).
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			var hp = _defenderVitals.CurrentHealth;
+			var st = _attackerVitals.CurrentStamina;
+			_attacker.TestOpenCounterWindow();
+			var startedAt = Time.NowDouble;
+			var res = Swing();
+			var flagged = _attacker.TestSwingIsCounter && _attacker.TestSwingIsHeavy;
+			var windup = _attacker.TestSwingWindupSeconds;
+			Check( "the first click after the block that opened the counter window is a heavy from the start",
+				res.Accepted && flagged && MathF.Abs( windup - t.RiposteWindupSeconds ) < 1e-3f && !_attacker.CounterWindowOpen,
+				$"accepted {res.Accepted}, counter {_attacker.TestSwingIsCounter}, heavy {_attacker.TestSwingIsHeavy}, windup {windup:0.###} s "
+				+ $"(want {t.RiposteWindupSeconds:0.###} s), window still open {_attacker.CounterWindowOpen}" );
+			await WaitUntil( () => _defenderVitals.CurrentHealth < hp - 0.01f || !_attacker.ServerHasActiveMeleeAttackAction, 3f );
+			var landed = (float)(Time.NowDouble - startedAt);
+			var stSpent = st - _attackerVitals.CurrentStamina;
+			var dealt = hp - _defenderVitals.CurrentHealth;
+			var heavyDamage = _attacker.GetMeleeDamage( isHeavy: true );
+			Check( "a counter lands as fast as a riposte with heavy damage for the light's stamina",
+				MathF.Abs( dealt - heavyDamage ) < 0.51f && landed <= t.RiposteWindupSeconds + t.HeavyActiveSeconds + slack
+				&& MathF.Abs( stSpent - t.StaminaCost ) < 0.75f,
+				$"dealt {dealt:0.##} (heavy {heavyDamage:0.##}, light {_attacker.GetMeleeDamage():0.##}) {landed:0.###} s after the tap "
+				+ $"(windup {t.RiposteWindupSeconds:0.###} s + release {t.HeavyActiveSeconds:0.###} s), spent {stSpent:0.##} stamina (light {t.StaminaCost:0.##})" );
+			await WaitSwingDone();
+			await WaitUntil( () => !_attacker.IsAttackLocked && !_defender.IsHitReactionActive, 2f );
+			var next = Swing();
+			Check( "the swing after a counter is a plain swing", next.Accepted && !_attacker.TestSwingIsCounter && !_attacker.TestSwingIsHeavy,
+				$"accepted {next.Accepted}, counter {_attacker.TestSwingIsCounter}, heavy {_attacker.TestSwingIsHeavy}" );
+			await WaitSwingDone();
+		}
+
 		// 11. Turning: the swing basis follows the look at the phase turn rate; the camera is never held back.
-		await Reset( close, defenderFacesAttacker: true, defenderBearingDegrees: 120f );
+		// Behind the shoulder = the middle of the bearing gap the forehand's blade never sweeps (it wraps ~310° from behind
+		// the left shoulder, round the back and the front, to the left; the hits follow the clip's blade since 2026-11-27).
+		var behindShoulder = UnsweptBearingDegrees( MeleeAttackTypes.Right );
+		await Reset( close, defenderFacesAttacker: true, defenderBearingDegrees: behindShoulder );
 		{
 			var hp = _defenderVitals.CurrentHealth;
 			Swing();
 			await WaitSwingDone();
 			Check( "a target behind the shoulder is out of the unturned arc", MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.01f,
-				$"defender at 120° lost {hp - _defenderVitals.CurrentHealth:0.##} HP without a turn" );
+				$"defender at {behindShoulder:0}° lost {hp - _defenderVitals.CurrentHealth:0.##} HP without a turn" );
 		}
 
 		await Reset( reach * 1.8f + 40f, defenderFacesAttacker: true );
@@ -1130,6 +1619,36 @@ public sealed class CombatTest : Component
 			SetAttackerLookYaw( 0f );
 		}
 
+		// 11a. Pitch follow (Mark 2026-12-02, T-048): through the windup and the strike the swing tilts toward the look
+		//      up / down at no more than the pitch follow rate; the recovery keeps the pitch the strike ended on.
+		await Reset( reach * 1.8f + 40f, defenderFacesAttacker: true );
+		{
+			SetAttackerLookYaw( 0f );
+			Swing();
+			await Task.Frame();
+			var pitch0 = _attacker.GetMeleeSwingPitchDegrees( MeleeAttackTypes.Right );
+			var at0 = Time.NowDouble;
+			SetAttackerLookPitch( 40f );
+			await Task.Frame();
+			await Task.Frame();
+			var moved = _attacker.GetMeleeSwingPitchDegrees( MeleeAttackTypes.Right ) - pitch0;
+			var allowed = _attacker.MeleeSwingPitchFollowDegreesPerSecond * (float)(Time.NowDouble - at0) + 2f;
+			Check( "the swing pitch follows the look no faster than its follow rate", moved > 0.5f && moved <= allowed,
+				$"pitch moved {moved:0.#}° in {Time.NowDouble - at0:0.###} s, max {allowed:0.#}°" );
+
+			await WaitUntil( () => !_attacker.ServerHasActiveMeleeAttackAction || _attacker.TestSwingPhase == MeleeSwingPhase.Recovery, 3f );
+			var recoveryPitch = _attacker.GetMeleeSwingPitchDegrees( MeleeAttackTypes.Right );
+			var inRecovery = _attacker.ServerHasActiveMeleeAttackAction && _attacker.TestSwingPhase == MeleeSwingPhase.Recovery;
+			SetAttackerLookPitch( -40f );
+			await Task.Frame();
+			await Task.Frame();
+			var drift = MathF.Abs( _attacker.GetMeleeSwingPitchDegrees( MeleeAttackTypes.Right ) - recoveryPitch );
+			Check( "the recovery keeps the pitch the strike ended on", !inRecovery || drift < 0.01f,
+				$"pitch drifted {drift:0.##}° in the recovery" );
+			await WaitSwingDone();
+			SetAttackerLookYaw( 0f );
+		}
+
 		// 11b. Turn damage (Mark 2026-11-17): a right swing travels right -> left (+yaw); the body turning left with it at
 		//      the full turn rate hits harder, turning right against it softer (the target sits where the slowed blade
 		//      still reaches it inside the release). The scale is checked against the dealt damage.
@@ -1140,6 +1659,25 @@ public sealed class CombatTest : Component
 			"full-rate turn with a right swing must give the max, with a left swing the min, an overhead 1" );
 		await TurnDamageCase( "a swing turned with the blade hits harder", close, turnSign: 1f, bearing: 0f, wantAbove: true );
 		await TurnDamageCase( "a swing turned against the blade hits softer", close, turnSign: -1f, bearing: -60f, wantAbove: false );
+
+		// 11c. Footwork (Mark 2026-12-02): stepping the way the blade travels counts like turning with it, as a share of
+		//      the run speed; the turn share and the step share add up inside the same min..max.
+		{
+			var run = _attackerMovement.RunSpeedMetersPerSecond;
+			var cap = _attackerMovement.BodyTurnDegreesPerSecond;
+			var half = 1f + 0.5f * (_attacker.TurnDamageMaxScale - 1f);
+			Check( "footwork along the blade scales damage like a turn",
+				MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Right, 0f, run ) - _attacker.TurnDamageMaxScale ) < 0.01f
+				&& MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Right, 0f, -run ) - _attacker.TurnDamageMinScale ) < 0.01f
+				&& MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Left, 0f, -run ) - _attacker.TurnDamageMaxScale ) < 0.01f
+				&& MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Right, 0f, run * 0.5f ) - half ) < 0.01f
+				&& MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Right, cap, run ) - _attacker.TurnDamageMaxScale ) < 0.01f
+				&& MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Right, cap * 0.5f, -run * 0.5f ) - 1f ) < 0.01f
+				&& MathF.Abs( _attacker.TurnDamageScale( MeleeAttackTypes.Forward, 0f, run ) - 1f ) < 0.01f,
+				"run speed along a right swing must give the max, against it the min, half of it half the bonus, turn + step capped at the max, equal and opposite = 1, an overhead 1" );
+		}
+		await StepDamageCase( "a swing stepped with the blade hits harder", close, stepSign: 1f, wantAbove: true );
+		await StepDamageCase( "a swing stepped away from the blade hits softer", close, stepSign: -1f, wantAbove: false );
 
 		// 12. Exhaustion: an empty bar refuses swings until it refills to the recovery threshold.
 		await Reset( close, defenderFacesAttacker: true );
@@ -1153,7 +1691,8 @@ public sealed class CombatTest : Component
 		}
 
 		// 13. Punch (F): lands PunchWindupSeconds after the click, locks the puncher for windup + lock (no spam), breaks a
-		//     guard, never cancels the target's attack and is never cancelled by a hit during its own windup.
+		//     guard, never cancels a player's attack (a scav's it does: PlayerCombat.ServerLandPunch) and is never cancelled
+		//     by a hit during its own windup.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var hp = _defenderVitals.CurrentHealth;
@@ -1181,13 +1720,13 @@ public sealed class CombatTest : Component
 		}
 
 		// The punch buys a free follow-up (Mark 2026-11-12): the puncher acts first, and a light swing it throws the moment
-		// it is free lands before the punched pawn - guarding the moment its stagger ends - can block.
+		// it is free lands before the punched pawn - guarding the moment its stun ends - can block.
 		await Reset( close, defenderFacesAttacker: true );
 		{
 			var hp = _defenderVitals.CurrentHealth;
 			_attacker.TestServerPunch();
 			await WaitUntil( () => _defenderVitals.CurrentHealth < hp - 0.01f, 2f );
-			Check( "the punched pawn is staggered", _defender.IsHitReactionActive, "defender not in hit reaction after the punch" );
+			Check( "the punched pawn is stunned", _defender.IsHitReactionActive, "defender not in hit reaction after the punch" );
 			await WaitUntil( () => !_attacker.IsCombatActionLocked, 2f );
 			Check( "the puncher acts before the punched pawn", _defender.IsHitReactionActive,
 				"the punched pawn was free before the puncher" );
@@ -1197,7 +1736,7 @@ public sealed class CombatTest : Component
 			await WaitSwingDone();
 			var hit = _attacker.LastMeleeHitResult;
 			Check( "the punch's follow-up swing lands unblocked", !hit.WasBlocked,
-				$"follow-up swing blocked {hit.WasBlocked} (guard raised the moment the stagger ended)" );
+				$"follow-up swing blocked {hit.WasBlocked} (guard raised the moment the stun ended)" );
 			LowerBlock();
 			await WaitUntil( () => _attacker.PunchCooldownRemaining <= 0f, 3f );
 		}
@@ -1255,6 +1794,232 @@ public sealed class CombatTest : Component
 		}
 	}
 
+	/// <summary>
+	/// 7c. Initiative (Mark 2026-12-02: "if you take a hit you're staggered and your next attack will be slower so you always
+	/// need to block after taking a hit. This will reset the initiative ... A charged heavy attack will stagger you even if
+	/// you block it"): a landed hit slows the victim's swings by the Staggered windup scale, a blocked light gives the class
+	/// speed back, a blocked heavy takes it again and the next blocked light returns it (PlayerCombat.Stagger.cs).
+	/// </summary>
+	async System.Threading.Tasks.Task StaggerCases( float close, float slack )
+	{
+		var t = _defender.GetMeleeWeaponTimings();
+
+		// A hit on an open defender: its next swing winds up slower, the attacker's does not.
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			Check( "initiative is even before the exchange", !_attacker.IsStaggered && !_defender.IsStaggered,
+				$"attacker lost {_attacker.IsStaggered}, defender lost {_defender.IsStaggered}" );
+			var hp = _defenderVitals.CurrentHealth;
+			Swing();
+			await WaitUntil( () => _defenderVitals.CurrentHealth < hp - 0.01f, 2f );
+			var scale = _defender.AttackWindupScale;
+			Check( "a hit takes the victim's initiative, not the attacker's",
+				_defender.IsStaggered && scale > 1.001f && !_attacker.IsStaggered,
+				$"defender lost {_defender.IsStaggered} (windup x{scale:0.##}), attacker lost {_attacker.IsStaggered}" );
+			await WaitSwingDone();
+			await WaitUntil( () => !_defender.IsAttackLocked, 2f );
+			var res = Swing( _defender, _defenderGo );
+			var windup = _defender.TestSwingWindupSeconds;
+			var side = t.WindupScaleFor( _defender.TestSwingAttackType );
+			Check( "a staggered pawn's swing winds up slower", res.Accepted && MathF.Abs( windup - t.WindupSeconds * scale * side ) < 1e-3f,
+				$"accepted {res.Accepted}, windup {windup:0.###} s, want {t.WindupSeconds:0.###} x{scale:0.##} x side {side:0.##} = {t.WindupSeconds * scale * side:0.###} s" );
+			_defender.ServerCancelMeleeAttack();
+			await Task.Frame();
+			Check( "the slower windup lasts until a block (not just one swing)", _defender.IsStaggered,
+				"initiative came back after one swing" );
+		}
+
+		// A staggered attacker that lands its hit gets the initiative back; the victim loses its own.
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			_attacker.HostStagger( "combat_test" );
+			var wasLost = _attacker.IsStaggered;
+			var hp = _defenderVitals.CurrentHealth;
+			Swing();
+			await WaitUntil( () => _defenderVitals.CurrentHealth < hp - 0.01f, 2f );
+			var landed = _defenderVitals.CurrentHealth < hp - 0.01f;
+			Check( "landing a hit resets the attacker's initiative", wasLost && landed && !_attacker.IsStaggered && _defender.IsStaggered,
+				$"lost before {wasLost}, landed {landed}, attacker lost after {_attacker.IsStaggered}, defender lost {_defender.IsStaggered}" );
+			await WaitSwingDone();
+		}
+
+		// Still staggered: a blocked light resets it - the riposte winds up the plain riposte windup.
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			_defender.HostStagger( "combat_test" );
+			var incoming = MeleeBlockResolution.ResolveIncomingSide( _defender, _attackerGo, MeleeAttackTypes.Right );
+			RaiseBlock( incoming );
+			await Task.DelaySeconds( _defender.BlockActivationSeconds + 0.1f );
+			// The swinger is slow as well: its blocked swing gives its own initiative back.
+			_attacker.HostStagger( "combat_test" );
+			var swingerWasLost = _attacker.IsStaggered;
+			var wasLost = _defender.IsStaggered;
+			// A new hit result, not the last case's.
+			var prior = _attacker.LastMeleeHitResult;
+			Swing();
+			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( prior ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			var lightBlocked = !_attacker.LastMeleeHitResult.Equals( prior ) && _attacker.LastMeleeHitResult.WasBlocked;
+			Check( "blocking a light resets the initiative", wasLost && lightBlocked && !_defender.IsStaggered,
+				$"lost before {wasLost}, blocked {lightBlocked}, lost after {_defender.IsStaggered}" );
+			Check( "a blocked swing resets the swinger's initiative", swingerWasLost && lightBlocked && !_attacker.IsStaggered,
+				$"lost before {swingerWasLost}, blocked {lightBlocked}, lost after {_attacker.IsStaggered}" );
+			LowerBlock();
+			await WaitUntil( () => !_defender.IsAuthoritativeMeleeBlocking && !_defender.IsAttackLocked, 1f );
+			var res = Swing( _defender, _defenderGo );
+			var windup = _defender.TestSwingWindupSeconds;
+			var want = _defender.TestSwingIsRiposte ? t.RiposteWindupSeconds : t.WindupSeconds * t.WindupScaleFor( _defender.TestSwingAttackType );
+			Check( "after the block the swing is the class speed again", res.Accepted && MathF.Abs( windup - want ) < 1e-3f,
+				$"accepted {res.Accepted}, windup {windup:0.###} s, want {want:0.###} s" );
+			_defender.ServerCancelMeleeAttack();
+			await WaitSwingDone();
+		}
+
+		// A blocked heavy takes the initiative through the guard; the next blocked light gives it back.
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			var at = _attacker.GetMeleeWeaponTimings();
+			var incoming = MeleeBlockResolution.ResolveIncomingSide( _defender, _attackerGo, MeleeAttackTypes.Right );
+			RaiseBlock( incoming );
+			await Task.DelaySeconds( _defender.BlockActivationSeconds + 0.1f );
+			var hp = _defenderVitals.CurrentHealth;
+			var startedAt = Time.NowDouble;
+			var wasEven = !_defender.IsStaggered;
+			var prior = _attacker.LastMeleeHitResult;
+			Swing( heavy: true );
+			await WaitUntil( () => Time.NowDouble - startedAt >= at.HeavyWindupSeconds + 0.02f, 2f );
+			ReleaseHeavy();
+			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( prior ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			var heavyBlocked = !_attacker.LastMeleeHitResult.Equals( prior ) && _attacker.LastMeleeHitResult.WasBlocked
+			                   && MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.51f;
+			Check( "a blocked heavy still takes the blocker's initiative", wasEven && heavyBlocked && _defender.IsStaggered,
+				$"even before {wasEven}, blocked {heavyBlocked}, defender lost {_defender.IsStaggered}" );
+
+			// The held guard rises again by itself; the attacker's next light runs into it.
+			await WaitUntil( () => !_attacker.ServerHasActiveMeleeAttackAction && !_attacker.IsAttackLocked, 3f );
+			await WaitUntil( () => _defender.IsAuthoritativeMeleeBlocking && Time.NowDouble >= _defender.ServerBlockActiveFromSandbox, 2f );
+			var stillLost = _defender.IsStaggered;
+			var before = _attacker.LastMeleeHitResult;
+			Swing();
+			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( before ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			var second = _attacker.LastMeleeHitResult;
+			Check( "blocking again after a heavy resets it", stillLost && !second.Equals( before ) && second.WasBlocked && !_defender.IsStaggered,
+				$"lost before the second block {stillLost}, second blow blocked {!second.Equals( before ) && second.WasBlocked}, lost after {_defender.IsStaggered}" );
+			LowerBlock();
+			await WaitSwingDone();
+		}
+	}
+
+	/// <summary>
+	/// 7c. The Wrist Blade augment (Mark 2026-12-02: "a flurry of blows. Just boom boom boom hit after hit ... stabby/jabs
+	/// almost and not chops"): the host puts the blades in the hands (wrist_blade main hand, off hand empty, the wristBlade
+	/// class); every side is a stab; a jab lands for the light damage, never turns heavy and never wears the stowed weapon;
+	/// jabs chain one windup + release apart; letting go of the hands re-equips the hotbar weapon.
+	/// </summary>
+	async System.Threading.Tasks.Task WristBladeCases( float close, float slack )
+	{
+		if ( !AugmentCatalog.TryGet( "augment_wrist_blade", out var def ) || def.ResolvedAbility != AugmentAbility.WristBlade )
+		{
+			Fail( "the wrist blade augment row", "augment_wrist_blade is missing or does not drive AugmentAbility.WristBlade" );
+			return;
+		}
+
+		var equipment = _attackerGo.Components.Get<PlayerEquipment>();
+		await Reset( close, defenderFacesAttacker: true );
+		_attacker.HostBeginWristBlade( def );
+		await Task.Frame();
+		var want = MeleeWeaponClassCatalog.Resolve( "wristBlade" );
+		var bt = _attacker.GetMeleeWeaponTimings();
+		Check( "the wrist blade takes the hands",
+			_attacker.IsWristBladeOut && equipment.GetSlotResourceId( EquipmentSlot.OffHand ).Length == 0
+			&& MathF.Abs( bt.WindupSeconds - want.WindupSeconds ) < 1e-4f,
+			$"main hand '{equipment.GetSlotResourceId( EquipmentSlot.MainHand )}', off hand '{equipment.GetSlotResourceId( EquipmentSlot.OffHand )}', "
+			+ $"windup {bt.WindupSeconds:0.###} s (class {want.WindupSeconds:0.###} s)" );
+		Check( "every blade swing is a stab",
+			_attacker.ResolveAttackTypeFromCursorDir( SwingDirs.Left ) == MeleeAttackTypes.Stab
+			&& _attacker.ResolveAttackTypeFromCursorDir( SwingDirs.Right ) == MeleeAttackTypes.Stab
+			&& _attacker.ResolveAttackTypeFromCursorDir( SwingDirs.Up ) == MeleeAttackTypes.Stab,
+			$"right gives {MeleeAttackTypes.Label( _attacker.ResolveAttackTypeFromCursorDir( SwingDirs.Right ) )}" );
+		Check( "a blade jab never turns heavy", !_attacker.HostTrySpendHeavyStamina(), "the host would pay a heavy with the blades out" );
+
+		// One jab on an open defender: the stab, light damage, no wear on the stowed club.
+		{
+			var hp = _defenderVitals.CurrentHealth;
+			var wear = AttackerWear;
+			var res = Swing( dir: SwingDirs.Right );
+			await WaitSwingDone();
+			var dealt = hp - _defenderVitals.CurrentHealth;
+			Check( "a blade jab is a stab that lands for the light damage",
+				res.Accepted && _attacker.LastMeleeHitResult.AttackType == MeleeAttackTypes.Stab && MathF.Abs( dealt - _attacker.GetMeleeDamage() ) < 0.51f,
+				$"accepted {res.Accepted} ({res.DebugDetail}), hit {MeleeAttackTypes.Label( _attacker.LastMeleeHitResult.AttackType )}, dealt {dealt:0.##} (want {_attacker.GetMeleeDamage():0.##})" );
+			Check( "a blade jab never wears the stowed weapon", AttackerWear == wear, $"wear {wear} → {AttackerWear}" );
+		}
+
+		Check( "a player's hit path is the player model's strike clip (player_strike_blade.json rows)",
+			PlayerStrikeBlade.FrameCount( _attacker, MeleeAttackTypes.Left ) >= 2 && PlayerStrikeBlade.FrameCount( _attacker, MeleeAttackTypes.Stab ) >= 2,
+			$"{PlayerStrikeBlade.FrameCount( _attacker, MeleeAttackTypes.Left )} left rows, {PlayerStrikeBlade.FrameCount( _attacker, MeleeAttackTypes.Stab )} stab rows for the attacker's class" );
+
+		Check( "the jab has its own hit path (strike blade rows) and mirrors itself",
+			SwordStrikeBlade.FrameCount( MeleeAttackTypes.Stab ) >= 2 && MeleeAttackTypes.Mirror( MeleeAttackTypes.Stab ) == MeleeAttackTypes.Stab,
+			$"{SwordStrikeBlade.FrameCount( MeleeAttackTypes.Stab )} rows for the stab in data/sword_strike_blade.json" );
+
+		// A jab from the front comes up the middle: any raised guard blocks it.
+		foreach ( var guard in new[] { SwingDirs.Left, SwingDirs.Right, SwingDirs.Up } )
+		{
+			await Reset( close, defenderFacesAttacker: true );
+			equipment.BeginAugmentHand( PlayerCombat.WristBladeResourceId, def.EffectSeconds );
+			RaiseBlock( guard );
+			await Task.DelaySeconds( _defender.BlockActivationSeconds + 0.1f );
+			var hp = _defenderVitals.CurrentHealth;
+			var before = _attacker.LastMeleeHitResult;
+			Swing( dir: SwingDirs.Right );
+			await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( before ) || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			await WaitUntil( () => !_attacker.ServerHasActiveMeleeAttackAction, 2f );
+			var hit = _attacker.LastMeleeHitResult;
+			Check( $"a blade jab from the front is blocked by the {SwingDirs.Letter( guard )} guard",
+				hit.AttackType == MeleeAttackTypes.Stab && hit.WasBlocked && !hit.WasChambered && MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.51f,
+				$"hit {MeleeAttackTypes.Label( hit.AttackType )}, blocked {hit.WasBlocked}, lost {hp - _defenderVitals.CurrentHealth:0.##} HP" );
+			LowerBlock();
+			await WaitSwingDone();
+		}
+
+		// The flurry: five chained jabs, each one windup + release after the last.
+		await Reset( close, defenderFacesAttacker: true );
+		equipment.BeginAugmentHand( PlayerCombat.WristBladeResourceId, def.EffectSeconds );   // a fresh window for the flurry
+		{
+			const int jabs = 5;
+			Swing( dir: SwingDirs.Right, comboStep: 1 );
+			var firstAt = Time.NowDouble;
+			var startedAt = firstAt;
+			var chained = true;
+			for ( var step = 2; step <= jabs && chained; step++ )
+			{
+				var clickAt = _attacker.TestSwingWindupSeconds + bt.ActiveSeconds - _attacker.ChainInputWindowSeconds * 0.5f;
+				var from = startedAt;
+				await WaitUntil( () => Time.NowDouble - from >= clickAt, 2f );
+				Swing( dir: SwingDirs.Right, comboStep: (byte)step );
+				var s = step;
+				await WaitUntil( () => _attacker.TestComboStep == s, 2f );
+				chained = _attacker.TestComboStep == step;
+				startedAt = Time.NowDouble;
+			}
+
+			var gap = (float)(startedAt - firstAt) / (jabs - 1);
+			var wantGap = bt.WindupSeconds * SideScale( SwingDirs.Right ) + bt.ActiveSeconds;
+			Check( "blade jabs chain", chained && _attacker.TestComboStep == jabs,
+				$"chain step {_attacker.TestComboStep} of {jabs}" );
+			Check( "a jab every windup + release", gap <= wantGap + slack * 2f,
+				$"{gap:0.###} s between jabs, want ≤ {wantGap + slack * 2f:0.###} s" );
+			await WaitSwingDone();
+		}
+
+		equipment.EndAugmentHand();
+		// The owner re-draws from the hotbar (the draw time), the host of a remote pawn restores at once.
+		await WaitUntil( () => equipment.GetSlotResourceId( EquipmentSlot.MainHand ).Length > 0, 1f );
+		Check( "retracting the blades re-equips the hotbar weapon",
+			!_attacker.IsWristBladeOut && string.Equals( equipment.GetSlotResourceId( EquipmentSlot.MainHand ), WeaponId, StringComparison.OrdinalIgnoreCase ),
+			$"main hand '{equipment.GetSlotResourceId( EquipmentSlot.MainHand )}'" );
+	}
+
 	/// <summary>Attacker is locked out right after a blocked / chambered swing and free again once the class lockout ran.</summary>
 	async System.Threading.Tasks.Task AssertLockout( string what, float lockoutSeconds, double endedAt, float slack )
 	{
@@ -1269,6 +2034,34 @@ public sealed class CombatTest : Component
 	}
 
 	/// <summary>Place both pawns (attacker at the origin facing +X), refill pools, wait out any lock and exchange window.</summary>
+	/// <summary>The bearing (Reset's: 0 = ahead, +90 = left) in the middle of the widest gap the attack's tip never sweeps
+	/// with the attacker unturned - read off the live hit path, so a new clip moves it.</summary>
+	float UnsweptBearingDegrees( byte attackType )
+	{
+		var bearings = new List<float>();
+		for ( var i = 0; i <= 64; i++ )
+		{
+			MeleeAttackPath.EvaluateLocalBlade( _attacker, attackType, i / 64f, out var tip, out _ );
+			var b = -MathF.Atan2( tip.z, tip.x ) * 180f / MathF.PI;
+			bearings.Add( (b % 360f + 360f) % 360f );
+		}
+
+		bearings.Sort();
+		var bestGap = 360f - bearings[^1] + bearings[0];
+		var mid = bearings[^1] + bestGap * 0.5f;
+		for ( var i = 1; i < bearings.Count; i++ )
+		{
+			var gap = bearings[i] - bearings[i - 1];
+			if ( gap > bestGap )
+			{
+				bestGap = gap;
+				mid = bearings[i - 1] + gap * 0.5f;
+			}
+		}
+
+		return Angles.NormalizeAngle( mid );
+	}
+
 	async System.Threading.Tasks.Task Reset( float distance, bool defenderFacesAttacker, float defenderBearingDegrees = 0f )
 	{
 		LowerBlock();
@@ -1321,6 +2114,12 @@ public sealed class CombatTest : Component
 			controller.EyeAngles = new Angles( 0f, yawDegrees, 0f );
 	}
 
+	void SetAttackerLookPitch( float pitchDegrees )
+	{
+		if ( _attackerGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ) is { } controller )
+			controller.EyeAngles = controller.EyeAngles.WithPitch( pitchDegrees );
+	}
+
 	PlayerMovement _attackerMovement => _attackerGo.Components.Get<PlayerMovement>( FindMode.EverythingInSelf );
 
 	/// <summary>
@@ -1353,6 +2152,36 @@ public sealed class CombatTest : Component
 		Check( name, dealt > 0.5f && (wantAbove ? scale > 1.1f : scale < 0.9f) && MathF.Abs( dealt - want ) < 0.51f,
 			$"dealt {dealt:0.##} (want {want:0.##} at x{scale:0.###}, unturned {_attacker.GetMeleeDamage():0.##}), defender at {bearing:0}°" );
 		SetAttackerLookYaw( 0f );
+	}
+
+	/// <summary>
+	/// A light right swing whose pawn strafes at the strafe speed (+1 left, the way the blade travels / -1 right) from
+	/// just before its release until the hit, never turning: the hit must land and its damage carry the scale.
+	/// </summary>
+	async System.Threading.Tasks.Task StepDamageCase( string name, float distance, float stepSign, bool wantAbove )
+	{
+		await Reset( distance, defenderFacesAttacker: true );
+		var t = _attacker.GetMeleeWeaponTimings();
+		var hp = _defenderVitals.CurrentHealth;
+		_attacker.LastTurnDamageScale = 1f;
+		var metersPerSecond = _attackerMovement.WalkSpeedMetersPerSecond * _attackerMovement.StrafeSpeedScale;
+		var unitsPerMeter = _attackerGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ).BodyHeight / 1.8f;
+		var startedAt = Time.NowDouble;
+		Swing( dir: SwingDirs.Right );
+		await WaitUntil( () => Time.NowDouble - startedAt >= t.WindupSeconds - 0.04f, 2f );
+		while ( _attacker.ServerHasActiveMeleeAttackAction && _attacker.TestSwingPhase != MeleeSwingPhase.Recovery
+		        && _defenderVitals.CurrentHealth >= hp - 0.01f )
+		{
+			_attackerGo.WorldPosition += Rotation.FromYaw( 0f ).Left * (stepSign * metersPerSecond * unitsPerMeter * Time.Delta);
+			await Task.Frame();
+		}
+
+		await WaitSwingDone();
+		var dealt = hp - _defenderVitals.CurrentHealth;
+		var scale = _attacker.LastTurnDamageScale;
+		var want = _attacker.GetMeleeDamage( turnScale: scale );
+		Check( name, dealt > 0.5f && (wantAbove ? scale > 1.05f : scale < 0.95f) && MathF.Abs( dealt - want ) < 0.51f,
+			$"dealt {dealt:0.##} (want {want:0.##} at x{scale:0.###}, standing {_attacker.GetMeleeDamage():0.##}), strafing at {stepSign * metersPerSecond:0.##} m/s" );
 	}
 
 	/// <summary>The attacker lets go of the button of its last swing (a held heavy strikes now).</summary>
@@ -1423,6 +2252,13 @@ public sealed class CombatTest : Component
 
 	void Check( string name, bool ok, string detail )
 	{
+		if ( IsSkippedCase( name ) )
+		{
+			_skipped++;
+			Log.Info( $"{Tag} SKIP {name}" );
+			return;
+		}
+
 		if ( ok )
 		{
 			_passed++;
@@ -1430,6 +2266,17 @@ public sealed class CombatTest : Component
 		}
 		else
 			Fail( name, detail );
+	}
+
+	static bool IsSkippedCase( string name )
+	{
+		for ( var i = 0; i < SkippedCaseKeywords.Length; i++ )
+		{
+			if ( name.Contains( SkippedCaseKeywords[i], StringComparison.OrdinalIgnoreCase ) )
+				return true;
+		}
+
+		return false;
 	}
 
 	void Fail( string name, string detail )

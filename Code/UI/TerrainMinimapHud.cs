@@ -243,7 +243,7 @@ public sealed class TerrainMinimapHud
 
 	void PollPointerZoom()
 	{
-		var attackDown = Input.Down( "Attack1" );
+		var attackDown = GameInput.KeyDown( GameInput.LeftMouse );
 		var pressed = attackDown && !_attackWasDown;
 		_attackWasDown = attackDown;
 		if ( !pressed )

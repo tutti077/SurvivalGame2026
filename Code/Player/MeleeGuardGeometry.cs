@@ -8,14 +8,20 @@ namespace Survival;
 /// should block attacks that come from that direction ... we should be checking for physical collision"; Mark 2026-11-23:
 /// "the block hitbox on an overhead isnt where the weapon is ... if a weapons arc were to collide with a weapon AS its
 /// going to its block position then it should count as a block").
-/// <para>Every guard is a bar that turns with the <b>body</b> (not the look; <see cref="PlayerCombat"/> group
-/// <i>Combat — Block (guard bar)</i>, meters): a left / right guard is upright in front of that shoulder, the overhead
-/// guard is level across above the head. A swing is stopped when its weapon line, on the way to the body, comes within
-/// the catch radius of the bar - whatever the swing, whatever side the marker called.</para>
+/// <para>Every guard is a bar that turns with the <b>body</b> (not the look): the sword itself as the guard pose holds it,
+/// fist (hold_R) → tip (Mark 2026-11-25, "match the pose"). A left / right guard stands up from the fist in front of
+/// that side of the chest, leaning a little out; the overhead guard lies across above the head, fist on the right. A
+/// swing is stopped when its weapon line, on the way to the body, comes within the catch radius
+/// (<see cref="PlayerCombat.GuardCatchRadiusMeters"/>) of the bar - whatever the swing, whatever side the marker called.</para>
 /// <para>The bar also exists while the weapon travels (<see cref="GetGuardBarAt"/>): rising from the waist carry to its
 /// guard over <see cref="PlayerCombat.BlockActivationSeconds"/> (the catch radius grows with the rise, so a guard pressed
 /// at the instant of contact catches nothing), and crossing from the old guard to the new one over
 /// <see cref="PlayerCombat.BlockSwitchSeconds"/>.</para>
+/// <para>On the way between two bars the hilt slides while the blade <i>turns</i> about it (direction slerped, length
+/// kept) - the way the graph's bone blend moves the sword. Mark 2026-11-25: "the blue block volume doesn't follow the
+/// path of the actual sword ... it should be like bound to the sword": the bars used to be designer boxes (side bars
+/// upright 0.9 - 1.95 m, the overhead bar left → right) with their ends lerped straight, so going into or out of the
+/// overhead guard the bar turned the other way round from the blade.</para>
 /// <para>Analytic on purpose: the bar is the designed place of the guard pose, never a bone or a collider read from
 /// the animation - the host has to get the same answer for a pawn it does not render. Sampled once per contact
 /// (<see cref="MeleeBlockResolution.TryResolve"/>) and once per swing for the marker, never per frame.</para>
@@ -27,9 +33,22 @@ public static class MeleeGuardGeometry
 	/// <summary>A weapon line this close (m, flat) to the body's axis, below the top of the head, has reached the body: a guard beyond that point is on the far side.</summary>
 	const float BodyCoreMeters = 0.1f;
 
-	// The waist carry the guard rises from (m, body frame: forward / right / up): hilt at the right hip, tip forward and up.
-	static readonly Vector3 RestHiltMeters = new( 0.2f, 0.25f, 0.95f );
-	static readonly Vector3 RestTipMeters = new( 0.75f, 0.1f, 1.3f );
+	// Where the sword is (pawn meters, body frame: forward / right / up; fist = hold_R, tip = the 40 u blade along it).
+	// MIRROR of Blender/scripts/create_sword_anims.py grip ops (+ sword_pose_tuning.json): fist x 39.37 / 40 (the rig
+	// metre is 39.37 u, the pawn metre 40 u), Blender (-Y, -X, Z) → (forward, right, up), tip = fist + blade direction x 1 m.
+	// Re-derive these when a BLOCK_* or REST_WAIST pose moves.
+	/// <summary>REST_WAIST, the low ready the guard rises from: fist by the right hip, blade forward and a little down.</summary>
+	static readonly Vector3 RestHiltMeters = new( 0.177f, 0.236f, 0.965f );
+	static readonly Vector3 RestTipMeters = new( 1.114f, 0.356f, 0.636f );
+	/// <summary>BLOCK_L: fist in front of the left chest, blade standing up on the left, leaning out.</summary>
+	static readonly Vector3 GuardLeftHiltMeters = new( 0.394f, -0.197f, 1.22f );
+	static readonly Vector3 GuardLeftTipMeters = new( 0.514f, -0.478f, 2.173f );
+	/// <summary>BLOCK_R: fist out in front of the right chest, blade standing up on the right, leaning out.</summary>
+	static readonly Vector3 GuardRightHiltMeters = new( 0.354f, 0.394f, 1.22f );
+	static readonly Vector3 GuardRightTipMeters = new( 0.475f, 0.674f, 2.173f );
+	/// <summary>BLOCK_UP: fist above the right side of the head, blade level across to the left.</summary>
+	static readonly Vector3 GuardUpHiltMeters = new( 0.217f, 0.354f, 1.831f );
+	static readonly Vector3 GuardUpTipMeters = new( 0.315f, -0.634f, 1.949f );
 
 	/// <summary>Result of one swing-against-guard check (<see cref="TryMeetGuard"/>).</summary>
 	public readonly struct GuardMeet
@@ -51,39 +70,34 @@ public static class MeleeGuardGeometry
 			: defender.GetBlockCombatBasisYaw();
 
 	/// <summary>
-	/// World ends of a raised guard's bar: left / right upright in front of that shoulder (bottom → top), up level
-	/// across above the head (left → right).
+	/// World ends of a raised guard's bar, fist → tip of the sword in that guard pose: left / right standing up from the
+	/// fist in front of that side of the chest, up level across above the head (fist on the right, blade reaching left).
 	/// </summary>
 	public static void GetGuardBar( PlayerCombat defender, byte guardDir, out Vector3 a, out Vector3 b )
 	{
-		var upm = defender.GetPawnUnitsPerMeter();
-		var basis = new Angles( 0f, GetGuardYawDegrees( defender ), 0f ).ToRotation();
-		var origin = defender.GameObject.WorldPosition;
-
-		if ( guardDir is not (SwingDirs.Left or SwingDirs.Right) )
+		var (hilt, tip) = guardDir switch
 		{
-			var centre = origin + basis.Forward * (defender.GuardBarOverheadForwardMetersOrDefault * upm)
-			                    + Vector3.Up * (defender.GuardBarOverheadHeightMetersOrDefault * upm);
-			var half = basis.Right * (defender.GuardBarOverheadHalfWidthMetersOrDefault * upm);
-			a = centre - half;
-			b = centre + half;
-			return;
-		}
-
-		var front = origin + basis.Forward * (defender.GuardBarForwardMetersOrDefault * upm);
-		var side = basis.Right * (defender.GuardBarSideMetersOrDefault * upm * (guardDir == SwingDirs.Right ? 1f : -1f));
-		a = front + side + Vector3.Up * (defender.GuardBarBottomMetersOrDefault * upm);
-		b = front + side + Vector3.Up * (defender.GuardBarTopMetersOrDefault * upm);
+			SwingDirs.Left => (GuardLeftHiltMeters, GuardLeftTipMeters),
+			SwingDirs.Right => (GuardRightHiltMeters, GuardRightTipMeters),
+			_ => (GuardUpHiltMeters, GuardUpTipMeters)
+		};
+		a = BodyPointWorld( defender, hilt );
+		b = BodyPointWorld( defender, tip );
 	}
 
-	/// <summary>World ends (hilt → tip) of the weapon in the waist carry a guard rises from.</summary>
+	/// <summary>World ends (fist → tip) of the sword in the waist carry a guard rises from.</summary>
 	static void GetRestBar( PlayerCombat defender, out Vector3 a, out Vector3 b )
 	{
-		var upm = defender.GetPawnUnitsPerMeter();
+		a = BodyPointWorld( defender, RestHiltMeters );
+		b = BodyPointWorld( defender, RestTipMeters );
+	}
+
+	/// <summary>A body-frame point (pawn meters: forward / right / up) in the world, turned with the guard yaw.</summary>
+	static Vector3 BodyPointWorld( PlayerCombat defender, Vector3 meters )
+	{
 		var basis = new Angles( 0f, GetGuardYawDegrees( defender ), 0f ).ToRotation();
-		var origin = defender.GameObject.WorldPosition;
-		a = origin + (basis.Forward * RestHiltMeters.x + basis.Right * RestHiltMeters.y + Vector3.Up * RestHiltMeters.z) * upm;
-		b = origin + (basis.Forward * RestTipMeters.x + basis.Right * RestTipMeters.y + Vector3.Up * RestTipMeters.z) * upm;
+		return defender.GameObject.WorldPosition
+		       + (basis.Forward * meters.x + basis.Right * meters.y + Vector3.Up * meters.z) * defender.GetPawnUnitsPerMeter();
 	}
 
 	/// <summary>
@@ -101,8 +115,7 @@ public static class MeleeGuardGeometry
 		if ( rise < 1f )
 		{
 			GetRestBar( defender, out var restA, out var restB );
-			a = Vector3.Lerp( restA, a, rise );
-			b = Vector3.Lerp( restB, b, rise );
+			TurnBar( restA, restB, a, b, rise, out a, out b );
 			catchScale = rise;
 			return;
 		}
@@ -111,10 +124,30 @@ public static class MeleeGuardGeometry
 		if ( cross < 1f && fromDir != dir )
 		{
 			GetGuardBar( defender, fromDir, out var fromA, out var fromB );
-			// An upright bar turning level (or back): keep the hilt end with the hilt end.
-			a = Vector3.Lerp( fromA, a, cross );
-			b = Vector3.Lerp( fromB, b, cross );
+			TurnBar( fromA, fromB, a, b, cross, out a, out b );
 		}
+	}
+
+	/// <summary>
+	/// The bar <paramref name="t"/> of the way from one hilt → tip pose to another the way a held sword gets there: the
+	/// hilt slides, the blade turns about it (direction slerped, length lerped) - a straight lerp of the two ends shrinks
+	/// the blade and, between an upright and a level guard, swings it round the other way.
+	/// </summary>
+	static void TurnBar( Vector3 fromHilt, Vector3 fromTip, Vector3 toHilt, Vector3 toTip, float t, out Vector3 hilt, out Vector3 tip )
+	{
+		var fromBlade = fromTip - fromHilt;
+		var toBlade = toTip - toHilt;
+		var fromLength = fromBlade.Length;
+		var toLength = toBlade.Length;
+		hilt = Vector3.Lerp( fromHilt, toHilt, t );
+		if ( fromLength < 1e-3f || toLength < 1e-3f )
+		{
+			tip = Vector3.Lerp( fromTip, toTip, t );
+			return;
+		}
+
+		var turn = Rotation.Slerp( Rotation.Identity, Rotation.FromToRotation( fromBlade / fromLength, toBlade / toLength ), t );
+		tip = hilt + turn * (fromBlade / fromLength) * MathX.Lerp( fromLength, toLength, t );
 	}
 
 	/// <summary>

@@ -25,6 +25,14 @@ public readonly struct HeldModelFit
 
 	public bool Valid { get; init; }
 
+	/// <summary>How one-sided the head is across the handle, 0..1: 0 = the same on both sides (a sword, a club), near 1 =
+	/// all on the <see cref="EdgeDir"/> side (an axe bit). Only a one-sided head has a wrong way round.</summary>
+	public float EdgeSidedness { get; init; }
+
+	/// <summary>The head's thickness over its width, 0..1: small = a flat blade whose plane has to lie in the cut; near 1 =
+	/// round (a club, a shaft), which has no edge to turn.</summary>
+	public float HeadThickness { get; init; }
+
 	public static HeldModelFit FromModel( Model model )
 	{
 		if ( model is null )
@@ -93,6 +101,9 @@ public readonly struct HeldModelFit
 		var headMinE = headIsHigh ? highMinE : lowMinE;
 		var headMaxE = headIsHigh ? highMaxE : lowMaxE;
 		var edgeSign = (headMaxE - handleE) >= (handleE - headMinE) ? 1f : -1f;
+		// A blade that sweeps back reaches furthest on its back, not its edge: its profile says so (heldEdgeFlip).
+		if ( EquipmentCatalog.HeldEdgeFlipped( model.ResourcePath ) )
+			edgeSign = -edgeSign;
 
 		var headDir = Unit( h ) * (headIsHigh ? 1f : -1f);
 		var edgeDir = Unit( e ) * edgeSign;
@@ -105,6 +116,8 @@ public readonly struct HeldModelFit
 			ButtPoint = butt,
 			Length = hMax - hMin,
 			Valid = true,
+			EdgeSidedness = headMaxE - headMinE > 1e-3f ? MathF.Abs( (headMaxE - handleE) - (handleE - headMinE) ) / (headMaxE - headMinE) : 0f,
+			HeadThickness = headMaxE - headMinE > 1e-3f ? Math.Clamp( ((headIsHigh ? highMaxT - highMinT : lowMaxT - lowMinT)) / (headMaxE - headMinE), 0f, 1f ) : 1f,
 		};
 	}
 
@@ -118,6 +131,7 @@ public readonly struct HeldModelFit
 			ButtPoint = bounds.Center - Unit( h ) * (Axis( size, h ) * 0.5f),
 			Length = Axis( size, h ),
 			Valid = Axis( size, h ) > 1e-3f,
+			HeadThickness = 1f,
 		};
 	}
 

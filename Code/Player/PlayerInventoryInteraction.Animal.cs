@@ -59,14 +59,14 @@ public sealed partial class PlayerInventoryInteraction
 			return;
 		}
 
-		if ( Input.Pressed( AnimalUseAction ) )
+		if ( GameInput.Pressed( AnimalUseAction ) )
 		{
 			_animalUseDownAt = Time.NowDouble;
 			_animalUseHeld = true;
 			_animalNameOpenedThisHold = false;
 		}
 
-		if ( _animalUseHeld && Input.Down( AnimalUseAction ) && !_animalNameOpenedThisHold
+		if ( _animalUseHeld && GameInput.Down( AnimalUseAction ) && !_animalNameOpenedThisHold
 		     && Time.NowDouble - _animalUseDownAt >= Math.Max( 0.2f, AnimalNameHoldSeconds ) )
 		{
 			_animalNameOpenedThisHold = true;
@@ -75,7 +75,7 @@ public sealed partial class PlayerInventoryInteraction
 			return;
 		}
 
-		if ( _animalUseHeld && Input.Released( AnimalUseAction ) )
+		if ( _animalUseHeld && GameInput.Released( AnimalUseAction ) )
 		{
 			_animalUseHeld = false;
 			if ( !_animalNameOpenedThisHold )

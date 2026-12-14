@@ -24,8 +24,7 @@ public sealed class ScavCombatStyle
 	public float BackstepReactionMaxSeconds { get; set; } = 0.22f;
 	public float BackstepMeters { get; set; } = 0.6f;
 	public float BackstepSeconds { get; set; } = 0.5f;
-	public float SpacingChance { get; set; } = 0.25f;
-	public float CounterChance { get; set; } = 0.67f;
+	public float RiposteChance { get; set; } = 0.67f;
 	public float HeavyChance { get; set; } = 0.08f;
 	public float FeintChance { get; set; }
 	public float SecondHitChance { get; set; } = 0.2f;

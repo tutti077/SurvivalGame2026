@@ -18,6 +18,14 @@ partial class PlayerMovement
 	/// <summary>Pay out / expand max rope length (default Q).</summary>
 	[Property, Group( "Grapple Input" )] public string DetractAction { get; set; } = "GrappleDetract";
 
+	/// <summary>Scroll mode: how long after the hook is fired a wheel notch turns auto reel-in on (the hotbar ignores the wheel meanwhile).</summary>
+	[Property, Group( "Grapple Input" ), Title( "Auto reel: scroll window (s)" ), Range( 0.2f, 3f ), Step( 0.1f )]
+	public float AutoReelScrollWindowSeconds { get; set; } = 1f;
+
+	/// <summary>Double tap mode: the longest gap between two reel in presses that turns auto reel-in on.</summary>
+	[Property, Group( "Grapple Input" ), Title( "Auto reel: double tap gap (s)" ), Range( 0.1f, 0.6f ), Step( 0.05f )]
+	public float AutoReelDoubleTapSeconds { get; set; } = 0.3f;
+
 	[Property, Group( "Grapple Range" ), Title( "Max Range (meters)" )]
 	public float MaxRangeMeters { get; set; } = 60f;
 
@@ -37,6 +45,10 @@ partial class PlayerMovement
 
 	[Property, Group( "Grapple Stamina" )]
 	public float AttachStaminaCost { get; set; }
+
+	/// <summary>Extra stamina a hit taken on the rope costs (Mark 2026-12-03: "taking a hit while grappling drains extra stamina").</summary>
+	[Property, Group( "Grapple Stamina" ), Title( "Hit On The Rope (stamina)" )]
+	public float HitWhileGrapplingStaminaCost { get; set; } = 20f;
 
 	[Property, Group( "Grapple Stamina" ), Title( "Airborne Drain (stamina/s)" )]
 	public float AirborneStaminaPerSecond { get; set; } = 3f;
@@ -236,6 +248,10 @@ partial class PlayerMovement
 	public bool IsDetractingRope { get; private set; }
 
 	PlayerEquipment _equipment;
+	double _grappleFiredAt = double.MinValue;
+	double _lastRetractPressAt = double.MinValue;
+	bool _autoReelIn;
+	bool _autoReelWasAttached;
 	double _aimHudHideAt;
 	float _airborneStaminaDebt;
 	bool _savedEnablePressing = true;
@@ -304,6 +320,7 @@ partial class PlayerMovement
 
 		UpdateAimTrace();
 		PollToggleInput();
+		PollAutoReelInput();
 		PollLengthHoldState();
 		UpdateAimHudVisibility( forceHide: false );
 		DrawSpeedDebugIfNeeded();
@@ -325,11 +342,12 @@ partial class PlayerMovement
 		TickGrappleTowHoldback();
 
 		// Mantle broke the rope this instant — no winch / stamina while the host detach lands.
-		if ( !GrappleAttached || IsLedgePulling )
+		if ( !GrappleAttached || IsLedgePulling || IsGrappleTeleportReleasePending )
 			return;
 
 		PollLengthHoldState();
 		ApplyLengthHoldDelta( Time.Delta );
+		ApplySlackReel( Time.Delta );
 		DrainAirborneStamina( Time.Delta );
 	}
 
@@ -375,20 +393,46 @@ partial class PlayerMovement
 	public float GetHardMaxLengthEngine() =>
 		TerrainWorldUnits.MetersToEngine( Math.Max( MinLengthMeters, HardMaxLengthMeters ) );
 
-	/// <summary>Called from <see cref="PlayerVitals.ApplyDamageAfterArmor"/> on the host when HP is lost.</summary>
+	/// <summary>
+	/// Called from <see cref="PlayerVitals.ApplyDamageAfterArmor"/> on the host when HP is lost: the grapple locks for
+	/// <see cref="CombatGrappleLockoutSeconds"/>, and a pawn on the rope pays <see cref="HitWhileGrapplingStaminaCost"/>
+	/// and loses the rope (Death Grip keeps it, not the stamina).
+	/// </summary>
 	public void NotifyGrappleDamaged( float damageAfterArmor )
 	{
-		if ( damageAfterArmor <= 0f || !GrappleAttached )
+		if ( damageAfterArmor <= 0f )
 			return;
 
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
+
+		HostApplyCombatGrappleLockout( "took damage" );
+		if ( !GrappleAttached )
+			return;
+
+		HostDrainHitOnRopeStamina();
 
 		// Death Grip augment: shrug off one hit per cooldown and keep the rope.
 		if ( ResolveAugments()?.HostTryConsumePassiveCooldown( AugmentAbility.DeathGrip ) == true )
 			return;
 
 		ServerDetach( "damage" );
+	}
+
+	/// <summary>Host: a hit taken on the rope costs <see cref="HitWhileGrapplingStaminaCost"/> (what the bar holds, at most).</summary>
+	void HostDrainHitOnRopeStamina()
+	{
+		if ( HitWhileGrapplingStaminaCost <= 0f || _vitals is null || _vitals.InfiniteStamina )
+			return;
+
+		var cost = Math.Min( HitWhileGrapplingStaminaCost, Math.Max( 0f, _vitals.CurrentStamina ) );
+		if ( cost <= 1e-4f )
+			return;
+
+		if ( VitalsAuthority.Instance is { } auth )
+			auth.TryApplyDeltas( GameObject, 0f, -cost, _vitals );
+		else
+			_vitals.TrySpendStamina( cost );
 	}
 
 	/// <summary>
@@ -412,15 +456,6 @@ partial class PlayerMovement
 
 		if ( !GameObject.IsProxy )
 			RpcRequestDetach();
-	}
-
-	/// <summary>Debug / world teleports: drop the rope so the pawn isn't yanked back to the attach point.</summary>
-	public void DetachGrappleForWorldTeleport()
-	{
-		if ( !GrappleAttached )
-			return;
-
-		RequestDetach();
 	}
 
 	void RefreshTuningFromEquipment()
@@ -624,7 +659,7 @@ partial class PlayerMovement
 		if ( IsLedgePulling )
 			return;
 
-		if ( IsGrappleVictimCooldownActive() || IsHeldByPlayerGrapple )
+		if ( IsGrappleLockedOut() || IsHeldByPlayerGrapple )
 			return;
 
 		if ( !HasValidAimTarget )
@@ -641,6 +676,9 @@ partial class PlayerMovement
 		     && _stickyAimObject.Components.Get<PlayerMovement>() is not null )
 			intendedPlayerId = _stickyAimObject.Id;
 
+		_grappleFiredAt = Time.NowDouble;
+		_autoReelIn = false;
+		_lastRetractPressAt = double.MinValue;
 		RequestAttach( AimHitWorldPoint, intendedPlayerId );
 	}
 
@@ -1181,18 +1219,10 @@ partial class PlayerMovement
 	bool WasGrapplePressed()
 	{
 		// No roping out of a bear trap.
-		if ( TrapLocked || IsSeated )
+		if ( IsSnared || IsSeated )
 			return false;
 
-		if ( !string.IsNullOrWhiteSpace( GrappleAction ) && Input.Pressed( GrappleAction ) )
-			return true;
-
-		// Fallback: built-in middle mouse action (always present even if custom Grapple binding isn't loaded).
-		if ( !string.Equals( GrappleAction, "mouse3", StringComparison.OrdinalIgnoreCase )
-		     && Input.Pressed( "mouse3" ) )
-			return true;
-
-		return false;
+		return !string.IsNullOrWhiteSpace( GrappleAction ) && GameInput.Pressed( GrappleAction );
 	}
 
 	void PollLengthHoldState()
@@ -1203,8 +1233,66 @@ partial class PlayerMovement
 		if ( !GrappleAttached )
 			return;
 
-		IsRetractingRope = IsRetractKeyDown();
 		IsDetractingRope = IsDetractKeyDown();
+		IsRetractingRope = IsRetractKeyDown() || (_autoReelIn && !IsDetractingRope);
+	}
+
+	/// <summary>
+	/// The hook was fired less than <see cref="AutoReelScrollWindowSeconds"/> ago and the auto reel-in setting is on Scroll:
+	/// the wheel belongs to the winch, so <see cref="PlayerHotbarController"/> does not step the hotbar with it.
+	/// </summary>
+	public bool GrappleOwnsMouseWheel =>
+		CombatControlSettings.GrappleAutoReel == GrappleAutoReelMode.Scroll
+		&& Time.NowDouble - _grappleFiredAt < Math.Max( 0f, AutoReelScrollWindowSeconds );
+
+	/// <summary>Auto reel-in is on: the winch reels in without the key held, until the rope lets go or a key stops it.</summary>
+	public bool IsAutoReelingIn => _autoReelIn;
+
+	/// <summary>
+	/// Auto reel-in (Mark 2026-11-28), owner only, per frame. Scroll mode: a wheel notch either way inside the window after
+	/// the hook was fired turns it on (it may land before the host's attach does). Double tap mode: two presses of reel in
+	/// inside <see cref="AutoReelDoubleTapSeconds"/> while hooked. Off again: one more reel in press, pay out, or the rope
+	/// letting go.
+	/// </summary>
+	void PollAutoReelInput()
+	{
+		if ( _autoReelWasAttached && !GrappleAttached )
+			_autoReelIn = false;
+		_autoReelWasAttached = GrappleAttached;
+
+		var mode = CombatControlSettings.GrappleAutoReel;
+		if ( mode == GrappleAutoReelMode.Off )
+		{
+			_autoReelIn = false;
+			return;
+		}
+
+		if ( mode == GrappleAutoReelMode.Scroll && GrappleOwnsMouseWheel && MathF.Abs( Input.MouseWheel.y ) > 0.01f )
+			_autoReelIn = true;
+
+		if ( !GrappleAttached )
+			return;
+
+		if ( IsDetractKeyDown() )
+		{
+			_autoReelIn = false;
+			return;
+		}
+
+		if ( GrappleControlSchemeStore.NeedsChoice || !GameInput.Pressed( RetractAction ) )
+			return;
+
+		if ( _autoReelIn )
+		{
+			_autoReelIn = false;
+			_lastRetractPressAt = double.MinValue;
+			return;
+		}
+
+		if ( mode == GrappleAutoReelMode.DoubleTap && Time.NowDouble - _lastRetractPressAt <= AutoReelDoubleTapSeconds )
+			_autoReelIn = true;
+
+		_lastRetractPressAt = Time.NowDouble;
 	}
 
 	void ApplyLengthHoldDelta( float dt )
@@ -1227,58 +1315,13 @@ partial class PlayerMovement
 		RequestAdjustLength( TerrainWorldUnits.MetersToEngine( deltaMeters ) );
 	}
 
-	static bool IsLengthActionDown( string primary, string altA, string altB, string altC )
-	{
-		if ( !string.IsNullOrWhiteSpace( primary ) && Input.Down( primary ) )
-			return true;
-		if ( !string.IsNullOrWhiteSpace( altA ) && !string.Equals( primary, altA, StringComparison.OrdinalIgnoreCase ) && Input.Down( altA ) )
-			return true;
-		if ( !string.IsNullOrWhiteSpace( altB ) && !string.Equals( primary, altB, StringComparison.OrdinalIgnoreCase ) && Input.Down( altB ) )
-			return true;
-		if ( !string.IsNullOrWhiteSpace( altC ) && !string.Equals( primary, altC, StringComparison.OrdinalIgnoreCase ) && Input.Down( altC ) )
-			return true;
-		return false;
-	}
-
-	/// <summary>Pro: E retract. Training Wheels: Space (keyboard hold — Jump action is cleared so you don't hop).</summary>
-	bool IsRetractKeyDown()
-	{
-		if ( GrappleControlSchemeStore.NeedsChoice )
-			return false;
-
-		if ( GrappleControlSchemeStore.IsTrainingWheels )
-			return IsTrainingRetractHeld();
-
-		if ( IsLengthActionDown( RetractAction, "GrappleRetract", "HandHarvest", "Use" ) )
-			return true;
-		return Input.Down( "BuildSnapNext" );
-	}
-
-	/// <summary>Pro: Q detract. Training Wheels: Ctrl via the Duck action (raw Keyboard has no Ctrl key).</summary>
-	bool IsDetractKeyDown()
-	{
-		if ( GrappleControlSchemeStore.NeedsChoice )
-			return false;
-
-		if ( GrappleControlSchemeStore.IsTrainingWheels )
-			return IsTrainingDetractHeld();
-
-		if ( IsLengthActionDown( DetractAction, "GrappleDetract", "BuildSnapPrev", "Menu" ) )
-			return true;
-		return false;
-	}
-
-	/// <summary>Space is on the raw keyboard list; hold survives Jump being released.</summary>
-	static bool IsTrainingRetractHeld() =>
-		Input.Keyboard.Down( "space" ) || Input.Keyboard.Down( "SPACE" );
-
 	/// <summary>
-	/// Ctrl is not a raw <see cref="Input.Keyboard"/> name in s&box — Duck is the Ctrl bind.
-	/// Do not <c>ReleaseAction("Duck")</c> while training or hold never stays true.
+	/// Reel in / pay out are their own actions (E / Q, or Space / Ctrl after the Training Wheels preset). A jump the winch
+	/// eats is a separate action's latch, so holding the shared key keeps reeling.
 	/// </summary>
-	bool IsTrainingDetractHeld() =>
-		( !string.IsNullOrWhiteSpace( SneakInputAction ) && Input.Down( SneakInputAction ) )
-		|| Input.Down( "Duck" );
+	bool IsRetractKeyDown() => !GrappleControlSchemeStore.NeedsChoice && GameInput.Down( RetractAction );
+
+	bool IsDetractKeyDown() => !GrappleControlSchemeStore.NeedsChoice && GameInput.Down( DetractAction );
 
 	void UpdateAimHudVisibility( bool forceHide )
 	{
@@ -1511,7 +1554,7 @@ partial class PlayerMovement
 		if ( GrappleAttached )
 			return;
 
-		if ( IsGrappleVictimCooldownActive() || IsHeldByPlayerGrapple )
+		if ( IsGrappleLockedOut() || IsHeldByPlayerGrapple )
 			return;
 
 		if ( !HasGrappleEquipped() )
@@ -1543,6 +1586,7 @@ partial class PlayerMovement
 		ClearGrapplePlayerAttachState();
 		ClearGrappleTowAttachState();
 		ClearGrappleRideAttachState();
+		ClearGrappleAnchorState();
 		Components.Get<PlayerQuests>()?.HostReport( QuestEventIds.GrappleAttached );
 
 		if ( playerTargetId != Guid.Empty && TryResolveGrapplePlayerTarget( playerTargetId, out var target ) )
@@ -1565,6 +1609,8 @@ partial class PlayerMovement
 		{
 			// A surface hook on something that moves (hover platform, buggy, a piece on the deck) rides it.
 			HostTryBindGrappleRide( validatedPoint );
+			// Whatever it hangs on (tree, rock, build piece, platform): its loss drops the rope (PlayerMovement.GrappleAnchor.cs).
+			HostBindGrappleAnchor( validatedPoint );
 		}
 
 		if ( LogGrapple || PlaytestLog.Enabled )
@@ -1619,6 +1665,7 @@ partial class PlayerMovement
 		ClearGrapplePlayerAttachState();
 		ClearGrappleTowAttachState();
 		ClearGrappleRideAttachState();
+		ClearGrappleAnchorState();
 		_airborneStaminaDebt = 0f;
 		_grappleReleaseAir = true;
 

@@ -72,7 +72,7 @@ public sealed partial class EntityLocomotion
 
 	bool WantsAnimLod()
 	{
-		if ( AnimLodFarMeters <= 0f || _isFalling )
+		if ( AnimLodFarMeters <= 0f || _isFalling || IsSwimming )
 			return false;
 
 		var cam = Scene.Camera;

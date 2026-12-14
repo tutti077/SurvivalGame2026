@@ -8,6 +8,8 @@ namespace Survival;
 /// Deploys along look aim. Air stow enters freefall handoff until ground contact restores walk.
 /// Grapple attach stows the suit. Near-ground probe stows even if IsOnGround lags.
 /// Hard nose-up dumps speed and re-enables full gravity until tipped into a dive again.
+/// This glide is levels 2-4 (level 2 with its own glide ratio / climb cost); the drag suit and the hoverboard are in
+/// <c>PlayerMovement.WingsuitLevels.cs</c>.
 /// </summary>
 partial class PlayerMovement
 {
@@ -163,14 +165,8 @@ partial class PlayerMovement
 	[Property, Group( "Wingsuit" ), Title( "Ground stow distance" ), Range( 8f, 80f ), Step( 1f )]
 	public float WingsuitGroundStowDistance { get; set; } = 28f;
 
-	[Property, Group( "Wingsuit" ), Title( "Debug glide triangle" )]
+	[Property, Group( "Wingsuit" ), Title( "Debug readout (screen text)" )]
 	public bool WingsuitDebugDrawEnabled { get; set; } = true;
-
-	[Property, Group( "Wingsuit" ), Title( "Debug triangle length" ), Range( 20f, 300f ), Step( 5f )]
-	public float WingsuitDebugTriangleLength { get; set; } = 110f;
-
-	[Property, Group( "Wingsuit" ), Title( "Debug triangle width" ), Range( 20f, 300f ), Step( 5f )]
-	public float WingsuitDebugTriangleWidth { get; set; } = 90f;
 
 	[Sync] public bool WingsuitDeployed { get; private set; }
 
@@ -246,7 +242,7 @@ partial class PlayerMovement
 
 		if ( WingsuitDeployed )
 		{
-			if ( Input.Pressed( JumpInputAction ) )
+			if ( GameInput.Pressed( JumpInputAction ) )
 			{
 				StowWingsuit( keepMomentum: true );
 				ClearActionIfPressed( JumpInputAction );
@@ -257,7 +253,7 @@ partial class PlayerMovement
 			return;
 		}
 
-		if ( !Input.Pressed( JumpInputAction ) )
+		if ( !GameInput.Pressed( JumpInputAction ) )
 			return;
 
 		if ( _controller is null || _controller.IsOnGround )
@@ -355,6 +351,10 @@ partial class PlayerMovement
 
 		_wingsuitYaw = yaw;
 		_wingsuitPitch = Math.Clamp( pitch, WingsuitMinPitch, WingsuitMaxPitch );
+		// The dev level decides the flight (PlayerMovement.WingsuitLevels.cs); the upright ones open level.
+		PickWingsuitFlightLevel();
+		if ( !WingsuitLevelGlides )
+			_wingsuitPitch = 0f;
 		_wingsuitFreefallAwaitingLand = false;
 		_wingsuitDeployTime = Time.Now;
 		WingsuitDeployed = true;
@@ -417,6 +417,9 @@ partial class PlayerMovement
 	/// </summary>
 	void StowWingsuitOnGround()
 	{
+		// The stow drops the speed: fall damage reads it first (PlayerMovement.FallDamage.cs).
+		ReportWingsuitTouchdown( wingsuitOpen: WingsuitDeployed );
+
 		if ( WingsuitDeployed )
 			StowWingsuit( keepMomentum: false );
 
@@ -450,7 +453,10 @@ partial class PlayerMovement
 		var onGround = _controller is not null && _controller.IsOnGround;
 		// Tight touch only — do not use the 28m glide skim distance (that would snap from altitude).
 		if ( onGround || TryGetWingsuitGroundHit( out _, out var touch, maxAbove: GetWingsuitLandTouchDistance() ) && touch )
+		{
+			ReportWingsuitTouchdown( wingsuitOpen: false );
 			CompleteWingsuitLand();
+		}
 	}
 
 	float GetWingsuitLandTouchDistance()
@@ -573,6 +579,13 @@ partial class PlayerMovement
 		if ( _controller is null )
 			_controller = Components.Get<PlayerController>();
 
+		// The hoverboard rides over the ground instead of landing - it owns its whole tick.
+		if ( WingsuitFlightLevel == 5 )
+		{
+			TickWingsuitHoverboard( dt );
+			return;
+		}
+
 		if ( _controller is not null && _controller.IsOnGround )
 		{
 			StowWingsuitOnGround();
@@ -600,9 +613,18 @@ partial class PlayerMovement
 
 		dt = Math.Max( 1e-4f, dt );
 
+		// Drag suit: a slowed fall, no glide.
+		if ( !WingsuitLevelGlides )
+		{
+			var chuteBody = Components.Get<Rigidbody>();
+			if ( chuteBody is not null && chuteBody.IsValid() )
+				TickWingsuitChute( dt, chuteBody );
+			return;
+		}
+
 		// W = tip nose forward (dive / gain speed). S = tip nose back (climb / lose speed).
-		var pitchInput = (Input.Down( "Forward" ) ? 1f : 0f) + (Input.Down( "Backward" ) ? -1f : 0f);
-		var rollInput = (Input.Down( "Left" ) ? -1f : 0f) + (Input.Down( "Right" ) ? 1f : 0f);
+		var pitchInput = (GameInput.Down( "Forward" ) ? 1f : 0f) + (GameInput.Down( "Backward" ) ? -1f : 0f);
+		var rollInput = (GameInput.Down( "Left" ) ? -1f : 0f) + (GameInput.Down( "Right" ) ? 1f : 0f);
 
 		// W still held from the sprint off the cliff is not a dive request — see the grace property.
 		if ( pitchInput > 0f && Time.Now - _wingsuitDeployTime < WingsuitDeployForwardGraceSeconds )
@@ -750,7 +772,7 @@ partial class PlayerMovement
 			}
 
 			// The real climb cost: gravity spends airspeed, so climb height scales with entry speed.
-			speed = Math.Max( 0f, speed - gMag * noseUpAmount * WingsuitClimbCostScale * dt );
+			speed = Math.Max( 0f, speed - gMag * noseUpAmount * WingsuitLevelClimbCostScale * dt );
 		}
 
 		// Cruise assist only while sinking (nose ≳ 5° down) — descent is the suit's one fuel tank.
@@ -759,6 +781,11 @@ partial class PlayerMovement
 			speed += gMag * WingsuitCruiseAccelScale * efficient * dt;
 
 		speed *= MathF.Exp( -WingsuitBaseDrag * (1.05f - 0.55f * efficient) * dt );
+
+		// Powered suit (level 4): Shift pushes along the nose while fuel lasts.
+		var thrust = TickWingsuitThrust( dt );
+		speed += thrust * dt;
+
 		var speedCap = Math.Max( WingsuitMaxSpeed, _wingsuitSpeedLimit );
 		speed = Math.Clamp( speed, 0f, speedCap );
 
@@ -772,8 +799,9 @@ partial class PlayerMovement
 		// (which sinks by itself) and toward a climb (which is already paying gravity for height).
 		var glideDir = nose;
 		var blueness = 1f - Math.Clamp( MathF.Abs( alongNose ) / 0.35f, 0f, 1f );
-		if ( blueness > 1e-3f && WingsuitGlideRatio > 0.1f )
-			glideDir = ( nose + Vector3.Down * (blueness / WingsuitGlideRatio) ).Normal;
+		var glideRatio = WingsuitLevelGlideRatio;
+		if ( blueness > 1e-3f && glideRatio > 0.1f && thrust <= 0f )
+			glideDir = ( nose + Vector3.Down * (blueness / glideRatio) ).Normal;
 
 		var glideVel = glideDir * Math.Max( speed, 0f );
 		var fallVel = vel + gravity * dt;
@@ -782,6 +810,10 @@ partial class PlayerMovement
 		var plummet = 1f - glideAuthority;
 		if ( plummet > 1e-3f )
 			vel += gravity * plummet * plummet * dt;
+
+		// Near the wingsuit height limit the climb peters out (PlayerMovement.Altitude.cs): a nose-up glide there keeps
+		// paying the climb cost without the height, so it bleeds speed into a stall.
+		vel = ApplyWingsuitAltitudeLimit( vel, WingsuitAltitudeLift() );
 
 		// Stall is pure airspeed: below stall speed the wing cannot hold altitude and it noses over
 		// into the gravity plummet — level flight included, no attitude or hold-time requirement.
@@ -845,6 +877,8 @@ partial class PlayerMovement
 		if ( headOn < WingsuitCrashHeadOnDot )
 			return false;
 
+		// Slamming into a wall or cliff hurts like the ground: speed into the face, never a glide landing.
+		ReportFallImpact( vel, tr.Normal, wingsuitOpen: false );
 		StowWingsuit( keepMomentum: false );
 		// Dead stop then drop — gravity is restored by Stow.
 		if ( body.IsValid() )
@@ -877,7 +911,7 @@ partial class PlayerMovement
 				DebugOverlay.ScreenText(
 					new Vector2( 24f, 220f ),
 					HasWingsuitDeployClearance()
-						? "[ Wingsuit ] ready"
+						? $"[ Wingsuit ] ready  (level {DevToolsSettings.WingsuitLevel} {WingsuitLevelName( DevToolsSettings.WingsuitLevel )})"
 						: $"[ Wingsuit ] wait  ground within {WingsuitMinDeployClearanceMeters:0.00} m",
 					size: 12f );
 			}
@@ -885,38 +919,13 @@ partial class PlayerMovement
 			return;
 		}
 
-		var glideRot = BuildWingsuitGlideRotation();
-		var origin = GameObject.WorldPosition + Vector3.Up * 40f;
-		var forward = glideRot.Forward;
-		var right = glideRot.Right;
-
-		var length = Math.Max( 10f, WingsuitDebugTriangleLength );
-		var halfWidth = Math.Max( 5f, WingsuitDebugTriangleWidth * 0.5f );
-
-		// Flat triangle in the glide plane: tip = nose, base behind the player.
-		var tip = origin + forward * (length * 0.65f);
-		var left = origin - forward * (length * 0.35f) - right * halfWidth;
-		var rightPt = origin - forward * (length * 0.35f) + right * halfWidth;
-
-		var noseDown = _wingsuitPitch > 2f;
-		var noseUp = _wingsuitPitch < -2f;
-		var color = noseDown
-			? new Color( 0.25f, 0.95f, 0.35f )
-			: noseUp
-				? new Color( 0.95f, 0.45f, 0.2f )
-				: new Color( 0.35f, 0.75f, 1f );
-
-		DebugOverlay.Line( tip, left, color, 0f );
-		DebugOverlay.Line( left, rightPt, color, 0f );
-		DebugOverlay.Line( rightPt, tip, color, 0f );
-		DebugOverlay.Line( origin, tip, color.WithAlpha( 0.85f ), 0f );
-		DebugOverlay.Sphere( new Sphere( tip, 4f ), color, 0f );
-
 		var body = Components.Get<Rigidbody>();
 		var speed = body is not null && body.IsValid() ? body.Velocity.Length : 0f;
 		var x = 24f;
 		var y = 220f;
 		DebugOverlay.ScreenText( new Vector2( x, y ), "[ Wingsuit ]", size: 12f );
+		y += 16f;
+		DebugOverlay.ScreenText( new Vector2( x, y ), GetWingsuitLevelDebugText(), size: 13f );
 		y += 16f;
 		DebugOverlay.ScreenText( new Vector2( x, y ), $"pitch {_wingsuitPitch:0}°  (W dive / S climb)", size: 13f );
 		y += 16f;

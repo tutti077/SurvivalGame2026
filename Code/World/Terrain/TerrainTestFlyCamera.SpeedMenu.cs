@@ -43,13 +43,13 @@ public sealed partial class TerrainTestFlyCamera
 			Math.Clamp( _speedMenuCursor.x, 0f, Screen.Width - 1f ),
 			Math.Clamp( _speedMenuCursor.y, 0f, Screen.Height - 1f ) );
 
-		if ( !Input.Down( "Attack1" ) )
+		if ( !GameInput.KeyDown( GameInput.LeftMouse ) )
 		{
 			_speedMenuDrag = 0;
 			return;
 		}
 
-		if ( Input.Pressed( "Attack1" ) )
+		if ( GameInput.KeyPressed( GameInput.LeftMouse ) )
 		{
 			_speedMenuDrag = 0;
 			for ( var bar = 1; bar <= 2; bar++ )

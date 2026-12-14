@@ -195,7 +195,7 @@ public sealed class CombatAuthority : Component
 		var swingNote =
 			$" {FormatSwingLog( swingAuth, swingVert, intent.SwingDir )} type={MeleeAttackTypes.Label( attackType )}";
 
-		// Players commit on the click; the host picks the windup itself (class / chained / counter — client press and
+		// Players commit on the click; the host picks the windup itself (class / chained / riposte — client press and
 		// release times never shorten it), pays the stamina when the swing actually starts, and keeps a click that
 		// cannot fire yet as the one pending press (PlayerCombat.Exchange.cs). Held past the light windup the swing
 		// turns heavy unless the owner's release reached the host first (HostNotePrimaryAttackReleased).

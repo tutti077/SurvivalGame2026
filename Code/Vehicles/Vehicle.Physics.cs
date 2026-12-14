@@ -193,6 +193,13 @@ public sealed partial class Vehicle
 
 		TickOccupancyValidity();
 
+		// A blueprint stands still on its supports: nothing to simulate until the last part is built.
+		if ( IsUnderConstruction )
+			return;
+
+		if ( HasHostAuthority )
+			HostTickHoverEngine();
+
 		if ( !IsSimulatingMachine )
 			return;
 
@@ -203,6 +210,8 @@ public sealed partial class Vehicle
 		if ( dt <= 0f )
 			return;
 		LastStepDelta = dt;
+
+		TickRamSweep( dt );   // running creatures over (Vehicle.Ram.cs)
 
 		ReadDriverInput( out var throttle, out var steer, out var vertical, out var throttleHeld );
 
@@ -248,6 +257,7 @@ public sealed partial class Vehicle
 			return;
 
 		UpdateWheelVisuals( Time.Delta );
+		UpdateHoverVisuals( Time.Delta );
 	}
 
 	/// <summary>
@@ -285,10 +295,10 @@ public sealed partial class Vehicle
 		if ( menu is { IsMenuOpen: true } )
 			return;
 
-		var forward = Input.Down( "Forward" ) ? 1f : 0f;
-		var backward = Input.Down( "Backward" ) ? 1f : 0f;
-		var left = Input.Down( "Left" ) ? 1f : 0f;
-		var right = Input.Down( "Right" ) ? 1f : 0f;
+		var forward = GameInput.Down( "Forward" ) ? 1f : 0f;
+		var backward = GameInput.Down( "Backward" ) ? 1f : 0f;
+		var left = GameInput.Down( "Left" ) ? 1f : 0f;
+		var right = GameInput.Down( "Right" ) ? 1f : 0f;
 
 		throttle = forward - backward;
 		steer = left - right;
@@ -296,8 +306,8 @@ public sealed partial class Vehicle
 
 		if ( UsesVerticalInput && driver.Components.Get<PlayerMovement>() is { } movement )
 		{
-			var up = !string.IsNullOrWhiteSpace( movement.JumpInputAction ) && Input.Down( movement.JumpInputAction ) ? 1f : 0f;
-			var down = !string.IsNullOrWhiteSpace( movement.SneakInputAction ) && Input.Down( movement.SneakInputAction ) ? 1f : 0f;
+			var up = !string.IsNullOrWhiteSpace( movement.JumpInputAction ) && GameInput.Down( movement.JumpInputAction ) ? 1f : 0f;
+			var down = !string.IsNullOrWhiteSpace( movement.SneakInputAction ) && GameInput.Down( movement.SneakInputAction ) ? 1f : 0f;
 			vertical = up - down;
 		}
 	}

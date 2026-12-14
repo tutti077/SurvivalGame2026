@@ -26,6 +26,9 @@ Blender metres, exported 1:1, vmdls use import_scale 0.4 (40 u/m, CLAUDE.md comm
 left = +Y; the export quarter turn makes that the engine's +X / +Y (same as create_dune_buggy.py).
 """
 import bpy, math, os, struct, zlib, uuid, json
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -563,7 +566,7 @@ def export(objs, name):
 	for o in objs:
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True,
+	blend_beside.export_fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True,
 							 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 							 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 	for o in objs:
@@ -596,9 +599,9 @@ def model_renderer(gid, model):
 			"RenderType": "On", "Tint": "1,1,1,1"}
 
 
-def child(name, pos, components, tags=""):
+def child(name, pos, components, tags="", network_mode=1):
 	return {"__guid": guid("child/" + name), "__version": 2, "Flags": 0, "Name": name, "Position": pos,
-			"Rotation": "0,0,0,1", "Scale": "1,1,1", "Tags": tags, "Enabled": True, "NetworkMode": 1, "NetworkFlags": 0,
+			"Rotation": "0,0,0,1", "Scale": "1,1,1", "Tags": tags, "Enabled": True, "NetworkMode": network_mode, "NetworkFlags": 0,
 			"NetworkOrphaned": 0, "NetworkTransmit": True, "OwnerTransfer": 1, "Components": components, "Children": []}
 
 
@@ -658,7 +661,8 @@ def write_prefab():
 				part("SwingArm", ARM, PIVOT),
 				# the chair sit puts the pelvis ~0.45 m above the pawn root: root just under the deck top, feet on the mat
 				child("Seat_Driver", eng((SEAT_X + 0.02, 0, SEAT_TOP - 0.46)), [
-					{"__type": "Survival.VehicleSeat", "__guid": guid("seat"), "__enabled": True, "Flags": 0, "SeatIndex": 0, "Standing": False, **HOOKS}]),
+					{"__type": "Survival.VehicleSeat", "__guid": guid("seat"), "__enabled": True, "Flags": 0, "SeatIndex": 0, "Standing": False, **HOOKS}],
+					network_mode=2),  # Snapshot: part of the vehicle's network object, or a client cannot parent its pawn to it
 				# the reactor under the saddle: E on it opens the one-slot hopper, E anywhere else rides
 				child("Hopper", eng(HOPPER_C), [
 					{"__type": "Sandbox.BoxCollider", "__guid": guid("hopper/box"), "__enabled": True, "Flags": 0,

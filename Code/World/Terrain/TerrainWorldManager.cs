@@ -40,10 +40,6 @@ public sealed partial class TerrainWorldManager : Component
 		public bool HasVegetation;
 		public bool HasSmallVegetation;
 		public bool HasEntityPopulation;
-		/// <summary>8×8 Clover-Hills mask for the world grass (TerrainWorldManager.Grass.cs); null = no grass on this chunk.</summary>
-		public bool[] GrassMask;
-		/// <summary>GrassMask has been built (it is null for a chunk with no Clover Hills cell).</summary>
-		public bool GrassMaskBuilt;
 		/// <summary>The meshed height grid (engine units, chunk-local) the grass is planted on — refreshed on every remesh.</summary>
 		public float[] GrassHeightsZ;
 		public int GrassHeightsSide;
@@ -2152,9 +2148,7 @@ public sealed partial class TerrainWorldManager : Component
 		Vector3 streamPos,
 		bool visible,
 		int verticesPerSide,
-		TerrainMeshBuilder.BuildResult built,
-		bool[] grassMask = null,
-		bool grassMaskBuilt = false )
+		TerrainMeshBuilder.BuildResult built )
 	{
 		Stats.Loads++;
 		var chunkSize = Math.Max( 32f, ChunkSizeMeters );
@@ -2205,8 +2199,6 @@ public sealed partial class TerrainWorldManager : Component
 			GroundPatches = built.GroundPatches,
 			CliffMask = built.CliffMask,
 			VegetationNear = collider.Enabled,
-			GrassMask = grassMask,
-			GrassMaskBuilt = grassMaskBuilt,
 		};
 		_loaded[coord] = entry;
 		MarkPhase( ref Stats.FinishModelMs, finish );
@@ -2578,16 +2570,18 @@ public sealed partial class TerrainWorldManager : Component
 				new TerrainVegetationScatter.BiomeScatterProfile
 				{
 					BiomeId = TerrainPreviewBiomeId.CloverHills,
-					Prefabs = VegetationCloverTreePrefabs?.ToArray(),
+					// Clover — Test Trees swaps in the v77 set and its per-prefab scale (TerrainWorldManager.CloverTestTrees.cs)
+					Prefabs = VegetationCloverTestTrees ? CloverTestTreePrefabs : VegetationCloverTreePrefabs?.ToArray(),
+					PrefabScaleMul = VegetationCloverTestTrees ? CloverTestTreeScales : null,
 					NoiseSeedSalt = 0,
 					InstancePrefix = "veg_clover",
 					Density01 = 1f,
 					SmallPrefabs = VegetationCloverSaplingPrefabs?.ToArray(),
 					SmallCellSpacingMeters = VegetationCloverSaplingSpacingMeters,
 					SmallChance01 = VegetationCloverSaplingChance01,
-					SmallNearTrunkMeters = VegetationCloverSaplingNearTrunkMeters,
+					SmallNearTrunkMeters = VegetationCloverSaplingNearTrunkMeters * (VegetationCloverTestTrees ? CloverTestSaplingRingMul : 1f),
 					SmallClearingChance01 = VegetationCloverSaplingClearingChance01,
-					SmallTrunkClearanceMeters = VegetationCloverSaplingClearanceMeters,
+					SmallTrunkClearanceMeters = VegetationCloverSaplingClearanceMeters * (VegetationCloverTestTrees ? CloverTestElmScale : 1f),
 					SmallScaleMin = VegetationCloverSaplingScaleMin,
 					SmallScaleMax = VegetationCloverSaplingScaleMax,
 					SmallMaxPerChunk = VegetationCloverSaplingMaxPerChunk,
@@ -2609,7 +2603,7 @@ public sealed partial class TerrainWorldManager : Component
 			],
 			PatchWavelengthMeters = VegetationPatchWavelengthMeters,
 			PatchThreshold01 = VegetationPatchThreshold01,
-			CellSpacingMeters = VegetationCellSpacingMeters,
+			CellSpacingMeters = VegetationCellSpacingMeters * (VegetationCloverTestTrees ? CloverTestSpacingMul : 1f),
 			SpawnChanceInPatch01 = VegetationSpawnChance01,
 			YawJitterDegrees = 360f,
 			SlopeTiltInfluence01 = VegetationSlopeTiltInfluence01,
@@ -2701,7 +2695,7 @@ public sealed partial class TerrainWorldManager : Component
 					ScaleMax = 1.25f,
 					MaxPerChunk = 40,
 				},
-			], ConcatClusters( ConcatClusters( ConcatClusters( BuildStoneClusters(), BuildForageClusters() ), BuildRedwoodClusters() ), BuildPoiClusters() ) ),
+			], ConcatClusters( ConcatClusters( ConcatClusters( ConcatClusters( ConcatClusters( BuildStoneClusters(), BuildFallenLogClusters() ), BuildForageClusters() ), BuildRedwoodClusters() ), BuildPoiClusters() ), BuildLeviteClusters() ) ),
 		};
 
 	bool ShouldScatterVegetation( int verticesPerSide )

@@ -1,0 +1,5 @@
+// Hub portal lamp lens (Tools/hub/generate_hub.py): unlit, HubPortal sets its PortalLampGlow attribute
+Layer0
+{
+	shader "shaders/hub_portal_lamp.shader"
+}

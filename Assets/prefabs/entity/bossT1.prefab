@@ -106,11 +106,11 @@
         "ChainInputWindowSeconds": 0.15,
         "AttackInputBufferSeconds": 0.15,
         "FeintRecoverySeconds": 0.15,
-        "HardStaggerProtectionSeconds": 0.5,
+        "HardStunProtectionSeconds": 0.5,
         "HeavyMorphSettleSeconds": 0.15,
-        "HeavyMorphRearmSeconds": 0.5,
+        "HeavyMorphRearmSeconds": 0.25,
         "BlockMinHoldSeconds": 0.1,
-        "CounterWindowSeconds": 0.5,
+        "RiposteWindowSeconds": 0.5,
         "BlockActivationSeconds": 0.15,
         "GuardCatchRadiusMeters": 0.28,
         "BlockSwitchSeconds": 0.15,
@@ -141,27 +141,8 @@
         "LogMeleeAttackPhaseDebug": false,
         "MeleeAllowMultipleHitsPerAttack": false,
         "MeleeAttackArcDegreeStep": 1,
-        "MeleeAttackForwardArcForwardScale": 1,
-        "MeleeAttackForwardArcForwardScaleStart": 1,
-        "MeleeAttackForwardArcVerticalScale": 1.02,
-        "MeleeAttackForwardMaxReachFraction": 1,
-        "MeleeAttackForwardPathReachScale": 0.94,
-        "MeleeAttackForwardPivotForwardEndFraction": 0.09,
-        "MeleeAttackForwardPivotForwardLocal": 8,
-        "MeleeAttackForwardPivotForwardLocalEnd": 10,
-        "MeleeAttackForwardPivotForwardStartFraction": 0.035,
-        "MeleeAttackForwardPivotRightOffset": 0,
-        "MeleeAttackForwardPivotUpFromEye": 0,
-        "MeleeAttackForwardPlaneRightOffset": 12,
-        "MeleeAttackForwardReachActiveMultiplier": 1,
-        "MeleeAttackForwardReachEndMultiplier": 1,
-        "MeleeAttackForwardReachStartMultiplier": 1,
-        "MeleeAttackTiltDegreesForward": 10,
-        "MeleeAttackTiltDegreesLeft": 25,
-        "MeleeAttackTiltDegreesRight": 25,
         "MeleeAttackZaxisStart": -10,
         "MeleeBaseCombatDamageMultiplier": 1,
-        "MeleeSwingForwardOffsetMeters": 0.2,
         "MeleeSwingMaxPitchDegrees": 50,
         "MeleeSwingMinPitchDegrees": -50,
         "MeleeHitReactionSeconds": 0.1,
@@ -240,7 +221,6 @@
         "__guid": "da9f452e-42d1-496f-80a9-4ca6abb71e3d",
         "__enabled": true,
         "Flags": 0,
-        "AttackPathVerticalOffset": -24,
         "Combat": {
           "_type": "component",
           "component_id": "dfc4c955-a85e-4f7a-b7d8-c9937cc993a0",
@@ -356,6 +336,26 @@
           "go": "6e6a36b3-6aba-49db-aa26-15a926268524",
           "component_type": "EntityVitals"
         }
+      },
+      {
+        "__type": "Survival.EntityRagdoll",
+        "__guid": "299e6357-617e-4aed-b72c-97e05840ef5f",
+        "__enabled": true,
+        "Flags": 0,
+        "CorpseSeconds": 5,
+        "DownSeconds": 3,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Physics": {
+          "_type": "component",
+          "component_id": "20b07d6b-e887-4084-bc5e-b334a60f7683",
+          "go": "419d77aa-b5d5-40fe-bc19-6d680f2e516d",
+          "component_type": "ModelPhysics"
+        }
       }
     ],
     "Children": [
@@ -419,6 +419,38 @@
             },
             "Tint": "1,1,1,1",
             "UseAnimGraph": true
+          },
+          {
+            "__type": "Sandbox.ModelPhysics",
+            "__guid": "20b07d6b-e887-4084-bc5e-b334a60f7683",
+            "__enabled": false,
+            "Flags": 0,
+            "IgnoreRoot": true,
+            "Locking": {
+              "X": false,
+              "Y": false,
+              "Z": false,
+              "Pitch": false,
+              "Yaw": false,
+              "Roll": false
+            },
+            "Model": "models/citizen/citizen.vmdl",
+            "MotionEnabled": true,
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "PhysicsWereCreated": false,
+            "Renderer": {
+              "_type": "component",
+              "component_id": "58e4305e-6de9-4622-990a-f5ebd521a7c3",
+              "go": "419d77aa-b5d5-40fe-bc19-6d680f2e516d",
+              "component_type": "SkinnedModelRenderer"
+            },
+            "RigidbodyFlags": 0,
+            "StartAsleep": false
           }
         ],
         "Children": []

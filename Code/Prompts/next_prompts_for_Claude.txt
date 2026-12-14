@@ -1,62 +1,40 @@
-1. When water would spawn inside a mountain i dont think we should slope the terrain toward the water I think the water should sit on top of the mountain, like a frozen lake above the world! 
-2. Can you make the mountains bigger and less frequent? Theyre pretty small at the moment. Maybe like 50% bigger at most. 
-3. I want the mountains to not be as perfectly flat as youve currently made them, maybe theres like false-peaks and then it dips lower again etc.
-4. In some cases I want the mountain to be not perfectly sloped 
-5. I want there to be the possibility of some waterfalls flowing off of cliffs of the mountains etc, can you somehow add that into the game?
-6. in some cases I think the biomes shouldn't perfectly slope right into the water, we should be able to make it look like the cliffs of moher in Ireland. 
-7. the chance for azure coast seems too low, its a required biome, the last of the normal biomes, so it should be a little more present. Can you maybe make it not follow the coastline perfectly? Like make it be a kinda blob but it needs to be connected to an ocean coast. 
-8. when players dig near the water I want the water to flow into the hole theyve created. Maybe it fills up over time but then if they block the water off again it should slowly dissipate. Thats because the water that flows like that isn't a "water source". Just like enshrouded. They later introduced water source blocks players can play with so the water flows down slopes and they create waterfalls etc. 
-9. logic sphere connectors should ignore scene light and always appear at max brightness. Need an effect for when theyre connecting, like leaves a colored line connecting the 2.
-10. Make default player inventory size to 24
-11. I want to add our stone spires to the game, I'm not sure if they work with the pickaxe though yet. Like the spire should be split into 6 or so chunks so that when the player starts destroying the rock it doesn't just explode on a few hits. Each section will have to be destroyed manually. The rock cannot remain floating without connecting to bottom pieces so if theyre gone the top should just explode into stone bits and rain onto the ground.
-12. We should also start adding some stone models to the game, we'll need a few different kinds:
-	a. Stone model when we throw stone on the ground
-	b. Stone model for just a single small stone we pick up off the ground
-	c. Stone model that when we hit it busts into raw stone, type a.
-	d. Stone model that when we hit it busts into individual chunks, like the stone spires. 
-I want different variations to all these models, show them to me. Should be low poly models with a nice texture. 128pixels per meter is the density of the textures you should aim for. 
-13. Can you add some Scav camp models to the game? I want them to be large enough that 3-10 scavs can be there at a time. Should be a kinda crappy falling apart fence, held together with half assed rope. They should also have some tiny Thatch huts that they hide in. 
-14. Can you check the torch implementation? I think the light should go further out into the world and be a little brighter. They also should not work under water, or while the player is "wet". Which maybe is a part of playerVitals. 
-15. Can you add the bola mechanic? When the player pulls out the bola they should just be kinda 3 rocks on a flaccid rope. When the player holds right click they stop walking fast(slow fast walk, same as block walk), and the bolas start spinning faster and faster in their hand. When the player releases it takes that speed into account for how far itll travel. they should travel in a kinda arc forward and down. If they hit the feet of any "small" entity then they are stuck where they stand for 5 seconds. Player must charge up the bola for at least 1 seconds before it will actually fly out when released, if let go sooner than 1s it just stops spinning.
-16. We need to add a spear attack pattern to the game. Can you add the Flint spear Weapon and make it so theres left right and up spear actions? the up action is really just a forward stab and the left and right would kinda swoop the spear in from the left or right. This weapon also works with a shield. 1 handed.
-17. Can you disable the blocking and attacking debug view lines and only make it so that when an attack is blocked a couple white lines emit from the shield, and when the player attacks a white semicircle follows the sword? should be like a pretty sword animation really. like a "white sword slash line" on google images. 
-18. Can you add taming to the game? taming methods are:
-	a. hold certain food in your hand, crouch down to reduce your noise area, and wait until the animal comes up and eats from your hand. 1 and tame.
-	b. Trap the animal in a small trap and feed it its favorite food
-	c. Trap the animal in a big trap and beat it up a little
-	d. Trap the animal in a big trap and feed it its favorite food
-	e. catch with a net, we can add this later.
+# Inbox for the work queue. One job per "- " bullet, in your own words; extra lines under a bullet belong to it.
+# Say "run the queue" and the master session moves every bullet into .claude/queue/state.json and starts working them.
+# Anything still listed here has not been taken yet.
 
-First animal we can add is the fox. Make it so if the player has a piece of raw deer meat in their hands and does a type a tame the fox will walk up and eat it, emit some hearts and be tamed.
-Tamed creatures can be pet by hitting e, named by holding E to open the menu. Other things can be added to the menu later. Name of animal will be above its head instead of waht kinda animal it is. We may have some taming stuff already in place, see what you can do to slot this in nicely. Make sure this feature works with the entity architecture that currently stands.  
-19. Can you start a sub-session of this chat of an opus model to create a deer model, run through a bunch of iterations until it fits the style of our game, like the fox! Once that looks good i want it to animate it so it can walk around the scene. It should also animate our fox for the different modes that it has, wandering, stalking etc. Deer too. FAble should then write the AI for the Deer. Its alert range should be far wider than the fox, like its really skittish. It should also run like 5 meters then turn and run a different direction within like 45 degrees of where it was going, as long as its still generally away from the player. This will prevent archers from always killing them first try and making them flee more realistic, like theyre panicking.
-20. Can you have opus make a beehive model? I want fable to then randomly scatter them throughout the clover hills biome. they should be connected to trees and sit on a low tree limb and dangle kinda so it can catch players attention. Opus makes the model and you figure out the math on how many and how frequently they should spawn. I want players to find them in like one in every 50 trees lets say. 
-21. Can you have opus make a blue jay model with flapping wings animation and sitting still animation? you can then have them scattered throughout clover hills, they randomly land on rocks and stuff and then the player can kill them as long as they dont scare them away! when they get scared away they fly up into the air and go away. 
-22. For the next few tasks you should follow the same setup, opus makes the model, and you (fable) figure out the math on how often these should spawn, their random frequency if you will
-	Add some random patches of Wheat seeds to Cloverhills(needs to spawn on tilled soil)
-	Add some random patches of Night Crawlers to Cloverhills
-	Add some random amounts of Daisy to Cloverhills
-	Add some random patches of Hobbit's Leaf to Cloverhills
-	Add some random amounts Blueberry bush to Cloverhills
-	Add some random Mushrooms to Cloverhills
+- Can you add a status debuff/status buff system? it should be like a sidekick to the vitals system, itll control things like what buffs are shown at the top of the screen to the players, their timers, and the effect those buffs/debuffs have on the player. First one is "onFire!" which is what happens when a player walks onto a lit campfire, if they get hit with a fire arrow etc, any time theyre on fire lol
+- smooth out the right(attack going to the left) attack and the overhead attack, theres like weird bumps in it as of now. might be due to animation.
+- Can you make individual arrow models for the different kinds of arrows we have? Wood arrow, Fire Arrow, Flint arrow, Scrap arrow, Reforged arrow, Iron arrow, obsidian arrow, poision arrow. I want those models to show when theyre shot. can you also add a fire effect to the torch, the campfire, the lantern, and the fire arrow? when a fire arrow hits an entity it should give them the "onFire!" debuff and put a little square in the top of their screen(for players only) that tells them the effect they have and how many seconds itll remain on them. Status debuffs should have a red border around the icon and status buffs should ahve a green one, ill define more later on but add that system.
+- can you clean up the axe cutting animation? the axe head is facing the wrong way for the left attack and the overhead isn't smooth.
+- can you make it so when the hoe is used it only removes the grass that is inside the circle? right now its like changing what grass is there.. same thing with tilled soil.
+- when we dig into the ground with the pickaxe i dont want to see grass underneath it. grass should only be on ground that was generated through the procedural generation, placed by the player, or it grew on dirt after 3 days of game time. 
+- can you add a dirt material? It should be the brownish layer just under the surface of clover hills, redwood forest, azure coast, ivory alps... Ivory alps should have like a foot of snow but for now just treat it like the other biomes. That layer can be dug up with just pickaxes, same as rock, the layer directly beneath it.
+- can you make the other terrain types under clover hills have more texture? they seem like a png wrapped onto a flat object but i want it to have like bumps or whatever through modeling. look at flint in enshrouded! 
+- can you make the build menu the same size regardless of what tab were on? it should then have a scroll bar so that you can scroll through the objects, and if they dont fit on one page.
+- Can you fix the scrollbars in the other menus? crafting is ok but quests need work for sure. Just make sure it works regardless of screen size and resolution and fullscreen/borderless etc.
+- can you add a foottrap model? should be closed by default when placed and then the player must hold E while a bar fills up to open it. 
+- Can you add a bear trap model? should be closed by default when placed and then the player must hold E while a bar fills up to open it. 
+- can you add the "show all items" menu to the dev commands page? if i click on an object i want one of them to go into my inventory. include ALL items in the game including all foods and feathers etc.
+- Can you fix the collision on the beehive?
+- Hub portal model needs work. I want it to be like the teleporter from stargate. When a player interacts with the pad on the side then it starts swirling and has a kinda water like effect inside the portal. When they walk into the portal they should be teleported to "The Hub" as they currently do. Should take 5 seconds for the hub portal to power up once the player interacts with it, the effect should take 5 seconds to fully complete and should kinda morph and bubble or whatever as its making the portal. Make sure that when a player places the portal object it builds it on the ground, right now the object origin is in the middle.
+- Can you clean up all the object PNGs on the build menu? I want the build pieces to be like PNGs of the build models, as much as you can. So like all the house stuff, all the workbenches, etc.
+- Can you tell me how often all things are spawning throughout the world and the system you make them spawn? like i know some are distance based etc. The goal is to standardize this going forward I jsut want to get the initial data so i can steer you from there.
+- Can you make a kinda webUI for editing all values in the game? this can be locally hosted at localhost:someport and i want to be able to launch that webui from project root. What im looking for is just a bunch of tabs that I can flip to and itll show me the different combat values, the animal AI stats with speed, item drop change, the system it uses. etc? The goal is for it to be a kinda spreadsheet. If I edit an entry I want it to be saved to a file with all the update history of every change and then when i load the game it actually uses those values. This will help a TON. 
+- Bola Mechanic Needs work, its "catch-range" should be as wide as the model is, i dont think ive even successfully bola'd.
+- can you add bola triggered noise, foottrap and beartrap triggered noises can share that as well. When trapped I want it to give the player "Snared" status debuff for as long as the object would snare them. We can use that instead of 3 individual systems that all do the same thing, like stop the player. make sure it replaces the code or removes it really.
+- Can you add a cultivator tool that allows players to place the seeds? Seeds should be harvestable from hand as well but the cultivator will allow them to have a bunch of seeds in their inventory and to see the list of them and plant them all without swapping them into their hotbar. The cultivator menu should be kinda like the build menu with all seed entries listed (if theyve been picked up before), 
+- We need to add a way to record what items players have had in their inventories so we can figure out what recipes they should see in their crafting menus/build menus/augment menus/ etc. In devcommands settings make it "show all recipes" switches between all recipes and only recipes I can see if I've picked up those items. We'll award recipes after some quests/acheivements so we need a backdoor to enable them as well. Also some recipes will be available by default: Torch, Wooden club. Quite a few of the next few recipes will unlock based on quests.  I'll describe those next session.
+- We need to work on our quests. Heres the list. Make sure that these kinds of things can be detected without constantly monitoring for them, maybe we need a quest tracker script that gets told when these actions happen? we can then disable the reporting of those actions once the player completes the quest that requires it to be tracked. Make this part of the players save file, and not the world save file. these complete per player for now, others will be for all who are present.
 
-The daisies, hobbits leafs and mushrooms should have a chance to spawn and then a chance to spawn 2 or 3 mushrooms with it.
+Even the Odds	Craft a wooden club	Description to come...	craft a wooden club	Build hammer + crafting bench recipe
+A Sharper Edge	Craft an axe	Description to come...	craft a stone axe	3 wood + 3 plant fiber
+Tree surgeon	Chop your first tree down	Description to come...	chop a log into raw resources 	Basic wood Building recipes
+Woodchuck	Collect 50 pieces of wood	Description to come...	collect 50 wood	Bed recipe
+Home MD	Craft an Improvised Bandage	Description to come...	Craft an Improvised Bandage	Grapple Hook Recipe
+No Roads Needed	Use a Grapple Hook	Description to come...	use the grapple hook	Unlock the map tab 
+Leave Your Mark	Open your map and place a marker	Description to come...	open map and place a marker 	10 plant fiber
+Kindling Hope	Build campfire	Description to come...	build the campfire using build hammer	5 wood
+Living Off the Land	Find food.	Description to come...	pick up any food item	Roast Spit recipe
+Rest Easy	Sleep in a bed	Description to come...	sleep in a bed	1 Roasted Deer
 
----------------------------------------------------------------------------------------------------------------------------------------------------------------------
-23. We need to add item weights to the game. I think each wood should weigh 1. Rocks can be 2 each. Pretty much all other items will be like 2 for a whole stack or whatever, we need to make it so items can only be .1 of 1. Max weight can be like 200 including all armor and weapons and other inventory weight. Make all tools weigh 5 for now, armor 5 as well. Weight should slow players run speed down drastically, i think their grapple speed should be slowed down too if thats possible. 
-24. Can you clean up the twig model that I have? Its the one that players can just walk up and pick up, not the wood model per se. 
-25. Can you animate rumples chest to be shut by default and open when a player accesses it? should be easy.
-26. Can you add some feral looking camps? right now its just a ring around where they spawn but there should be a couple little thatch huts and a campfire in the middle where they unga bunga if you know what i mean. Disable the rings around them too, thats just for debug.
-27. do some perf fps checking. Get back to 240 as the goal. Its like 40rn. 
-28. ADd bird nests to clover hills, on ground and up in trees. If trees destroyed it should drop the contents on the ground. They will be a "press e to gather" kinda thing and itll give eggs and flowers, up to 2 eggs and 4 feathers. 
-29. can you add a beehive building to the crafting menu? It should require a beehive and some wood to craft, and just be kinda like a box. 
-30. Add some tabs to the build menu. Should be "All", "crafting", building" and "furniture". move the items there as they should be. Beehive is crafting.
-
-
-
-
-
-
-
-
-
+- 

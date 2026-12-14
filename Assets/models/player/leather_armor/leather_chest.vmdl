@@ -1,0 +1,156 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+{
+	rootNode =
+	{
+		_class = "RootNode"
+		children =
+		[
+			{
+				_class = "ModelModifierList"
+				children =
+				[
+					{
+						_class = "ModelModifier_ScaleAndMirror"
+						note = "Same 0.4 as the body it is bone-merged onto (models/player/body/player_body_v3.vmdl)."
+						scale = 0.4
+						mirror_x = false
+						mirror_y = false
+						mirror_z = false
+						flip_bone_forward = false
+						swap_left_and_right_bones = false
+					},
+				]
+			},
+			{
+				_class = "MaterialGroupList"
+				children =
+				[
+					{
+						_class = "DefaultMaterialGroup"
+						remaps =
+						[
+							{
+								from = "leather_armor_red.vmat"
+								to = "models/player/leather_armor/leather_armor_red.vmat"
+							},
+							{
+								from = "leather_armor_dark.vmat"
+								to = "models/player/leather_armor/leather_armor_dark.vmat"
+							},
+						]
+						use_global_default = false
+						global_default_material = "models/player/leather_armor/leather_armor_red.vmat"
+					},
+				]
+			},
+			{
+				_class = "BoneMarkupList"
+				bone_cull_type = "None"
+			},
+			{
+				_class = "RenderMeshList"
+				children =
+				[
+					{
+						_class = "RenderMeshFile"
+						name = "leather_chest_lod0"
+						filename = "models/player/leather_armor/leather_chest.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = false
+							exception_list = [ "leather_chest_lod1", "leather_chest_lod2", "leather_chest_lod3" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "leather_chest_lod1"
+						filename = "models/player/leather_armor/leather_chest.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = false
+							exception_list = [ "leather_chest_lod0", "leather_chest_lod2", "leather_chest_lod3" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "leather_chest_lod2"
+						filename = "models/player/leather_armor/leather_chest.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = false
+							exception_list = [ "leather_chest_lod0", "leather_chest_lod1", "leather_chest_lod3" ]
+						}
+					},
+					{
+						_class = "RenderMeshFile"
+						name = "leather_chest_lod3"
+						filename = "models/player/leather_armor/leather_chest.fbx"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 1.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = false
+							exception_list = [ "leather_chest_lod0", "leather_chest_lod1", "leather_chest_lod2" ]
+						}
+					},
+				]
+			},
+			{
+				_class = "LODGroupList"
+				children =
+				[
+					{
+						_class = "LODGroup"
+						switch_threshold = 0.0
+						meshes = [ "leather_chest_lod0" ]
+					},
+					{
+						_class = "LODGroup"
+						switch_threshold = 400.0
+						meshes = [ "leather_chest_lod1" ]
+					},
+					{
+						_class = "LODGroup"
+						switch_threshold = 800.0
+						meshes = [ "leather_chest_lod2" ]
+					},
+					{
+						_class = "LODGroup"
+						switch_threshold = 1200.0
+						meshes = [ "leather_chest_lod3" ]
+					},
+				]
+			},
+		]
+		model_archetype = ""
+		primary_associated_entity = ""
+		anim_graph_name = ""
+		base_model_name = ""
+	}
+}

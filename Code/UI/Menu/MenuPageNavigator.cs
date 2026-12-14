@@ -113,6 +113,10 @@ public sealed class MenuPageNavigator
 			if ( tab is null || !tab.IsValid() )
 				continue;
 
+			// The Map tab is a quest reward (No Roads Needed): absent from the bar until unlocked.
+			if ( string.Equals( tab.PageId, MenuPageIds.Map, StringComparison.OrdinalIgnoreCase ) )
+				tab.Style.Set( "display", QuestTracker.IsUnlocked( QuestUnlocks.MapTab ) ? "flex" : "none" );
+
 			var selected = string.Equals( tab.PageId, active, StringComparison.OrdinalIgnoreCase );
 			UiStyle.Tab( tab, selected );
 

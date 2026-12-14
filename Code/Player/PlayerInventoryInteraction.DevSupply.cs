@@ -28,7 +28,7 @@ public sealed partial class PlayerInventoryInteraction
 
 	void TickDevSupplyAccess()
 	{
-		if ( !GameHacks.DevSupply || !Input.Pressed( DevSupplyAction ) )
+		if ( !GameHacks.DevSupply || !GameInput.Pressed( DevSupplyAction ) )
 			return;
 
 		ToggleDevSupply();

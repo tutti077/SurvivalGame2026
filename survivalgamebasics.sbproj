@@ -2,6 +2,7 @@
   "Title": "SurvivalGameBasics",
   "Type": "game",
   "Org": "local",
+  "OrgTitle": null,
   "Ident": "survivalgamebasics",
   "Schema": 1,
   "IncludeSourceFiles": false,

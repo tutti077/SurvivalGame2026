@@ -9,6 +9,9 @@ namespace Survival;
 /// Press <see cref="HandHarvestInputAction"/> (default E) while the harvest prompt is shown; the yield drops to the ground.
 /// World drops magnetize toward the pawn in range, then pick up on contact — run by the host for every pawn,
 /// so a client's pawn vacuums too (the drop's synced transform shows the flight).
+/// A drop in view within <see cref="DropPickupReachMeters"/> is focused too (<see cref="FocusedDrop"/>): the same key
+/// picks it up at once, with no ground delay (Mark 2026-12-02). Settled drops have no collider, so focus is the registry
+/// drop nearest the view ray, never a trace; the host re-checks reach once.
 /// </summary>
 [Title( "Player Hand Harvest" )]
 public sealed class PlayerHandHarvest : Component
@@ -37,12 +40,33 @@ public sealed class PlayerHandHarvest : Component
 	[Property, Group( "World Pickup" ), Title( "Magnet Aim Height (meters)" )]
 	public float MagnetAimHeightMeters { get; set; } = 0.85f;
 
+	/// <summary>How far from the pawn a looked-at drop can be picked up with the harvest key.</summary>
+	[Property, Group( "World Pickup" ), Title( "Look Pickup Reach (meters)" )]
+	public float DropPickupReachMeters { get; set; } = 3f;
+
 	[Property, Group( "Debug" )]
 	public bool LogHandHarvest { get; set; }
 
 	public ResourceItemDefinition FocusedNode { get; private set; }
 
-	/// <summary>Fires when <see cref="FocusedNode"/> reference changes (including to null).</summary>
+	/// <summary>A world drop under the crosshair within reach (wins over <see cref="FocusedNode"/> unless the node is nearer the view ray).</summary>
+	public WorldDroppedResource FocusedDrop { get; private set; }
+
+	/// <summary>Prompt text for <see cref="FocusedDrop"/>: "Pick up Stone" / "Pick up Stone (x4)".</summary>
+	public string FocusedDropPromptText
+	{
+		get
+		{
+			var drop = FocusedDrop;
+			if ( drop is null || !drop.IsValid() )
+				return string.Empty;
+
+			var name = ResourceCatalog.Resolve( drop.ResourceId ).DisplayName;
+			return drop.StackCount > 1 ? $"Pick up {name} (x{drop.StackCount})" : $"Pick up {name}";
+		}
+	}
+
+	/// <summary>Fires when <see cref="FocusedNode"/> or <see cref="FocusedDrop"/> changes (including to null).</summary>
 	public event Action FocusedNodeChanged;
 
 	PlayerVitals _vitals;
@@ -68,33 +92,39 @@ public sealed class PlayerHandHarvest : Component
 
 		if ( _vitals is null || !_vitals.IsLocalInputOwnedPawn() )
 		{
-			SetFocusedNode( null );
+			ClearFocus();
 			return;
 		}
 
 		var menu = Components.Get<PlayerGameMenuController>();
 		if ( menu is not null && menu.IsMenuOpen )
 		{
-			SetFocusedNode( null );
+			ClearFocus();
 			return;
 		}
 
 		// Build Q/E snap cycle owns E while the hammer preview is up; farming owns it over a sow spot / ready plant.
 		if ( IsBuildHammerPreviewing() || FarmingOwnsUseKey() )
 		{
-			SetFocusedNode( null );
+			ClearFocus();
 			return;
 		}
 
 		if ( Time.NowDouble >= _nextFocusScanAt )
 			UpdateFocusedNode();
 
-		if ( !Input.Pressed( HandHarvestInputAction ) )
+		if ( !GameInput.Pressed( HandHarvestInputAction ) )
 			return;
 
 		// E from a vehicle seat is "get out", not "pick".
 		if ( Components.Get<PlayerMovement>() is { IsSeated: true } )
 			return;
+
+		if ( FocusedDrop is not null )
+		{
+			RequestDropPickup( FocusedDrop );
+			return;
+		}
 
 		if ( FocusedNode is null )
 		{
@@ -166,7 +196,7 @@ public sealed class PlayerHandHarvest : Component
 		var cam = ResolveViewCamera();
 		if ( !cam.IsValid() )
 		{
-			SetFocusedNode( null );
+			ClearFocus();
 			return;
 		}
 
@@ -174,10 +204,23 @@ public sealed class PlayerHandHarvest : Component
 		var look = cam.WorldRotation.Forward.Normal;
 		if ( look.LengthSquared < 1e-8f )
 		{
-			SetFocusedNode( null );
+			ClearFocus();
 			return;
 		}
 
+		UpdateFocusedHarvestNode( viewPos, look );
+
+		// A drop wins unless the harvest node sits nearer the middle of the view.
+		var drop = FindFocusedDrop( viewPos, look, out var dropDot );
+		if ( drop is not null && FocusedNode is not null
+		     && Vector3.Dot( look, (FocusedNode.GameObject.WorldPosition - viewPos).Normal ) > dropDot )
+			drop = null;
+
+		SetFocusedDrop( drop );
+	}
+
+	void UpdateFocusedHarvestNode( Vector3 viewPos, Vector3 look )
+	{
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
 		if ( !scene.IsValid() )
 		{
@@ -226,6 +269,122 @@ public sealed class PlayerHandHarvest : Component
 
 		FocusedNode = node;
 		FocusedNodeChanged?.Invoke();
+	}
+
+	void SetFocusedDrop( WorldDroppedResource drop )
+	{
+		if ( FocusedDrop == drop )
+			return;
+
+		FocusedDrop = drop;
+		FocusedNodeChanged?.Invoke();
+	}
+
+	void ClearFocus()
+	{
+		SetFocusedNode( null );
+		SetFocusedDrop( null );
+	}
+
+	/// <summary>Client focus: the available drop within reach nearest the view ray, inside the look cone (registry, no trace).</summary>
+	WorldDroppedResource FindFocusedDrop( Vector3 viewPos, Vector3 look, out float bestDot )
+	{
+		bestDot = MathF.Cos( Math.Clamp( LookConeDegrees, 1f, 89f ) * MathF.PI / 180f );
+		var inventory = Components.Get<PlayerInventory>();
+		if ( inventory is null )
+			return null;
+
+		var reach = DropPickupReachUnits;
+		var pawnPos = GameObject.WorldPosition;
+		WorldDroppedResource best = null;
+		foreach ( var drop in WorldDroppedResourceRegistry.Drops )
+		{
+			if ( drop is null || !drop.IsAvailable )
+				continue;
+
+			var pos = drop.GameObject.WorldPosition;
+			if ( !InDropReach( pawnPos, pos, reach ) )
+				continue;
+
+			var to = pos - viewPos;
+			if ( to.LengthSquared < 1e-6f )
+				continue;
+
+			var dot = Vector3.Dot( look, to.Normal );
+			if ( dot <= bestDot || !drop.CanTakeInto( inventory ) )
+				continue;
+
+			best = drop;
+			bestDot = dot;
+		}
+
+		return best;
+	}
+
+	float DropPickupReachUnits => TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, DropPickupReachMeters ) );
+
+	/// <summary>Reach is measured from the pawn's middle, so a drop at the feet and one at chest height both count.</summary>
+	bool InDropReach( Vector3 pawnPos, Vector3 dropPos, float reach ) =>
+		Vector3.DistanceBetween( pawnPos + Vector3.Up * (PawnEyeHeight * 0.5f), dropPos ) <= reach;
+
+	void RequestDropPickup( WorldDroppedResource drop )
+	{
+		if ( drop is null || !drop.IsValid() )
+			return;
+
+		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+		{
+			HostTryPickupDrop( drop.GameObject.Id );
+			return;
+		}
+
+		RpcRequestDropPickup( drop.GameObject.Id );
+	}
+
+	[Rpc.Host]
+	void RpcRequestDropPickup( Guid dropObjectId )
+	{
+		if ( !Networking.IsHost || !GameObject.IsValid() )
+			return;
+
+		if ( GameObject.Network is { Active: true, Owner: { } owner } && Rpc.Caller is { } caller
+		     && !ConnectionIdentity.SameClient( caller, owner ) )
+			return;
+
+		HostTryPickupDrop( dropObjectId );
+	}
+
+	/// <summary>
+	/// Host: a look + E pickup, no ground delay. Checks reach once (with slack for the client's lag); the drop itself checks
+	/// room and availability and carries wear / crafter / tier into the inventory.
+	/// </summary>
+	internal bool HostTryPickupDrop( Guid dropObjectId )
+	{
+		var inventory = Components.Get<PlayerInventory>();
+		if ( inventory is null )
+			return false;
+
+		WorldDroppedResource drop = null;
+		foreach ( var candidate in WorldDroppedResourceRegistry.Drops )
+		{
+			if ( candidate is not null && candidate.GameObject.IsValid() && candidate.GameObject.Id == dropObjectId )
+			{
+				drop = candidate;
+				break;
+			}
+		}
+
+		if ( drop is null || !InDropReach( GameObject.WorldPosition, drop.GameObject.WorldPosition, DropPickupReachUnits * 1.5f ) )
+		{
+			if ( LogHandHarvest )
+				Log.Info( $"[PlayerHandHarvest] {GameObject.Name}: look pickup rejected — drop gone or out of reach." );
+			return false;
+		}
+
+		var ok = drop.TryPickup( inventory, byHand: true );
+		if ( !ok && LogHandHarvest )
+			Log.Info( $"[PlayerHandHarvest] {GameObject.Name}: look pickup rejected — inventory full." );
+		return ok;
 	}
 
 	bool TryFindFocusedNodeFromRay( Scene scene, Vector3 eye, Vector3 dir, out ResourceItemDefinition node )

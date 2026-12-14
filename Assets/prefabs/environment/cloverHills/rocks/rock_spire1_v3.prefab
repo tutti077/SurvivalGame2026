@@ -66,6 +66,27 @@
         "DebrisLifetimeSeconds": 5.0,
         "DebrisScatterMeters": 2.0,
         "LogMining": false
+      },
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "f80d0e17-cbb4-5025-83f6-9ef4d69d3df9",
+        "__enabled": true,
+        "Flags": 0,
+        "BodyGroups": 18446744073709551615,
+        "CreateAttachments": false,
+        "LodOverride": null,
+        "MaterialGroup": null,
+        "MaterialOverride": null,
+        "Materials": null,
+        "Model": "models/environment/cloverHills/rocks/rock_spire1_v3.vmdl",
+        "RenderOptions": {
+          "GameLayer": true,
+          "OverlayLayer": false,
+          "BloomLayer": false,
+          "AfterUILayer": false
+        },
+        "RenderType": "On",
+        "Tint": "1,1,1,1"
       }
     ],
     "Children": [
@@ -88,7 +109,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "72d4e9a1-fd4b-5c64-bd1a-98d1794a3d5d",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -143,7 +164,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "bb224d19-339d-5eef-b0ab-7844899d801f",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -198,7 +219,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "552a4dcf-663e-5a53-bca4-c0745a806f05",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -253,7 +274,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "36f8cf00-4630-5f1d-8e66-d94ef15f49c6",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -308,7 +329,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "cd4eabbb-1fa7-5135-8dab-99785247836c",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -363,7 +384,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "d9a39054-bdfb-5479-944e-05517e19de00",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -418,7 +439,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "a7914052-8aa1-5a0c-a94d-fa4add0a1a29",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -473,7 +494,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "936fd0f8-2acf-5a63-853f-7d86d56d801f",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -528,7 +549,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "9569c8c5-7c4f-5343-87ed-a41c84098207",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,
@@ -583,7 +604,7 @@
           {
             "__type": "Sandbox.ModelRenderer",
             "__guid": "fbc1960c-f6f5-5931-865b-df749ddb0491",
-            "__enabled": true,
+            "__enabled": false,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
             "CreateAttachments": false,

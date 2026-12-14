@@ -126,8 +126,8 @@ public sealed partial class TerrainWorldManager
 						instance.Enabled = false;
 						entry.Pickups.Add( new SaplingState { Go = instance, PosMeters = TerrainWorldUnits.EngineToMeters( instance.WorldPosition ), Renderers = instance.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).ToArray() } );
 					}
-					else if ( plan.Kind != "tree" )
-						BeginSmallFadeIn( instance );   // boulders, spires, beehives: no LODs, so they may fade in (Mark 2026-10-20)
+					else if ( plan.Kind != "tree" && !IsFarRingRockKind( plan.Kind ) )
+						BeginSmallFadeIn( instance );   // boulders, beehives: not in the far ring, so they may fade in (Mark 2026-10-20); a spire takes over from its own far model, the same mesh
 				}
 				var oneMs = (float)(stopwatch.Elapsed.TotalMilliseconds - before);
 				if ( oneMs > Stats.SpawnOneMs )
@@ -150,7 +150,10 @@ public sealed partial class TerrainWorldManager
 		Stats.SpawnGateBlocked = _unloadingChunks.Count;
 	}
 
-	/// <summary>A small pickup (rock, stick, forage): drawn only within Pickup Visible Range (m). Trees, beehives, tree nests, the landmark boulders / spires and the landmark points of interest (pois.json: the crashed pod and its smoke) are not.</summary>
+	/// <summary>A small pickup (rock, stick, forage): drawn only within Pickup Visible Range (m). Trees, beehives, tree nests, the landmark boulders / spires, the fallen logs and the landmark points of interest (pois.json: the crashed pod and its smoke) are not.</summary>
 	static bool IsPickupPlan( in TerrainVegetationScatter.SpawnPlan plan )
-		=> !plan.Sapling && plan.Kind is not ("tree" or "beehive" or "treenest" or "boulder" or "spire") && !PoiCatalog.IsLandmark( plan.Kind );
+		=> !plan.Sapling && plan.Kind is not ("tree" or "beehive" or "treenest" or "boulder" or "fallenlog") && !IsFarRingRockKind( plan.Kind ) && !PoiCatalog.IsLandmark( plan.Kind );
+
+	/// <summary>The stone spires and what stands round them (TerrainWorldManager.Stones.cs): far-ring landmarks whose real object appears over its own far model.</summary>
+	static bool IsFarRingRockKind( string kind ) => kind is "spire" or "spirelet" or "spirerock";
 }

@@ -69,13 +69,13 @@ public sealed partial class PlayerInventoryInteraction
 			}
 
 			// Use toggles: pressing E again (or walking away) closes the chest with the menu.
-			if ( !IsContainerWithinKeepOpenRange() || Input.Pressed( ContainerUseAction ) )
+			if ( !IsContainerWithinKeepOpenRange() || GameInput.Pressed( ContainerUseAction ) )
 				_menu.SetMenuOpen( false ); // cascades to CloseContainer via OnMenuOpenChanged
 
 			return;
 		}
 
-		if ( menuOpen || !Input.Pressed( ContainerUseAction ) )
+		if ( menuOpen || !GameInput.Pressed( ContainerUseAction ) )
 			return;
 
 		// E cycles build snap corners while placing — don't open chests.

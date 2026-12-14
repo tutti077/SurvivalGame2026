@@ -198,7 +198,7 @@
           "__guid": "a1b2c3d4-e5f6-7890-abcd-ef1234567731",
           "__enabled": true,
           "Flags": 0,
-          "ContactShadows": true,
+          "ContactShadows": false,
           "Contribution": "Diffuse, Specular, Transmissive",
           "FogMode": "Disabled",
           "FogStrength": 0,

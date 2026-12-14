@@ -17,6 +17,10 @@ structure instead of flat blotches:
   amber     dune sand: warped wind ripples (lit crest, shaded lee), grain speckle, a few small pebbles
   mountain  scree: worn stones of mixed sizes lit from one side, grit between them; light cool grey (whiter, never warm)
   sand      beach / lake bed sand: fine grain, low ripples, pebbles and shell bits
+  dirt      the top 2 m under every biome but the dunes (dug walls, fresh digs, bare / tilled paint): brown clods with
+            dark cracks, grit, small sunk stones, pale root hairs
+  stone     the underground's rock under the dirt (dug faces only): knapped flint-like chips with conchoidal ripples, lit
+            rims, dark cracks, a few chalky nodules; dark neutral grey
 Up close the shader point-samples, so each texel stays a hard block; a quantise to a per-tile palette keeps the
 texels flat colours rather than smooth gradients (the pixel look is asset-side). The tiles' mean colours are what
 the ground reads as from afar, so those are set darker and less saturated than the old 64 px tiles.
@@ -482,6 +486,99 @@ def tile_sand(rng):
     return img
 
 
+def tile_dirt(rng):
+    """The dirt under every biome but the dunes (2026-11-30, Mark: "a dirt material ... the brownish layer just under the
+    surface"): what a pickaxe or the hoe's bare / tilled paint opens up, the top 2 m of the underground. Crumbly brown
+    earth broken into clods with dark cracks between them, grit, a few small stones half sunk in it and pale root hairs.
+    A warm mid brown: lighter and redder than the Redwood duff (71, 49, 34), so a pit in the forest still reads as dug,
+    and pixel_lit's tilled channel darkens it to the dark tilled-soil brown."""
+    tone = fbm(rng, [2, 8, 40], [0.3, 0.35, 0.35])
+    img = np.empty((SIZE, SIZE, 3))
+    img[:] = srgb((112, 82, 58))
+    img *= (1.0 + 0.08 * tone)[..., None]
+    # Lumpy earth: a small height field lit from the tile's light corner (bright toward it, dark away), deeper hollows
+    # darker and a touch redder (damp), so it reads as loose soil rather than a flat paint
+    h = fbm(rng, [1.2, 3.5, 9.0], [0.35, 0.4, 0.25])
+    gy, gx = np.gradient(h)
+    lit = -(gx * LIGHT[0] + gy * LIGHT[1])
+    img *= (1.0 + 0.55 * np.clip(lit, -0.5, 0.5))[..., None]
+    hollow = np.clip(-h - 0.6, 0.0, 1.5)
+    img *= (1.0 - 0.18 * hollow)[..., None] * np.array([1.0, 0.95, 0.92])[None, None, :] ** hollow[..., None]
+    # Crumbs: many small dome-lit clods, a little lighter (dry) or darker (damp) than the earth around them
+    n = 2600
+    stamp_discs(img, rng.uniform(0, SIZE, n), rng.uniform(0, SIZE, n), rng.uniform(0.8, 2.4, n),
+                srgb((112, 82, 58))[None, :] * (1.0 + rng.normal(0.0, 0.09, (n, 1))) * (1.0 + rng.normal(0.0, 0.03, (n, 3))), lit=0.3)
+    # Grain: single-texel dark and light specks
+    sp = rng.random((SIZE, SIZE))
+    img[sp < 0.05] *= 0.84
+    img[sp > 0.965] *= 1.12
+    # Small stones half sunk in the earth, and a few bits of grit
+    n = 70
+    stamp_discs(img, rng.uniform(0, SIZE, n), rng.uniform(0, SIZE, n), rng.uniform(1.2, 3.2, n),
+                jitter(rng, srgb((124, 112, 98)), n, 0.10), lit=0.35)
+    n = 260
+    stamp_discs(img, rng.uniform(0, SIZE, n), rng.uniform(0, SIZE, n), rng.uniform(0.5, 1.0, n),
+                jitter(rng, srgb((138, 124, 104)), n, 0.08))
+    # Pale root hairs, thin and short
+    n = 70
+    strokes(img, rng, n, (6, 18), jitter(rng, srgb((150, 122, 88)), n, 0.06), taper_dark=0.25)
+    return img
+
+
+def tile_stone(rng):
+    """The underground's rock (2026-11-30, Mark: "look at flint in enshrouded"): what a pickaxe opens under the 2 m of dirt
+    - the rock layers and stone pockets, never a surface. Knapped stone: angular chips of very different sizes, each a
+    flat face tilted its own way, rippled with the faint concentric rings a struck flake leaves (conchoidal fracture),
+    a lit edge toward the light and a dark crack between chips; a few chalky pale nodules (the cortex) and fine grit.
+    Dark neutral grey (a blue cast read as slate under the sky light in a pit's shade), darker than the cliff face (92, 87, 81), so a dug wall reads as stone, not
+    snow (the mountain scree tile it showed before reads white on a floor). The mesher's faceted relief adds the large
+    chips; this tile carries the small ones."""
+    y, x = np.mgrid[0:SIZE, 0:SIZE].astype(np.float64)
+    grain = fbm(rng, [1.0, 3.0, 12.0], [0.4, 0.35, 0.25])
+    img = np.empty((SIZE, SIZE, 3))
+    img[:] = srgb((76, 76, 79))
+    img *= (1.0 + 0.06 * grain)[..., None]
+    # Chips: two Voronoi passes (large flakes, then small ones that chip the large ones' edges where a mask allows)
+    tones = [srgb((84, 84, 87)), srgb((74, 74, 77)), srgb((92, 92, 93)), srgb((68, 68, 71)), srgb((82, 80, 80)), srgb((96, 93, 89))]
+    for count, ring_px, lit, keep in ((90, 7.0, 0.16, 1.0), (520, 3.5, 0.12, 0.45)):
+        idx, dist, edge, vx, vy = voronoi(rng, count)
+        tone = np.array(tones)[rng.integers(0, len(tones), count)] * (1.0 + rng.normal(0, 0.04, (count, 1)))
+        # each chip is a plane leaning its own way: brightness ramps across it (vx, vy = offset from the chip's site)
+        lean = rng.normal(0.0, 1.0, (count, 2))
+        lean /= np.linalg.norm(lean, axis=1, keepdims=True) + 1e-9
+        slope = rng.uniform(0.002, 0.006, count)
+        plane = (vx * lean[idx, 0] + vy * lean[idx, 1]) * slope[idx]
+        # conchoidal ripples: faint rings round a strike point near one edge of the chip
+        strike = lean * rng.uniform(4.0, 14.0, (count, 1))
+        r = np.sqrt((vx - strike[idx, 0]) ** 2 + (vy - strike[idx, 1]) ** 2)
+        ripple = 0.035 * np.sin(2.0 * np.pi * r / ring_px + rng.uniform(0, 6.28, count)[idx])
+        # lit rim on the chip's light side, dark crack on its edge
+        d = np.clip((vx * LIGHT[0] + vy * LIGHT[1]) / (dist + edge * 0.5 + 1e-3), -1, 1)
+        rim = (edge < 2.2) & (edge >= 1.0)
+        shade = 1.0 + np.clip(plane, -0.14, 0.14) + ripple + lit * 0.4 * d
+        col = tone[idx] * shade[..., None]
+        col = np.where(rim[..., None], col * (1.0 + lit * np.clip(d, 0, 1))[..., None] * 1.06, col)
+        col = np.where((edge < 1.0)[..., None], col * 0.52, col)
+        mask = rng.random(count)[idx] < keep
+        img = np.where(mask[..., None], col * (1.0 + 0.05 * grain)[..., None], img)
+    # Cortex: a few chalky pale patches of ragged outline (thresholded noise, never a round stamp), lit like a low dome,
+    # with a darker rind round them
+    blob = fbm(rng, [5.0, 1.5], [0.85, 0.15])
+    cortex = blob > 2.35
+    rind = (blob > 2.05) & ~cortex
+    gy, gx = np.gradient(blob)
+    dome = np.clip(-(gx * LIGHT[0] + gy * LIGHT[1]) * 4.0, -0.25, 0.25)
+    chalk = srgb((146, 142, 133))[None, None, :] * (1.0 + 0.06 * grain + dome)[..., None]
+    img = np.where(rind[..., None], img * 0.8, img)
+    img = np.where(cortex[..., None], chalk, img)
+    # Grit: single-texel dark and light specks
+    sp = rng.random((SIZE, SIZE))
+    img[sp < 0.035] *= 0.82
+    img[sp > 0.975] *= 1.14
+    img *= (srgb((81.0, 80.0, 81.0)) / img.reshape(-1, 3).mean(0))[None, None, :]
+    return img
+
+
 def tile_slope_rock(rng):
     """Rocky ground for 30–50° slopes, every biome (2026-11-16, top projection, seen from above): broken soil with
     embedded stones and slabs of mixed sizes, many partly buried, grit and dark earth between them, a little dry grass
@@ -687,6 +784,8 @@ TILES = {
     "amber": (tile_amber, 23),
     "mountain": (tile_mountain, 24),
     "sand": (tile_sand, 25),
+    "dirt": (tile_dirt, 29),
+    "stone": (tile_stone, 30),
 }
 
 

@@ -1,0 +1,83 @@
+Just making a quick rundown so Rumple doesn't have any questions while I'm offline.
+
+
+File name scheme:
+We originally went with underscores "_" between all the words and the biome its in for all the naming but going forward we're going to use "camelCase" meaning the first letter of the word is not capitalized but the first letter of any proceeding words is. So for example we have "axeStone" or "scavCamp". We don't need to necessarily name them "clover hills" or "redwood" because a good chunk of them will be used elsewhere as well and itll be confusing for us later on.
+
+Share this with your AI and tell it that when you work on one of these corresponding things to follow the rules we've set for it. If it has any questions just ask. 
+
+
+
+Current structure:
+
+Models
+	armor
+		- folder per armor type, containing the 4 files required for the model/texture
+	building
+		- folder per type, (structure, workbench, furniture), each with biome specific 			  folders for separation.
+	cyber
+		- trash folder for now, ai went to town while i was asleep whoops
+	entities
+		- folder per biome with those entities dumped inside their corresponding biome.
+		- We also have a fish folder in here that isn't biome specific so its higher up 		  the tree.
+	environment
+		- folder per biome with those environment models dumped inside their 				  corresponding biome.
+	equipment
+		- Folder per type > biome specific > individual folder per item.
+		Weapons
+			CloverHills
+				axeStone
+					Fbx/png/all other files needed for this model.
+			Redwood
+			...
+		Tools
+			CloverHills
+			Redwood
+			...
+		Armor
+			CloverHills
+			Redwood
+			...
+		Misc
+			CloverHills
+				grappleBasic
+			Redwood
+			...
+	food
+		- folder per individual food item
+	hub
+		- props for the hub specifically. 
+	materials
+		- resource and material models, just dumped loose into this folder because they  		aren't necessarily biome specific. 
+	misc
+		- Contains models for gold items, biomeless one off items(augment cores) etc.
+	player
+		- all player model stuff, augments have their own folder, different preset skins 		  can live here as well.
+	props
+		- things the player briefly interacts with, their death bag, the stasis pod, just 		  dump contents in for now.
+	seeds
+		- where all seed models go, just dumped in, no sub-folders, only so many.
+	trophies
+		- trophies of all entities, just dumped in, no sub-folders, only so many.
+	vehicles
+		- all vehicles, just dumped in, no sub-folders, only so many.
+	Temp
+		- where to put models for the time being while youre trying to figure out where 		  to put them.
+	
+
+File Share process:
+
+	1. Stage
+	2. commit
+	3. pull
+	3b. Rebase
+	4. push
+	
+1. In the middle "pane" of sublime-merge (app) youll see all the commits Tutti has done previously, OR all the files you have yet to commit. At the top of that middle pane theres 2 tabs like, Commits and "files". Click on files and do right click > stage to prepare it for committing. You can click the top file, then shift click the file at the bottom of the list and batch-stage them all at once. Just need to do right click > stage files.
+2. In the right "pane" is the file view area, when you click on a file its contents appear there. At the top of that "pane" is where commit messages will be typed. Those are meaningful messages that tell us what was committed, when, and why. For now just a quick note of all the things you touched and how you updated them "cleaned up models for woodAxe, grappleBasic" etc. Our scheme for the commit message, will start with brackets and generally what was touched inside the brackets like: [environment] or [player] or [weapon] or [tool] or [entity]
+You then type your meaningful message and click commit. At the top it should now say main (1 ahead) because you now personally have access to files that nobody else does, youre ahead of them! 
+3. To resolve the main (1 ahead) bit you now need to pull from the codebase which downloads all the changes I've made since the last time you pulled. at the top right of the screen thats the down arrow button. 
+3b. sometimes we'll have worked on similar files at once and we'll have a "merge conflict" which means that your new changes cant be easily applied on top of the ones you just pulled. to resolve that just click the orange "Rebase" button in the center of the screen.
+4. Push your files! Click the up arrow button in the top right of the screen to commit the changes and after that I should have access to them.
+
+

@@ -73,8 +73,18 @@ public sealed class VoxelField
 	public float ChunkMeters => ChunkCells * CellMeters;
 
 	readonly float[] _f;
+
+	/// <summary>Bumped by every write to the samples: <see cref="SkyLight"/> recomputes when it moves.</summary>
+	public int GeometryVersion { get; private set; }
+
+	/// <summary>How much sky light reaches dug ground (<see cref="VoxelSkyLight"/>), recomputed lazily per <see cref="GeometryVersion"/>.</summary>
+	public VoxelSkyLight SkyLight { get; }
 	/// <summary>The seed height per column (m) — how far below the original surface a dug face is (the mesher's dirt / rock weights).</summary>
 	readonly float[] _groundZ;
+	/// <summary>The generated top surface per column (m): the seed, after the generator's own reshaping (cliffs, ledges). Air under it is dug air (<see cref="VoxelSkyLight"/>).</summary>
+	readonly float[] _generatedTopZ;
+	/// <summary>Per column: a write touched it, or the generator left air under its top - the only columns that can hold dug air (<see cref="VoxelSkyLight"/> scans these).</summary>
+	readonly bool[] _mayHaveDugAir;
 	/// <summary>The hoe's paint per xy column, as coverage 0..1: how bare (the soil tile) and how grassed (the biome ground forced clean) the column is. The rim of a stroke lands fractional values, so the mesher blends a round edge instead of a stair-stepped one.</summary>
 	readonly float[] _bare;
 	readonly float[] _grass;
@@ -88,14 +98,184 @@ public sealed class VoxelField
 		CellsY = Math.Max( 1, cellsY );
 		CellsZ = Math.Max( 1, cellsZ );
 		OriginMeters = originMeters;
+		SkyLight = new VoxelSkyLight( this );
 		_f = new float[SamplesX * SamplesY * SamplesZ];
 		_groundZ = new float[SamplesX * SamplesY];
+		_generatedTopZ = new float[SamplesX * SamplesY];
+		_mayHaveDugAir = new bool[SamplesX * SamplesY];
 		_bare = new float[SamplesX * SamplesY];
 		_grass = new float[SamplesX * SamplesY];
 		_tilled = new float[SamplesX * SamplesY];
 		_cobble = new float[SamplesX * SamplesY];
 		_rockFloorZ = new float[SamplesX * SamplesY];
 		Array.Fill( _rockFloorZ, float.NegativeInfinity );
+		_exposedAtHour = new float[SamplesX * SamplesY];
+		Array.Fill( _exposedAtHour, float.NaN );
+	}
+
+	// ---- exposed ground (Mark 2026-11-30: "grass should only be on ground that was generated through the procedural
+	// generation, placed by the player, or it grew on dirt after 3 days of game time")
+
+	/// <summary>
+	/// Per sample column: the game hour (<see cref="EnvironmentDayNightCycle.TryGetGameHours"/>) of the last stroke that moved
+	/// the column's top surface (dig, chip, fill, rake, raise); NaN = the generated surface, never moved. Fresh for
+	/// <see cref="RegrowHours"/> after that (bare soil, no grass), then regrown (grass again where the ground is dirt).
+	/// A stroke that only reaches under the top (a tunnel) leaves the column alone.
+	/// </summary>
+	readonly float[] _exposedAtHour;
+
+	/// <summary>The field's game clock (hours), moved by <see cref="AdvanceClock"/>; the mesher and the grass read fresh / regrown against it.</summary>
+	public double NowHours { get; private set; }
+
+	/// <summary>How long (game hours) dug ground stays bare before grass grows back on it.</summary>
+	public float RegrowHours { get; set; } = 72f;
+
+	/// <summary>The earliest hour a fresh column turns regrown (+∞ = none pending).</summary>
+	double _nextRegrowHour = double.PositiveInfinity;
+
+	/// <summary>The <see cref="RegrowHours"/> the last <see cref="AdvanceClock"/> judged with: a retune rescans every column.</summary>
+	float _clockRegrowHours = 72f;
+
+	/// <summary>The top surface per column before the stroke in progress first wrote to it (null = no stroke being tracked).</summary>
+	Dictionary<int, float> _strokeTopBefore;
+
+	/// <summary>A top surface that moved less than this (m) is the same ground: a stroke's distance rewrite shifts the rim's crossing by a hair.</summary>
+	const float ExposeMinMoveMeters = 0.1f;
+
+	/// <summary>Start recording which columns' top surface a geometry stroke moves (<see cref="VoxelReplay.Apply"/>).</summary>
+	public void BeginSurfaceTracking() => _strokeTopBefore = new Dictionary<int, float>();
+
+	/// <summary>
+	/// End the stroke: every column whose top surface moved is exposed at <paramref name="hour"/> - the hoe's grass paint on it is
+	/// gone (the dug ground is soil, not the grass that was painted there) and it stays bare until it regrows.
+	/// </summary>
+	public void EndSurfaceTracking( float hour )
+	{
+		var before = _strokeTopBefore;
+		_strokeTopBefore = null;
+		if ( before is null )
+			return;
+		foreach ( var (i, top) in before )
+		{
+			var after = TopSurfaceZ( i % SamplesX, i / SamplesX );
+			var moved = float.IsNaN( top ) != float.IsNaN( after ) || (!float.IsNaN( top ) && MathF.Abs( after - top ) > ExposeMinMoveMeters);
+			if ( !moved )
+				continue;
+			_exposedAtHour[i] = hour;
+			_grass[i] = 0f;
+			if ( hour + RegrowHours > NowHours )
+				_nextRegrowHour = Math.Min( _nextRegrowHour, hour + RegrowHours );
+		}
+	}
+
+	/// <summary>A sample of column (x, y) is about to be written: remember its top surface the first time this stroke touches it.</summary>
+	void NoteColumn( int x, int y )
+	{
+		if ( _strokeTopBefore is null )
+			return;
+		var i = (y * SamplesX) + x;
+		if ( !_strokeTopBefore.ContainsKey( i ) )
+			_strokeTopBefore[i] = TopSurfaceZ( x, y );
+	}
+
+	/// <summary>The highest air-over-ground crossing of sample column (x, y), interpolated (m); NaN = no ground in the column.</summary>
+	float TopSurfaceZ( int x, int y )
+	{
+		for ( var k = SamplesZ - 2; k >= 0; k-- )
+		{
+			var below = _f[Index( x, y, k )];
+			if ( below <= 0f )
+				continue;
+			var above = _f[Index( x, y, k + 1 )];
+			if ( above > 0f )
+				return float.NaN;   // solid to the field's top: no crossing inside it
+			return OriginMeters.z + ((k + (below / (below - above))) * CellMeters);
+		}
+		return float.NaN;
+	}
+
+	/// <summary>
+	/// Move the field's clock to <paramref name="nowHours"/>. Returns the mesh chunks over columns that turned from fresh to
+	/// regrown (or back, when the clock was wound back) and the xy box (m) they cover - empty on nearly every call: only when the
+	/// clock passes the next pending regrowth is the column list scanned.
+	/// </summary>
+	public HashSet<(int X, int Y, int Z)> AdvanceClock( double nowHours, out Vector4 changedAreaMeters )
+	{
+		var dirty = new HashSet<(int, int, int)>();
+		changedAreaMeters = new Vector4( float.MaxValue, float.MaxValue, float.MinValue, float.MinValue );
+		var before = NowHours;
+		var beforeRegrow = (double)_clockRegrowHours;
+		NowHours = nowHours;
+		_clockRegrowHours = RegrowHours;
+		if ( nowHours >= before && nowHours < _nextRegrowHour && beforeRegrow == RegrowHours )
+			return dirty;
+		var next = double.PositiveInfinity;
+		for ( var i = 0; i < _exposedAtHour.Length; i++ )
+		{
+			var at = _exposedAtHour[i];
+			if ( float.IsNaN( at ) )
+				continue;
+			var due = at + (double)RegrowHours;
+			var isFresh = nowHours < due;
+			if ( isFresh )
+				next = Math.Min( next, due );
+			if ( isFresh == (before < at + beforeRegrow) )
+				continue;
+			var x = i % SamplesX;
+			var y = i / SamplesX;
+			for ( var cz = 0; cz < ChunksZ; cz++ )
+				MarkDirty( x, y, cz * ChunkCells, dirty );
+			var px = OriginMeters.x + (x * CellMeters);
+			var py = OriginMeters.y + (y * CellMeters);
+			changedAreaMeters = new Vector4( MathF.Min( changedAreaMeters.x, px ), MathF.Min( changedAreaMeters.y, py ), MathF.Max( changedAreaMeters.z, px ), MathF.Max( changedAreaMeters.w, py ) );
+		}
+		_nextRegrowHour = next;
+		return dirty;
+	}
+
+	/// <summary>
+	/// Exposed ground at a point in sample units, bilinear between the four columns round it (a dug circle's rim blends):
+	/// <paramref name="fresh"/> = dug and still bare, <paramref name="regrown"/> = dug and grown back. Both 0 on generated ground.
+	/// </summary>
+	public void ExposureAtSample( float sx, float sy, out float fresh, out float regrown )
+	{
+		var fx = Math.Clamp( sx, 0f, SamplesX - 1.001f );
+		var fy = Math.Clamp( sy, 0f, SamplesY - 1.001f );
+		var x = (int)fx;
+		var y = (int)fy;
+		var tx = fx - x;
+		var ty = fy - y;
+		var i00 = (y * SamplesX) + x;
+		var now = NowHours;
+		var regrow = (double)RegrowHours;
+		fresh = 0f;
+		regrown = 0f;
+		Add( i00, (1f - tx) * (1f - ty), ref fresh, ref regrown );
+		Add( i00 + 1, tx * (1f - ty), ref fresh, ref regrown );
+		Add( i00 + SamplesX, (1f - tx) * ty, ref fresh, ref regrown );
+		Add( i00 + SamplesX + 1, tx * ty, ref fresh, ref regrown );
+
+		void Add( int i, float w, ref float f, ref float r )
+		{
+			var at = _exposedAtHour[i];
+			if ( float.IsNaN( at ) || w <= 0f )
+				return;
+			if ( now < at + regrow )
+				f += w;
+			else
+				r += w;
+		}
+	}
+
+	/// <summary><see cref="ExposureAtSample"/> at a world point (m).</summary>
+	public void ExposureAt( float xMeters, float yMeters, out float fresh, out float regrown )
+		=> ExposureAtSample( (xMeters - OriginMeters.x) / CellMeters, (yMeters - OriginMeters.y) / CellMeters, out fresh, out regrown );
+
+	/// <summary>The hoe's grass paint (0..1) at a world point (m): grass the player placed.</summary>
+	public float GrassPaintAt( float xMeters, float yMeters )
+	{
+		PaintAt( (xMeters - OriginMeters.x) / CellMeters, (yMeters - OriginMeters.y) / CellMeters, out _, out var grass, out _, out _ );
+		return grass;
 	}
 
 	/// <summary>Per sample column: ground below this z is rock whatever its depth (a generated cliff's body); −∞ = none.</summary>
@@ -139,11 +319,18 @@ public sealed class VoxelField
 			BedrockDepthMeters = BedrockDepthMeters,
 		};
 		Array.Copy( _groundZ, deeper._groundZ, _groundZ.Length );
+		Array.Copy( _generatedTopZ, deeper._generatedTopZ, _generatedTopZ.Length );
+		Array.Copy( _mayHaveDugAir, deeper._mayHaveDugAir, _mayHaveDugAir.Length );
 		Array.Copy( _bare, deeper._bare, _bare.Length );
 		Array.Copy( _grass, deeper._grass, _grass.Length );
 		Array.Copy( _tilled, deeper._tilled, _tilled.Length );
 		Array.Copy( _cobble, deeper._cobble, _cobble.Length );
 		Array.Copy( _rockFloorZ, deeper._rockFloorZ, _rockFloorZ.Length );
+		Array.Copy( _exposedAtHour, deeper._exposedAtHour, _exposedAtHour.Length );
+		deeper.NowHours = NowHours;
+		deeper.RegrowHours = RegrowHours;
+		deeper._nextRegrowHour = _nextRegrowHour;
+		deeper._clockRegrowHours = _clockRegrowHours;
 		var layer = SamplesX * SamplesY;
 		// Old samples keep their values, shifted up by the new layers
 		Array.Copy( _f, 0, deeper._f, extra * layer, _f.Length );
@@ -214,6 +401,22 @@ public sealed class VoxelField
 	public float Get( int x, int y, int z ) => _f[Index( x, y, z )];
 
 	public float GroundZ( int x, int y ) => _groundZ[(y * SamplesX) + x];
+
+	/// <summary>The original surface's height (m) at a point between sample columns (sample units), bilinear: a vertex on undug ground lies on it to within the surface nets' few centimetres.</summary>
+	public float GroundZAt( float sx, float sy )
+	{
+		var fx = Math.Clamp( sx, 0f, SamplesX - 1.001f );
+		var fy = Math.Clamp( sy, 0f, SamplesY - 1.001f );
+		var ix = (int)fx;
+		var iy = (int)fy;
+		var tx = fx - ix;
+		var ty = fy - iy;
+		var a = _groundZ[(iy * SamplesX) + ix];
+		var b = _groundZ[(iy * SamplesX) + ix + 1];
+		var c = _groundZ[((iy + 1) * SamplesX) + ix];
+		var d = _groundZ[((iy + 1) * SamplesX) + ix + 1];
+		return ((a + ((b - a) * tx)) * (1f - ty)) + ((c + ((d - c) * tx)) * ty);
+	}
 
 	/// <summary>The hoe's paint at a point in sample units (bilinear between the four columns round it, clamped to the field): bare, grass and tilled coverage 0..1.</summary>
 	public void PaintAt( float sx, float sy, out float bare, out float grass, out float tilled, out float cobble )
@@ -319,6 +522,8 @@ public sealed class VoxelField
 				var py = OriginMeters.y + (y * CellMeters);
 				var g = groundZMeters( px, py );
 				_groundZ[(y * SamplesX) + x] = g;
+				_generatedTopZ[(y * SamplesX) + x] = g;
+				GeometryVersion++;
 				for ( var z = 0; z < SamplesZ; z++ )
 				{
 					var pz = OriginMeters.z + (z * CellMeters);
@@ -345,13 +550,45 @@ public sealed class VoxelField
 				if ( column( OriginMeters.x + (x * CellMeters), OriginMeters.y + (y * CellMeters) ) is not { } rewrite )
 					continue;
 				_rockFloorZ[(y * SamplesX) + x] = rewrite.RockFloorZ;
+				GeometryVersion++;
 				for ( var z = 0; z < SamplesZ; z++ )
 				{
 					var i = Index( x, y, z );
 					_f[i] = Math.Clamp( rewrite.Solid( _f[i], OriginMeters.z + (z * CellMeters) ), -ClampMeters, ClampMeters );
 				}
+				var topZ = TopCrossingZ( x, y );
+				_generatedTopZ[(y * SamplesX) + x] = topZ;
+				for ( var z = 0; z < SamplesZ && OriginMeters.z + (z * CellMeters) < topZ - 0.01f; z++ )
+				{
+					if ( _f[Index( x, y, z )] <= 0f )
+					{
+						_mayHaveDugAir[(y * SamplesX) + x] = true;   // an overhang the generator carved
+						break;
+					}
+				}
 			}
 		}
+	}
+
+	/// <summary>The generated top surface of a sample column (m): under it, air is dug air (<see cref="VoxelSkyLight"/>).</summary>
+	public float GeneratedTopZ( int x, int y ) => _generatedTopZ[(y * SamplesX) + x];
+
+	/// <summary>False = this sample column has no air under its generated top (never written, no generated overhang).</summary>
+	public bool MayHaveDugAir( int x, int y ) => _mayHaveDugAir[(y * SamplesX) + x];
+
+	/// <summary>The highest solid-to-air crossing of a sample column (m), linear between the two samples.</summary>
+	float TopCrossingZ( int x, int y )
+	{
+		for ( var z = SamplesZ - 2; z >= 0; z-- )
+		{
+			var below = _f[Index( x, y, z )];
+			if ( below <= 0f )
+				continue;
+			var above = _f[Index( x, y, z + 1 )];
+			var t = above < below ? below / (below - above) : 0f;
+			return OriginMeters.z + ((z + Math.Clamp( t, 0f, 1f )) * CellMeters);
+		}
+		return OriginMeters.z;
 	}
 
 	/// <summary>
@@ -409,6 +646,7 @@ public sealed class VoxelField
 					var value = Math.Clamp( dig ? Math.Min( old, d ) : Math.Max( old, -d ), -ClampMeters, ClampMeters );
 					if ( MathF.Abs( value - old ) < 1e-5f || (value < old && IsBedrock( x, y, z )) )
 						continue;
+					NoteColumn( x, y );
 					_f[i] = value;
 					MarkDirty( x, y, z, dirty );
 				}
@@ -473,6 +711,7 @@ public sealed class VoxelField
 					var value = Math.Clamp( Math.Min( old, dist ), -ClampMeters, ClampMeters );
 					if ( MathF.Abs( value - old ) < 1e-5f || IsBedrock( x, y, z ) )
 						continue;
+					NoteColumn( x, y );
 					_f[i] = value;
 					MarkDirty( x, y, z, dirty );
 				}
@@ -714,6 +953,7 @@ public sealed class VoxelField
 		var value = Math.Clamp( old + ((target - old) * w), -ClampMeters, ClampMeters );
 		if ( MathF.Abs( value - old ) < 1e-5f || (value < old && IsBedrock( x, y, z )) )
 			return;
+		NoteColumn( x, y );
 		_f[i] = value;
 		MarkDirty( x, y, z, dirty );
 	}
@@ -793,6 +1033,7 @@ public sealed class VoxelField
 						var cx = x0 + (c % nx);
 						var cy = y0 + ((c / nx) % ny);
 						var cz = z0 + (c / (nx * ny));
+						NoteColumn( cx, cy );
 						_f[Index( cx, cy, cz )] = -ClampMeters;
 						MarkDirty( cx, cy, cz, dirty );
 					}
@@ -804,6 +1045,8 @@ public sealed class VoxelField
 	/// <summary>Every chunk whose mesh reads sample (x, y, z): its own plus the neighbour on each lower side it borders.</summary>
 	void MarkDirty( int x, int y, int z, HashSet<(int, int, int)> dirty )
 	{
+		GeometryVersion++;
+		_mayHaveDugAir[(y * SamplesX) + x] = true;
 		var cx = Math.Min( x / ChunkCells, ChunksX - 1 );
 		var cy = Math.Min( y / ChunkCells, ChunksY - 1 );
 		var cz = Math.Min( z / ChunkCells, ChunksZ - 1 );

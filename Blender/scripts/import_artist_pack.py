@@ -47,6 +47,9 @@ What it does
 Prints the authored size in metres and, for building, the SizesMeters line to paste.
 """
 import bpy, os, sys
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Matrix, Vector
 
@@ -284,7 +287,7 @@ size = mx - mn
 # ---------------------------------------------------------------- 4. fbx + vmdl + vmat
 bpy.ops.object.select_all(action='DESELECT')
 mesh.select_set(True)
-bpy.ops.export_scene.fbx(filepath=FBX, use_selection=True, global_scale=1.0, apply_unit_scale=True,
+blend_beside.export_fbx(filepath=FBX, use_selection=True, global_scale=1.0, apply_unit_scale=True,
                          object_types={'MESH'}, mesh_smooth_type='FACE', path_mode='STRIP',
                          embed_textures=False, axis_forward='-Z', axis_up='Y')
 

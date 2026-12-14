@@ -79,7 +79,8 @@ public sealed partial class Vehicle
 	/// <summary>Debug / HUD: the last measured clearance under the pads (meters), NaN when no ground was in reach.</summary>
 	public float HoverClearanceMeters { get; private set; } = float.NaN;
 
-	public bool UsesVerticalInput => IsHover;
+	/// <summary>Space / Ctrl move the hover height: only on a hull with a height range (the platform). A crank-started hull flies at one height.</summary>
+	public bool UsesVerticalInput => IsHover && !HoverCrankStart && HoverMaxHeightMeters > HoverMinHeightMeters;
 
 	bool _hoverTargetSeeded;
 
@@ -91,7 +92,7 @@ public sealed partial class Vehicle
 	}
 
 	public string DebugHover()
-		=> $"target={HoverTargetHeightMeters:0.0}m clearance={(float.IsNaN( HoverClearanceMeters ) ? "none" : HoverClearanceMeters.ToString( "0.0" ) + "m")} up.z={WorldRotation.Up.z:0.00} spin={MathX.RadianToDegree( _body?.AngularVelocity.Length ?? 0f ):0}°/s v={TerrainWorldUnits.EngineToMeters( _body?.Velocity.Length ?? 0f ):0.0}m/s";
+		=> $"{( HoverCrankStart ? $"engine={( HoverEngineOn ? "on" : "off" )} spin={_hoverSpin01:0.00} idleLeft={HoverEngineIdleSecondsLeft:0}s " : string.Empty )}{DebugConstruction()} target={HoverTargetHeightMeters:0.0}m clearance={(float.IsNaN( HoverClearanceMeters ) ? "none" : HoverClearanceMeters.ToString( "0.0" ) + "m")} up.z={WorldRotation.Up.z:0.00} spin={MathX.RadianToDegree( _body?.AngularVelocity.Length ?? 0f ):0}°/s v={TerrainWorldUnits.EngineToMeters( _body?.Velocity.Length ?? 0f ):0.0}m/s";
 
 	/// <summary>Pad i in hull space: 0/1 front (left / right), 2/3 rear.</summary>
 	Vector3 HoverPadLocal( int i )
@@ -105,7 +106,31 @@ public sealed partial class Vehicle
 
 	void SimulateHover( float throttle, float steer, float vertical, float dt )
 	{
-		TickHoverTarget( vertical, dt );
+		if ( MathF.Abs( DriveInputThrottle - throttle ) > 0.01f )
+			DriveInputThrottle = throttle;
+		if ( MathF.Abs( DriveInputSteer - steer ) > 0.01f )
+			DriveInputSteer = steer;
+
+		if ( HoverCrankStart )
+		{
+			// Engine off and down: the hull just lies on the ground like any body, nothing pushes it.
+			if ( !TickCrankHoverTarget( dt ) )
+			{
+				HoverClearanceMeters = 0f;
+				return;
+			}
+
+			if ( !HoverDriveReady )
+			{
+				throttle = 0f;
+				steer = 0f;
+			}
+		}
+		else
+		{
+			TickHoverTarget( vertical, dt );
+		}
+
 		SimulateHoverLift( dt );
 		SimulateHoverLevel( dt );
 		SimulateHoverDrive( throttle, dt );

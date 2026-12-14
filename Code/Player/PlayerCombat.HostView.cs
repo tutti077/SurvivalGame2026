@@ -21,6 +21,8 @@ public readonly struct HostSwingView
 	/// <summary>Host time the recovery ends; NaN until the release has ended.</summary>
 	public double RecoveryEndAt { get; init; }
 	public int ComboStep { get; init; }
+	/// <summary>A riposte (a light swing started inside the riposte window).</summary>
+	public bool IsRiposte { get; init; }
 }
 
 /// <summary>
@@ -50,7 +52,8 @@ public partial class PlayerCombat
 			WindupSeconds = runtime.WindupRemainingSeconds,
 			ReleaseStartAt = runtime.ReleaseStartSandbox ?? double.NaN,
 			RecoveryEndAt = runtime.RecoveryEndSandbox,
-			ComboStep = runtime.ComboStep
+			ComboStep = runtime.ComboStep,
+			IsRiposte = runtime.IsRiposte
 		};
 		return true;
 	}
@@ -81,11 +84,13 @@ public partial class PlayerCombat
 	/// <summary>Host: a click is stored to fire later (a chain waiting for the recovery end, or a buffered press).</summary>
 	internal bool HostHasPendingSwing => _hostHasPending;
 
-	/// <summary>Host: blocked a light a moment ago — the next swing winds up in the counter windup.</summary>
-	internal bool HostCounterWindowOpen => Time.NowDouble < _counterWindowUntilSandbox;
-
 	/// <summary>Host: guard up / down for a fighter without input (the same intake a remote owner's guard report takes;
-	/// up during the early windup of its own swing is a feint).</summary>
-	internal void HostSubmitGuard( bool active, byte direction, float basisYaw ) =>
+	/// up during the windup of its own swing is a feint - a scav has no separate feint press).</summary>
+	internal void HostSubmitGuard( bool active, byte direction, float basisYaw )
+	{
+		if ( active && _serverMeleeAttack is { } runtime )
+			HostTryFeint( runtime.IntentSequence );
+
 		HostAcceptBlockState( active, direction, basisYaw );
+	}
 }

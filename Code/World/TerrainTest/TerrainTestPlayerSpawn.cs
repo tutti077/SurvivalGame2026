@@ -87,14 +87,7 @@ public sealed class TerrainTestPlayerSpawn : Component
 		spawn.TogglePawn();
 	}
 
-	static bool WasPlayableSpawnPressed()
-	{
-		if ( Input.Pressed( "SpawnPlayablePlayer" ) )
-			return true;
-
-		// Fallback if Input.config wasn't reloaded after adding the action.
-		return Input.Keyboard.Pressed( "L" );
-	}
+	static bool WasPlayableSpawnPressed() => GameInput.Pressed( "SpawnPlayablePlayer" );
 
 	void SpawnPlayableAtCamera()
 	{

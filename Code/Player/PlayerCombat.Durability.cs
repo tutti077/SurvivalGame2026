@@ -8,13 +8,17 @@ namespace Survival;
 public partial class PlayerCombat
 {
 	/// <summary>True when the equipped weapon/tool is out of durability (owner and host both read local hotbar state).</summary>
-	public bool IsActiveMainHandBroken() => ToolDurability.IsActiveToolBroken( GameObject );
+	public bool IsActiveMainHandBroken() => !IsWristBladeOut && ToolDurability.IsActiveToolBroken( GameObject );
 
 	/// <summary>Host: one durability tick on the equipped weapon/tool (melee contact, bow shot).</summary>
-	public void HostAddWearToActiveMainHand( int amount = 1 ) =>
-		ToolDurability.HostAddWearToActiveTool( GameObject, amount );
+	public void HostAddWearToActiveMainHand( int amount = 1 )
+	{
+		// The Wrist Blade's jabs never wear the hotbar weapon it stowed (PlayerCombat.WristBlade.cs).
+		if ( !IsWristBladeOut )
+			ToolDurability.HostAddWearToActiveTool( GameObject, amount );
+	}
 
 	/// <summary>Workbench upgrade tier of the held weapon (I when the hand is empty or the item has no tiers).</summary>
 	public int GetActiveWeaponTier() =>
-		EquipmentUpgrade.NormalizeTier( ToolDurability.GetActiveHotbarStack( GameObject ).Tier );
+		EquipmentUpgrade.NormalizeTier( IsWristBladeOut ? 0 : ToolDurability.GetActiveHotbarStack( GameObject ).Tier );
 }

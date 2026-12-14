@@ -1,0 +1,10 @@
+// props_linen - Blender/scripts/create_build_props.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.950"
+	PixelSpecular "0.200"
+	PixelFlatShading "1.000"
+	TextureColor "materials/building/props/props_linen.png"
+}

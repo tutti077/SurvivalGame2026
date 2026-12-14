@@ -43,6 +43,21 @@
         "Tint": "1,1,1,1"
       },
       {
+        "__type": "Sandbox.ModelCollider",
+        "__guid": "7a2d9e53-1c4f-4e6b-8a37-5d0c3b9f2e22",
+        "__enabled": true,
+        "Flags": 0,
+        "ColliderFlags": 0,
+        "Elasticity": null,
+        "Friction": null,
+        "IsTrigger": false,
+        "Model": "models/environment/cloverHills/resources/beehive2.vmdl",
+        "RollingResistance": null,
+        "Static": true,
+        "Surface": null,
+        "SurfaceVelocity": "0,0,0"
+      },
+      {
         "__type": "Survival.ResourceItemDefinition",
         "__guid": "5b4651c0-89a3-4167-bf4b-2cbe8b9b588e",
         "__enabled": true,

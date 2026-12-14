@@ -106,10 +106,10 @@ def cowl(rng):
 	return ground(m), cells
 
 
-@item("headdress", "armor")
-def headdress(rng):
-	cells = [P.leather(), P.teal(), P.cloth_red(), P.blue_dark(), P.cloth_cream(),
-			 P.yellow(), P.feather_white()]
+def _headdress_base():
+	"""The bare headdress band and the offset that stands it on z = 0. Its own fixed seed: the feather models below
+	are built in the band's frame, so both must see the same band whatever item is being generated."""
+	rng = np.random.default_rng(4107)
 	# band: a ring with a beaded teal stripe
 	band = lathe([(0.11, 0.0), (0.115, 0.02), (0.115, 0.045), (0.11, 0.06)], segs=12, mat=0, rng=rng, jitter=0.08,
 				 closed_bottom=False, closed_top=False)
@@ -118,17 +118,52 @@ def headdress(rng):
 	c = band.centroids()
 	band.mat[(c[:, 2] > 0.022) & (c[:, 2] < 0.04) & (band.mat == 0) & (np.linalg.norm(c[:, :2], axis=1) > 0.105)] = 1
 	m = band
-	# feathers fanned up from the back half of the band
-	colours = [2, 3, 4, 5, 6, 2, 4, 3, 6]
-	n = len(colours)
-	for i in range(n):
-		a = math.radians(180 - 160 * (i / (n - 1)))  # from -x side over the back to +x side
-		f = feather_card(rng, 0.28 + rng.random() * 0.06, 0.075, colours[i], tip_mat=None, bend=0.08)
-		tilt = 82 - 40 * abs(i / (n - 1) - 0.5) * 2  # centre feathers stand tallest
+	# No feathers: a bare band until the player adds them. Two beaded leather ties hang at the back.
+	for sx in (-1, 1):
+		a = math.radians(90 + sx * 28)
+		tie = box(size=(0.018, 0.006, 0.11), center=(0, 0, 0), mat=0, jitter=0.1, rng=rng).rotate("x", -12)
+		tie.rotate("z", math.degrees(a) - 90).translate(0.117 * math.cos(a), 0.117 * math.sin(a), -0.03)
+		m.add(tie)
+		for j, mat in enumerate((2, 5, 4)):
+			bead = blob(rng, 0.011, subdiv=1, jitter=0.2, noise=0.1, mat=mat)
+			m.add(bead.translate(0.121 * math.cos(a), 0.121 * math.sin(a), -0.05 - 0.022 * j))
+	lo, hi = m.bounds()
+	offset = (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2])
+	return m.translate(*offset), offset
+
+
+@item("headdress", "armor")
+def headdress(rng):
+	cells = [P.leather(), P.teal(), P.cloth_red(), P.blue_dark(), P.cloth_cream(),
+			 P.yellow(), P.feather_white()]
+	return _headdress_base()[0], cells
+
+
+# The feathers a player adds to the headdress (data/item_attachments.json): one model per bird, already standing in
+# its own place on the band in the headdress model's frame, so the game draws it at the headdress's origin with no
+# transform. Place = steps of 24 degrees round the back of the band from the centre (the blue jay).
+HEADDRESS_FEATHER_PLACES = {"jay": 0, "eagle": -1, "raven": 1, "vulture": -2, "albatross": 2, "parrot": -3}
+
+
+def _register_headdress_feather(bird, place):
+	from .items_resources import FEATHERS
+	_, _, cells, paint, rough = FEATHERS[bird]
+
+	@item("headdress_feather_" + bird, "armor", roughness=rough)
+	def build(rng):
+		length = 0.34 - 0.02 * abs(place)
+		f = leaf(rng, length=length, width=0.075, mat=0, bend=0.08, segments=8)
+		paint(f, f.mat == 0, f.centroids()[:, 1] / length)
+		a = math.radians(90 + 24 * place)
+		tilt = 82 - 11 * abs(place)  # the centre feather stands tallest
 		f.rotate("x", tilt).rotate("z", math.degrees(a) - 90)
 		f.translate(0.1 * math.cos(a), 0.1 * math.sin(a), 0.05)
-		m.add(f)
-	return ground(m), cells
+		return f.translate(*_headdress_base()[1]), cells()
+	return build
+
+
+for _bird, _place in HEADDRESS_FEATHER_PLACES.items():
+	_register_headdress_feather(_bird, _place)
 
 
 @item("leather_cap", "armor")

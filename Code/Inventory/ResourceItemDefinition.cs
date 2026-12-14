@@ -20,9 +20,9 @@ public sealed class ResourceItemDefinition : Component
 	[Property, Group( "Identity" ), Title( "Max Stack" ), Range( 1, 9999 )]
 	public int MaxStack { get; set; } = 64;
 
-	/// <summary>Project-relative image path (e.g. <c>ui/items/resource_stone.jpg</c> or <c>.png</c>).</summary>
+	/// <summary>Project-relative image path (e.g. <c>ui/items/resource_stone.png</c>).</summary>
 	[Property, Group( "UI" ), Title( "Icon Path" )]
-	public string Icon { get; set; } = "ui/items/resource_stone.jpg";
+	public string Icon { get; set; } = "ui/items/resource_stone.png";
 
 	[Property, Group( "UI" )]
 	public Color FallbackColor { get; set; } = new Color( 0.58f, 0.50f, 0.42f );
@@ -66,6 +66,14 @@ public sealed class ResourceItemDefinition : Component
 	[Property, Group( "Harvest" ), Title( "Hide Model When Depleted" )]
 	public bool HideModelWhenDepleted { get; set; } = true;
 
+	/// <summary>
+	/// A child object that is only there while the node is full: the berries on a blueberry bush (Mark 2026-12-01:
+	/// "put the blueberrys physically on the bush"). Off while depleted, back on when the node grows back; the rest of
+	/// the model stays (unlike <see cref="HideModelWhenDepleted"/>).
+	/// </summary>
+	[Property, Group( "Harvest" ), Title( "Fruit Object (off while depleted)" )]
+	public GameObject FruitObject { get; set; }
+
 	[Property, Group( "Harvest" ), Title( "Log Harvest" )]
 	public bool LogHarvest { get; set; }
 
@@ -76,6 +84,7 @@ public sealed class ResourceItemDefinition : Component
 	string _resolvedIconPath;
 	bool _isDepleted;
 	int _remainingHarvestTicks;
+	readonly List<Collider> _collidersOffWhileDepleted = new();
 	readonly Random _rng = new();
 
 	bool IsHostAuthority =>
@@ -339,6 +348,9 @@ public sealed class ResourceItemDefinition : Component
 
 	void ApplyDepletedVisual( bool depleted )
 	{
+		if ( FruitObject.IsValid() && FruitObject != GameObject )
+			FruitObject.Enabled = !depleted;
+
 		if ( !HideModelWhenDepleted )
 			return;
 
@@ -348,6 +360,27 @@ public sealed class ResourceItemDefinition : Component
 				continue;
 			renderer.Enabled = !depleted;
 		}
+
+		// A hidden node leaves no invisible solid behind (a picked beehive hanging in its tree). Static solids only:
+		// a dynamic body without its collider would fall out of the world. Regrow re-enables exactly these.
+		if ( depleted )
+		{
+			foreach ( var col in GameObject.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) )
+			{
+				if ( col is null || !col.Enabled || col.IsTrigger || !col.Static )
+					continue;
+				col.Enabled = false;
+				_collidersOffWhileDepleted.Add( col );
+			}
+			return;
+		}
+
+		foreach ( var col in _collidersOffWhileDepleted )
+		{
+			if ( col.IsValid() )
+				col.Enabled = true;
+		}
+		_collidersOffWhileDepleted.Clear();
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

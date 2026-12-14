@@ -13,6 +13,7 @@ the plain-language form trigger, so keep the trigger phrase in it.
 | `art-routine` | "art routine" | Redesign a model / texture / material against stated objectives, using real-life source material |
 | `code-qc-routine` | "code qc routine", "qc the code" | Audit a code scope for bloat and per-frame work that threatens playability; apply safe fixes, propose the rest |
 | `bug-test-routine` | "bug test routine", "bug test" | Reproduce a reported defect in the live editor, instrument, fix, re-test until the assertion holds |
+| `work-queue` | "run the queue", "queue this up", "resume the queue" | The AFK master: turns `next_prompt_for_claude.txt` into tasks, runs each in its own worker session as the plan limits allow, halts for Mark when weekly usage is ahead of pace. It does no task work itself, so contract points 4 and 8 apply to its workers |
 
 ## Contract every routine follows
 
@@ -32,7 +33,7 @@ the plain-language form trigger, so keep the trigger phrase in it.
 7. **List what a human must still check** in the report's **What's needed from you**. Do not write
    to `VERIFY.md` unless Mark asked for it (CLAUDE.md *Human verification log*).
 8. **Finish with the standard footer**: `Build label — vX.Y.Z (Assistant)` (patch bumped once in
-   `Code/GameBuildLabel.cs`) and a **What's needed from you** section.
+   `Assets/data/build_label.txt`) and a **What's needed from you** section.
 
 ## Adding a routine
 

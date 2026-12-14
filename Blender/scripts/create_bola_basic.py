@@ -11,6 +11,9 @@ knot on the hand bone and rotates the whole model: hanging limp at rest, swung o
 charging. BolaProjectile spins the same model round its flight axis.
 """
 import bpy, bmesh, math, os, struct, zlib, random
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 from mathutils import Vector, Matrix
 
 ROOT = r"M:\s&box\Projects\SurvivalGame2026"
@@ -212,7 +215,7 @@ def main():
 		o.select_set(False)
 	obj.select_set(True)
 	bpy.context.view_layer.objects.active = obj
-	bpy.ops.export_scene.fbx(filepath=os.path.join(MODEL_DIR, NAME + ".fbx"), use_selection=True,
+	blend_beside.export_fbx(filepath=os.path.join(MODEL_DIR, NAME + ".fbx"), use_selection=True,
 							 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 							 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 	with open(os.path.join(MODEL_DIR, NAME + ".vmdl"), "w", newline="\n") as f:

@@ -58,8 +58,6 @@
         "__enabled": true,
         "Flags": 0,
         "OriginMeters": "0.35,0,0.9",
-        "PuffModel": "models/props/stasis_pod/stasis_pod_puff.vmdl",
-        "PuffMaterial": "models/props/crashed_pod/crashed_pod_smoke_v1.vmat",
         "StopWhenMinedOut": true,
         "HeightMeters": 100.0,
         "RiseSeconds": 45.0,
@@ -68,8 +66,8 @@
         "TopDiameterMeters": 22.0,
         "LeanMeters": 22.0,
         "WanderMeters": 2.5,
-        "FootTint": "0.22,0.21,0.21,1",
-        "TopTint": "0.8,0.8,0.82,1"
+        "FootTint": "0.1,0.095,0.095,1",
+        "TopTint": "0.45,0.45,0.47,1"
       }
     ],
     "Children": [

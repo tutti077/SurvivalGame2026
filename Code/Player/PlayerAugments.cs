@@ -247,7 +247,7 @@ public sealed partial class PlayerAugments : Component
 			return false;
 
 		AugmentCatalog.EnsureLoaded();
-		if ( !AugmentCatalog.TryGet( augmentId, out var def ) || !def.IsUnlockedByDefault )
+		if ( !AugmentCatalog.TryGet( augmentId, out var def ) || !PlayerCrafting.HostPlayerKnowsRecipe( GameObject, def.Id ) )
 			return false;
 
 		// allCrafting hack (owner's flag mirrored onto the pawn): materials are waived, same as bench recipes.
@@ -275,7 +275,7 @@ public sealed partial class PlayerAugments : Component
 	public bool CanCraft( string augmentId )
 	{
 		var inventory = ResolveInventory();
-		if ( inventory is null || !AugmentCatalog.TryGet( augmentId, out var def ) || !def.IsUnlockedByDefault )
+		if ( inventory is null || !AugmentCatalog.TryGet( augmentId, out var def ) || !RecipeKnowledge.IsListed( def.Id ) )
 			return false;
 
 		if ( !HostCanFitBank( def.Id, 1 ) )

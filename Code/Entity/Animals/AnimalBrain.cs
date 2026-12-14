@@ -79,16 +79,17 @@ public sealed partial class AnimalBrain : Component
 	/// <summary>Minimum real walk for a wander leg — shorter projected goals count as "no usable nav here".</summary>
 	const float MinWanderLegDistance = 200f;
 	const float PerceptionInterval = 0.25f;
+	// The five below live in the "shared" block of data/animal_behaviors.json (AnimalBrainSharedData).
 	/// <summary>No fresh sight/sound for this long while tracking → lose interest.</summary>
-	const float TrackGiveUpSeconds = 15f;
+	static float TrackGiveUpSeconds => AnimalBehaviorCatalog.Shared.TrackGiveUpSeconds;
 	/// <summary>Arrived at the last-known spot with nothing sensed this long → trail is cold, back to wander/graze.</summary>
-	const float ColdTrailSeconds = 2.5f;
+	static float ColdTrailSeconds => AnimalBehaviorCatalog.Shared.ColdTrailSeconds;
 	/// <summary>Predator that turns to fight ignores the low-health flee gate this long.</summary>
-	const float ReengageFightSeconds = 6f;
+	static float ReengageFightSeconds => AnimalBehaviorCatalog.Shared.ReengageFightSeconds;
 	/// <summary>No rotating on a dime — animation-driven look pauses come later with real models.</summary>
-	const float TurnDegreesPerSecond = 200f;
+	static float TurnDegreesPerSecond => AnimalBehaviorCatalog.Shared.TurnDegreesPerSecond;
 	/// <summary>Player aim within this half-angle of the animal counts as staring at it (remote-player fallback).</summary>
-	const float StareConeHalfAngleDegrees = 15f;
+	static float StareConeHalfAngleDegrees => AnimalBehaviorCatalog.Shared.StareConeHalfAngleDegrees;
 	/// <summary>Player eye height for stare/LOS checks (matches combat's ServerEyeHeight).</summary>
 	const float PlayerEyeHeight = 64f;
 	/// <summary>Agent claims to navigate but produces no wish this long → bench it, walk manually.</summary>
@@ -212,7 +213,7 @@ public sealed partial class AnimalBrain : Component
 		}
 
 		// Caught in a trap: state and timers hold where they are; the feet do not move.
-		if ( Locomotion is not null && Locomotion.IsTrapped )
+		if ( Locomotion is not null && Locomotion.IsSnared )
 		{
 			Agent?.Stop();
 			return;

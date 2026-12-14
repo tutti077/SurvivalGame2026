@@ -21,7 +21,7 @@ public static class TerrainVegetationScatter
 		public Rotation LocalRotation { get; init; }
 		public Vector3 LocalScale { get; init; }
 		public string StableKey { get; init; }
-		/// <summary>Small-tree layer: spawned hidden, shown by TerrainWorldManager.TickSaplingVisibility within Sapling Visible Range (m).</summary>
+		/// <summary>Small-tree layer and the clusters that ride it (<see cref="PropClusterOptions.WithSaplings"/>: bushes): spawned hidden, shown by TerrainWorldManager.TickSaplingVisibility within Sapling Visible Range (m).</summary>
 		public bool Sapling { get; init; }
 		/// <summary>"tree" (large, LOD-switched, never fades), "sapling", "stick", "rock" … (no LODs: fade in / out).</summary>
 		public string Kind { get; init; }
@@ -111,6 +111,8 @@ public static class TerrainVegetationScatter
 		/// Spawn Chance / forest-patch terms). 0 = the shared Cell Spacing grid (the elm). Redwood: 12.8 m.
 		/// </summary>
 		public float CellSpacingMeters { get; init; }
+		/// <summary>Per-prefab scale on top of Scale Min / Max, keyed by prefab path; a prefab not listed (or null) = 1. The Clover test trees: elms at 3x, young elms 0.8-1.6x.</summary>
+		public IReadOnlyDictionary<string, float> PrefabScaleMul { get; init; }
 		/// <summary>Large trees stand straight up whatever the slope (a 100 m redwood leaning 10° reads as falling). Off = Slope Tilt.</summary>
 		public bool Upright { get; init; }
 		/// <summary>
@@ -160,6 +162,13 @@ public static class TerrainVegetationScatter
 		public ForestPatchField PatchForest { get; init; }
 		/// <summary>Planted with the large trees (inside Tree Objects Range, once per chunk load, kept until the chunk unloads) instead of the small-prop range: landmarks that must be seen from further than a pebble.</summary>
 		public bool WithTrees { get; init; }
+		/// <summary>Planted with the small trees (<see cref="PopulateSmallTrees"/>: once the chunk is inside sapling reach) and drawn out to
+		/// Sapling Visible Range (m) instead of the pickup range: the bushes (Mark 2026-12-01: "theres no bushes at all" - they went at 60 m).</summary>
+		public bool WithSaplings { get; init; }
+		/// <summary>Variants a member takes instead of <see cref="Prefabs"/> with chance <see cref="RareChance01"/> (its own hash roll): the
+		/// blueberry bushes, one bush in ten.</summary>
+		public string[] RarePrefabs { get; init; }
+		public float RareChance01 { get; init; }
 		/// <summary>&gt; 0 = a wide base (metres at scale 1, × the mean scale): the member stands at the LOWEST ground of six points on this
 		/// ring round it (then <see cref="SinkMeters"/> lower), so no side of a spire hangs over a slope. Six samples once per placement.</summary>
 		public float FootprintRadiusMeters { get; init; }
@@ -186,6 +195,30 @@ public static class TerrainVegetationScatter
 		/// <summary>Also drawn by the far ring past Tree Objects Range, as the prefab's <c>_far.vmdl</c> (a <see cref="WithTrees"/> landmark
 		/// that must be seen as far as the trees: the stone spires, Mark 2026-11-03 "they pop in from too close up").</summary>
 		public bool FarRing { get; init; }
+		/// <summary>!= 0 = a satellite kind: its cluster centres (jitter and chance roll) are another kind's, the one whose
+		/// <see cref="NoiseSeedSalt"/> this is, so its members stand round that kind's member. Give it the same
+		/// <see cref="ClusterSpacingMeters"/>, clearing and meadow rule; its <see cref="ClusterChance01"/> is then the share of the
+		/// leader's roll range that also gets satellites (leader 0.4, satellite 0.2 = half the leader's clusters). Its radius is
+		/// not capped by the cell. The small spires and boulders at a stone spire's foot (Mark 2026-12-01).</summary>
+		public int CentreSeedSalt { get; init; }
+		/// <summary>&gt; 0 = every member stands between this and <see cref="ClusterRadiusMeters"/> from the centre (a ring round what stands in the middle).</summary>
+		public float ClusterInnerRadiusMeters { get; init; }
+		/// <summary>&gt; 0 = no cluster where the meadow field (world-seeded Fbm of <see cref="MeadowWavelengthMeters"/>) is above this:
+		/// the open meadows with neither tree nor spire (Mark 2026-12-01: "I still want clearings ... where there's no trees or
+		/// spires but i want them to be shorter in distance").</summary>
+		public float MeadowThreshold01 { get; init; }
+		public float MeadowWavelengthMeters { get; init; }
+		/// <summary>Lie on the ground's slope instead of standing upright: the member's up axis is the ground normal from four samples
+		/// <see cref="FootprintRadiusMeters"/> out (tilt capped at 30°), its height the ground at its centre - the fallen logs, which
+		/// would float at one end on a hillside (Mark 2026-12-02). Four samples once per placement.</summary>
+		public bool AlignToGround { get; init; }
+	}
+
+	/// <summary>The open-meadow field of a cluster kind at a point (0..1); a kind with <see cref="PropClusterOptions.MeadowThreshold01"/> plants nothing where it is above that.</summary>
+	public static float MeadowField( int worldSeed, float x, float y, float wavelengthMeters )
+	{
+		var wave = Math.Max( 32f, wavelengthMeters );
+		return TerrainPreviewNoise.Fbm( worldSeed + 7741, x / wave, y / wave, 2, 2.05f, 0.5f );
 	}
 
 	public readonly struct Options
@@ -241,6 +274,8 @@ public static class TerrainVegetationScatter
 	{
 		public TerrainPreviewBiomeId BiomeId;
 		public string[] Paths;
+		/// <summary>Scale multiplier per entry of <see cref="Paths"/> (<see cref="BiomeScatterProfile.PrefabScaleMul"/>; 1 when unset).</summary>
+		public float[] PathScale;
 		public string[] SmallPaths;
 		public int NoiseSalt;
 		public string InstancePrefix;
@@ -338,7 +373,7 @@ public static class TerrainVegetationScatter
 		foreach ( var cluster in options.PropClusters )
 		{
 			// Landmarks (spires, boulders) ride the tree pass; everything else the prop pass
-			if ( cluster.WithTrees ? !landmarks : !props )
+			if ( cluster.WithSaplings || (cluster.WithTrees ? !landmarks : !props) )
 				continue;
 			ScatterPropClusters( chunkRoot, coord, settings, backend, chunkSize, chunkMinX, chunkMinY, seed, cluster, forest, trunks ?? [] );
 		}
@@ -443,6 +478,7 @@ public static class TerrainVegetationScatter
 					var pick = plan.Pick;
 					var path = profile.Paths[pick];
 					var variant = pick.ToString();
+					var pathScale = profile.PathScale[pick];
 					var tilt = profile.Upright ? Vector3.Up : SlopeTilt( settings, backend, wx, wy, sample.HeightMeters, options );
 
 					if ( !TrySpawnInstance(
@@ -461,8 +497,8 @@ public static class TerrainVegetationScatter
 						    iy,
 						    0,
 						    yawJitter,
-						    scaleMin,
-						    scaleMax,
+						    scaleMin * pathScale,
+						    scaleMax * pathScale,
 						    tilt,
 						    ref _loggedFirstTree,
 						    "tree" ) )
@@ -486,13 +522,14 @@ public static class TerrainVegetationScatter
 							noiseSeed,
 							ix,
 							iy,
-							options );
+							options,
+							pathScale );
 					}
 
 					if ( profile.BiomeId == TerrainPreviewBiomeId.CloverHills )
 					{
-						TrySpawnBeehiveOnTree( chunkRoot, coord, chunkMinX, chunkMinY, wx, wy, sample.HeightMeters, noiseSeed, ix, iy, options );
-						TrySpawnNestOnTree( chunkRoot, coord, chunkMinX, chunkMinY, wx, wy, sample.HeightMeters, noiseSeed, ix, iy, options );
+						TrySpawnBeehiveOnTree( chunkRoot, coord, chunkMinX, chunkMinY, wx, wy, sample.HeightMeters, noiseSeed, ix, iy, options, pathScale );
+						TrySpawnNestOnTree( chunkRoot, coord, chunkMinX, chunkMinY, wx, wy, sample.HeightMeters, noiseSeed, ix, iy, options, pathScale );
 					}
 				}
 			}
@@ -524,10 +561,21 @@ public static class TerrainVegetationScatter
 		_plans = plans;
 		try
 		{
-			foreach ( var profile in ResolveProfiles( options.Profiles ) )
+			var profiles = ResolveProfiles( options.Profiles );
+			foreach ( var profile in profiles )
 			{
 				if ( profile.SmallPaths.Length > 0 )
 					ScatterSmallTrees( chunkRoot, coord, settings, backend, chunkSize, chunkMinX, chunkMinY, settings.WorldSeed, profile, trunks ?? [], options );
+			}
+
+			// The clusters that ride this pass (bushes): same reach and visible range as the small trees
+			if ( options.PropClusters is null )
+				return;
+			var forest = ForestPatchField.For( settings, options, profiles );
+			foreach ( var cluster in options.PropClusters )
+			{
+				if ( cluster.WithSaplings )
+					ScatterPropClusters( chunkRoot, coord, settings, backend, chunkSize, chunkMinX, chunkMinY, settings.WorldSeed, cluster, forest, trunks ?? [] );
 			}
 		}
 		finally
@@ -865,7 +913,7 @@ public static class TerrainVegetationScatter
 						X = plan.X,
 						Y = plan.Y,
 						HeightMeters = plan.Sample.HeightMeters,
-						ScaleMul = scaleMin + ((scaleMax - scaleMin) * scaleT),
+						ScaleMul = (scaleMin + ((scaleMax - scaleMin) * scaleT)) * plan.Profile.PathScale[plan.Pick],
 						YawDegrees = yaw,
 						PrefabPath = plan.Profile.Paths[plan.Pick],
 					} );
@@ -1002,7 +1050,8 @@ public static class TerrainVegetationScatter
 		int noiseSeed,
 		int ix,
 		int iy,
-		Options options )
+		Options options,
+		float treeScale = 1f )
 	{
 		// Fallen branches, then loose stones: each kind rolls once per tree and drops 1 … max members on the ring
 		var stickPath = NormalizePrefabPath( options.NearLargeTreeStickPrefab );
@@ -1020,8 +1069,9 @@ public static class TerrainVegetationScatter
 			// Roll first: the prefab lookup is the expensive part
 			if ( TerrainPreviewNoise.Hash01( noiseSeed + 960 + salt, coord.X * 384 + ix, coord.Y * 384 + iy ) > chance )
 				return;
-			var minR = Math.Clamp( options.NearLargeTreeStickMinRadiusMeters, 1f, 24f );
-			var maxR = Math.Max( minR + 0.25f, Math.Clamp( options.NearLargeTreeStickMaxRadiusMeters, 1.5f, 32f ) );
+			// treeScale: the ring grows with a scaled trunk (a 3x elm's flare is 4 m out)
+			var minR = Math.Clamp( options.NearLargeTreeStickMinRadiusMeters, 1f, 24f ) * treeScale;
+			var maxR = Math.Max( minR + 0.25f, Math.Clamp( options.NearLargeTreeStickMaxRadiusMeters, 1.5f, 32f ) * treeScale );
 			var count = 1 + (int)(TerrainPreviewNoise.Hash01( noiseSeed + 963 + salt, coord.X * 432 + ix, coord.Y * 432 + iy ) * max * 0.999f);
 			for ( var k = 0; k < count; k++ )
 			{
@@ -1059,7 +1109,8 @@ public static class TerrainVegetationScatter
 		int noiseSeed,
 		int ix,
 		int iy,
-		Options options )
+		Options options,
+		float treeScale = 1f )
 	{
 		var chance = Math.Clamp( options.BeehiveChance01, 0f, 1f );
 		if ( chance <= 1e-6f || options.BeehivePrefabs is null || options.BeehivePrefabs.Length == 0 )
@@ -1075,8 +1126,8 @@ public static class TerrainVegetationScatter
 
 		var pick = Math.Clamp( (int)(TerrainPreviewNoise.Hash01( noiseSeed + 971, coord.X * 400 + ix, coord.Y * 400 + iy ) * paths.Length), 0, paths.Length - 1 );
 		var yaw = TerrainPreviewNoise.Hash01( noiseSeed + 972, coord.X * 416 + ix, coord.Y * 416 + iy ) * MathF.Tau;
-		var reachMin = Math.Clamp( options.BeehiveReachMinMeters, 0.3f, 6f );
-		var reachMax = Math.Max( reachMin, Math.Clamp( options.BeehiveReachMaxMeters, 0.3f, 6f ) );
+		var reachMin = Math.Clamp( options.BeehiveReachMinMeters, 0.3f, 6f ) * treeScale;   // out from a scaled trunk
+		var reachMax = Math.Max( reachMin, Math.Clamp( options.BeehiveReachMaxMeters, 0.3f, 6f ) * treeScale );
 		var hangMin = Math.Clamp( options.BeehiveHangMinMeters, 1f, 12f );
 		var hangMax = Math.Max( hangMin, Math.Clamp( options.BeehiveHangMaxMeters, 1f, 12f ) );
 		var reach = reachMin + (reachMax - reachMin) * TerrainPreviewNoise.Hash01( noiseSeed + 973, coord.X * 432 + ix, coord.Y * 432 + iy );
@@ -1121,7 +1172,8 @@ public static class TerrainVegetationScatter
 		int noiseSeed,
 		int ix,
 		int iy,
-		Options options )
+		Options options,
+		float treeScale = 1f )
 	{
 		var chance = Math.Clamp( options.NestChance01, 0f, 1f );
 		if ( chance <= 1e-6f || options.NestPrefabs is null || options.NestPrefabs.Length == 0 )
@@ -1137,8 +1189,8 @@ public static class TerrainVegetationScatter
 
 		var pick = Math.Clamp( (int)(TerrainPreviewNoise.Hash01( noiseSeed + 981, coord.X * 400 + ix, coord.Y * 400 + iy ) * paths.Length), 0, paths.Length - 1 );
 		var yaw = TerrainPreviewNoise.Hash01( noiseSeed + 982, coord.X * 416 + ix, coord.Y * 416 + iy ) * MathF.Tau;
-		var reachMin = Math.Clamp( options.NestReachMinMeters, 0.3f, 6f );
-		var reachMax = Math.Max( reachMin, Math.Clamp( options.NestReachMaxMeters, 0.3f, 6f ) );
+		var reachMin = Math.Clamp( options.NestReachMinMeters, 0.3f, 6f ) * treeScale;   // out from a scaled trunk
+		var reachMax = Math.Max( reachMin, Math.Clamp( options.NestReachMaxMeters, 0.3f, 6f ) * treeScale );
 		var hangMin = Math.Clamp( options.NestHangMinMeters, 1f, 12f );
 		var hangMax = Math.Max( hangMin, Math.Clamp( options.NestHangMaxMeters, 1f, 12f ) );
 		var reach = reachMin + (reachMax - reachMin) * TerrainPreviewNoise.Hash01( noiseSeed + 983, coord.X * 432 + ix, coord.Y * 432 + iy );
@@ -1225,16 +1277,20 @@ public static class TerrainVegetationScatter
 		out float cx,
 		out float cy )
 	{
-		var jitterX = (TerrainPreviewNoise.Hash01( noiseSeed + 10, coord.X * 48 + ix, coord.Y * 48 + iy ) - 0.5f) * cell * 0.85f;
-		var jitterY = (TerrainPreviewNoise.Hash01( noiseSeed + 11, coord.X * 48 + ix, coord.Y * 48 + iy ) - 0.5f) * cell * 0.85f;
+		// A satellite kind (CentreSeedSalt) reads its centre and chance roll from its leader's seed: same spot, nested roll
+		var centreSeed = props.CentreSeedSalt != 0 ? noiseSeed - props.NoiseSeedSalt + props.CentreSeedSalt : noiseSeed;
+		var jitterX = (TerrainPreviewNoise.Hash01( centreSeed + 10, coord.X * 48 + ix, coord.Y * 48 + iy ) - 0.5f) * cell * 0.85f;
+		var jitterY = (TerrainPreviewNoise.Hash01( centreSeed + 11, coord.X * 48 + ix, coord.Y * 48 + iy ) - 0.5f) * cell * 0.85f;
 		cx = chunkMinX + ((ix + 0.5f) * cell) + jitterX;
 		cy = chunkMinY + ((iy + 0.5f) * cell) + jitterY;
 
 		// Cheapest first: the roll, then the clearing noise, then the terrain sample
 		var chance = Math.Clamp( props.ClusterChance01, 0.005f, 1f );
-		if ( TerrainPreviewNoise.Hash01( noiseSeed + 20, coord.X * 96 + ix, coord.Y * 96 + iy ) > chance )
+		if ( TerrainPreviewNoise.Hash01( centreSeed + 20, coord.X * 96 + ix, coord.Y * 96 + iy ) > chance )
 			return false;
 		if ( !IsInsideLandDisk( settings, cx, cy ) )
+			return false;
+		if ( props.MeadowThreshold01 > 0f && MeadowField( settings.WorldSeed, cx, cy, props.MeadowWavelengthMeters ) > props.MeadowThreshold01 )
 			return false;
 		if ( PipeRoutePlanner.IsNearPipe( settings, backend, cx, cy, PipeSystemCatalog.Config.VegetationClearanceMeters + props.ClusterRadiusMeters ) )
 			return false;
@@ -1397,11 +1453,16 @@ public static class TerrainVegetationScatter
 			Log.Warning( $"[Vegetation] {props.KindLabel} prefab missing ('{props.Prefab}')." );
 			return;
 		}
+		var rarePaths = props.RareChance01 > 0f && props.RarePrefabs is { Length: > 0 }
+			? ResolvePaths( props.RarePrefabs, props.BiomeId, props.KindLabel )
+			: [];
 
 		var cell = ClusterCell( props, chunkSize );
 		var sizeMin = Math.Clamp( props.ClusterSizeMin, 1, MaxClusterSize );
 		var sizeMax = Math.Max( sizeMin, Math.Clamp( props.ClusterSizeMax, 1, MaxClusterSize ) );
-		var radius = Math.Clamp( props.ClusterRadiusMeters, 0.25f, cell * 0.45f );
+		// a satellite kind rings another kind's member: its reach is its own, not the cell's
+		var radius = Math.Clamp( props.ClusterRadiusMeters, 0.25f, props.CentreSeedSalt != 0 ? chunkSize : cell * 0.45f );
+		var innerRadius = Math.Clamp( props.ClusterInnerRadiusMeters, 0f, radius );
 		var scaleMin = Math.Clamp( props.ScaleMin, 0.05f, 4f );
 		var scaleMax = Math.Max( scaleMin, Math.Clamp( props.ScaleMax, 0.05f, 4f ) );
 		var maxPerChunk = Math.Clamp( props.MaxPerChunk, 1, 96 );
@@ -1430,7 +1491,9 @@ public static class TerrainVegetationScatter
 					var ang = TerrainPreviewNoise.Hash01( noiseSeed + 40 + r, coord.X * 160 + ix, coord.Y * 160 + iy ) * MathF.PI * 2f;
 					var distT = TerrainPreviewNoise.Hash01( noiseSeed + 50 + r, coord.X * 176 + ix, coord.Y * 176 + iy );
 					// Keep at least one near the center; others fan out inside the cluster radius.
-					var dist = r == 0 ? distT * radius * 0.25f : (0.25f + (0.75f * distT)) * radius;
+					var dist = innerRadius > 0f
+						? innerRadius + (distT * (radius - innerRadius))
+						: r == 0 ? distT * radius * 0.25f : (0.25f + (0.75f * distT)) * radius;
 					var wx = cx + (MathF.Cos( ang ) * dist);
 					var wy = cy + (MathF.Sin( ang ) * dist);
 
@@ -1447,12 +1510,15 @@ public static class TerrainVegetationScatter
 					if ( memberBiome.BiomeId != props.BiomeId )
 						continue;
 
-					var pick = paths.Length == 1
+					var rare = rarePaths.Length > 0
+						&& TerrainPreviewNoise.Hash01( noiseSeed + 100 + r, coord.X * 272 + ix, coord.Y * 272 + iy ) < props.RareChance01;
+					var pickFrom = rare ? rarePaths : paths;
+					var pick = pickFrom.Length == 1
 						? 0
-						: Math.Clamp( (int)(TerrainPreviewNoise.Hash01( noiseSeed + 60 + r, coord.X * 192 + ix, coord.Y * 192 + iy ) * paths.Length), 0, paths.Length - 1 );
+						: Math.Clamp( (int)(TerrainPreviewNoise.Hash01( noiseSeed + 60 + r, coord.X * 192 + ix, coord.Y * 192 + iy ) * pickFrom.Length), 0, pickFrom.Length - 1 );
 
 					var groundZ = sample.HeightMeters;
-					if ( footprint > 0f )
+					if ( footprint > 0f && !props.AlignToGround )
 					{
 						for ( var k = 0; k < 6; k++ )
 						{
@@ -1464,6 +1530,8 @@ public static class TerrainVegetationScatter
 					}
 
 					var up = Vector3.Up;
+					if ( props.AlignToGround && footprint > 0f )
+						up = GroundNormal( settings, backend, wx, wy, footprint, sample.HeightMeters );
 					var leanSink = 0f;
 					var upright = props.LeanUprightChance01 > 0f
 						&& TerrainPreviewNoise.Hash01( noiseSeed + 90 + r, coord.X * 240 + ix, coord.Y * 240 + iy ) < props.LeanUprightChance01;
@@ -1478,9 +1546,9 @@ public static class TerrainVegetationScatter
 
 					if ( !TrySpawnInstance(
 						    chunkRoot,
-						    paths[pick],
+						    pickFrom[pick],
 						    prefix,
-						    paths.Length == 1 ? "a" : pick.ToString(),
+						    rare ? "r" + pick : paths.Length == 1 ? "a" : pick.ToString(),
 						    chunkMinX,
 						    chunkMinY,
 						    wx,
@@ -1497,13 +1565,35 @@ public static class TerrainVegetationScatter
 						    up,
 						    ref _loggedFirstRock,
 						    kind,
-						    thickness ) )
+						    thickness,
+						    props.WithSaplings ) )
 						continue;
 
 					spawned++;
 				}
 			}
 		}
+	}
+
+	/// <summary>The ground's up direction at a point from four samples <paramref name="reach"/> metres out (central differences),
+	/// tilted at most 30° off vertical. A sample outside the world reads the centre height (that side flat).</summary>
+	static Vector3 GroundNormal( TerrainPreviewSettings settings, ITerrainPreviewBackend backend, float x, float y, float reach, float centreZ )
+	{
+		float At( float sx, float sy )
+		{
+			var s = backend.Sample( settings, sx, sy );
+			return s.IsInsideWorld ? s.HeightMeters : centreZ;
+		}
+		var dzdx = (At( x + reach, y ) - At( x - reach, y )) / (2f * reach);
+		var dzdy = (At( x, y + reach ) - At( x, y - reach )) / (2f * reach);
+		var n = new Vector3( -dzdx, -dzdy, 1f ).Normal;
+		const float maxTilt = 30f * (MathF.PI / 180f);
+		if ( n.z < MathF.Cos( maxTilt ) )
+		{
+			var flat = n.WithZ( 0f ).Normal;
+			n = (flat * MathF.Sin( maxTilt )) + (Vector3.Up * MathF.Cos( maxTilt ));
+		}
+		return n;
 	}
 
 	static List<ResolvedProfile> ResolveProfiles( BiomeScatterProfile[] profiles )
@@ -1525,6 +1615,7 @@ public static class TerrainVegetationScatter
 			{
 				BiomeId = profile.BiomeId,
 				Paths = paths,
+				PathScale = ResolvePathScales( paths, profile.PrefabScaleMul ),
 				SmallPaths = ResolvePaths( profile.SmallPrefabs, profile.BiomeId, "small tree" ),
 				NoiseSalt = profile.NoiseSeedSalt,
 				InstancePrefix = string.IsNullOrWhiteSpace( profile.InstancePrefix )
@@ -1541,6 +1632,26 @@ public static class TerrainVegetationScatter
 		}
 
 		return resolved;
+	}
+
+	static float[] ResolvePathScales( string[] paths, IReadOnlyDictionary<string, float> byPrefab )
+	{
+		var scales = new float[paths.Length];
+		Array.Fill( scales, 1f );
+		if ( byPrefab is null )
+			return scales;
+
+		foreach ( var pair in byPrefab )
+		{
+			var key = NormalizePrefabPath( pair.Key );
+			for ( var i = 0; i < paths.Length; i++ )
+			{
+				if ( pair.Value > 0.001f && string.Equals( paths[i], key, StringComparison.OrdinalIgnoreCase ) )
+					scales[i] = pair.Value;
+			}
+		}
+
+		return scales;
 	}
 
 	static string[] ResolvePaths( string[] prefabs, TerrainPreviewBiomeId biomeId, string kind )
@@ -1593,7 +1704,8 @@ public static class TerrainVegetationScatter
 		Vector3 up,
 		ref bool loggedFirst,
 		string kindLabel,
-		float thicknessMul = 1f )
+		float thicknessMul = 1f,
+		bool saplingRange = false )
 	{
 		_ = loggedFirst;
 		_ = kindLabel;
@@ -1641,7 +1753,7 @@ public static class TerrainVegetationScatter
 			LocalRotation = localRotation,
 			LocalScale = localScale,
 			StableKey = $"veg:{coord.X}:{coord.Y}:{ix}:{iy}:{memberIndex}:{instancePrefix}:{variant}",
-			Sapling = kindLabel == "sapling",
+			Sapling = saplingRange || kindLabel == "sapling",
 			Kind = kindLabel,
 		};
 

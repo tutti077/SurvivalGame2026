@@ -18,6 +18,9 @@ stands behind (seat anchor x 1.9 m), and a cell bay box at the front-right corne
 tags `vehiclestorage`.
 """
 import bpy, bmesh, math, os, struct, zlib
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -374,7 +377,7 @@ def export(objs, name):
 	for o in objs:
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True,
+	blend_beside.export_fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True,
 							 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 							 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 	with open(os.path.join(OUT_DIR, name + ".vmdl"), "w", newline="\n") as f:

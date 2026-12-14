@@ -5,18 +5,19 @@ using Sandbox.Citizen;
 namespace Survival;
 
 /// <summary>
-/// Held light sources (torch, lantern): the prop in the hand and the point light on it. Driven by
+/// Held light sources (torch, lantern): the prop in the hand, its flame and the point light on it. Driven by
 /// the main-hand profile's <c>heldLight</c> block (<see cref="HeldLightData"/>), so every peer builds
 /// the same prop from the synced main-hand id. Torch = a vertical stick held in the right hand
 /// (Citizen <c>holdtype=HoldItem</c>, right-handed — the <c>HoldItem_RH_Pose_Standing</c> /
-/// <c>HoldItem_RH_Hand_Basic</c> clips) with the light at its tip; lantern = a box hanging below
-/// the relaxed right hand at hip height with the light inside it. Props are local presentation
+/// <c>HoldItem_RH_Hand_Basic</c> clips) with flames (<see cref="FireFlames"/>) and the light at its tip; lantern = an
+/// open cage (base, cap, four corner posts) hanging below the relaxed right hand at hip height with a small flame and
+/// the light inside it (Mark 2026-11-30: fire on the torch and the lantern). Props are local presentation
 /// (<see cref="NetworkMode.Never"/>) exactly like the melee demo stick.
 /// </summary>
 public sealed partial class PlayerAnimation
 {
 	const string HeldLightObjectName = "held_light_prop";
-	const string HeldLightGlowObjectName = "held_light_glow";
+	const string HeldLightFlameObjectName = "held_light_flame";
 	const string HeldLightLampObjectName = "held_light_lamp";
 
 	[Property, Group( "Held light" ), Title( "Show held light props" )]
@@ -32,14 +33,12 @@ public sealed partial class PlayerAnimation
 	[Property, Group( "Held light" ), Title( "Torch grip along length (0=bottom)" ), Range( 0f, 1f ), Step( 0.01f )]
 	public float TorchGripAlongLength { get; set; } = 0.25f;
 
+	/// <summary>Width of the torch's fire; its flames climb 2.5x this.</summary>
 	[Property, Group( "Held light" ), Title( "Torch flame size (m)" ), Range( 0.02f, 0.3f ), Step( 0.01f )]
 	public float TorchFlameSizeMeters { get; set; } = 0.1f;
 
 	[Property, Group( "Held light" ), Title( "Torch wood tint" )]
 	public Color TorchWoodTint { get; set; } = new( 0.45f, 0.3f, 0.16f, 1f );
-
-	[Property, Group( "Held light" ), Title( "Torch flame tint" )]
-	public Color TorchFlameTint { get; set; } = new( 1f, 0.6f, 0.15f, 1f );
 
 	/// <summary>How far below the hand the lantern body hangs.</summary>
 	[Property, Group( "Held light" ), Title( "Lantern hang (m)" ), Range( 0f, 0.8f ), Step( 0.01f )]
@@ -51,12 +50,9 @@ public sealed partial class PlayerAnimation
 	[Property, Group( "Held light" ), Title( "Lantern tint" )]
 	public Color LanternTint { get; set; } = new( 0.3f, 0.3f, 0.33f, 1f );
 
-	[Property, Group( "Held light" ), Title( "Lantern glass tint" )]
-	public Color LanternGlassTint { get; set; } = new( 1f, 0.85f, 0.5f, 1f );
-
 	GameObject _heldLightProp;
 	ModelRenderer _heldLightRenderer;
-	ModelRenderer _heldLightGlowRenderer;
+	GameObject _heldLightFlame;
 	PointLight _heldLight;
 	HeldLightAnchor _heldLightBuiltAnchor;
 	float _heldLightMeshHalfExtent = 0.5f;
@@ -141,17 +137,10 @@ public sealed partial class PlayerAnimation
 				MathF.Max( 0.02f, LanternSizeMeters.z ) ) * unitsPerMeter;
 			var center = handTx.Position + Vector3.Down * (LanternHangMeters * unitsPerMeter + size.z * 0.5f);
 
+			// the cage pieces and the flame are children in the box's own -h..h space, so this one scale sizes them all
 			_heldLightProp.WorldRotation = Rotation.Identity;
 			_heldLightProp.WorldPosition = center;
 			_heldLightProp.LocalScale = size / (_heldLightMeshHalfExtent * 2f);
-
-			if ( _heldLightGlowRenderer is { IsValid: true } )
-			{
-				// Glass: a slightly smaller box inside the frame, lit tint.
-				_heldLightGlowRenderer.GameObject.WorldPosition = center;
-				_heldLightGlowRenderer.GameObject.WorldRotation = Rotation.Identity;
-				_heldLightGlowRenderer.GameObject.WorldScale = (size * 0.7f) / (_heldLightMeshHalfExtent * 2f);
-			}
 
 			if ( _heldLight is { IsValid: true } )
 				_heldLight.GameObject.WorldPosition = center;
@@ -170,14 +159,8 @@ public sealed partial class PlayerAnimation
 		_heldLightProp.WorldPosition = stickCenter;
 		_heldLightProp.LocalScale = new Vector3( thickness, thickness, length ) / (_heldLightMeshHalfExtent * 2f);
 
+		// the flame object is a child on the stick's top face, so it rides the tip on its own
 		var flame = MathF.Max( 0.02f, TorchFlameSizeMeters ) * unitsPerMeter;
-		if ( _heldLightGlowRenderer is { IsValid: true } )
-		{
-			_heldLightGlowRenderer.GameObject.WorldPosition = tip + Vector3.Up * (flame * 0.4f);
-			_heldLightGlowRenderer.GameObject.WorldRotation = Rotation.Identity;
-			_heldLightGlowRenderer.GameObject.WorldScale = new Vector3( flame, flame, flame * 1.4f ) / (_heldLightMeshHalfExtent * 2f);
-		}
-
 		if ( _heldLight is { IsValid: true } )
 			_heldLight.GameObject.WorldPosition = tip + Vector3.Up * (flame * 0.5f);
 
@@ -186,7 +169,7 @@ public sealed partial class PlayerAnimation
 
 	/// <summary>
 	/// A wet pawn (<see cref="PlayerVitals.WetStatusId"/>, synced from the host) or a flame under the water
-	/// surface puts the torch out: the light and the flame glow go dark, the stick stays in the hand. Lanterns
+	/// surface puts the torch out: the light and the flames go out, the stick stays in the hand. Lanterns
 	/// are glass-shielded and keep burning (only the open flame anchor is checked).
 	/// </summary>
 	void ApplyHeldLightDoused( Vector3 flameWorld )
@@ -201,8 +184,8 @@ public sealed partial class PlayerAnimation
 		var lit = !_heldLightDoused;
 		if ( _heldLight is { IsValid: true } && _heldLight.GameObject.Enabled != lit )
 			_heldLight.GameObject.Enabled = lit;
-		if ( _heldLightGlowRenderer is { IsValid: true } && _heldLightGlowRenderer.GameObject.Enabled != lit )
-			_heldLightGlowRenderer.GameObject.Enabled = lit;
+		if ( _heldLightFlame is { IsValid: true } && _heldLightFlame.Enabled != lit )
+			_heldLightFlame.Enabled = lit;
 	}
 
 	/// <summary>Pawn distances: Citizen BodyHeight 72 ≈ 1.8 m (commandment #5).</summary>
@@ -238,19 +221,72 @@ public sealed partial class PlayerAnimation
 		var model = Model.Load( DemoStickModelPath );
 		_heldLightMeshHalfExtent = ResolveMeshHalfExtentAlongX( model );
 
-		_heldLightRenderer = _heldLightProp.Components.Create<ModelRenderer>();
-		_heldLightRenderer.Model = model;
-		_heldLightRenderer.Tint = anchor == HeldLightAnchor.LanternHang ? LanternTint : TorchWoodTint;
-		_heldLightRenderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		var h = _heldLightMeshHalfExtent;
+		var lantern = anchor == HeldLightAnchor.LanternHang;
 
-		var glow = new GameObject( true, HeldLightGlowObjectName );
-		glow.NetworkMode = NetworkMode.Never;
-		glow.Parent = _heldLightProp;
-		glow.Tags.Add( "ignore" );
-		_heldLightGlowRenderer = glow.Components.Create<ModelRenderer>();
-		_heldLightGlowRenderer.Model = model;
-		_heldLightGlowRenderer.Tint = anchor == HeldLightAnchor.LanternHang ? LanternGlassTint : TorchFlameTint;
-		_heldLightGlowRenderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		if ( lantern )
+		{
+			// An open cage so the flame shows: base and cap plates, a vent knob, four corner posts (the prop object is the
+			// box -h..h).
+			AddHeldLightPiece( model, new Vector3( 0f, 0f, -0.88f * h ), new Vector3( 1f, 1f, 0.24f ) );
+			AddHeldLightPiece( model, new Vector3( 0f, 0f, 0.86f * h ), new Vector3( 1.06f, 1.06f, 0.28f ) );
+			AddHeldLightPiece( model, new Vector3( 0f, 0f, 1.06f * h ), new Vector3( 0.4f, 0.4f, 0.16f ) );
+			for ( var k = 0; k < 4; k++ )
+			{
+				var x = (k & 1) == 0 ? -0.88f : 0.88f;
+				var y = (k & 2) == 0 ? -0.88f : 0.88f;
+				AddHeldLightPiece( model, new Vector3( x * h, y * h, 0f ), new Vector3( 0.12f, 0.12f, 1f ) );
+			}
+		}
+		else
+		{
+			_heldLightRenderer = _heldLightProp.Components.Create<ModelRenderer>();
+			_heldLightRenderer.Model = model;
+			_heldLightRenderer.Tint = TorchWoodTint;
+			_heldLightRenderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		}
+
+		// The fire: a child on the torch's top face / on the lantern's base plate. FireFlames sizes are metres, so the
+		// prop's scale does not stretch it.
+		_heldLightFlame = new GameObject( true, HeldLightFlameObjectName );
+		_heldLightFlame.NetworkMode = NetworkMode.Never;
+		_heldLightFlame.Parent = _heldLightProp;
+		_heldLightFlame.Tags.Add( "ignore" );
+		_heldLightFlame.LocalPosition = lantern ? new Vector3( 0f, 0f, -0.72f * h ) : new Vector3( 0f, 0f, h );
+		// created disabled: FireFlames builds its layers in OnEnabled, so the sizes go in first
+		var flames = _heldLightFlame.Components.Create<FireFlames>( false );
+		if ( lantern )
+		{
+			// a wick flame behind the glass: small, steady, no embers, swings with the lantern
+			flames.HeightMeters = 0.15f;
+			flames.BaseWidthMeters = 0.02f;
+			flames.CoreCount = 1;
+			flames.FlameCount = 1;
+			flames.LickCount = 1;
+			flames.EmberCount = 0;
+			flames.GlowStrength = 0.3f;
+			flames.Brightness = 1.8f;
+			flames.FlameSeconds = 0.5f;
+			flames.WindLeanMeters = 0f;
+			flames.Follow01 = 1f;
+		}
+		else
+		{
+			var size = MathF.Max( 0.02f, TorchFlameSizeMeters );
+			flames.HeightMeters = size * 3.4f;
+			flames.BaseWidthMeters = size * 0.8f;
+			flames.CoreCount = 1;
+			flames.FlameCount = 4;
+			flames.LickCount = 3;
+			flames.EmberCount = 3;
+			flames.EmberRiseMeters = size * 6f;
+			flames.FlameSeconds = 0.5f;
+			flames.WindLeanMeters = size * 0.5f;
+			// a swung torch leaves its flame behind a little
+			flames.Follow01 = 0.8f;
+		}
+
+		flames.Enabled = true;
 
 		var lamp = new GameObject( true, HeldLightLampObjectName );
 		lamp.NetworkMode = NetworkMode.Never;
@@ -267,6 +303,21 @@ public sealed partial class PlayerAnimation
 		flicker.Seed = GameObject.Id.GetHashCode() & 0xFFFF;
 
 		DestroyStrayHeldLightProps();
+	}
+
+	/// <summary>One lantern cage piece: a box child of the prop at a position / scale in the prop's -h..h box space.</summary>
+	void AddHeldLightPiece( Model model, Vector3 localPosition, Vector3 localScale )
+	{
+		var piece = new GameObject( true, "held_light_cage" );
+		piece.NetworkMode = NetworkMode.Never;
+		piece.Parent = _heldLightProp;
+		piece.Tags.Add( "ignore" );
+		piece.LocalPosition = localPosition;
+		piece.LocalScale = localScale;
+		var r = piece.Components.Create<ModelRenderer>();
+		r.Model = model;
+		r.Tint = LanternTint;
+		r.RenderType = ModelRenderer.ShadowRenderType.Off;
 	}
 
 	void DestroyStrayHeldLightProps()
@@ -290,7 +341,7 @@ public sealed partial class PlayerAnimation
 		_nextHeldLightDouseProbeAt = 0d;
 		_heldLightProp = null;
 		_heldLightRenderer = null;
-		_heldLightGlowRenderer = null;
+		_heldLightFlame = null;
 		_heldLight = null;
 	}
 }

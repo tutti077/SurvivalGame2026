@@ -7,7 +7,9 @@ namespace Survival;
 /// <summary>
 /// Client-side store for UI images pushed from the host during local/listen MP
 /// (when <see cref="FileSystem.Mounted"/> does not contain the host project assets).
-/// Files live under <c>FileSystem.Data/SyncedUi/…</c>.
+/// Files live under <c>FileSystem.Data/SyncedUi/…</c>. Only files written this session count: a client re-downloads the
+/// whole bundle on every join (<see cref="ResetSession"/>), so an older copy left on disk is stale, and on the host (the
+/// editor shares the data folder with local test clients) it would hide the project's own, newer file.
 /// </summary>
 public static class SyncedUiContent
 {
@@ -34,8 +36,8 @@ public static class SyncedUiContent
 		if ( string.IsNullOrWhiteSpace( dataPath ) )
 			return false;
 
-		if ( WrittenPaths.Contains( Normalize( projectRelativePath ) ) )
-			return true;
+		if ( !WrittenPaths.Contains( Normalize( projectRelativePath ) ) )
+			return false;
 
 		try
 		{
@@ -80,6 +82,9 @@ public static class SyncedUiContent
 	{
 		var normalized = Normalize( projectRelativePath );
 		if ( string.IsNullOrWhiteSpace( normalized ) )
+			return null;
+
+		if ( !WrittenPaths.Contains( normalized ) )
 			return null;
 
 		if ( TextureCache.TryGetValue( normalized, out var cached ) && cached is not null && cached.IsValid() )

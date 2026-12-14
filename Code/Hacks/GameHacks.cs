@@ -5,9 +5,10 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Player-toggled dev hacks, driven from the console. Flags are local to this client; systems
-/// that need host validation to honour a flag mirror it onto the pawn (e.g.
-/// <see cref="PlayerCrafting.AllCraftingHack"/>) so the host reads the owner's setting.
+/// Dev hacks, driven from the console and Settings → Dev tools. The flags are <b>host-wide</b> (Mark 2026-12-04: "If I enable
+/// something I want the clients to see it as well. Goes for all settings"): only the host (or offline) changes them, and they
+/// reach every client in the <see cref="DevToolsSettings"/> host snapshot. Systems that need host validation still mirror a
+/// flag onto the pawn (e.g. <see cref="PlayerCrafting.AllCraftingHack"/>); with the flags host-wide the mirror equals the host's.
 /// <para>
 /// Console: <c>allCrafting true</c> / <c>allCrafting false</c>, <c>freeAugments true|false</c>, <c>devSupply true|false</c> — <c>hacks</c> lists every flag.
 /// </para>
@@ -15,36 +16,82 @@ namespace Survival;
 public static class GameHacks
 {
 	/// <summary>
-	/// Personal crafting menu lists every recipe (locked, workbench-only, station-gated) and crafting
+	/// Personal crafting menu lists every known recipe (workbench-only, station-gated; <see cref="RecipeKnowledge"/>) and crafting
 	/// consumes nothing; the hoe's Raise costs no dirt and its Cobblestone no stone either (<see cref="PlayerTerraform.MaterialsAreFree"/>). Defaults on
 	/// while the crafting content is being built out.
 	/// </summary>
-	public static bool AllCrafting { get; private set; } = true;
+	public static bool AllCrafting => DevToolsSettings.Remote?.AllCrafting ?? _allCrafting;
+
+	static bool _allCrafting = true;
+
+	/// <summary>This machine's own value (the live one on the host / offline; what the host sends).</summary>
+	internal static bool LocalAllCrafting => _allCrafting;
 
 	/// <summary>
 	/// The augment station charges 0 gold coins to commit augments (cores for enhancing still apply).
 	/// Defaults on while the gold economy does not exist yet — <c>freeAugments false</c> re-enables the prices.
 	/// </summary>
-	public static bool FreeAugments { get; private set; } = true;
+	public static bool FreeAugments => DevToolsSettings.Remote?.FreeAugments ?? _freeAugments;
+
+	static bool _freeAugments = true;
+
+	/// <summary>This machine's own value (the live one on the host / offline; what the host sends).</summary>
+	internal static bool LocalFreeAugments => _freeAugments;
 
 	/// <summary>Forces the Thermal Eye view on for the local player without the augment (<c>thermalView true|false</c>). Off by default.</summary>
-	public static bool ThermalView { get; private set; }
+	public static bool ThermalView => DevToolsSettings.Remote?.ThermalView ?? _thermalView;
+
+	static bool _thermalView;
+
+	/// <summary>This machine's own value (the live one on the host / offline; what the host sends).</summary>
+	internal static bool LocalThermalView => _thermalView;
 
 	/// <summary>
 	/// Unlocks the dev supply: a take-only grid with a full stack of every resource and crafting
 	/// ingredient that refills after every take (<c>devSupply true</c>, then key X or <c>devSupplyOpen</c>).
 	/// Off by default.
 	/// </summary>
-	public static bool DevSupply { get; private set; }
+	public static bool DevSupply => DevToolsSettings.Remote?.DevSupply ?? _devSupply;
+
+	static bool _devSupply;
+
+	/// <summary>This machine's own value (the live one on the host / offline; what the host sends).</summary>
+	internal static bool LocalDevSupply => _devSupply;
 
 	/// <summary>
 	/// Players arrive in a crash-landing <see cref="StasisPod"/> (<see cref="StasisPodSpawner"/>) on their first
 	/// spawn of the session. On by default (Mark 2026-11-09); <c>pod_arrivals 0</c> for plain dev spawns.
 	/// </summary>
-	public static bool PodArrivals { get; private set; } = true;
+	public static bool PodArrivals => DevToolsSettings.Remote?.PodArrivals ?? _podArrivals;
 
-	/// <summary>Bumps whenever any flag changes — UI that caches a hack-dependent layout rebuilds on this.</summary>
-	public static int Version { get; private set; }
+	static bool _podArrivals = true;
+
+	/// <summary>This machine's own value (the live one on the host / offline; what the host sends).</summary>
+	internal static bool LocalPodArrivals => _podArrivals;
+
+	/// <summary>Bumps whenever any flag changes (here, or a host snapshot landing) — UI that caches a hack-dependent layout rebuilds on this.</summary>
+	public static int Version => _version + DevToolsSettings.HostStateVersion;
+
+	static int _version;
+
+	/// <summary>Host / offline: store a changed flag and send it to the clients. False (and a warning) on a client.</summary>
+	static bool HostSet( ref bool field, bool value, string command )
+	{
+		if ( !DevToolsSettings.CanChangeHostSettings )
+		{
+			Log.Warning( $"[Hacks] {command}: host only (the host's value applies to everyone)." );
+			return false;
+		}
+
+		if ( field == value )
+			return true;
+
+		field = value;
+		_version++;
+		DevToolsSettings.NotifyHostChanged();
+		Log.Info( $"[Hacks] {command} = {(value ? "true" : "false")} (everyone)" );
+		return true;
+	}
 
 	/// <summary>Usage: <c>pod_arrivals 1</c> / <c>pod_arrivals 0</c>. No argument prints the state.</summary>
 	[ConCmd( "pod_arrivals" )]
@@ -62,12 +109,28 @@ public static class GameHacks
 			return;
 		}
 
-		if ( value == PodArrivals )
-			return;
+		HostSet( ref _podArrivals, value, "pod_arrivals" );
+	}
 
-		PodArrivals = value;
-		Version++;
-		Log.Info( $"[Hacks] pod_arrivals = {(value ? "1" : "0")}" );
+	/// <summary>Players are drawn with Rumple's sculpted body instead of the project's own, on the same skeleton and clips
+	/// (Mark 2026-12-09, to compare the two). This machine only, off unless asked for.</summary>
+	public static bool RumpleBody { get; private set; }
+
+	/// <summary>Usage: <c>rumple_body 1</c> / <c>rumple_body 0</c>. No argument switches to the other body.</summary>
+	[ConCmd( "rumple_body" )]
+	public static void ConCmdRumpleBody( string enabled = "" )
+	{
+		if ( string.IsNullOrWhiteSpace( enabled ) )
+			RumpleBody = !RumpleBody;
+		else if ( TryParseBool( enabled, out var value ) )
+			RumpleBody = value;
+		else
+		{
+			Log.Warning( $"[Hacks] rumple_body: '{enabled}' is not 0/1." );
+			return;
+		}
+
+		Log.Info( $"[Hacks] rumple_body = {(RumpleBody ? "1 (Rumple's body)" : "0 (our own body)")}" );
 	}
 
 	/// <summary>Usage: <c>thermalView true</c> / <c>thermalView false</c>.</summary>
@@ -86,12 +149,7 @@ public static class GameHacks
 			return;
 		}
 
-		if ( value == ThermalView )
-			return;
-
-		ThermalView = value;
-		Version++;
-		Log.Info( $"[Hacks] thermalView = {(value ? "true" : "false")}" );
+		HostSet( ref _thermalView, value, "thermalView" );
 	}
 
 	/// <summary>Usage: <c>devSupply true</c> / <c>devSupply false</c>. No argument prints the current state.</summary>
@@ -110,12 +168,8 @@ public static class GameHacks
 			return;
 		}
 
-		if ( value == DevSupply )
-			return;
-
-		DevSupply = value;
-		Version++;
-		Log.Info( $"[Hacks] devSupply = {(value ? "true" : "false")}{(value ? " — press X or run devSupplyOpen" : string.Empty)}" );
+		if ( HostSet( ref _devSupply, value, "devSupply" ) && value )
+			Log.Info( "[Hacks] devSupply: press X or run devSupplyOpen." );
 	}
 
 	/// <summary>Usage: <c>devSupplyOpen</c> — opens (or closes) the dev supply next to your bag. Needs <c>devSupply true</c>.</summary>
@@ -138,15 +192,7 @@ public static class GameHacks
 		interaction.ToggleDevSupply();
 	}
 
-	public static void SetFreeAugments( bool enabled )
-	{
-		if ( FreeAugments == enabled )
-			return;
-
-		FreeAugments = enabled;
-		Version++;
-		Log.Info( $"[Hacks] freeAugments = {(enabled ? "true" : "false")}" );
-	}
+	public static bool SetFreeAugments( bool enabled ) => HostSet( ref _freeAugments, enabled, "freeAugments" );
 
 	/// <summary>Usage: <c>freeAugments true</c> / <c>freeAugments false</c>. No argument prints the current state.</summary>
 	[ConCmd( "freeAugments" )]
@@ -167,15 +213,7 @@ public static class GameHacks
 		SetFreeAugments( value );
 	}
 
-	public static void SetAllCrafting( bool enabled )
-	{
-		if ( AllCrafting == enabled )
-			return;
-
-		AllCrafting = enabled;
-		Version++;
-		Log.Info( $"[Hacks] allCrafting = {(enabled ? "true" : "false")}" );
-	}
+	public static bool SetAllCrafting( bool enabled ) => HostSet( ref _allCrafting, enabled, "allCrafting" );
 
 	/// <summary>Usage: <c>allCrafting true</c> / <c>allCrafting false</c>. No argument prints the current state.</summary>
 	[ConCmd( "allCrafting" )]
@@ -291,9 +329,9 @@ public static class GameHacks
 	}
 
 	/// <summary>
-	/// Usage: <c>equip &lt;resourceId&gt;</c> — host gives one of the item into hotbar slot 1 (slot 2 for a
-	/// shield, so both hands can be filled), selects that slot and equips it (<c>equip club_wood</c> shows the
-	/// held sword model, <c>equip shield_wood</c> the shield on the left forearm). Hotbar hand items only.
+	/// Usage: <c>equip &lt;resourceId&gt;</c> — host gives one of the item into hotbar slot 1 (slot 2 for an
+	/// offhand-only item), selects that slot and equips it (<c>equip club_wood</c> shows the held sword model).
+	/// Hotbar hand items only.
 	/// </summary>
 	[ConCmd( "equip" )]
 	public static void ConCmdEquip( string resourceId )
@@ -316,7 +354,7 @@ public static class GameHacks
 		var id = ResourceCatalog.NormalizeResourceId( resourceId ?? string.Empty );
 		if ( !EquipmentCatalog.TryGet( id, out var profile ) || !EquipmentCatalog.IsHotbarHandItem( profile ) )
 		{
-			Log.Warning( $"[Hacks] equip: '{id}' is not a hotbar hand item (weapon, tool or shield)." );
+			Log.Warning( $"[Hacks] equip: '{id}' is not a hotbar hand item (weapon or tool)." );
 			return;
 		}
 
@@ -334,55 +372,62 @@ public static class GameHacks
 		Log.Info( $"[Hacks] equipped {id} in hotbar slot {PlayerHotbar.IndexInBank( slotIndex ) + 1}." );
 	}
 
-	// --- Simulated attack press (swing) -------------------------------------------------------
+	// --- Simulated presses: held through GameInput.Simulate, so every reader (frame or tick, ours or the engine
+	// controller) sees them exactly like the bound key -------------------------------------------------------
 
-	static double _simulatedAttackUntilGlobal;
-	static double _simulatedBlockUntilGlobal;
-
-	/// <summary>Usage: <c>block [holdSeconds]</c> — holds the block action (Attack2) like a mouse would, for shield / guard checks.</summary>
+	/// <summary>Usage: <c>block [holdSeconds] [L|R|U]</c> — holds the block action (Attack2) like a mouse would, for
+	/// guard checks. A side aims this machine's pawn's guard there first (a mouse flick), so a script driving a joined client
+	/// can raise the side the incoming arrow calls (Tools/client_test).</summary>
 	[ConCmd( "block" )]
-	public static void ConCmdBlock( float holdSeconds = 1f )
+	public static void ConCmdBlock( float holdSeconds = 1f, string side = "" )
 	{
-		_simulatedBlockUntilGlobal = RealTime.GlobalNow + Math.Clamp( holdSeconds, 0.02f, 10f );
-		Log.Info( $"[Hacks] block: holding guard for {holdSeconds:0.##}s." );
+		var dir = side.ToUpperInvariant() switch { "L" => SwingDirs.Left, "R" => SwingDirs.Right, "U" => SwingDirs.Up, _ => byte.MaxValue };
+		if ( dir != byte.MaxValue )
+			FindLocalPawnVitals()?.Components.Get<PlayerCombat>()?.DevAimGuard( dir );
+		GameInput.Simulate( "Attack2", Math.Clamp( holdSeconds, 0.02f, 10f ) );
+		Log.Info( $"[Hacks] block: holding guard for {holdSeconds:0.##}s{(dir != byte.MaxValue ? $" on {SwingDirs.Letter( dir )}" : "")}." );
 	}
 
 	/// <summary>
 	/// Usage: <c>swing [holdSeconds]</c> — clicks the primary attack (the swing commits on the press) and
 	/// holds the button for <c>holdSeconds</c>, so the windup → swing can be filmed from the editor, which
 	/// cannot press keys. Held past the class windup (e.g. <c>swing 0.7</c>) the swing turns heavy. A second <c>swing</c>
-	/// during a swing is a queued follow-up click.
-	/// <see cref="PlayerCombat"/> calls <see cref="ApplySimulatedInput"/> at the top of its owner
-	/// input tick; <c>Input.SetAction</c> only lasts the frame it is set in.
+	/// during a swing is a fresh click (GameInput.Simulate restarts the press). Tools that swing on Attack1 (pickaxe, hoe)
+	/// take it too.
 	/// </summary>
+	/// <summary>The host logs each swing's swept path and the visible weapon's path, frame by frame (<c>[SwingPath]</c>,
+	/// PlayerCombat.SwingPathWatch.cs).</summary>
+	public static bool SwingPathWatch => DevToolsSettings.Remote?.SwingPathWatch ?? _swingPathWatch;
+
+	static bool _swingPathWatch;
+
+	internal static bool LocalSwingPathWatch => _swingPathWatch;
+
+	/// <summary>Usage: <c>swing_path_watch [0|1]</c> — toggle the <c>[SwingPath]</c> log: every swing's damage sweep and visible
+	/// weapon tip in the pawn's level frame (height above the feet against azimuth), the aim pitch, and their gap.</summary>
+	[ConCmd( "swing_path_watch" )]
+	public static void ConCmdSwingPathWatch( int on = -1 )
+	{
+		HostSet( ref _swingPathWatch, on < 0 ? !SwingPathWatch : on != 0, "swing_path_watch" );
+		Log.Info( $"[Hacks] swing_path_watch: {(SwingPathWatch ? "on" : "off")}." );
+	}
+
 	[ConCmd( "swing" )]
 	public static void ConCmdSwing( float holdSeconds = 0.15f )
 	{
-		_simulatedAttackUntilGlobal = RealTime.GlobalNow + Math.Clamp( holdSeconds, 0.02f, 3f );
+		GameInput.Simulate( "Attack1", Math.Clamp( holdSeconds, 0.02f, 3f ) );
 		Log.Info( $"[Hacks] swing: holding attack for {holdSeconds:0.##}s." );
 	}
 
 	/// <summary>
-	/// Usage: <c>jump_press</c> — press Space for one frame as the key would, so an airborne ledge grab /
+	/// Usage: <c>jump_press</c> — press Jump for a moment as the key would, so an airborne ledge grab /
 	/// air hop / wingsuit deploy can be driven from the editor (which cannot press keys).
-	/// <see cref="PlayerMovement"/> consumes it at the top of its owner input tick (<see cref="ConsumeSimulatedJumpPress"/>).
 	/// </summary>
 	[ConCmd( "jump_press" )]
 	public static void ConCmdJumpPress()
 	{
-		_simulatedJumpPending = true;
+		GameInput.Simulate( "Jump", 0.05f );
 		Log.Info( "[Hacks] jump_press: pressing jump once." );
-	}
-
-	static bool _simulatedJumpPending;
-
-	/// <summary>True once after <c>jump_press</c>; the movement owner then sets the jump action for that frame.</summary>
-	public static bool ConsumeSimulatedJumpPress()
-	{
-		if ( !_simulatedJumpPending )
-			return false;
-		_simulatedJumpPending = false;
-		return true;
 	}
 
 	/// <summary>
@@ -439,7 +484,8 @@ public static class GameHacks
 
 		foreach ( var dir in new[] { SwingDirs.Left, SwingDirs.Right, SwingDirs.Up } )
 		{
-			if ( combat.ResolveAttackTypeFromCursorDir( dir ) != want )
+			// U is the cursor's up side whatever the weapon makes of it (a dagger, spear or fist thrusts there)
+			if ( want == MeleeAttackTypes.Forward ? dir != SwingDirs.Up : combat.ResolveAttackTypeFromCursorDir( dir ) != want )
 				continue;
 			combat.TestSetLiveSwingDir( dir );
 			Log.Info( $"[Hacks] swing_dir: next swing {side} (cursor {SwingDirs.Letter( dir )})." );
@@ -449,29 +495,29 @@ public static class GameHacks
 		Log.Warning( $"[Hacks] swing_dir: no cursor side gives a {side} attack with this weapon." );
 	}
 
-	static double _simulatedSneakUntilGlobal;
-
 	/// <summary>Usage: <c>sneak [holdSeconds]</c> — holds the crouch / sneak action as a key would (taming offers, sneak footsteps).</summary>
 	[ConCmd( "sneak" )]
 	public static void ConCmdSneak( float holdSeconds = 5f )
 	{
-		_simulatedSneakUntilGlobal = RealTime.GlobalNow + Math.Clamp( holdSeconds, 0.1f, 120f );
+		GameInput.Simulate( "Duck", Math.Clamp( holdSeconds, 0.1f, 120f ) );
 		Log.Info( $"[Hacks] sneak: holding crouch for {holdSeconds:0.##}s." );
 	}
 
-	/// <summary>True while a <c>sneak</c> hack hold is running (PlayerMovement reads it beside the real key).</summary>
-	public static bool SimulatedSneakHeld => RealTime.GlobalNow < _simulatedSneakUntilGlobal;
+	static string _simulatedHoldAction;
 
-	/// <summary>Owner input tick hook: keeps the simulated attack action down until its time is up.</summary>
-	public static void ApplySimulatedInput( string primaryAttackAction, string blockAction = null )
+	/// <summary>
+	/// Usage: <c>input_hold &lt;action&gt; [seconds]</c> - hold any action (Forward, Left, Run ...) as its key would, so
+	/// wingsuit steering / thrust can be driven from the editor; a new hold replaces the old one, <c>input_hold none</c> lets go.
+	/// </summary>
+	[ConCmd( "input_hold" )]
+	public static void ConCmdInputHold( string action = "none", float seconds = 5f )
 	{
-		if ( RealTime.GlobalNow < _simulatedBlockUntilGlobal && !string.IsNullOrWhiteSpace( blockAction ) )
-			Input.SetAction( blockAction, true );
-
-		if ( RealTime.GlobalNow >= _simulatedAttackUntilGlobal || string.IsNullOrWhiteSpace( primaryAttackAction ) )
-			return;
-
-		Input.SetAction( primaryAttackAction, true );
+		var none = string.IsNullOrWhiteSpace( action ) || action.Equals( "none", StringComparison.OrdinalIgnoreCase );
+		GameInput.StopSimulating( _simulatedHoldAction );
+		_simulatedHoldAction = none ? null : action.Trim();
+		if ( !none )
+			GameInput.Simulate( _simulatedHoldAction, Math.Clamp( seconds, 0.1f, 120f ) );
+		Log.Info( none ? "[Hacks] input_hold: released." : $"[Hacks] input_hold: holding {_simulatedHoldAction} for {seconds:0.##}s." );
 	}
 
 	static PlayerVitals FindLocalPawnVitals()
@@ -504,7 +550,7 @@ public static class GameHacks
 		sb.AppendLine( "  spawnPatrolBot  host: drop a robot patrol unit in front of you" );
 		sb.AppendLine( "  give <resourceId> [amount]  host: put an item in your hotbar / inventory" );
 		sb.AppendLine( "  equip <resourceId>  host: give one into hotbar slot 1 and hold it" );
-		sb.AppendLine( "  swing [holdSeconds]  click the primary attack; held past the windup (0.7) = heavy" );
+		sb.AppendLine( "  swing [holdSeconds]  click the primary attack; held to the heavy windup (0.9) = heavy, let go sooner = charged light" );
 		Log.Info( sb.ToString() );
 	}
 

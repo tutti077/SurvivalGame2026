@@ -103,8 +103,9 @@ public static class HeldStackWorldDrop
 
 	/// <summary>
 	/// Spawn a physics world pickup pile (magnet pickup once it has lain on the ground 1 s).
-	/// Pass <paramref name="inventoryDrop"/> only for a stack dropped out of an inventory: it waits 5 s on the
-	/// ground instead, so a toss is not scooped straight back up; loot / harvest leave it false.
+	/// Pass <paramref name="inventoryDrop"/> only for a stack dropped out of an inventory (with the dropping pawn as
+	/// <paramref name="ignoreHierarchy"/>): that pawn's magnet waits 5 s on the ground so a toss is not scooped straight
+	/// back up, everyone else's takes it on landing; loot / harvest leave it false.
 	/// </summary>
 	public static GameObject TrySpawnWorldDrop(
 		Scene scene,
@@ -160,7 +161,7 @@ public static class HeldStackWorldDrop
 		var scale = 0.24f + Sandbox.Game.Random.Float( 0f, 0.1f );
 		instance.LocalScale = new Vector3( scale, scale, scale );
 
-		PrepareSpawnedDrop( instance, resourceId, count, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale );
+		PrepareSpawnedDrop( instance, resourceId, count, inventoryDrop ? ignoreHierarchy : null, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale );
 		instance.Enabled = true;
 		HostNetworkSpawn.TrySpawn( instance );
 		return instance;
@@ -181,6 +182,7 @@ public static class HeldStackWorldDrop
 		GameObject instance,
 		string resourceId,
 		int count,
+		GameObject dropperPawn,
 		bool inventoryDrop,
 		int wear = 0,
 		string crafterName = null,
@@ -194,7 +196,7 @@ public static class HeldStackWorldDrop
 		var drop = instance.Components.Get<WorldDroppedResource>() ?? instance.Components.Create<WorldDroppedResource>();
 		drop.Configure( resourceId, count, wear, crafterName, tier );
 		if ( inventoryDrop )
-			drop.MarkInventoryDrop();
+			drop.MarkInventoryDrop( dropperPawn );
 
 		var hasItemModel = ApplyResourceVisual( instance, resourceId, sourceModelPath, sourceScale );
 		EnsurePhysics( instance, hasItemModel );
@@ -230,6 +232,8 @@ public static class HeldStackWorldDrop
 			renderer.MaterialOverride = null;
 			renderer.Tint = Color.White;
 			instance.LocalScale = Vector3.One * Math.Clamp( ItemWorldModelCatalog.GetDropScale( resourceId ), 0.25f, 4f );
+			// What the player added to the item lies on the ground with it (a headdress keeps its feathers).
+			ItemAttachmentCatalog.SpawnAttachmentRenderers( instance, resourceId );
 			return true;
 		}
 

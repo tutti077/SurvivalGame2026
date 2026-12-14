@@ -89,6 +89,7 @@ public sealed class InventoryTest : Component
 
 				ClearPawn();
 				RunCases();
+				await RunWorldDropCases();
 			}
 		}
 		catch ( Exception e )
@@ -456,6 +457,53 @@ public sealed class InventoryTest : Component
 		Check( "a bank pickup and a locked socket never copy or lose the augment",
 			pickedUp && lockedRefused && _augments.GetBankSlot( 0 ).Count == 1 && cursor.IsEmpty,
 			$"picked {pickedUp}, locked refused {lockedRefused}, bank {Describe( _augments.GetBankSlot( 0 ) )}, cursor {Describe( cursor )}" );
+	}
+
+	/// <summary>
+	/// An inventory drop: its dropper's magnet waits the 5 s, anyone else's takes it once it lands, and a look + E pickup
+	/// takes it at any time - the dropper's own included, still in the air (Mark 2026-12-02).
+	/// </summary>
+	async System.Threading.Tasks.Task RunWorldDropCases()
+	{
+		var at = _pawnGo.WorldPosition + Vector3.Up * 40f + _pawnGo.WorldRotation.Forward * 40f;
+		var landedGo = HeldStackWorldDrop.TrySpawnWorldDrop( Scene, StackA, 1, at, _pawnGo, inventoryDrop: true );
+		var airGo = HeldStackWorldDrop.TrySpawnWorldDrop( Scene, StackA, 1, at, _pawnGo, inventoryDrop: true );
+		var landed = landedGo?.Components.Get<WorldDroppedResource>();
+		var air = airGo?.Components.Get<WorldDroppedResource>();
+		if ( landed is null || air is null )
+		{
+			Fail( "world drop", "could not spawn an inventory drop" );
+			landedGo?.Destroy();
+			airGo?.Destroy();
+			return;
+		}
+
+		// Nothing to land on up here: a still body is what the drop reads as lying on the ground.
+		if ( landedGo.Components.Get<Rigidbody>() is { } body )
+			body.MotionEnabled = false;
+
+		var handHarvest = _pawnGo.Components.Get<PlayerHandHarvest>();
+		var bagBefore = _bag.CountResource( StackA );
+		var tookInAir = handHarvest is not null && handHarvest.HostTryPickupDrop( airGo.Id );
+		Check( "a look pickup takes the dropper's own drop at once, even in the air",
+			tookInAir && _bag.CountResource( StackA ) == bagBefore + 1,
+			$"hand harvest {handHarvest is not null}, took {tookInAir}, {StackA} {bagBefore} -> {_bag.CountResource( StackA )}" );
+
+		for ( var i = 0; i < 10; i++ )
+			await Task.Frame();
+
+		var dropperWaits = !landed.PickupReady && !landed.CanPickupInto( _bag );
+		var otherTakes = landed.CanPickupInto( _otherBag );
+		var otherBefore = _otherBag.CountResource( StackA );
+		var otherTook = landed.TryPickup( _otherBag ) && _otherBag.CountResource( StackA ) == otherBefore + 1;
+		Check( "a landed inventory drop waits 5 s for its dropper only, anyone else's magnet takes it",
+			dropperWaits && otherTakes && otherTook,
+			$"dropper waits {dropperWaits} (ready {landed.PickupReady}), other can {otherTakes}, other took {otherTook}" );
+
+		if ( landedGo.IsValid() )
+			landedGo.Destroy();
+		if ( airGo.IsValid() )
+			airGo.Destroy();
 	}
 
 	// ── Helpers ─────────────────────────────────────────────────────────────────────────────────────────

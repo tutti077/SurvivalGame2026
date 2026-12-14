@@ -1,0 +1,9 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.800"
+	PixelSpecular "0.400"
+	PixelFlatShading "1.000"
+	TextureColor "models/hub/hub_portal_gate_v1/hub_portal_gate_v1.png"
+}

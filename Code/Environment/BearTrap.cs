@@ -5,24 +5,24 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Hammer-placed foot trap (<c>trap_small</c> / <c>trap_large</c> in <c>data/build_pieces.json</c>).
-/// Armed, it watches its trigger volume on the host at a low poll rate; the first creature whose
-/// <see cref="TrapSize"/> fits the [<see cref="MinCatchSize"/>, <see cref="MaxCatchSize"/>] band
-/// is held in place — players for <see cref="PlayerHoldSeconds"/>, animals and enemies for
-/// <see cref="EntityHoldSeconds"/>. A trap is built disarmed and left disarmed after every
-/// release; someone has to look at it and press E to arm it. Whoever arms it is ignored until they step off.
+/// Hammer-placed jaw trap: the foot trap (<c>trap_small</c>, small game - players, foxes) and the bear trap
+/// (<c>trap_large</c>, anything up to a bear) in <c>data/build_pieces.json</c>. It is placed shut; someone holds E
+/// while the prompt's bar fills (<see cref="SetHoldSeconds"/>) to pry the jaws open and set it. Set, it watches its
+/// trigger volume on the host at a low poll rate; the first creature whose <see cref="TrapSize"/> fits the
+/// [<see cref="MinCatchSize"/>, <see cref="MaxCatchSize"/>] band gets the <c>snared</c> status - players for
+/// <see cref="PlayerHoldSeconds"/>, animals and enemies for <see cref="EntityHoldSeconds"/> - and the jaws shut on it.
+/// A tap of E springs a set trap shut (disarm); someone other than the victim holds E to open it on a catch.
+/// Whoever sets it is ignored until they step off.
 /// <para>
-/// The hold itself lives on the victim's movement owner: <see cref="PlayerMovement.HostSetTrapped"/>
-/// for pawns, <see cref="EntityLocomotion.HostSetTrapped"/> for anything the brains drive.
+/// The hold itself is the status (<see cref="StatusEffectCatalog.SnaredId"/>): the trap only applies it, polls it, and
+/// removes it when opened. The snap is the status's start sound, shared with the bola.
 /// </para>
 /// </summary>
 [Title( "Bear Trap" )]
 public sealed class BearTrap : Component
 {
-	public const string TrappedStatusId = "trapped";
-
-	/// <summary>Polls of the trigger volume per second while armed — a trap is not a hot path.</summary>
-	const float ArmedPollHz = 10f;
+	/// <summary>Polls of the trigger volume (set) or the victim's snare (holding) per second — a trap is not a hot path.</summary>
+	const float PollHz = 10f;
 
 	/// <summary>A held victim this far (m) from the trap has been teleported / respawned — let go.</summary>
 	const float VictimLostDistanceMeters = 2.5f;
@@ -48,49 +48,53 @@ public sealed class BearTrap : Component
 	[Property, Group( "Trap" ), Title( "Use reach (m)" ), Range( 1f, 8f )]
 	public float UseReachMeters { get; set; } = 3f;
 
-	[Property, Group( "Trap" ), Title( "Armed color" )]
-	public Color ArmedColor { get; set; } = new( 0.35f, 0.36f, 0.4f );
-
-	[Property, Group( "Trap" ), Title( "Sprung (holding) color" )]
-	public Color HoldingColor { get; set; } = new( 0.75f, 0.2f, 0.16f );
-
-	[Property, Group( "Trap" ), Title( "Disarmed color" )]
-	public Color DisarmedColor { get; set; } = new( 0.55f, 0.5f, 0.42f );
+	/// <summary>How long E is held (the prompt's bar) to pry the jaws open: to set the trap, or to free someone caught in it.</summary>
+	[Property, Group( "Trap" ), Title( "Hold E to open (seconds)" ), Range( 0.2f, 10f )]
+	public float SetHoldSeconds { get; set; } = 1.5f;
 
 	[Property, Group( "Debug" ), Title( "Log trap" )]
 	public bool LogTrap { get; set; }
 
-	/// <summary>Host → everyone: waiting for a foot.</summary>
+	/// <summary>Host → everyone: set, waiting for a foot.</summary>
 	[Sync] public bool IsArmed { get; private set; }
 
 	/// <summary>Host → everyone: jaws closed on a victim.</summary>
 	[Sync] public bool IsHolding { get; private set; }
+
+	/// <summary>Host → everyone: the held victim's root (empty when none) — the victim cannot open the trap on themselves.</summary>
+	[Sync] public Guid VictimId { get; private set; }
 
 	public static IReadOnlyList<BearTrap> All => Active;
 
 	public bool HasHostAuthority =>
 		GameObject.Network is not { Active: true } || Networking.IsHost;
 
-	/// <summary>"Arm Trap" / "Disarm Trap" / "Open Trap" for the HUD prompt.</summary>
-	public string PromptText =>
-		IsHolding ? "Open Trap" : IsArmed ? "Disarm Trap" : "Arm Trap";
+	/// <summary>Whether <paramref name="user"/>'s E is a hold (the bar fills): setting a shut trap, opening one on someone else. Disarming is a tap.</summary>
+	public bool NeedsHold( GameObject user ) => IsHolding ? CanOpen( user ) : !IsArmed;
+
+	/// <summary>The victim cannot open the trap on themselves; that is what the hold is for.</summary>
+	public bool CanOpen( GameObject user ) => IsHolding && (user is null || !user.IsValid() || user.Id != VictimId);
+
+	/// <summary>HUD prompt for <paramref name="viewer"/>: "Hold to Set Trap" / "Disarm Trap" / "Hold to Open Trap", or the victim's own line.</summary>
+	public string PromptTextFor( GameObject viewer ) =>
+		IsHolding ? (CanOpen( viewer ) ? "Hold to Open Trap" : "Snared - someone else can open it") : IsArmed ? "Disarm Trap" : "Hold to Set Trap";
+
+	/// <summary>The jaw children (<c>JawA</c>, <c>JawB</c>: one mesh, the second yawed 180 deg) lie flat open while set
+	/// and swing up about their local X to meet while shut (disarmed or holding). Blender/scripts/create_build_props.py.</summary>
+	const float JawShutDegrees = 84f;
+	const float JawSnapDegreesPerSecond = 1400f;   // sprung: as good as instant
+	const float JawOpenDegreesPerSecond = 240f;    // opened by hand to set it or to free a victim
 
 	Collider _trigger;
-	ModelRenderer _renderer;
-	bool _visualArmed;
-	bool _visualHolding;
-	bool _visualApplied;
+	readonly List<(GameObject Jaw, Rotation Open)> _jaws = new();
+	float _jawDegrees = -1f;
 
 	// Host state
 	double _nextPollAt;
-	double _releaseAt;
 	GameObject _victimRoot;
-	PlayerMovement _victimPlayer;
-	PlayerVitals _victimVitals;
-	EntityLocomotion _victimEntity;
 	readonly HashSet<Guid> _ignoreWhileTouching = new();
 	readonly List<Guid> _scratchIds = new();
-	/// <summary>First poll after arming only records who is already on the plate — a fresh trigger's Touching list is empty on the arm frame.</summary>
+	/// <summary>First poll after setting only records who is already on the plate — a fresh trigger's Touching list is empty on the set frame.</summary>
 	bool _seedIgnoreOnNextPoll;
 
 	protected override void OnEnabled()
@@ -117,49 +121,42 @@ public sealed class BearTrap : Component
 	protected override void OnStart()
 	{
 		base.OnStart();
-		_renderer = Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants );
 		_trigger = FindTrigger();
+		FindJaws();
 
 		if ( Components.Get<BuildPiece>() is { IsPreviewGhost: true } )
 			return;
 
-		if ( HasHostAuthority )
-		{
-			if ( _trigger is null )
-				Log.Warning( $"[BearTrap] {GameObject.Name}: no trigger collider under this object — author a BoxCollider child with Is Trigger on the trap prefab." );
+		// A freshly built trap sits shut (disarmed): someone holds E to pry it open and set it.
+		if ( HasHostAuthority && _trigger is null )
+			Log.Warning( $"[BearTrap] {GameObject.Name}: no trigger collider under this object — author a BoxCollider child with Is Trigger on the trap prefab." );
 
-			// A freshly built trap sits open: the builder arms it with E once they have stepped off.
-		}
-
-		ApplyVisual( force: true );
+		TickJaws( snap: true );
 	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		ApplyVisual( force: false );
+		TickJaws( snap: false );
 
 		if ( !HasHostAuthority || Components.Get<BuildPiece>() is { IsPreviewGhost: true } )
 			return;
 
+		if ( (!IsArmed && !IsHolding) || Time.NowDouble < _nextPollAt )
+			return;
+
+		_nextPollAt = Time.NowDouble + 1.0 / PollHz;
 		if ( IsHolding )
-		{
-			TickHold();
-			return;
-		}
-
-		if ( !IsArmed || Time.NowDouble < _nextPollAt )
-			return;
-
-		_nextPollAt = Time.NowDouble + 1.0 / ArmedPollHz;
-		PollForVictim();
+			PollHold();
+		else
+			PollForVictim();
 	}
 
 	// ------------------------------------------------------------------
-	// Arm / disarm (host)
+	// Set / disarm / open (host)
 	// ------------------------------------------------------------------
 
-	/// <summary>Host: arm or disarm. Ignored while holding — use <see cref="HostOpen"/> for that.</summary>
+	/// <summary>Host: set (jaws pried open) or disarm (sprung shut, with the snap). Ignored while holding — use <see cref="HostOpen"/> for that.</summary>
 	public bool HostSetArmed( bool armed, GameObject by )
 	{
 		if ( !HasHostAuthority || IsHolding )
@@ -173,37 +170,40 @@ public sealed class BearTrap : Component
 
 		if ( armed )
 		{
-			// Whoever is standing on the plate right now (usually the one arming it) is not a catch
+			// Whoever is standing on the plate right now (usually the one setting it) is not a catch
 			// until they step off and back on. The plate is read on the first poll, not here — a
 			// just-placed trigger has nothing in Touching yet.
 			if ( by.IsValid() )
 				_ignoreWhileTouching.Add( by.Id );
 
 			_seedIgnoreOnNextPoll = true;
-			_nextPollAt = Time.NowDouble + 1.0 / ArmedPollHz;
+			_nextPollAt = Time.NowDouble + 1.0 / PollHz;
+		}
+		else
+		{
+			PlaySnap();
 		}
 
 		if ( LogTrap )
-			Log.Info( $"[BearTrap] {GameObject.Name}: {(armed ? "armed" : "disarmed")}{(by.IsValid() ? $" by {by.Name}" : string.Empty)}" );
+			Log.Info( $"[BearTrap] {GameObject.Name}: {(armed ? "set" : "disarmed")}{(by.IsValid() ? $" by {by.Name}" : string.Empty)}" );
 
 		return true;
 	}
 
-	/// <summary>Host: someone pried the jaws open — free the victim early, trap stays sprung.</summary>
+	/// <summary>Host: someone pried the jaws open — the victim's snare ends now, the trap stays shut.</summary>
 	public bool HostOpen( GameObject by )
 	{
-		if ( !HasHostAuthority || !IsHolding )
-			return false;
-
-		// The victim cannot free themselves; that is what the hold is for.
-		if ( by.IsValid() && _victimRoot.IsValid() && by == _victimRoot )
+		if ( !HasHostAuthority || !IsHolding || !CanOpen( by ) )
 			return false;
 
 		HostRelease( by.IsValid() ? $"opened by {by.Name}" : "opened" );
 		return true;
 	}
 
-	/// <summary>Host: E on the trap — arm when idle, disarm when armed, open when holding.</summary>
+	/// <summary>
+	/// Host: E on the trap — set it when shut, disarm it when set, open it when holding. Whether a hold action was
+	/// really held is checked once by the caller (<see cref="PlayerInventoryInteraction"/>'s host RPC).
+	/// </summary>
 	public void HostUse( GameObject user )
 	{
 		if ( !HasHostAuthority )
@@ -283,35 +283,21 @@ public sealed class BearTrap : Component
 
 	void HostCatch( GameObject root, bool isPlayer, TrapSize size )
 	{
-		var hold = isPlayer ? PlayerHoldSeconds : EntityHoldSeconds;
-		hold = Math.Max( 0.1f, hold );
+		var hold = Math.Max( 0.1f, isPlayer ? PlayerHoldSeconds : EntityHoldSeconds );
+		IsArmed = false;
+		_ignoreWhileTouching.Clear();
 
-		// Heat Breaker augment: red-hot calves halve the hold.
-		if ( isPlayer && root.Components.Get<PlayerAugments>() is { } augments && augments.IsAbilityOn( AugmentAbility.HeatBreaker ) )
-			hold *= 0.5f;
+		// The status is the hold (Heat Breaker halves it there) and its start sound is the snap. A body that cannot
+		// take statuses just springs the jaws.
+		if ( !StatusEffects.HostApply( root, StatusEffectCatalog.SnaredId, this, hold ) )
+		{
+			PlaySnap();
+			return;
+		}
 
 		_victimRoot = root;
-		_victimPlayer = null;
-		_victimVitals = null;
-		_victimEntity = null;
-
-		if ( isPlayer )
-		{
-			_victimPlayer = root.Components.Get<PlayerMovement>();
-			_victimVitals = root.Components.Get<PlayerVitals>();
-			_victimPlayer?.HostSetTrapped( true, GameObject.WorldPosition );
-			_victimVitals?.HostSetStatusEffectExpiry( TrappedStatusId, Time.NowDouble + hold, extendOnly: false );
-		}
-		else
-		{
-			_victimEntity = root.Components.Get<EntityLocomotion>();
-			_victimEntity?.HostSetTrapped( true, GameObject.WorldPosition );
-		}
-
+		VictimId = root.Id;
 		IsHolding = true;
-		IsArmed = false;
-		_releaseAt = Time.NowDouble + hold;
-		_ignoreWhileTouching.Clear();
 
 		if ( LogTrap )
 			Log.Info( $"[BearTrap] {GameObject.Name}: caught {root.Name} ({size}) for {hold:0.#}s" );
@@ -320,7 +306,8 @@ public sealed class BearTrap : Component
 			ApplyCatchDamage( root, isPlayer );
 	}
 
-	void TickHold()
+	/// <summary>Host, at the poll rate: the jaws stay shut on the victim while the snare runs and let go when it ends.</summary>
+	void PollHold()
 	{
 		if ( !_victimRoot.IsValid() )
 		{
@@ -328,26 +315,10 @@ public sealed class BearTrap : Component
 			return;
 		}
 
-		if ( Time.NowDouble >= _releaseAt )
+		if ( !StatusEffects.Has( _victimRoot, StatusEffectCatalog.SnaredId ) )
 		{
-			HostRelease( "hold elapsed" );
+			HostRelease( "snare ended" );
 			return;
-		}
-
-		if ( _victimVitals is not null && _victimVitals.CurrentHealth <= 0.001f )
-		{
-			HostRelease( "victim died" );
-			return;
-		}
-
-		if ( _victimEntity is not null )
-		{
-			var entityVitals = _victimRoot.Components.Get<EntityVitals>();
-			if ( entityVitals is not null && entityVitals.IsDead )
-			{
-				HostRelease( "victim died" );
-				return;
-			}
 		}
 
 		var lost = TerrainWorldUnits.MetersToEngine( VictimLostDistanceMeters );
@@ -355,24 +326,42 @@ public sealed class BearTrap : Component
 			HostRelease( "victim left" );
 	}
 
+	/// <summary>Host: let go of the victim — its snare ends here if it has not already. The jaws stay shut (disarmed).</summary>
 	void HostRelease( string reason )
 	{
-		if ( _victimPlayer is not null && _victimPlayer.IsValid() )
-			_victimPlayer.HostSetTrapped( false );
-		if ( _victimVitals is not null && _victimVitals.IsValid() )
-			_victimVitals.HostRemoveStatusEffect( TrappedStatusId );
-		if ( _victimEntity is not null && _victimEntity.IsValid() )
-			_victimEntity.HostSetTrapped( false );
-
-		if ( LogTrap && _victimRoot.IsValid() )
-			Log.Info( $"[BearTrap] {GameObject.Name}: released {_victimRoot.Name} ({reason})" );
+		if ( _victimRoot.IsValid() )
+		{
+			StatusEffects.HostRemove( _victimRoot, StatusEffectCatalog.SnaredId );
+			if ( LogTrap )
+				Log.Info( $"[BearTrap] {GameObject.Name}: released {_victimRoot.Name} ({reason})" );
+		}
 
 		_victimRoot = null;
-		_victimPlayer = null;
-		_victimVitals = null;
-		_victimEntity = null;
+		VictimId = Guid.Empty;
 		IsHolding = false;
 		IsArmed = false;
+	}
+
+	/// <summary>The jaws springing shut with nobody in them (disarmed, or a body the snare refused): the snare's own snap.</summary>
+	void PlaySnap()
+	{
+		if ( GameObject.Network is { Active: true } )
+			RpcPlaySnap();
+		else
+			PlaySnapLocal();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void RpcPlaySnap() => PlaySnapLocal();
+
+	void PlaySnapLocal()
+	{
+		if ( !StatusEffectCatalog.TryGet( StatusEffectCatalog.SnaredId, out var snare ) || string.IsNullOrWhiteSpace( snare.ApplySound ) )
+			return;
+
+		var evt = ResourceLibrary.Get<SoundEvent>( snare.ApplySound );
+		if ( evt is not null )
+			Sound.Play( evt, GameObject.WorldPosition + Vector3.Up * 4f );
 	}
 
 	void ApplyCatchDamage( GameObject root, bool isPlayer )
@@ -399,7 +388,6 @@ public sealed class BearTrap : Component
 	// Victim resolution
 	// ------------------------------------------------------------------
 
-	/// <summary>Walk up from a touching collider to the pawn / entity root and read its trap size.</summary>
 	/// <summary>Walks up from a hit object to the creature root: entities by <see cref="EntityLocomotion"/>, players by <see cref="PlayerMovement"/>; the bola shares it.</summary>
 	internal static bool TryResolveVictimRoot( GameObject start, out GameObject root, out bool isPlayer, out TrapSize size )
 	{
@@ -456,23 +444,35 @@ public sealed class BearTrap : Component
 	// Visual (every machine)
 	// ------------------------------------------------------------------
 
-	void ApplyVisual( bool force )
+	void FindJaws()
 	{
-		if ( !force && _visualApplied && _visualArmed == IsArmed && _visualHolding == IsHolding )
+		_jaws.Clear();
+		foreach ( var child in GameObject.Children )
+		{
+			if ( child.IsValid() && child.Name.StartsWith( "Jaw", StringComparison.Ordinal ) )
+				_jaws.Add( (child, child.LocalRotation) );
+		}
+	}
+
+	/// <summary>Open while set (and on the placement ghost), shut otherwise; springs shut fast, opens slowly.</summary>
+	void TickJaws( bool snap )
+	{
+		if ( _jaws.Count == 0 )
 			return;
 
-		_visualApplied = true;
-		_visualArmed = IsArmed;
-		_visualHolding = IsHolding;
-
-		_renderer ??= Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants );
-		if ( _renderer is null || !_renderer.IsValid() )
+		var ghost = Components.Get<BuildPiece>() is { IsPreviewGhost: true };
+		var target = ghost || ( IsArmed && !IsHolding ) ? 0f : JawShutDegrees;
+		if ( !snap && _jawDegrees == target )
 			return;
 
-		if ( Components.Get<BuildPiece>() is { IsPreviewGhost: true } )
-			return;
-
-		_renderer.Tint = IsHolding ? HoldingColor : IsArmed ? ArmedColor : DisarmedColor;
+		var rate = target > _jawDegrees ? JawSnapDegreesPerSecond : JawOpenDegreesPerSecond;
+		_jawDegrees = snap || _jawDegrees < 0f ? target : _jawDegrees.Approach( target, rate * Time.Delta );
+		var swing = Rotation.FromAxis( Vector3.Forward, _jawDegrees );
+		foreach ( var (jaw, open) in _jaws )
+		{
+			if ( jaw.IsValid() )
+				jaw.LocalRotation = open * swing;
+		}
 	}
 
 	// ------------------------------------------------------------------

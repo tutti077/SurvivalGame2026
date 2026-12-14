@@ -61,9 +61,6 @@ public sealed class ToolPickaxe : Component
 		if ( _menu is not null && _menu.IsMenuOpen )
 			return;
 
-		// Dev: console `swing` holds the attack action for a few frames (GameHacks) - the tool may update before PlayerCombat does
-		GameHacks.ApplySimulatedInput( SwingAction );
-
 		_terraform ??= Pawn.Components.Get<PlayerTerraform>();
 		if ( !BuildViewCamera.TryGetViewRay( Pawn, out var origin, out var direction ) )
 			return;
@@ -85,9 +82,9 @@ public sealed class ToolPickaxe : Component
 		}
 
 		var aim = DrawAimRing( scene, origin, direction );
-		var pressed = Input.Pressed( SwingAction );
-		var held = Input.Down( SwingAction ) && Time.NowDouble >= _nextSwingAt;
-		if ( LogChips && Input.Down( SwingAction ) )
+		var pressed = GameInput.Pressed( SwingAction );
+		var held = GameInput.Down( SwingAction ) && Time.NowDouble >= _nextSwingAt;
+		if ( LogChips && GameInput.Down( SwingAction ) )
 			Log.Info( $"[ToolPickaxe] down (pressed {pressed}) aim {aim}" );
 		if ( (!pressed && !held) || Time.NowDouble < _nextSwingAt || aim == AimKind.None )
 			return;

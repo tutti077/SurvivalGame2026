@@ -77,6 +77,25 @@ public sealed class EquipmentProfileData
 	[JsonPropertyName( "weaponClass" )]
 	public string WeaponClass { get; set; } = string.Empty;
 
+	/// <summary>
+	/// What the cursor's up side swings with this weapon: empty = the overhead, <c>stab</c> = a straight thrust
+	/// (<see cref="MeleeAttackTypes.Stab"/>) - spears, daggers and fist weapons (Mark 2026-12-02: weapon types "with
+	/// special attack patterns"). Left and right stay side cuts.
+	/// </summary>
+	[JsonPropertyName( "upAttack" )]
+	public string UpAttack { get; set; } = string.Empty;
+
+	/// <summary>
+	/// Where the left hand holds this weapon, in metres up the handle from the butt (PlayerAnimation.TwoHandGrip.cs).
+	/// 0 = not set: a <c>twoHanded</c> weapon is held right under the right fist, any other weapon in one hand.
+	/// </summary>
+	/// <summary>A weapon worn on both hands (Hand Wraps): the model shown on the left fist. Such a weapon is not a two-hand grip on one handle.</summary>
+	[JsonPropertyName( "offHandHeldModel" )]
+	public string OffHandHeldModel { get; set; }
+
+	[JsonPropertyName( "leftGripMeters" )]
+	public float LeftGripMeters { get; set; }
+
 	/// <summary>Optional per-weapon melee timing overrides — only fields present in JSON replace the class value.</summary>
 	[JsonPropertyName( "meleeOverrides" )]
 	public MeleeTimingOverridesData MeleeOverrides { get; set; }
@@ -102,6 +121,27 @@ public sealed class EquipmentProfileData
 	[JsonPropertyName( "clothing" )]
 	public string Clothing { get; set; } = string.Empty;
 
+	/// <summary>The same piece on the player model (the project's own body): a skinned model on that body's
+	/// skeleton, bone-merged onto it while the piece is worn (models/player/leather_armor/). Empty = nothing drawn there.</summary>
+	[JsonPropertyName( "ownBodyModel" )]
+	public string OwnBodyModel { get; set; } = string.Empty;
+
+	/// <summary>
+	/// A worn piece that is a plain model on the head instead of citizen clothing (the headdress): the model path.
+	/// Its attachments (<see cref="ItemAttachmentCatalog"/>) are drawn on it. Empty = no head model.
+	/// Placed by <c>PlayerAnimation.WornModels.cs</c>.
+	/// </summary>
+	[JsonPropertyName( "wornModel" )]
+	public string WornModel { get; set; } = string.Empty;
+
+	/// <summary>Where the <see cref="WornModel"/>'s origin sits above (+) or below (-) the head bone, meters.</summary>
+	[JsonPropertyName( "wornHeightMeters" )]
+	public float WornHeightMeters { get; set; }
+
+	/// <summary>Yaw of the <see cref="WornModel"/> against the body's facing, degrees (turns its front to the pawn's front).</summary>
+	[JsonPropertyName( "wornYawDegrees" )]
+	public float WornYawDegrees { get; set; }
+
 	/// <summary>
 	/// Ammo family this weapon accepts (e.g. <c>bow</c>). Empty = not a ranged ammo weapon.
 	/// Must match ammo item <c>ammoType</c> from crafting recipes.
@@ -123,6 +163,30 @@ public sealed class EquipmentProfileData
 	/// </summary>
 	[JsonPropertyName( "heldModel" )]
 	public string HeldModel { get; set; } = string.Empty;
+
+	/// <summary>
+	/// True when the held model's cutting edge is on the side <see cref="HeldModelFit"/> would not pick from the mesh: it takes
+	/// the side of the head that reaches furthest from the handle, which on a blade that sweeps back (the bone sword) is the
+	/// back of the blade. Read once per model through <c>EquipmentCatalog.HeldEdgeFlipped</c>.
+	/// </summary>
+	[JsonPropertyName( "heldEdgeFlip" )]
+	public bool HeldEdgeFlip { get; set; }
+
+	/// <summary>
+	/// Length of the part that deals damage, measured back from the tip, meters (0 = the class default: the blade from
+	/// <c>PlayerCombat.MeleeBladeHeelFraction</c> up). A spear hits with its head only, never the shaft (Mark 2026-12-03:
+	/// "should only be the metal part of the spear"). Read by <c>MeleeAttackPath.BladeFromFist</c>.
+	/// </summary>
+	[JsonPropertyName( "strikeHeadMeters" )]
+	public float StrikeHeadMeters { get; set; }
+
+	/// <summary>Cultivator (<c>Sow</c> action): seeds one click plants, in a line centred on the aim point (Mark 2026-11-30: scrap 1, iron 3).</summary>
+	[JsonPropertyName( "sowCount" )]
+	public int SowCount { get; set; } = 1;
+
+	/// <summary>Cultivator: gap between neighbouring seeds of one click, designer meters (converted once in <c>FarmingRules.SowPattern</c>).</summary>
+	[JsonPropertyName( "sowSpacingMeters" )]
+	public float SowSpacingMeters { get; set; } = 0.5f;
 
 	/// <summary>Harvest tool category for world nodes (e.g. <c>Axe</c>). Empty = not a harvest tool.</summary>
 	[JsonPropertyName( "harvestToolType" )]

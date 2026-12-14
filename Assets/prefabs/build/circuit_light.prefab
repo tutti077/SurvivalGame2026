@@ -82,19 +82,18 @@
         "OnComponentEnabled": null,
         "OnComponentFixedUpdate": null,
         "OnComponentStart": null,
-        "OnComponentUpdate": null,
-        "UnlitColor": "0.5,0.5,0.52,1"
+        "OnComponentUpdate": null
       }
     ],
     "Children": [
       {
-        "__guid": "1cbb74af-437f-44ad-b33d-68b8d18c8ba4",
+        "__guid": "29a20e09-5dda-5f39-a34b-25d23644ba26",
         "__version": 2,
         "Flags": 0,
         "Name": "Visual",
         "Position": "0,0,0",
         "Rotation": "0,0,0,1",
-        "Scale": "0.3,0.3,0.3",
+        "Scale": "1,1,1",
         "Tags": "",
         "Enabled": true,
         "NetworkMode": 1,
@@ -105,7 +104,7 @@
         "Components": [
           {
             "__type": "Sandbox.ModelRenderer",
-            "__guid": "14cc7aea-3c9a-40ce-8fe1-2648d9228ecc",
+            "__guid": "9c5874a9-1f42-5162-bf58-ce8ac21be478",
             "__enabled": true,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
@@ -114,13 +113,7 @@
             "MaterialGroup": null,
             "MaterialOverride": null,
             "Materials": null,
-            "Model": "models/dev/box.vmdl",
-            "OnComponentDestroy": null,
-            "OnComponentDisabled": null,
-            "OnComponentEnabled": null,
-            "OnComponentFixedUpdate": null,
-            "OnComponentStart": null,
-            "OnComponentUpdate": null,
+            "Model": "models/building/circuit_light/circuit_light_base.vmdl",
             "RenderOptions": {
               "GameLayer": true,
               "OverlayLayer": false,
@@ -128,10 +121,91 @@
               "AfterUILayer": false
             },
             "RenderType": "On",
-            "Tint": "0.5,0.5,0.52,1"
+            "Tint": "1,1,1,1"
           }
         ],
         "Children": []
+      },
+      {
+        "__guid": "bd48053b-59bc-5487-bb19-f3b56b48ab2a",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Bulb",
+        "Position": "0,0,1.8",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 1,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "34ec7fca-7a4e-5336-88c8-f51453f7b537",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/building/circuit_light/circuit_light_bulb.vmdl",
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "Off",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "1cefcb6f-edb9-596d-9036-2c4e55fdd2ba",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "Glow",
+            "Position": "0,0,0",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "ce6e7c56-8b3f-5321-b503-b535f93a202f",
+                "__enabled": false,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/building/circuit_light/circuit_light_glow.vmdl",
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "Off",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          }
+        ]
       }
     ],
     "__properties": {

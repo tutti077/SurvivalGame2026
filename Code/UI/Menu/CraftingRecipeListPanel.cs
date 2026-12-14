@@ -200,9 +200,6 @@ public sealed class CraftingRecipeListPanel : Panel
 	public static float GetRowStride() =>
 		CraftingMenuSection.RecipeRowHeight + CraftingMenuSection.RecipeRowGap;
 
-	public static float GetNotchStep() =>
-		CraftingMenuSection.WheelItemsPerNotch * GetRowStride();
-
 	public override bool WantsMouseInput() => false;
 
 	public override void OnMouseWheel( Vector2 value ) => ApplyWheel( value );

@@ -1,5 +1,5 @@
 {
-  "_comment": "Overhead nameplates (OverheadNameplateHud): sizes are UI pixels at 1080p (the HUD scales them with resolution and UI scale), distances are camera-to-entity meters, times are seconds. scaleCurve: [meters, scale] points, linear between them.",
+  "_comment": "Overhead nameplates (OverheadNameplateHud): sizes are UI pixels at 1080p (the HUD scales them with resolution and UI scale), distances are camera-to-entity meters, times are seconds. scaleCurve: [meters, scale] points, linear between them. Other players: name only (no health), within playerNameMeters while the view points within playerNameConeDegrees of their head.",
   "plateWidthPixels": 160,
   "fontSizePixels": 15,
   "barWidthPixels": 84,
@@ -13,7 +13,8 @@
   "combatVisibleSeconds": 1.5,
   "targetHoldSeconds": 0.3,
   "targetingMeters": 30,
-  "playerNameMeters": 20,
+  "playerNameMeters": 30,
+  "playerNameConeDegrees": 20,
   "hostileColor": "#d8261e",
   "neutralColor": "#e0b21d",
   "friendlyColor": "#46c246"

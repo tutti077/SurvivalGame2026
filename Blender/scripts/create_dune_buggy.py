@@ -13,6 +13,9 @@ model: wheel mounts at x ±1.68 m, y ±1.19 m, seat anchors (11, ±22, -2) u, th
 the rear plate at x -2.25 m.
 """
 import bpy, bmesh, math, os, struct, zlib
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -454,7 +457,7 @@ def export(obj, name):
 		o.select_set(False)
 	obj.select_set(True)
 	bpy.context.view_layer.objects.active = obj
-	bpy.ops.export_scene.fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True,
+	blend_beside.export_fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True,
 							 global_scale=1.0, apply_unit_scale=True, object_types={'MESH'},
 							 mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 	with open(os.path.join(OUT_DIR, name + ".vmdl"), "w", newline="\n") as f:

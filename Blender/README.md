@@ -18,10 +18,48 @@ blender --background --python "Blender/scripts/create_low_poly_rock.py"
 
 Exported meshes can be saved as `.fbx` / `.gltf` from Blender and imported into your s&box asset pipeline.
 
+## Every model has its .blend beside it
+
+Since 2026-11-27 every model file the pipeline writes gets an editable Blender project of the same name in the
+same folder, so Rumple (or anyone) can open it, edit it and export it back:
+
+```
+Assets/models/<...>/<name>.fbx     what the .vmdl reads
+Assets/models/<...>/<name>.blend   the same objects, plus a one-click exporter back to <name>.fbx
+```
+
+- **Generators** call `blend_beside.export_fbx(...)` instead of `bpy.ops.export_scene.fbx(...)` - same arguments.
+  It exports, then saves a snapshot of exactly the exported objects (as exported: pre-rotated data stays
+  pre-rotated) with their armature / parents, the scene's unit scale and frame range, and a `README` text block.
+  A new generator does the same; `import blend_beside` after putting the script folder on `sys.path`.
+- **Re-exporting by hand**: open the `.blend`, Properties > Collection > Exporters > Export (or File > Export All
+  Collections). The collection exporter carries the generator's FBX settings (axes, scale, smoothing, leaf bones,
+  clip baking). Its path field is empty on purpose: a partial `.blend` write drops it, and an empty path writes
+  `//<collection name>.fbx`, which is the file beside it - so keep the collection's name.
+- **Plain-Python generators** (`Tools/item_models`, `Tools/hub`) write OBJ without Blender; they finish by calling
+  `Tools/write_blends.py`, which runs Blender headless once on `backfill_blend_beside.py` for the files they wrote
+  (`--no-blend` skips it for the item models). OBJ exporters use Blender's defaults (forward -Z, up Y) and the
+  `.blend` opens with the item's `<name>.png` on its material.
+- **Models that already existed** got theirs from `backfill_blend_beside.py -- <manifest.json>` (the shipped FBX /
+  OBJ imported back with the generator's own axis settings, read from its `export_fbx(...)` call). Every one of
+  them round-trips: re-exported through its stored exporter, it matches the shipped file's vertex / face / bone
+  counts, bounds and clip length. Rumple's own models (his packs in `blenderFiles/`, the clover tree, the reforged
+  weapons, the chest) already have his source and were left alone.
+- **Re-running a generator overwrites both files.** Commit hand edits in the `.blend` first, or describe them so
+  the generator can learn them.
+- The whole-scene saves some generators also make in `blenderprojects/` (every variant side by side, and the
+  animal source scenes the fox scripts read back) are unchanged.
+
 ## Scripts
 
 | Script | Description |
 |--------|-------------|
+| `scripts/blend_beside.py` | `export_fbx(...)` - every generator's FBX export: writes the FBX, then `<name>.blend` beside it with the exported objects and a collection exporter back to it (see *Every model has its .blend beside it*) |
+| `scripts/backfill_blend_beside.py` | `-- <manifest.json>` of `{ model, source }`: imports existing FBX / OBJ models and saves their `.blend` beside them through `blend_beside.save_beside`; also run by `Tools/write_blends.py` for the plain-Python generators |
+| `scripts/create_player_model.py` | The project's own player body `player_body_v3` (Assets/models/player/body/): our skeleton (real joints, fingers, a `grip` bone in each palm for weapons), Rumple's human (`blenderprojects/Human/human.blend`, skinned to a Mixamo rig) moved onto it joint by joint with his own weights renamed to our bones, his colour map at 2048 px, LOD0-3, vmdl, and `player_rig_v1.blend` - the animation file with IK controls; a rebuild keeps the actions already in it. `-- render <dir>` writes previews |
+| `scripts/create_player_anims.py` | Clips for that body, read from and written to `player_rig_v1.blend` (one action per clip, keyed on the controls): `-- blockout [clip] [--force]` first pass from key tables (the weapon hand is solved from grip position + blade direction with a straight wrist), `-- export` bakes every action to `animations/player@<clip>.fbx` and rewrites the clip list, the vmdl and `player.vanmgrph`, `-- check`, `-- render <clip> <dir> [n]` |
+| `scripts/player_clip_tables.py` | Key tables of the player's hand-keyed clips, read by `create_player_anims.py`: whole-body moves (jump, fall, land, kick, stagger, grapple, wingsuit), the weapon sets (idle / on guard / stunned / wind / light / heavy / block for onehand, dagger, spear, twohand, fist) cut from one-handed master tables with phase lengths from `combat_timings.csv`, and the bow. |
+| `scripts/create_player_mocap.py` | Movement cycles for the player from motion capture: reads CMU BVH files (`Blender/mocap/cmu/`), finds the cleanest stride, plays it in place, bakes it onto the rig's controls at the speed the clip stands for in the game (`SOURCES`). `[-- clip ...] [--force]`. |
 | `scripts/create_low_poly_rock.py` | Procedural low-poly rock mesh (~80 triangles, flat shaded) |
 | `scripts/create_build_kit.py` | Every wood build piece in `Assets/data/build_pieces.json` — floors, walls, door, gables, roof panel + corners, straight and quarter-turn stairs, beams — each at true size around its own origin |
 | `scripts/split_build_kit.py` | Writes one single-object `.blend` and one `.fbx` per piece, each sitting on the world origin |

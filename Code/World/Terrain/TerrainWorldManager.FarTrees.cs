@@ -481,12 +481,8 @@ public sealed partial class TerrainWorldManager
 		if ( string.IsNullOrEmpty( modelPath ) || !modelPath.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) )
 			return null;
 
-		// a sectioned rock's first renderer is section 0 ("rock_spire1_v3_s0.vmdl"): its far model is the whole rock's
-		var stem = modelPath[..^5];
-		var cut = stem.LastIndexOf( "_s", StringComparison.Ordinal );
-		if ( cut > 0 && cut + 2 < stem.Length && stem[(cut + 2)..].All( char.IsDigit ) )
-			stem = stem[..cut];
-		var farPath = stem + "_far.vmdl";
+		// a sectioned rock's first renderer is its whole skin on the root ("rock_spire1_v3.vmdl"), so the same rule finds its far model
+		var farPath = modelPath[..^5] + "_far.vmdl";
 		return FileSystem.Mounted.FileExists( farPath ) || FileSystem.Mounted.FileExists( farPath + "_c" ) ? farPath : null;
 	}
 

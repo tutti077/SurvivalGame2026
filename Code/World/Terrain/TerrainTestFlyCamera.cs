@@ -201,7 +201,7 @@ public sealed partial class TerrainTestFlyCamera : Component
 		}
 
 		// Tab: the speed menu (TerrainTestFlyCamera.SpeedMenu.cs). Open, the mouse moves its cursor instead of the view.
-		if ( Input.Pressed( "InventoryMenu" ) )
+		if ( GameInput.Pressed( "InventoryMenu" ) )
 			ToggleSpeedMenu();
 
 		if ( _speedMenuOpen )
@@ -214,19 +214,19 @@ public sealed partial class TerrainTestFlyCamera : Component
 			WorldRotation = _viewAngles.ToRotation();
 		}
 
-		var speed = MoveSpeed * (Input.Down( "Run" ) ? FastMoveMultiplier : 1f);
-		var verticalInput = (Input.Down( "Jump" ) ? 1f : 0f) - (Input.Down( "Duck" ) ? 1f : 0f);
+		var speed = MoveSpeed * (GameInput.Down( "Run" ) ? FastMoveMultiplier : 1f);
+		var verticalInput = (GameInput.Down( "Jump" ) ? 1f : 0f) - (GameInput.Down( "Duck" ) ? 1f : 0f);
 
 		if ( FollowTerrainHeight )
 		{
 			var move = Vector3.Zero;
-			if ( Input.Down( "Forward" ) )
+			if ( GameInput.Down( "Forward" ) )
 				move += WorldRotation.Forward;
-			if ( Input.Down( "Backward" ) )
+			if ( GameInput.Down( "Backward" ) )
 				move -= WorldRotation.Forward;
-			if ( Input.Down( "Left" ) )
+			if ( GameInput.Down( "Left" ) )
 				move -= WorldRotation.Right;
-			if ( Input.Down( "Right" ) )
+			if ( GameInput.Down( "Right" ) )
 				move += WorldRotation.Right;
 
 			move.z = 0f;
@@ -245,13 +245,13 @@ public sealed partial class TerrainTestFlyCamera : Component
 
 		_altitudeBoostMeters = 0f;
 		var freeMove = Vector3.Zero;
-		if ( Input.Down( "Forward" ) )
+		if ( GameInput.Down( "Forward" ) )
 			freeMove += WorldRotation.Forward;
-		if ( Input.Down( "Backward" ) )
+		if ( GameInput.Down( "Backward" ) )
 			freeMove -= WorldRotation.Forward;
-		if ( Input.Down( "Left" ) )
+		if ( GameInput.Down( "Left" ) )
 			freeMove -= WorldRotation.Right;
-		if ( Input.Down( "Right" ) )
+		if ( GameInput.Down( "Right" ) )
 			freeMove += WorldRotation.Right;
 		if ( verticalInput > 0f )
 			freeMove += Vector3.Up;

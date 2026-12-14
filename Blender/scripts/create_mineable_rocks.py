@@ -13,7 +13,8 @@ materials/environment/cloverHills/rocks/rock_gunmetal.vmat, the 256 px gunmetal 
 |---------------|-------------------------------------------------------------|---------------|---------------------------------------------|
 | stone_drop    | resources/stone/stone_drop{1-4}_v2                          | 0.36-0.50 m   | (a) the resource_stone pickup and world drop: a plain grey oval, ~3x life size |
 | rock_break    | environment/cloverHills/rocks/rock_break{1-4}_v1 (+ _p0..)  | 0.9-1.5 m     | (c) bursts into raw stone; 7 Voronoi pieces |
-| rock_spire    | environment/cloverHills/rocks/rock_spire{1-3}_v3_s0..s9     | ~33 m tall    | (d) ~10 triangular wedge chunks (Voronoi)   |
+| rock_spire    | environment/cloverHills/rocks/rock_spire{1-7}_v3_s0..s9     | 26-41 m tall  | (d) ~10 triangular wedge chunks (Voronoi); 1-3 the first needles, 4 thin needle, 5 stout tower, 6 flat fin, 7 hooked |
+| rock_spirelet | environment/cloverHills/rocks/rock_spirelet{1-4}_v1_s0..s4  | 8-15 m tall   | the small spires that stand round a big one, 5 wedge chunks |
 | rock_boulder  | environment/cloverHills/rocks/rock_boulder{1-3}_v1_s0..     | ~3 m across   | (e) 4-6 interlocking Voronoi sections       |
 | rock_bit      | environment/cloverHills/rocks/rock_bit{1-5}_v1              | 0.3-0.7 m     | the stone bits a section bursts into        |
 
@@ -30,6 +31,14 @@ uuid5 of the path, so a re-run rewrites the same prefab instead of breaking scen
 LODs: whole rocks and sections get lod0-3 switching at 100 / 200 / 300 m (switch_threshold 400 / 800 / 1200). Debris
 (break pieces, bits) and the drop stones are single-mesh: they live a few seconds or are a small pickup.
 
+A sectioned rock (spire, spirelet, boulder) also gets its WHOLE skin as one model, <name>.vmdl (Mark 2026-12-01: "add LOD
+to the rock spires ... same color and shape from a distance but cost way less to render"): the uncut mesh the sections
+were cut from, so its surface, UVs and facets are the sections' outer faces exactly, with its own lod0-3 (skin_lods: lod2 /
+lod3 collapse-decimated to 55 % / 28 % of the triangles, which keeps the outline). The prefab root
+draws it and the section renderers are authored switched off: an untouched rock is one draw instead of ten, MineableRock
+swaps to the sections the moment the first one breaks. <name>_far.vmdl is that skin's lod3 alone (the terrain's far ring
+draws it instanced), without the cut faces inside the rock that the old far model (every section's lod3) carried.
+
 The drop stones (v2, Mark 2026-11-24: "rocks are microscopic ... make it so rocks are just like grey oval things") are the
 one stone model of the game: the hand-harvest stones in the world (environment_cloverhills_pebble1-3 / environment_rockpickup1
 prefabs) draw them, and so does a resource_stone lying on the ground, so what is picked up is what drops.
@@ -37,6 +46,9 @@ prefabs) draw them, and so does a resource_stone lying on the ground, so what is
 Renders of every variant go to RENDER_DIR.
 """
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import bmesh
 import json
 import math
@@ -109,6 +121,15 @@ def facet(obj, angle_deg=5.0):
 	bm.free()
 
 
+def pretriangulate(obj):
+	"""Triangulate a whole rock before it is cut: the sections inherit these very triangles, so the whole-skin model and the
+	sections' outer faces are one surface (a bent quad split the other way would show as a facet flipping at the swap)."""
+	bm = obj_to_bm(obj)
+	bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
+	bm.to_mesh(obj.data)
+	bm.free()
+
+
 def blob(name, seed, size, subdiv=3, warp=0.9, rough=0.22, taper=0.15, shear=0.12, bottom=None, faces=80, cleave=2, dissolve=5.0):
 	"""Displaced, domain-warped sphere scaled to `size` (full extents, m). bottom = (flatten_z, sink) for ground rocks."""
 	rnd = random.Random(seed)
@@ -176,26 +197,30 @@ def hull(name, seed, size, points=12, faces=40):
 	return obj
 
 
-def spire(name, seed, height=33.0):
-	"""A leaning, tapering stone needle lofted from irregular rings, sunk 2.5 m below its origin."""
+def spire(name, seed, height=33.0, rings=22, base=1.0, top=1.0, squash=None, lean=1.0, wander=0.9, sink=2.5, size=1.0):
+	"""A leaning, tapering stone needle lofted from irregular rings, sunk `sink` m below its origin. The shape knobs
+	multiply what the seed rolls (so the defaults are the first three needles unchanged): base / top radius, lean (how far
+	the tip drifts off the foot), wander (how much the axis snakes), squash (absolute: 1 round .. 0.5 a flat fin), size
+	(every radius and the peak: the small spires)."""
 	rnd = random.Random(seed)
 	off = Vector((rnd.uniform(-50, 50), rnd.uniform(-50, 50), rnd.uniform(-50, 50)))
-	rings = 22
 	sides = 9
-	base = rnd.uniform(3.9, 4.6)
-	top = rnd.uniform(1.4, 2.0)
-	squash = rnd.uniform(0.7, 0.85)
-	lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0.0)).normalized() * rnd.uniform(2.5, 4.5)
-	z0 = -2.5
+	base = rnd.uniform(3.9, 4.6) * base * size
+	top = rnd.uniform(1.4, 2.0) * top * size
+	rolled_squash = rnd.uniform(0.7, 0.85)
+	squash = rolled_squash if squash is None else squash
+	lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0.0)).normalized() * rnd.uniform(2.5, 4.5) * lean * size
+	z0 = -sink
+	zjit = min(0.35, 0.2 * (height - z0) / (rings - 1))
 	bm = bmesh.new()
 	ring_verts = []
 	for i in range(rings):
 		t = i / (rings - 1)
-		z = z0 + (height - z0) * t + (rnd.uniform(-0.35, 0.35) if 0 < i < rings - 1 else 0.0)
+		z = z0 + (height - z0) * t + (rnd.uniform(-zjit, zjit) if 0 < i < rings - 1 else 0.0)
 		taper = base + (top - base) * (t ** 0.85)
 		flare = 1.0 + 0.32 * max(0.0, 1.0 - t * 6.0) ** 2
 		bulge = 1.0 + 0.3 * noise.noise(Vector((0.0, 0.0, t * 2.4)) + off) + 0.14 * noise.noise(Vector((0.0, t * 6.5, 0.0)) + off)
-		centre = lean * (t ** 1.6) + Vector((noise.noise(Vector((t * 2.0, 0.0, 0.0)) + off), noise.noise(Vector((0.0, t * 2.0, 0.0)) + off), 0.0)) * 0.9
+		centre = lean * (t ** 1.6) + Vector((noise.noise(Vector((t * 2.0, 0.0, 0.0)) + off), noise.noise(Vector((0.0, t * 2.0, 0.0)) + off), 0.0)) * wander * size
 		twist = t * 0.9 + rnd.uniform(-0.06, 0.06)
 		ring = []
 		for k in range(sides):
@@ -215,7 +240,7 @@ def spire(name, seed, height=33.0):
 	# a jagged peak instead of a flat cap
 	last = ring_verts[-1]
 	c = sum((v.co for v in last), Vector()) / sides
-	peak = bm.verts.new(c + Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(0.4, 1.3))))
+	peak = bm.verts.new(c + Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(0.4, 1.3))) * size)
 	for k in range(sides):
 		bm.faces.new((last[k], last[(k + 1) % sides], peak))
 	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
@@ -324,6 +349,30 @@ def lods(obj):
 	return out
 
 
+SKIN_LOD_COLLAPSE = (None, None, 0.55, 0.28)  # share of the triangles kept at lod2 (200 m) and lod3 (300 m + the far ring)
+
+
+def skin_lods(obj):
+	"""LODs of a whole-skin model. lod1 (100 m, where a spire still fills the view) is the 9 degree planar dissolve - no
+	vertex moves, nothing to see. lod2 / lod3 are collapse decimations of lod0: the planar dissolve at 18 / 32 degrees
+	chains its merges and ironed whole bumps flat (the stout tower lost its waist), a collapse keeps the outline."""
+	base = obj.name
+	out = lods(obj)
+	for k in (2, 3):
+		bpy.data.objects.remove(out[k], do_unlink=True)
+		c = obj.copy()
+		c.data = obj.data.copy()
+		c.name = f"{base}_lod{k}"
+		c.data.name = c.name
+		bpy.context.scene.collection.objects.link(c)
+		mod = c.modifiers.new("dec", 'DECIMATE')
+		mod.decimate_type = 'COLLAPSE'
+		mod.ratio = SKIN_LOD_COLLAPSE[k]
+		apply_modifier(c, mod)
+		out[k] = c
+	return out
+
+
 def finish(obj, material):
 	bm = obj_to_bm(obj)
 	bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
@@ -357,7 +406,7 @@ def export_fbx(objs, rel_path):
 	for o in objs:
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
 							 global_scale=1.0, axis_forward='-Z', axis_up='Y', mesh_smooth_type='FACE',
 							 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
 
@@ -432,8 +481,8 @@ def physics_block(fbx, mesh, hull_shape):
 """
 
 
-def write_vmdl(rel_vmdl, fbx, meshes, hull_shape, note):
-	"""meshes = [lod0, lod1, ...] mesh names in `fbx` (one = no LOD groups)."""
+def write_vmdl(rel_vmdl, fbx, meshes, hull_shape, note, physics=True):
+	"""meshes = [lod0, lod1, ...] mesh names in `fbx` (one = no LOD groups). physics=False: render only (a whole-skin model)."""
 	renders = "".join(render_mesh_block(fbx, m) for m in meshes)
 	lod = ""
 	if len(meshes) > 1:
@@ -470,7 +519,7 @@ def write_vmdl(rel_vmdl, fbx, meshes, hull_shape, note):
 					}},
 				]
 			}},
-{physics_block(fbx, meshes[0], hull_shape)}			{{
+{physics_block(fbx, meshes[0], hull_shape) if physics else ""}			{{
 				_class = "RenderMeshList"
 				children =
 				[
@@ -491,7 +540,7 @@ def write_vmdl(rel_vmdl, fbx, meshes, hull_shape, note):
 
 def write_far_vmdl(rel_vmdl, fbx, meshes, note):
 	"""The whole rock as one render model for the terrain's far ring (TerrainWorldManager.FarTrees draws it instanced past
-	Tree Objects Range, like an elm's _far.vmdl): every section's lowest LOD together, no physics, no LOD groups."""
+	Tree Objects Range, like an elm's _far.vmdl): the whole skin's lowest LOD, no physics, no LOD groups."""
 	renders = "".join(render_mesh_block(fbx, m) for m in meshes)
 	text = f"""<!-- kv3 encoding:text:version{{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d}} format:modeldoc30:version{{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1}} -->
 // {note} - Blender/scripts/create_mineable_rocks.py
@@ -607,6 +656,9 @@ FAMILY_TUNING = {
 	# v3 spire: 10 chunks x 5 hits = about the 48 hits the 6 x 8 v1 took, the stone split the same way (Mark 2026-11-24)
 	"spire": dict(HitsPerSection=5, StoneMin=4, StoneMax=6, CollapseStoneMin=3, CollapseStoneMax=4, BitsPerSection=12, BitScale=1.8,
 				  DebrisLifetimeSeconds=5.0, DebrisScatterMeters=2.0, tags="grapple"),
+	# the small spires round a big one: half the chunks, smaller chunks, less stone each
+	"spirelet": dict(HitsPerSection=4, StoneMin=3, StoneMax=5, CollapseStoneMin=2, CollapseStoneMax=3, BitsPerSection=8, BitScale=1.1,
+					 DebrisLifetimeSeconds=4.0, DebrisScatterMeters=1.8, tags="grapple"),
 	"boulder": dict(HitsPerSection=5, StoneMin=3, StoneMax=5, CollapseStoneMin=2, CollapseStoneMax=4, BitsPerSection=7, BitScale=0.9,
 					DebrisLifetimeSeconds=3.5, DebrisScatterMeters=1.5, tags=""),
 }
@@ -634,13 +686,19 @@ def collider_json(key, model):
 	}
 
 
-def write_prefab(name, family, section_models, grounded, links, piece_models):
-	"""Sections are children section0..N (break: one, the whole rock) with renderer + static collider, tagged rock_section."""
+def write_prefab(name, family, section_models, grounded, links, piece_models, whole_model=None):
+	"""Sections are children section0..N (break: one, the whole rock) with renderer + static collider, tagged rock_section.
+	whole_model: the root draws the rock's whole skin and the section renderers start switched off (MineableRock takes a
+	renderer on its own object for the whole skin and swaps to the sections at the first break)."""
 	t = FAMILY_TUNING[family]
 	rel = f"{PREFAB_DIR}/{name}.prefab"
-	mine = {
-		"__type": "Survival.MineableRock", "__guid": guid(rel, "mineable"), "__enabled": True, "Flags": 0,
-		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True, "PersistBreaks": family == "spire",
+	mine = {"__type": "Survival.MineableRock", "__guid": guid(rel, "mineable"), "__enabled": True, "Flags": 0}
+	components = [mine]
+	if whole_model:
+		whole = renderer_json(rel + "/whole", whole_model)
+		components.append(whole)
+	mine.update({
+		"HitsPerSection": t["HitsPerSection"], "RequireMineTool": True, "PersistBreaks": family in ("spire", "spirelet"),
 		"GroundedSections": grounded, "SectionLinks": links,
 		"StoneResourceId": "resource_stone", "StoneMin": t["StoneMin"], "StoneMax": t["StoneMax"],
 		"CollapseStoneMin": t["CollapseStoneMin"], "CollapseStoneMax": t["CollapseStoneMax"],
@@ -648,19 +706,20 @@ def write_prefab(name, family, section_models, grounded, links, piece_models):
 		"ChipModels": [f"{DROP_DIR[0]}/{DROP_DIR[1]}{i}_{DROP_VERSION}.vmdl" for i in range(1, len(DROPS) + 1)],
 		"BitsPerSection": t["BitsPerSection"], "BitScale": t["BitScale"], "DebrisLifetimeSeconds": t["DebrisLifetimeSeconds"],
 		"DebrisScatterMeters": t["DebrisScatterMeters"], "LogMining": False,
-	}
-	components = [mine]
+	})
 	children = []
 	if family == "break":
 		section_models = [f"{ROCK_DIR}/{name}.vmdl"]
 	section_tags = "rock_section" + ("," + t["tags"] if t["tags"] else "")
 	for k, model in enumerate(section_models):
 		key = f"{rel}/section{k}"
+		section_renderer = renderer_json(key, model)
+		section_renderer["__enabled"] = not whole_model
 		children.append({
 			"__guid": guid(key), "__version": 2, "Flags": 0, "Name": f"section{k}", "Position": "0,0,0",
 			"Rotation": "0,0,0,1", "Scale": "1,1,1", "Tags": section_tags, "Enabled": True, "NetworkMode": 2,
 			"NetworkFlags": 0, "NetworkOrphaned": 0, "NetworkTransmit": True, "OwnerTransfer": 1,
-			"Components": [renderer_json(key, model), collider_json(key, model)], "Children": [],
+			"Components": [section_renderer, collider_json(key, model)], "Children": [],
 		})
 	root = {
 		"__guid": guid(rel), "__version": 2, "Flags": 0, "Name": name, "Position": "0,0,0", "Rotation": "0,0,0,1",
@@ -706,8 +765,25 @@ BREAKS = [  # (c) breakable rocks
 	(204, (0.95, 0.8, 0.75)),
 ]
 
-SPIRES = [301, 302, 303]  # (d) 33 m, ~10 wedge chunks
 SPIRE_CHUNKS = 10
+SPIRES = [  # (d) seed + shape (spire() knobs); ~10 wedge chunks each. The scatter doubles their width (ThicknessMul 2).
+	(301, {}),  # 1-3: the first needles, 33 m
+	(302, {}),
+	(303, {}),
+	(304, dict(height=41.0, base=0.85, top=0.6, lean=0.7, wander=0.6)),   # 4: tall thin needle
+	(305, dict(height=26.0, base=1.0, top=1.7, lean=0.5, squash=0.9)),    # 5: stout tower with a blunt head
+	(306, dict(height=35.0, base=1.15, top=1.1, squash=0.52, lean=0.8)),  # 6: flat fin, a blade edge-on
+	(307, dict(height=30.0, base=1.05, top=0.8, lean=2.3, wander=2.2)),   # 7: hooked, the tip well off the foot
+]
+
+SPIRELET_VERSION = "v1"
+SPIRELET_CHUNKS = 5
+SPIRELETS = [  # the small spires round a big one (Mark 2026-12-01: "clusters of spires, with some being much smaller")
+	(351, dict(height=9.0, rings=10, size=0.42, sink=1.2, top=1.1)),
+	(352, dict(height=12.0, rings=12, size=0.46, sink=1.4, lean=1.4)),
+	(353, dict(height=15.0, rings=14, size=0.5, sink=1.6, top=0.8, squash=0.6)),
+	(354, dict(height=8.0, rings=10, size=0.55, sink=1.2, base=1.1, top=1.5, lean=0.5)),
+]
 
 BOULDERS = [  # (e) ~3 m, sectioned
 	(401, (3.2, 2.8, 2.3), 5),
@@ -816,24 +892,29 @@ def build_spires(mat, cam, ground, report):
 	zig-zag up the needle, each a third of a turn round the axis from the one under it (120 +- 15 degrees) out near the skin. The
 	cell walls between neighbours run diagonally through the stone, so every chunk is a wedge that owns a patch of the
 	outer faces; a chunk rests on the ones its down-facing walls touch (section_graph), the bottom ones on the ground."""
-	for i, seed in enumerate(SPIRES, 1):
-		name = f"rock_spire{i}_{SPIRE_VERSION}"
-		whole = spire(name + "_whole", seed)
+	rows = [(f"rock_spire{i}_{SPIRE_VERSION}", seed, shape, SPIRE_CHUNKS, "spire") for i, (seed, shape) in enumerate(SPIRES, 1)]
+	rows += [(f"rock_spirelet{i}_{SPIRELET_VERSION}", seed, shape, SPIRELET_CHUNKS, "spirelet") for i, (seed, shape) in enumerate(SPIRELETS, 1)]
+	for name, seed, shape, chunks, family in rows:
+		whole = spire(name + "_whole", seed, **shape)
+		pretriangulate(whole)
 		rnd = random.Random(seed + 11)
 		verts = [whole.matrix_world @ v.co for v in whole.data.vertices]
 		top = max(v.z for v in verts)
 
+		band = (top - 1.0) / chunks
+		reach = min(2.5, band)
+
 		def ring_at(z):
-			"""Middle and mean radius of the needle around height z (its own vertices within 2.5 m)."""
-			near = [v for v in verts if abs(v.z - z) < 2.5] or verts
+			"""Middle and mean radius of the needle around height z (its own vertices within 2.5 m, less on a small spire)."""
+			near = [v for v in verts if abs(v.z - z) < reach] or verts
 			c = sum((Vector((v.x, v.y, 0.0)) for v in near), Vector()) / len(near)
 			r = sum((Vector((v.x, v.y, 0.0)) - c).length for v in near) / len(near)
 			return c, r
 
 		seeds = []
 		yaw = rnd.uniform(0.0, math.tau)
-		for k in range(SPIRE_CHUNKS):
-			z = (k + 0.5) / SPIRE_CHUNKS * (top - 1.0) + rnd.uniform(-0.6, 0.6)
+		for k in range(chunks):
+			z = (k + 0.5) / chunks * (top - 1.0) + rnd.uniform(-0.6, 0.6) * min(1.0, band / 3.0)
 			c, r = ring_at(z)
 			yaw += math.radians(120.0 + rnd.uniform(-15.0, 15.0))  # a third of a turn on: the walls run diagonal from every side, chunks are wedges
 			out = r * rnd.uniform(0.85, 0.95)
@@ -868,13 +949,14 @@ def build_spires(mat, cam, ground, report):
 			if k != keystone and f"{k}-{keystone}" not in links:
 				links.append(f"{k}-{keystone}")
 		grounded = [keystone]
-		write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, 1.6)
+		write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, 1.6, family)
 
 
 def build_boulders(mat, cam, ground, report):
 	for i, (seed, size, count) in enumerate(BOULDERS, 1):
 		name = f"rock_boulder{i}_{VERSION}"
 		whole = blob(name + "_whole", seed, size, subdiv=4, warp=1.0, rough=0.26, taper=0.2, bottom=(0.15, 0.25), faces=170, cleave=3, dissolve=6.0)
+		pretriangulate(whole)
 		rnd = random.Random(seed + 13)
 		lo, hi = bounds(whole)
 		h = hi[2]
@@ -898,11 +980,17 @@ def build_boulders(mat, cam, ground, report):
 					cuts[(a, b)] = (co, n)
 			sections.append(intersect(whole, convex_cell(clip), f"{name}_s{a}"))
 		grounded, links = section_graph(sections, cuts)
-		write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, 0.5)
+		write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, 0.5, "boulder")
 
 
-def write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, explode_amount):
-	bpy.data.objects.remove(whole, do_unlink=True)
+def write_sections(name, whole, sections, grounded, links, mat, cam, ground, report, explode_amount, family):
+	# the whole skin: the uncut rock under the rock's own name, lod0-3 like a section
+	whole.name = name
+	whole.data.name = name
+	skin = skin_lods(whole)
+	for o in skin:
+		finish(o, mat)
+		o.hide_render = True
 	keep = [s for s in sections if s is not None]
 	if len(keep) != len(sections):
 		print(f"[mineable] WARNING {name}: {len(sections) - len(keep)} empty sections")
@@ -917,17 +1005,24 @@ def write_sections(name, whole, sections, grounded, links, mat, cam, ground, rep
 		for o in levels[1:]:
 			o.hide_render = True
 	fbx = f"{ROCK_DIR}/{name}.fbx"
-	export_fbx(allobjs, fbx)
+	export_fbx(skin + allobjs, fbx)
 	for k in range(len(keep)):
 		write_vmdl(f"{ROCK_DIR}/{name}_s{k}.vmdl", fbx, [f"{name}_s{k}_lod{j}" for j in range(4)], False, f"{name} section {k}")
-	if "spire" in name:
-		write_far_vmdl(f"{ROCK_DIR}/{name}_far.vmdl", fbx, [f"{name}_s{k}_lod3" for k in range(len(keep))], f"{name} far model (every section's lod3)")
+	write_vmdl(f"{ROCK_DIR}/{name}.vmdl", fbx, [o.name for o in skin], False, f"{name} whole skin (drawn while no section is broken)", physics=False)
+	write_far_vmdl(f"{ROCK_DIR}/{name}_far.vmdl", fbx, [skin[3].name], f"{name} far model (the whole skin's lod3)")
 	lo = Vector((min(bounds(o)[0][0] for o in lod0), min(bounds(o)[0][1] for o in lod0), min(bounds(o)[0][2] for o in lod0)))
 	hi = Vector((max(bounds(o)[1][0] for o in lod0), max(bounds(o)[1][1] for o in lod0), max(bounds(o)[1][2] for o in lod0)))
-	report.append(f"{name}: {len(keep)} sections, lod0 tris {[tris(o) for o in lod0]}, {hi.x-lo.x:.1f} x {hi.y-lo.y:.1f} x {hi.z-lo.z:.1f} m, grounded {grounded}, links {links}")
-	family = "spire" if "spire" in name else "boulder"
-	write_prefab(name, family, [f"{ROCK_DIR}/{name}_s{k}.vmdl" for k in range(len(keep))], grounded, links, [])
+	report.append(f"{name}: {len(keep)} sections, lod0 tris {[tris(o) for o in lod0]} = {sum(tris(o) for o in lod0)}, whole skin lod tris {[tris(o) for o in skin]}, {hi.x-lo.x:.1f} x {hi.y-lo.y:.1f} x {hi.z-lo.z:.1f} m, grounded {grounded}, links {links}")
+	write_prefab(name, family, [f"{ROCK_DIR}/{name}_s{k}.vmdl" for k in range(len(keep))], grounded, links, [], whole_model=f"{ROCK_DIR}/{name}.vmdl")
 	render(lod0, os.path.join(RENDER_DIR, f"{name}.png"), cam, ground)
+	# the whole skin at lod0 and lod3 side by side: the far model must keep the silhouette
+	skin[0].hide_render = False
+	skin[3].hide_render = False
+	skin[3].location = ((hi.x - lo.x) * 1.3, 0, 0)
+	render([skin[0], skin[3]], os.path.join(RENDER_DIR, f"{name}_lods.png"), cam, ground)
+	skin[3].location = (0, 0, 0)
+	skin[0].hide_render = True
+	skin[3].hide_render = True
 	centre = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0.0))
 	for o in lod0:  # exploded: each section pushed off the axis (spire: up the stack)
 		b0, b1 = bounds(o)

@@ -126,7 +126,7 @@ public sealed class BaseRaidSession : Component
 		if ( !HasHostAuthority )
 			return;
 
-		if ( !string.IsNullOrWhiteSpace( InputAction ) && Input.Pressed( InputAction ) )
+		if ( !string.IsNullOrWhiteSpace( InputAction ) && GameInput.Pressed( InputAction ) )
 		{
 			if ( IsRaidActive )
 				HostEndRaid( BaseRaidEvent.Cancelled );

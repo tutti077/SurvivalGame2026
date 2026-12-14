@@ -24,8 +24,6 @@ public sealed class TrainingDummyAttackTelegraph : Component
 
 	readonly Random _rng = new();
 	Rotation _lockedAttackRotation;
-	float _baseMeleeAttackZaxisStart;
-	float _baseForwardPivotUpFromEye;
 	byte _nextSwingDir = SwingDirs.Up;
 	bool _hasQueuedAttack;
 	bool _telegraphActive;
@@ -36,11 +34,6 @@ public sealed class TrainingDummyAttackTelegraph : Component
 	{
 		Combat ??= Components.Get<PlayerCombat>();
 		_lockedAttackRotation = GameObject.WorldRotation;
-		if ( Combat is not null )
-		{
-			_baseMeleeAttackZaxisStart = Combat.MeleeAttackZaxisStart;
-			_baseForwardPivotUpFromEye = Combat.MeleeAttackForwardPivotUpFromEye;
-		}
 	}
 
 	protected override void OnUpdate()
@@ -215,8 +208,8 @@ public sealed class TrainingDummyAttackTelegraph : Component
 		if ( Combat is null )
 			return;
 
-		Combat.MeleeAttackZaxisStart = _baseMeleeAttackZaxisStart + AttackPathVerticalOffset;
-		Combat.MeleeAttackForwardPivotUpFromEye = _baseForwardPivotUpFromEye + AttackPathVerticalOffset;
+		// The dummy draws no blade: it lowers the swing's baked path (and pivot) to its own height.
+		Combat.MeleeAttackPathVerticalOffset = AttackPathVerticalOffset;
 	}
 
 	Vector2 GetSwingFromXz( byte swingDir, Vector3 viewForward )

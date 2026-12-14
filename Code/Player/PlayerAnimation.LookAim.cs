@@ -108,7 +108,15 @@ public sealed partial class PlayerAnimation
 			}
 
 			if ( body.UseAnimGraph )
+			{
 				controller.UpdateAnimation( body );
+				// The engine's move mode half-crouches the pose whenever a ceiling is within 25 units of the head
+				// (Headroom remapped to duck 0..0.5). A 1.9 m doorway leaves the 72-unit hull 4 units, so the pawn
+				// dipped walking through doors he fits through standing (Mark 2026-12-02). Stand straight unless
+				// the controller is really ducked; ducked keeps the engine's value (1 and up).
+				if ( !controller.IsDucking )
+					body.Set( "duck", 0f );
+			}
 		}
 		else if ( !_ownsControllerAnimation || Components.Get<PlayerMovement>() is { IsSeated: true } or { IsInBed: true } )
 		{

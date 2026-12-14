@@ -31,6 +31,13 @@ public static class TimeTrialVariationCatalog
 		}
 	}
 
+	/// <summary>Re-read <c>data/time_trial_variations.json</c> (TuningDataReload: the tuning editor saved it).</summary>
+	public static void Reload()
+	{
+		_loaded = false;
+		EnsureLoaded();
+	}
+
 	public static void EnsureLoaded()
 	{
 		if ( _loaded )

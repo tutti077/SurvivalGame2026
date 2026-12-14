@@ -71,7 +71,7 @@ partial class PlayerMovement
 
 		_controller ??= Components.Get<PlayerController>();
 		var body = _controller?.Body ?? Components.Get<Rigidbody>();
-		if ( WingsuitDeployed || GrappleAttached || TrapLocked || IsSeated || IsLedgePulling
+		if ( WingsuitDeployed || GrappleAttached || IsSnared || IsSeated || IsLedgePulling
 		     || _controller is null || body is null || !body.IsValid() )
 		{
 			_grappleSkipArmed = false;

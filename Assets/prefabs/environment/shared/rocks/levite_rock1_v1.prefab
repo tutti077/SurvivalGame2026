@@ -1,0 +1,131 @@
+{
+  "RootObject": {
+    "__guid": "e683866d-492d-5e40-9d73-f0b9f1beaf74",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "levite_rock1_v1",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Survival.MineableRock",
+        "__guid": "fdcf6cf4-d4a9-54d3-adbd-f3d030c192f7",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "HitsPerSection": 3,
+        "RequireMineTool": true,
+        "PersistBreaks": false,
+        "GroundedSections": [
+          0
+        ],
+        "SectionLinks": [],
+        "StoneResourceId": "resource_levite",
+        "StoneMin": 2,
+        "StoneMax": 4,
+        "CollapseStoneMin": 0,
+        "CollapseStoneMax": 0,
+        "PieceModels": [],
+        "BitModels": [
+          "models/resources/levite/levite_ore1_v1.vmdl",
+          "models/resources/levite/levite_ore2_v1.vmdl",
+          "models/resources/levite/levite_ore3_v1.vmdl"
+        ],
+        "ChipModels": [
+          "models/resources/levite/levite_ore1_v1.vmdl",
+          "models/resources/levite/levite_ore2_v1.vmdl",
+          "models/resources/levite/levite_ore3_v1.vmdl"
+        ],
+        "BitsPerSection": 4,
+        "BitScale": 0.8,
+        "DebrisLifetimeSeconds": 2.5,
+        "DebrisScatterMeters": 2.0,
+        "LogMining": false
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "7ff29d7e-5e59-537f-8423-d0a1ec48c0e9",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "section0",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "rock_section",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "e5feaf93-8536-56a1-ac5d-9a5e97ea81e5",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/environment/shared/rocks/levite_rock1_v1.vmdl",
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          },
+          {
+            "__type": "Sandbox.ModelCollider",
+            "__guid": "8764660a-9998-555a-90ca-8d9a745c7a7b",
+            "__enabled": true,
+            "Flags": 0,
+            "ColliderFlags": 0,
+            "Elasticity": null,
+            "Friction": null,
+            "IsTrigger": false,
+            "Model": "models/environment/shared/rocks/levite_rock1_v1.vmdl",
+            "RollingResistance": null,
+            "Static": true,
+            "Surface": null,
+            "SurfaceVelocity": "0,0,0"
+          }
+        ],
+        "Children": []
+      }
+    ],
+    "__properties": {
+      "NetworkInterpolation": true,
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {}
+    },
+    "__variables": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

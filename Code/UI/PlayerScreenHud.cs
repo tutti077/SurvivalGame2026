@@ -21,12 +21,12 @@ public sealed class PlayerScreenHud : PanelComponent
 	const float FoodRowTopGap = 8f;
 	const float VitalsMargin = 16f;
 	/// <summary>
-	/// Height of the bottom-left HUD strip (buff row, health + stamina bars, food slots and the screen
-	/// margin). It stays visible over the menu, so the menu side columns end above it instead of
-	/// running underneath it (Mark 2026-11-09: the health bar covered the equipment / crafting menu).
+	/// Height of the bottom-left HUD strip (health + stamina bars, food slots and the screen margin). It
+	/// stays visible over the menu, so the menu side columns end above it instead of running underneath
+	/// it (Mark 2026-11-09: the health bar covered the equipment / crafting menu). The buff / debuff
+	/// squares live in the top-left corner (<see cref="StatusEffectsHud"/>).
 	/// </summary>
-	public const float VitalsStripHeight = VitalsMargin + StatusEffectsHud.IconSize + StatusEffectsHud.RowBottomGap
-	                                       + BarHeight * 2f + BarGap + FoodRowTopGap + FoodSlotSize;
+	public const float VitalsStripHeight = VitalsMargin + BarHeight * 2f + BarGap + FoodRowTopGap + FoodSlotSize;
 	/// <summary>Top inset of the menu side anchors, so a full-height column never touches the screen edge.</summary>
 	public const float MenuColumnTopInset = 12f;
 	/// <summary>Bottom inset of the menu side anchors: the vitals strip plus the same breathing gap.</summary>
@@ -67,9 +67,11 @@ public sealed class PlayerScreenHud : PanelComponent
 	MenuPageNavigator _pageNavigator;
 	BuildMenuHud _buildMenuHud;
 	HoeMenuHud _hoeMenuHud;
+	CultivatorMenuHud _cultivatorMenuHud;
 	WireCableMenuHud _wireCableMenuHud;
 	BuildSnapReadoutHud _buildSnapReadout;
 	BuildSupportReadoutHud _buildSupportReadout;
+	BlueprintCostPopupHud _blueprintCostPopup;
 	PlayerFishing _fishing;
 	FishingMinigameHud _fishingHud;
 	ScreenPanel _hudScreen;
@@ -97,6 +99,10 @@ public sealed class PlayerScreenHud : PanelComponent
 
 
 	Panel _promptRoot;
+	/// <summary>The hold bar under the E prompt (setting / opening a trap): hidden unless a hold is filling.</summary>
+	Panel _promptHoldTrack;
+	Panel _promptHoldFill;
+	float _promptHoldShown = -1f;
 	Panel _promptKeyCap;
 	bool _promptKeyCapHidden;
 	Label _promptKeyLabel;
@@ -139,6 +145,7 @@ public sealed class PlayerScreenHud : PanelComponent
 	AugmentsMenuSection _augmentsSection;
 	PlayerAugments _augments;
 	PickupNotificationHud _pickupNotifications;
+	RecipeUnlockHud _recipeUnlocks;
 	GrappleControlPromptPanel _grappleControlPrompt;
 	PlayerMovement _movement;
 	PlayerController _grapplePromptController;
@@ -262,15 +269,19 @@ public sealed class PlayerScreenHud : PanelComponent
 		}
 
 		using ( Prof( "pickups" ) ) _pickupNotifications?.Tick();
+		using ( Prof( "recipeUnlocks" ) ) _recipeUnlocks?.Tick();
 		using ( Prof( "augmentWheel" ) ) _augmentWheelHud?.Tick();
 		using ( Prof( "buildMenu" ) ) _buildMenuHud?.Tick();
 		using ( Prof( "hoeMenu" ) ) _hoeMenuHud?.Tick();
+		using ( Prof( "cultivatorMenu" ) ) _cultivatorMenuHud?.Tick();
 		using ( Prof( "wireMenu" ) ) _wireCableMenuHud?.Tick();
 		using ( Prof( "snapReadout" ) ) _buildSnapReadout?.Tick();
 		using ( Prof( "supportReadout" ) ) _buildSupportReadout?.Tick();
+		using ( Prof( "blueprintCost" ) ) _blueprintCostPopup?.Tick();
 		using ( Prof( "fishing" ) ) _fishingHud?.Tick( _fishing );
 		using ( Prof( "minimapInput" ) ) _minimapHud?.TickInput();
 		using ( Prof( "podBlackout" ) ) TickPodBlackout();
+		TickCharacterCreatorRequest();
 
 		// Passive readouts (Mark: HUD was the biggest player-mode cost; "static unless the player does
 		// something"): refreshed at PassiveHudTickSeconds instead of every frame. Anything the player
@@ -392,6 +403,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		}
 
 		_hotbarHud?.Dispose();
+		_recipeUnlocks?.Dispose();
+		_recipeUnlocks = null;
 		_augmentBindsHud?.Dispose();
 		_augmentWheelHud?.Dispose();
 		_statusEffectsHud?.Dispose();
@@ -406,6 +419,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		_vehicleHud = null;
 		_buildMenuHud = null;
 		_hoeMenuHud = null;
+		_cultivatorMenuHud = null;
 		_wireCableMenuHud = null;
 		_buildSnapReadout = null;
 		RestoreGrapplePromptCapture();
@@ -415,6 +429,24 @@ public sealed class PlayerScreenHud : PanelComponent
 			_menuController.MenuLayoutChanged -= OnMenuLayoutChanged;
 		}
 		base.OnDestroy();
+	}
+
+	PlayerCharacter _character;
+
+	/// <summary>The pawn asked for Settings -> Character (first join with the creator on, or <c>character_edit</c>).</summary>
+	void TickCharacterCreatorRequest()
+	{
+		if ( _menuController is null || _settingsSection is null )
+			return;
+		_character ??= FindOnAncestors<PlayerCharacter>();
+		if ( _character is null || !_character.CreatorRequested )
+			return;
+
+		_character.CreatorRequested = false;
+		_settingsSection.OpenSubPageWhenShown( "character" );
+		// SetActivePage on the page already open closes the menu (the tab hotkey toggle).
+		if ( !_menuController.IsMenuOpen || !_menuController.IsActivePage( MenuPageIds.Settings ) )
+			_menuController.SetActivePage( MenuPageIds.Settings );
 	}
 
 	void TryBuildHud()
@@ -460,6 +492,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		BuildHarvestPrompt( Panel );
 		BuildTimeTrialHud( Panel );
 		BuildPickupNotifications( Panel );
+		_recipeUnlocks = new RecipeUnlockHud();
+		_recipeUnlocks.Build( Panel );
 		BuildMinimap( Panel );
 		BuildGameMenu( Panel );
 		BuildPodBlackout( Panel );
@@ -498,13 +532,11 @@ public sealed class PlayerScreenHud : PanelComponent
 		vitalsHost.Style.Set( "flex-direction", "column" );
 		vitalsHost.Style.Set( "align-items", "flex-start" );
 		vitalsHost.Style.Set( "pointer-events", "none" );
-		// Above the menu overlay so the buff tooltip is never hidden behind a menu column.
 		vitalsHost.Style.Set( "z-index", ( ZGameMenu + 100 ).ToString() );
 
-		// Buff / debuff row sits above the bars in a fixed-height strip: the bars never move when
-		// effects come and go.
+		// Buff / debuff squares: top-left corner of the screen, under the menu (they stand down while it is open).
 		_statusEffectsHud = new StatusEffectsHud( _vitals );
-		_statusEffectsHud.Build( vitalsHost );
+		_statusEffectsHud.Build( root, ZGameMenu - 100 );
 
 		var hostHeight = BarHeight * 2f + BarGap + FoodRowTopGap + FoodSlotSize;
 		var barsHost = new Panel { Parent = vitalsHost };
@@ -665,7 +697,7 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		var path = ResourceDefinitionCatalog.GetIconPath( resourceId );
 		if ( string.IsNullOrWhiteSpace( path ) )
-			path = $"ui/items/{ResourceCatalog.NormalizeResourceId( resourceId )}.png";
+			path = $"ui/items/{ResourceCatalog.BaseId( resourceId )}.png";
 
 		if ( !MenuUiTextures.ApplyBackground( panel, path ) )
 			panel.Style.Set( "background-image", "none" );
@@ -735,6 +767,25 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		_promptLabel = new Label { Parent = _promptRoot, Text = DefaultHarvestPromptText };
 		UiStyle.Text( _promptLabel, UiText.Hud, 18f );
+
+		// Hold bar: a thin strip along the pill's bottom edge, absolutely placed so the pill never reflows.
+		_promptRoot.Style.Set( "position", "relative" );
+		_promptHoldTrack = new Panel { Parent = _promptRoot };
+		_promptHoldTrack.Style.Set( "position", "absolute" );
+		_promptHoldTrack.Style.Set( "left", "14px" );
+		_promptHoldTrack.Style.Set( "right", "14px" );
+		_promptHoldTrack.Style.Set( "bottom", "3px" );
+		_promptHoldTrack.Style.Height = Length.Pixels( 5f );
+		_promptHoldTrack.Style.Set( "overflow", "hidden" );
+		UiStyle.Surface( _promptHoldTrack, UiSurface.Sunken, UiTheme.Metrics.RadiusSmall );
+		_promptHoldTrack.Style.Set( "display", "none" );
+		_promptHoldFill = new Panel { Parent = _promptHoldTrack };
+		_promptHoldFill.Style.Set( "position", "absolute" );
+		_promptHoldFill.Style.Set( "left", "0" );
+		_promptHoldFill.Style.Set( "top", "0" );
+		_promptHoldFill.Style.Set( "bottom", "0" );
+		_promptHoldFill.Style.Width = Length.Percent( 0f );
+		_promptHoldFill.Style.BackgroundColor = UiTheme.Colors.AccentBrightColor;
 
 		_handHarvest?.FocusedNodeChanged += OnInteractionPromptChanged;
 		_farming?.PromptChanged += OnInteractionPromptChanged;
@@ -883,8 +934,8 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		InventoryScreenPointer.ClampMouseToView( GameObject );
 
-		if ( Input.Pressed( "Attack1" ) || Input.Down( "Attack1" ) )
-			Input.SetAction( "Attack1", false );
+		if ( GameInput.Pressed( "Attack1" ) || GameInput.Down( "Attack1" ) )
+			GameInput.Suppress( "Attack1" );
 	}
 
 	void RestoreGrapplePromptCapture()
@@ -1062,6 +1113,9 @@ public sealed class PlayerScreenHud : PanelComponent
 		_hoeMenuHud = new HoeMenuHud( _equipment );
 		_hoeMenuHud.Build( root );
 
+		_cultivatorMenuHud = new CultivatorMenuHud( _equipment );
+		_cultivatorMenuHud.Build( root );
+
 		_wireCableMenuHud = new WireCableMenuHud( _equipment );
 		_wireCableMenuHud.Build( root );
 
@@ -1070,6 +1124,9 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		_buildSupportReadout = new BuildSupportReadoutHud( _equipment );
 		_buildSupportReadout.Build( root );
+
+		_blueprintCostPopup = new BlueprintCostPopupHud( _inventoryInteraction );
+		_blueprintCostPopup.Build( root );
 	}
 
 	void BuildFishingMinigame( Panel root )
@@ -1167,7 +1224,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		_sections.Add( _mapSection );
 		_mapSection.Build( _menuMapRoot );
 
-		_settingsSection = new GameSettingsMenuSection();
+		_settingsSection = new GameSettingsMenuSection { CloseMenu = () => _menuController?.SetMenuOpen( false ) };
 		_sections.Add( _settingsSection );
 		_settingsSection.Build( _menuMapRoot );
 
@@ -1373,38 +1430,39 @@ public sealed class PlayerScreenHud : PanelComponent
 		var showBed = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && !showDoor && !showTrap && !showLever && focusedBed is not null && focusedBed.IsValid();
 		var focusedVehicle = _inventoryInteraction?.FocusedVehicle;
 		var focusedPodScooter = _inventoryInteraction?.FocusedPodScooter;
+		// A vehicle blueprint has no E prompt row: its parts are priced by the blueprint cost popup.
 		var showVehicle = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && !showDoor && !showTrap && !showLever && !showBed
-		                  && ( focusedVehicle is { IsValid: true } || focusedPodScooter is { IsValid: true } );
+		                  && ( focusedVehicle is { IsValid: true, IsUnderConstruction: false } || focusedPodScooter is { IsValid: true } );
 		var focusedAnimal = _inventoryInteraction?.FocusedAnimal;
 		var showAnimal = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && !showDoor && !showTrap && !showLever && !showBed && !showVehicle && focusedAnimal is not null && focusedAnimal.IsValid();
 		var farmingPrompt = _farming?.PromptText ?? string.Empty;
 		var showFarming = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && !showDoor && !showTrap && !showLever && !showBed && !showVehicle && !showAnimal && farmingPrompt.Length > 0;
-		var showHarvest = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && !showDoor && !showTrap && !showLever && !showBed && !showVehicle && !showAnimal && !showFarming && _handHarvest?.FocusedNode is not null;
+		var showHarvest = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && !showDoor && !showTrap && !showLever && !showBed && !showVehicle && !showAnimal && !showFarming && (_handHarvest?.FocusedNode is not null || _handHarvest?.FocusedDrop is not null);
 		var show = showOpen || showTrial || showArena || showCampfire || showRack || showDoor || showTrap || showLever || showBed || showVehicle || showAnimal || showFarming || showHarvest;
 
-		// Hub kiosks (bet NPC, stratagem cabinet) only exist in the hub, where none of the above stand.
+		// Hub kiosks (bet NPC, stratagem cabinet; a ring gate's dial in the world): any prompt above wins over them.
 		var focusedKiosk = _inventoryInteraction?.FocusedHubKiosk;
 		var showHub = !showOpen && _inventoryInteraction is { IsHubMenuOpen: false } && focusedKiosk is not null && focusedKiosk.IsValid();
 		if ( showHub )
 			show = true;
 
-		// An unbuilt blueprint under the crosshair only offers "Build" — the door / bed / trap / lever /
-		// campfire prompts stand down for it in their own ticks, so nothing else is showing here.
+		// An unbuilt blueprint under the crosshair is priced and built through the blueprint cost popup
+		// (BlueprintCostPopupHud) — the door / bed / trap / lever / campfire prompts stand down for it in
+		// their own ticks, and this row stays hidden.
 		var focusedBlueprint = _inventoryInteraction?.FocusedBlueprint;
-		var showBlueprint = !showOpen && focusedBlueprint is not null && focusedBlueprint.IsValid() && focusedBlueprint.IsBlueprint;
-		if ( showBlueprint )
-		{
-			show = true;
-			showFarming = false;
-		}
+		if ( !showOpen && focusedBlueprint is not null && focusedBlueprint.IsValid() && focusedBlueprint.IsBlueprint )
+			show = false;
 
 		if ( _promptKeyLabel is not null )
 			_promptKeyLabel.Text = showFarming ? (_farming?.PromptKey ?? "E") : "E";
 
 		// Someone else's bed only says whose it is — there is nothing to press.
 		var bedIsInfoOnly = showBed && _inventoryInteraction is { } interaction && !focusedBed.CanUse( interaction.GameObject );
-		var vehicleIsInfoOnly = showVehicle && _inventoryInteraction is { } vInteraction && !focusedVehicle.CanUse( vInteraction.GameObject );
-		var infoOnly = !showBlueprint && ( bedIsInfoOnly || vehicleIsInfoOnly );
+		var vehicleIsInfoOnly = showVehicle && focusedVehicle is { IsValid: true } && _inventoryInteraction is { } vInteraction
+		                        && !focusedVehicle.CanUse( vInteraction.GameObject, vInteraction.FocusedVehicleCrank );
+		// A trap's own victim cannot open it: the prompt only says so.
+		var trapIsInfoOnly = showTrap && _inventoryInteraction is { } tInteraction && focusedTrap.IsHolding && !focusedTrap.CanOpen( tInteraction.GameObject );
+		var infoOnly = bedIsInfoOnly || vehicleIsInfoOnly || trapIsInfoOnly;
 		if ( _promptKeyCap is not null && infoOnly != _promptKeyCapHidden )
 		{
 			_promptKeyCapHidden = infoOnly;
@@ -1428,17 +1486,6 @@ public sealed class PlayerScreenHud : PanelComponent
 			else if ( focusedWorkbench is not null && focusedWorkbench.IsValid() )
 			{
 				_promptLabel.Text = focusedWorkbench.IsSheltered ? "Open Workbench" : "Workbench needs a roof";
-			}
-			else if ( showBlueprint )
-			{
-				var blueprintName = BuildPieceCatalog.TryGet( focusedBlueprint.PieceId, out var blueprintData )
-				                    && !string.IsNullOrWhiteSpace( blueprintData.DisplayName )
-					? $"Build {blueprintData.DisplayName}"
-					: "Build";
-				var missingMaterials = _inventoryInteraction is { } bpInteraction
-					? BuildAuthority.DescribeMissingMaterials( bpInteraction.GameObject, focusedBlueprint.PieceId )
-					: string.Empty;
-				_promptLabel.Text = missingMaterials.Length == 0 ? blueprintName : $"{blueprintName}  (needs {missingMaterials})";
 			}
 			else if ( showHub )
 			{
@@ -1470,7 +1517,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			}
 			else if ( showTrap )
 			{
-				_promptLabel.Text = focusedTrap.PromptText;
+				_promptLabel.Text = focusedTrap.PromptTextFor( _inventoryInteraction.GameObject );
 			}
 			else if ( showLever )
 			{
@@ -1483,7 +1530,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			else if ( showVehicle )
 			{
 				_promptLabel.Text = focusedVehicle is { IsValid: true }
-					? focusedVehicle.PromptTextFor( _inventoryInteraction.GameObject )
+					? focusedVehicle.PromptTextFor( _inventoryInteraction.GameObject, _inventoryInteraction.FocusedVehicleCrank )
 					: focusedPodScooter.ScooterPromptText;
 			}
 			else if ( showAnimal )
@@ -1494,17 +1541,40 @@ public sealed class PlayerScreenHud : PanelComponent
 			{
 				_promptLabel.Text = farmingPrompt;
 			}
+			else if ( _handHarvest?.FocusedDrop is not null )
+			{
+				_promptLabel.Text = _handHarvest.FocusedDropPromptText;
+			}
 			else
 			{
 				_promptLabel.Text = DefaultHarvestPromptText;
 			}
 		}
 
+		SetPromptHold( show && showTrap ? _inventoryInteraction?.TrapHoldProgress01 ?? 0f : 0f );
+
 		if ( show == _promptWasVisible )
 			return;
 
 		_promptWasVisible = show;
 		_promptRoot.Style.Set( "display", show ? "flex" : "none" );
+	}
+
+	/// <summary>Fill the prompt's hold bar (0 hides it). Style writes only when the value moves.</summary>
+	void SetPromptHold( float progress01 )
+	{
+		if ( _promptHoldTrack is null || _promptHoldFill is null )
+			return;
+
+		progress01 = Math.Clamp( progress01, 0f, 1f );
+		if ( Math.Abs( progress01 - _promptHoldShown ) < 0.005f )
+			return;
+
+		var wasShown = _promptHoldShown > 0f;
+		_promptHoldShown = progress01;
+		if ( (progress01 > 0f) != wasShown )
+			_promptHoldTrack.Style.Set( "display", progress01 > 0f ? "flex" : "none" );
+		_promptHoldFill.Style.Width = Length.Percent( progress01 * 100f );
 	}
 
 	void OnInventoryChanged()
@@ -1796,6 +1866,11 @@ public sealed class PlayerScreenHud : PanelComponent
 		     && _augmentStationSection is not null )
 			return _augmentStationSection.TryHandleScrollbarPointer( screenPos, pressed );
 
+		if ( _menuController is not null
+		     && string.Equals( _menuController.ActivePageId, MenuPageIds.Settings, StringComparison.OrdinalIgnoreCase )
+		     && _settingsSection is not null )
+			return _settingsSection.TryHandleScrollbarPointer( screenPos, pressed );
+
 		return _craftingSection is not null && _craftingSection.TryHandleScrollbarPointer( screenPos, pressed );
 	}
 
@@ -1819,6 +1894,12 @@ public sealed class PlayerScreenHud : PanelComponent
 		if ( string.Equals( _menuController.ActivePageId, MenuPageIds.AugmentStation, StringComparison.OrdinalIgnoreCase ) )
 		{
 			_augmentStationSection?.ApplyListWheel( wheel );
+			return;
+		}
+
+		if ( string.Equals( _menuController.ActivePageId, MenuPageIds.Settings, StringComparison.OrdinalIgnoreCase ) )
+		{
+			_settingsSection?.ApplyListWheel( wheel );
 			return;
 		}
 

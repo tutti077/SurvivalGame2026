@@ -10,7 +10,12 @@ public static class TerrainRiverMapOverlay
 {
 	const float MinLinePixels = 1.5f;
 
-	public static void Stamp( TerrainPreviewSettings settings, Color[] colors, int resolution, bool[] insideWorld )
+	public static void Stamp(
+		TerrainPreviewSettings settings,
+		Color[] colors,
+		int resolution,
+		bool[] insideWorld,
+		TerrainBiomeMapPalette palette = TerrainBiomeMapPalette.Tool )
 	{
 		if ( settings is null || !settings.EnableRivers || colors is null || resolution <= 1 )
 			return;
@@ -26,7 +31,9 @@ public static class TerrainRiverMapOverlay
 			return;
 
 		var pixelsPerMeter = resolution / diameter;
-		var color = TerrainPreviewBiomeColors.PaletteColor( TerrainPreviewBiomeId.Water, 1f );
+		var color = palette == TerrainBiomeMapPalette.Game
+			? TerrainPreviewBiomeColors.GameRiver
+			: TerrainPreviewBiomeColors.PaletteColor( TerrainPreviewBiomeId.Water, 1f );
 
 		for ( var i = 0; i < net.Segments.Length; i++ )
 		{

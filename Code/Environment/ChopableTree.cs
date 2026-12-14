@@ -52,6 +52,12 @@ public sealed class ChopableTree : Component
 	[Property, Group( "Chop" ), Title( "Require Axe" )]
 	public bool RequireAxe { get; set; } = true;
 
+	/// <summary>Broken for good: the break is written to the world save (<see cref="MinedRockSave"/>, keyed by the scatter
+	/// identity), so a scattered object chopped or undermined into wood does not come back on chunk reload or the next session.
+	/// The fallen logs (<see cref="FallenLog"/>, Mark 2026-12-02).</summary>
+	[Property, Group( "Chop" ), Title( "Gone Persists In The World Save" )]
+	public bool PersistGone { get; set; }
+
 	[Property, Group( "Felling" ), Title( "Stump Model" )]
 	public Model StumpModel { get; set; }
 
@@ -91,6 +97,15 @@ public sealed class ChopableTree : Component
 	public const string PieceTag = "chop_piece";
 
 	/// <summary>Where the felling push lands on the crown, above its origin. Higher = less speed needed, slower lean.</summary>
+	/// <summary>The released crown (a type 2 tree) that falls through an AI entity at <see cref="CrushMinSpeedMeters"/> or
+	/// faster deals this and ragdolls it (Mark 2026-12-02, T-029: "hit by really heavy objects (tree falling on them)").
+	/// Default: a heavy hit. A felled log carries its own <see cref="FallingCrush"/> (on the log prefab).</summary>
+	[Property, Group( "Crush" ), Title( "Crush Damage" ), Range( 0f, 500f )]
+	public float CrushDamage { get; set; } = 60f;
+
+	[Property, Group( "Crush" ), Title( "Crush Min Speed (m/s)" ), Range( 0f, 20f )]
+	public float CrushMinSpeedMeters { get; set; } = 3f;
+
 	[Property, Group( "Crown" ), Title( "Crown Push Height (m)" ), Range( 0.5f, 20f )]
 	public float CrownPushHeightMeters { get; set; } = 3f;
 
@@ -115,8 +130,11 @@ public sealed class ChopableTree : Component
 	bool _broken;
 	bool _isStump;
 	bool _crownReleased;
+	Component _crownFellerComponent;
 	int _crownWood;
 	int _crownFiber;
+	/// <summary>Host: who felled the crown — the quest report waits for the crown to land and become wood.</summary>
+	PlayerQuests _crownFeller;
 	GameObject _crown;
 	readonly List<GameObject> _pieces = new();
 
@@ -191,6 +209,16 @@ public sealed class ChopableTree : Component
 		return dealt;
 	}
 
+	/// <summary>Host: the ground under it was dug away (<see cref="FallenLog"/>): straight to raw wood - no axe, no chopper.</summary>
+	public void HostBreakFromGround()
+	{
+		if ( !IsHostAuthority || _broken )
+			return;
+		if ( LogChop )
+			Log.Info( $"[ChopableTree] {GameObject.Name}: ground dug away under it." );
+		BreakAndDrop( null );
+	}
+
 	/// <summary>Host: the tree becomes its stump and a physics log is stood on the stump top.</summary>
 	void FellToStump( Component attacker )
 	{
@@ -207,7 +235,10 @@ public sealed class ChopableTree : Component
 		{
 			log.NetworkMode = NetworkMode.Object;
 			log.Parent = scene;
-			log.WorldPosition = WorldPosition + WorldRotation.Up * TerrainWorldUnits.MetersToEngine( StumpTopMeters );
+			// A scaled tree (the 3x Clover test elms) fells into a log of its own scale, stood on its scaled stump
+			var treeScale = WorldScale.z;
+			log.WorldScale = log.WorldScale * treeScale;
+			log.WorldPosition = WorldPosition + WorldRotation.Up * TerrainWorldUnits.MetersToEngine( StumpTopMeters ) * treeScale;
 			log.WorldRotation = Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) );
 			log.Enabled = true;
 			HostNetworkSpawn.TrySpawn( log );
@@ -219,7 +250,7 @@ public sealed class ChopableTree : Component
 				var from = attacker is not null && attacker.IsValid() ? attacker.WorldPosition : WorldPosition;
 				var away = (WorldPosition - from).WithZ( 0f );
 				away = away.Length > 1f ? away.Normal : Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) ).Forward;
-				var top = log.WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 6f );
+				var top = log.WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 6f ) * treeScale;
 				body.ApplyImpulseAt( top, away * body.Mass * TerrainWorldUnits.MetersToEngine( FellTipSpeedMeters ) );
 			}
 		}
@@ -229,7 +260,6 @@ public sealed class ChopableTree : Component
 		if ( LogChop )
 			Log.Info( $"[ChopableTree] {GameObject.Name}: felled, stump + log." );
 
-		PlayerQuests.FindOnAttacker( attacker )?.HostReport( QuestEventIds.TreeChopped );
 		BroadcastStage( StageStump );
 		EntityNoiseBus.Emit( scene, GameObject.WorldPosition, EntityNoiseKind.ChopTree, NoiseIgnore( attacker ) );
 	}
@@ -240,6 +270,8 @@ public sealed class ChopableTree : Component
 		BirdNest.HostNotifyTreeDown( GameObject );   // nests in this tree spill their eggs (prompt 28)
 		_crownWood = RollCount( WoodDropMin, WoodDropMax );
 		_crownFiber = RollCount( FiberDropMin, FiberDropMax );
+		_crownFeller = PlayerQuests.FindOnAttacker( attacker );
+		_crownFellerComponent = attacker;
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
 		var from =attacker is not null && attacker.IsValid() ? attacker.WorldPosition : WorldPosition;
 		var standingBounds = GameObject.GetBounds();
@@ -258,7 +290,6 @@ public sealed class ChopableTree : Component
 		if ( LogChop )
 			Log.Info( $"[ChopableTree] {GameObject.Name}: crown released, {_crownWood}x wood + {_crownFiber}x fiber on landing." );
 
-		PlayerQuests.FindOnAttacker( attacker )?.HostReport( QuestEventIds.TreeChopped );
 		BroadcastStage( StumpModel is not null ? StageStump : StageGone );
 		EntityNoiseBus.Emit( scene, GameObject.WorldPosition, EntityNoiseKind.ChopTree, NoiseIgnore( attacker ) );
 	}
@@ -285,6 +316,9 @@ public sealed class ChopableTree : Component
 		fall.PushHeightUnits = TerrainWorldUnits.MetersToEngine( CrownPushHeightMeters );
 		fall.SplitTiltDegrees = CrownSplitTiltDegrees;
 		fall.OnLanded = SplitCrown;
+		fall.CrushDamage = CrushDamage;
+		fall.CrushMinSpeedUnits = TerrainWorldUnits.MetersToEngine( CrushMinSpeedMeters );
+		fall.Feller = _crownFellerComponent;
 	}
 
 	/// <summary>Every peer: the landed crown comes apart into its pieces, which keep its motion and then vanish; the host drops the wood here.</summary>
@@ -336,6 +370,11 @@ public sealed class ChopableTree : Component
 			DropLootAt( landing, FiberResourceId, _crownFiber, null );
 			_crownWood = 0;
 			_crownFiber = 0;
+
+			// The clover crown splits into raw wood on landing: that is its log chopped (quests, Mark 2026-11-30).
+			if ( _crownFeller is { IsValid: true } )
+				_crownFeller.HostReport( QuestEventIds.LogChopped );
+			_crownFeller = null;
 		}
 	}
 
@@ -345,8 +384,9 @@ public sealed class ChopableTree : Component
 		BirdNest.HostNotifyTreeDown( GameObject );   // nests in this tree spill their eggs (prompt 28)
 		_broken = true;
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
-		var offset = TerrainWorldUnits.MetersToEngine( SplitPieceOffsetMeters );
-		var centre = WorldPosition + WorldRotation.Up * TerrainWorldUnits.MetersToEngine( SplitCenterOffsetMeters );
+		var logScale = WorldScale.z;   // a scaled log (from a scaled tree) splits into halves of its scale
+		var offset = TerrainWorldUnits.MetersToEngine( SplitPieceOffsetMeters ) * logScale;
+		var centre = WorldPosition + WorldRotation.Up * TerrainWorldUnits.MetersToEngine( SplitCenterOffsetMeters ) * logScale;
 		var body = Components.Get<Rigidbody>();
 		foreach ( var side in new[] { -1f, 1f } )
 		{
@@ -359,6 +399,7 @@ public sealed class ChopableTree : Component
 
 			piece.NetworkMode = NetworkMode.Object;
 			piece.Parent = scene;
+			piece.WorldScale = piece.WorldScale * logScale;
 			piece.WorldPosition = centre + WorldRotation.Up * offset * side;
 			piece.WorldRotation = WorldRotation;
 			piece.Enabled = true;
@@ -429,11 +470,13 @@ public sealed class ChopableTree : Component
 		if ( LogChop )
 			Log.Info( $"[ChopableTree] {GameObject.Name}: broken — dropped {count}x wood, {fiber}x fiber." );
 
-		// tree-chopped fires once per tree: on felling, not again for its stump
+		// A log (or a tree too small to fell) chopped into raw wood; a stump breaking out is not a log.
 		if ( !_isStump )
-			PlayerQuests.FindOnAttacker( attacker )?.HostReport( QuestEventIds.TreeChopped );
+			PlayerQuests.FindOnAttacker( attacker )?.HostReport( QuestEventIds.LogChopped );
 
 		BroadcastStage( StageGone );
+		if ( PersistGone && Components.Get<WorldScatterIdentity>( FindMode.EverythingInSelfAndAncestors ) is { StableKey: { Length: > 0 } key } )
+			MinedRockSave.HostRecord( key, StageGone, true );
 
 		EntityNoiseBus.Emit( scene, GameObject.WorldPosition, EntityNoiseKind.ChopTree, ignore );
 	}

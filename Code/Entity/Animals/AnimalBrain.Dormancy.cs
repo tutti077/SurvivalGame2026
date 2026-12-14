@@ -69,7 +69,7 @@ public sealed partial class AnimalBrain
 			return false;
 		}
 
-		var trapped = Locomotion is { IsTrapped: true };
+		var trapped = Locomotion is { IsSnared: true };
 		if ( IsDormant && !IsCalm && !IsTamed && !trapped && Time.NowDouble - _dormantSince >= TrackGiveUpSeconds )
 		{
 			_threat = null;

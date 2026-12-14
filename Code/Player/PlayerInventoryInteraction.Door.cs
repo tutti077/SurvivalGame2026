@@ -25,7 +25,7 @@ public sealed partial class PlayerInventoryInteraction
 	void TickDoorAccess()
 	{
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
-		var pressed = !menuOpen && Input.Pressed( DoorUseAction );
+		var pressed = !menuOpen && GameInput.Pressed( DoorUseAction );
 		TickDoorFocusPrompt( menuOpen, force: pressed );
 
 		if ( !pressed )

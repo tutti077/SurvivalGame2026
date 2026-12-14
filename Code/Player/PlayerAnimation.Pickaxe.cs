@@ -54,7 +54,7 @@ public sealed partial class PlayerAnimation
 			ApplyPickaxeStrike( landsSeconds, totalSeconds );
 	}
 
-	/// <summary>Owner-initiated and cosmetic (the host checks the hit itself), like the dodge roll.</summary>
+	/// <summary>Owner-initiated and cosmetic (the host checks the hit itself).</summary>
 	[Rpc.Broadcast( NetFlags.Reliable )]
 	void RpcBroadcastPickaxeStrike( float landsSeconds, float totalSeconds ) => ApplyPickaxeStrike( landsSeconds, totalSeconds );
 
@@ -83,7 +83,7 @@ public sealed partial class PlayerAnimation
 	{
 		var profile = ResolvePickaxeProfile();
 		_seatMovement ??= Components.Get<PlayerMovement>();
-		if ( profile is null || _hitReactionPoseActive || _ledgeMantlePoseActive || IsDodgeRollActive
+		if ( profile is null || _hitReactionPoseActive || _ledgeMantlePoseActive
 		     || _seatMovement is { IsSeated: true } || _seatMovement is { IsWingsuitDeployed: true } )
 		{
 			DestroyPickaxeProp();

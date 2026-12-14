@@ -156,7 +156,7 @@ partial class PlayerMovement
 		if ( _vitals is not null && _vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) )
 			return false;
 
-		return IsLocalMovementDriver() ? Input.Down( SprintInputAction ) : _sprintHeldReportedOnHost;
+		return IsLocalMovementDriver() ? GameInput.Down( SprintInputAction ) : _sprintHeldReportedOnHost;
 	}
 
 	/// <summary>

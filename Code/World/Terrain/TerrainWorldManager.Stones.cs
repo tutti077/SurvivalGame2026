@@ -15,14 +15,23 @@ namespace Survival;
 /// |-----------------|-------------------------------------------|-------|--------|-------------|-------------------------------|---------------------|
 /// | stones          | pebble1–3 + rockpickup1 (hand harvest), rock_break1–4_v1 (pickaxe, 0.9–1.5 m) | Rock Cluster Spacing (50 m) | Rock Cluster Chance (0.7) | 2–5 | anywhere (prop range) | ~170 clusters, ~300 breakable rocks (half the members) |
 /// | boulders        | rock_boulder1–3_v1 (~3 m, 4–6 sections)   | 64 m  | 0.12   | 1–2         | anywhere, 3.5 m off trunks    | 29.7 clusters       |
-/// | stone spires    | rock_spire1–3_v3 (29–40 m authored, ×1.15 → 33–46 m, ~10 wedge chunks) | 64 m | 0.30 | 1          | clearings only (12 m disc)    | ~25 (≈ one / 200 m) |
+/// | stone spires    | rock_spire1–7_v3 (26–41 m authored, ×1.15, ~10 wedge chunks) | 32 m | 0.35 | 1          | clearings only (16 m disc), not in meadows | 86 |
+/// | small spires    | rock_spirelet1–4_v1 (8–15 m, 5 chunks, width × 1.5) | the spire's | half the spires | 1–3 | 13–24 m from their spire | 92 |
+/// | foot boulders   | rock_boulder1–3_v1 at 0.9–2.1 (2.7–6.5 m) | the spire's | 70 % of the spires | 2–4 | 10–21 m from their spire | 180 |
 ///
-/// (Cluster counts measured with <c>world_find</c> over the 21.4 km² of Clover Hills within 4 km of spawn, seed 1337.)
+/// (Stones and boulders: cluster counts measured with <c>world_find</c> over the 21.4 km² of Clover Hills within 4 km of spawn,
+/// seed 1337. The spire rows: counted over 2.24 km² of Clover Hills round spawn, 2026-12-01.)
+///
+/// Spire clusters (Mark 2026-12-01: "numerous enough that players can grapple across the whole biome ... I still want
+/// clearings ... where there's no trees or spires but i want them to be shorter in distance"): the grid is half a chunk, the
+/// small spires and foot boulders are satellite rows on the spires' own centres, and no cluster stands in a meadow (the
+/// meadow field over 0.58: 26 % of the clearing ground, blobs ~50 m across). With the trees, 99.2 % of Clover Hills ground
+/// is within one grapple length (60 m) of something to hook; the widest hole is 99 m from anything.
 ///
 /// Everything but the pebbles is a <see cref="MineableRock"/> (Blender/scripts/create_mineable_rocks.py: models, renders and
 /// prefabs): the pickaxe breaks a rock_break in 4 hits into 3–5 stone; a boulder section takes 5 hits (3–5 stone), a spire
-/// section 8 (6–9 stone), and every section left resting on nothing bursts into stone bits that rain down (2–4 / 4–6 stone
-/// each). Spires are grapple targets (prefab and section tag <c>grapple</c>, static mesh collider per section; Mark
+/// chunk 5 (4–6 stone), a small spire's chunk 4 (3–5), and every section left resting on nothing bursts into stone bits
+/// that rain down (2–4 / 3–4 / 2–3 stone each). Spires are grapple targets (prefab and section tag <c>grapple</c>, static mesh collider per section; Mark
 /// 2026-11-02: "the goal is for players to grapple them"), are twice as wide as authored (height unchanged), 40 % stand
 /// straight up and the rest lean 5–15° toward a hashed heading (2026-11-04), and stand at the lowest ground under their
 /// 9 m (4.5 m × width × scale) footprint ring, 1 m (× scale) plus that ring × sin(lean) deeper still, so no side floats
@@ -31,8 +40,10 @@ namespace Survival;
 /// mineable must be.
 ///
 /// Boulders and spires ride the large-tree pass (<c>WithTrees</c>: planted inside Tree Objects Range, kept until the chunk
-/// unloads) so a landmark does not pop in at the 192 m prop range. A clearing is where the forest-patch noise is under
-/// Forest Patch Threshold — the planner never puts a large tree there — so a spire whose centre and a 12 m ring are all
+/// unloads) so a landmark does not pop in at the 192 m prop range; the three spire rows are also in the far ring. An
+/// untouched sectioned rock draws as ONE whole-skin model with LODs (<see cref="MineableRock.WholeRenderer"/>), not as its
+/// sections. A clearing is where the forest-patch noise is under
+/// Forest Patch Threshold — the planner never puts a large tree there — so a spire whose centre and a 16 m ring are all
 /// clearing stands in open grass with no trunk against it. The hand-harvest stones (the pebble1–3 / rockpickup1 prefabs) draw
 /// the four grey ovals <c>stone_drop1–4_v2</c> (0.36–0.5 m, Mark 2026-11-24), the same models a dropped
 /// <c>resource_stone</c> draws; they and the mineable set wear <c>rock_gunmetal</c> (256 px, tiling 1) on UVs authored
@@ -137,22 +148,28 @@ public sealed partial class TerrainWorldManager
 				CloverRockFolder + "rock_spire1_v3.prefab",
 				CloverRockFolder + "rock_spire2_v3.prefab",
 				CloverRockFolder + "rock_spire3_v3.prefab",
+				CloverRockFolder + "rock_spire4_v3.prefab",
+				CloverRockFolder + "rock_spire5_v3.prefab",
+				CloverRockFolder + "rock_spire6_v3.prefab",
+				CloverRockFolder + "rock_spire7_v3.prefab",
 			],
 			Prefab = CloverRockFolder + "rock_spire1_v3.prefab",
 			InstancePrefix = "veg_spire",
 			KindLabel = "spire",
-			NoiseSeedSalt = 8300,
-			ClusterSpacingMeters = 64f,
-			ClusterChance01 = 0.3f,
+			NoiseSeedSalt = SpireSeedSalt,
+			ClusterSpacingMeters = SpireCellMeters,
+			ClusterChance01 = SpireChance01,
 			ClusterSizeMin = 1,
 			ClusterSizeMax = 1,
 			ClusterRadiusMeters = 0.25f,
 			// 15 % thicker and longer than the authored needles (Mark 2026-11-03); footprint and sink follow the scale
 			ScaleMin = 0.85f * 1.15f,
 			ScaleMax = 1.15f * 1.15f,
-			MaxPerChunk = 1,
+			MaxPerChunk = 4,
 			WithTrees = true,
-			ClearingRadiusMeters = 16f,
+			ClearingRadiusMeters = SpireClearingMeters,
+			MeadowThreshold01 = SpireMeadowThreshold01,
+			MeadowWavelengthMeters = SpireMeadowWavelengthMeters,
 			FootprintRadiusMeters = 4.5f,
 			SinkMeters = 1f,
 			// Twice as wide (height unchanged) and only a little variation in angle, some straight up (Mark 2026-11-04: "some
@@ -164,5 +181,91 @@ public sealed partial class TerrainWorldManager
 			// Seen as far as the trees: past Tree Objects Range the far ring draws rock_spireN_v3_far.vmdl (Mark 2026-11-03)
 			FarRing = true,
 		},
+		// The cluster round a spire (Mark 2026-12-01: "clusters of spires, with some being much smaller, just kinda boulders next
+		// to the spire"): satellite kinds on the spires' own centres (CentreSeedSalt). Half the spires get 1-3 small spires
+		// 13-24 m out, 70 % get 2-4 mineable boulders 10-21 m out; both go to the far ring with their spire.
+		new TerrainVegetationScatter.PropClusterOptions
+		{
+			Enabled = VegetationCloverRocksEnabled,
+			BiomeId = TerrainPreviewBiomeId.CloverHills,
+			Prefabs =
+			[
+				CloverRockFolder + "rock_spirelet1_v1.prefab",
+				CloverRockFolder + "rock_spirelet2_v1.prefab",
+				CloverRockFolder + "rock_spirelet3_v1.prefab",
+				CloverRockFolder + "rock_spirelet4_v1.prefab",
+			],
+			Prefab = CloverRockFolder + "rock_spirelet1_v1.prefab",
+			InstancePrefix = "veg_spirelet",
+			KindLabel = "spirelet",
+			NoiseSeedSalt = 8310,
+			CentreSeedSalt = SpireSeedSalt,
+			ClusterSpacingMeters = SpireCellMeters,
+			ClusterChance01 = SpireChance01 * 0.5f,
+			ClusterSizeMin = 1,
+			ClusterSizeMax = 3,
+			ClusterInnerRadiusMeters = 13f,
+			ClusterRadiusMeters = 24f,
+			ScaleMin = 0.85f,
+			ScaleMax = 1.3f,
+			MaxPerChunk = 12,
+			WithTrees = true,
+			ClearingRadiusMeters = SpireClearingMeters,
+			MeadowThreshold01 = SpireMeadowThreshold01,
+			MeadowWavelengthMeters = SpireMeadowWavelengthMeters,
+			TrunkClearanceMeters = 5f,
+			FootprintRadiusMeters = 2f,
+			SinkMeters = 0.5f,
+			ThicknessMul = 1.5f,
+			LeanUprightChance01 = 0.3f,
+			LeanMinDegrees = 5f,
+			LeanMaxDegrees = 20f,
+			FarRing = true,
+		},
+		new TerrainVegetationScatter.PropClusterOptions
+		{
+			Enabled = VegetationCloverRocksEnabled,
+			BiomeId = TerrainPreviewBiomeId.CloverHills,
+			Prefabs =
+			[
+				CloverRockFolder + "rock_boulder1_v1.prefab",
+				CloverRockFolder + "rock_boulder2_v1.prefab",
+				CloverRockFolder + "rock_boulder3_v1.prefab",
+			],
+			Prefab = CloverRockFolder + "rock_boulder1_v1.prefab",
+			InstancePrefix = "veg_spirerock",
+			KindLabel = "spirerock",
+			NoiseSeedSalt = 8320,
+			CentreSeedSalt = SpireSeedSalt,
+			ClusterSpacingMeters = SpireCellMeters,
+			ClusterChance01 = SpireChance01 * 0.7f,
+			ClusterSizeMin = 2,
+			ClusterSizeMax = 4,
+			ClusterInnerRadiusMeters = 10f,
+			ClusterRadiusMeters = 21f,
+			// 2.7 - 6.5 m: from a boulder a pawn climbs to one that hides a camp
+			ScaleMin = 0.9f,
+			ScaleMax = 2.1f,
+			MaxPerChunk = 16,
+			WithTrees = true,
+			ClearingRadiusMeters = SpireClearingMeters,
+			MeadowThreshold01 = SpireMeadowThreshold01,
+			MeadowWavelengthMeters = SpireMeadowWavelengthMeters,
+			TrunkClearanceMeters = 3.5f,
+			FootprintRadiusMeters = 1.2f,
+			SinkMeters = 0.2f,
+			FarRing = true,
+		},
 	];
+
+	// The spire grid, shared by the spire row and its two satellite rows (they must agree, or a satellite loses its spire)
+	const int SpireSeedSalt = 8300;
+	/// <summary>Half a chunk: up to four clusters per chunk, so a clearing holds a spire every ~50 m (grapple range 60 m).</summary>
+	const float SpireCellMeters = 32f;
+	const float SpireChance01 = 0.35f;
+	/// <summary>The centre and a ring this wide are clearing (no large tree is planned there).</summary>
+	const float SpireClearingMeters = 16f;
+	/// <summary>No spire cluster where the meadow field is above this: the open meadows, ~a quarter of the clearing ground in blobs ~50 m across.</summary>
+	const float SpireMeadowThreshold01 = 0.58f;
+	const float SpireMeadowWavelengthMeters = 160f;
 }

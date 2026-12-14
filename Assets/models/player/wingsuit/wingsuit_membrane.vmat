@@ -1,0 +1,9 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	F_RENDER_BACKFACES 1
+	PixelFlatShading "1.000"
+	PixelRoughness "0.380"
+	TextureColor "models/player/wingsuit/wingsuit_membrane.png"
+}

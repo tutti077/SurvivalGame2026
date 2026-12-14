@@ -32,6 +32,11 @@ public sealed class VoxelEdit
 	public float D { get; set; }
 	/// <summary>Paint strokes: an axis-aligned square of side 2 R (snapped to the cell grid) instead of the circle.</summary>
 	public bool Sq { get; set; }
+	/// <summary>The game hour the host made the stroke (<see cref="EnvironmentDayNightCycle.TryGetGameHours"/>): when the ground it
+	/// moved was exposed, for the grass regrowth (<see cref="VoxelField.RegrowHours"/>). −1 in logs written before 2026-11-30 (counts as hour 0).</summary>
+	public float H { get; set; } = -1f;
+	/// <summary><see cref="H"/>, with an unstamped row at hour 0.</summary>
+	[JsonIgnore] public float ExposedHour => H >= 0f ? H : 0f;
 
 	[JsonIgnore] public VoxelBrushMode BrushMode => Mode >= 0 ? (VoxelBrushMode)Mode : (Dig ? VoxelBrushMode.Dig : VoxelBrushMode.Fill);
 	[JsonIgnore] public bool IsRake => BrushMode is VoxelBrushMode.Flatten or VoxelBrushMode.Slope;
@@ -60,10 +65,12 @@ public sealed class VoxelEdit
 	public const int MaxMode = (int)VoxelBrushMode.PaintCobble;
 
 	/// <summary>A request / broadcast row from its wire fields (mode clamped; the normal and depth only matter to a chip).</summary>
-	public static VoxelEdit FromWire( Vector3 centerMeters, float r, int mode, Vector3 normal, float depth, bool square )
+	public static VoxelEdit FromWire( Vector3 centerMeters, float r, int mode, Vector3 normal, float depth, bool square, float hour = -1f )
 	{
 		var m = (VoxelBrushMode)Math.Clamp( mode, 0, MaxMode );
-		return m == VoxelBrushMode.Chip ? Chip( centerMeters, normal, r, depth ) : Brush( centerMeters, r, m, square, depth );
+		var e = m == VoxelBrushMode.Chip ? Chip( centerMeters, normal, r, depth ) : Brush( centerMeters, r, m, square, depth );
+		e.H = hour;
+		return e;
 	}
 
 	/// <summary>The pickaxe's disc: centre on the surface, <paramref name="normal"/> the surface normal there, radius r, cutting <paramref name="depth"/> in.</summary>
@@ -137,18 +144,30 @@ public sealed class VoxelEditLog
 /// <summary>One logged stroke onto one field - the same code for the prototype, every world column, the replay on load and every peer.</summary>
 public static class VoxelReplay
 {
-	/// <summary>Apply <paramref name="e"/> to <paramref name="field"/>; returns the mesh chunks that changed. A rake row without its plane plans again on this field.</summary>
+	/// <summary>
+	/// Apply <paramref name="e"/> to <paramref name="field"/>; returns the mesh chunks that changed. A rake row without its plane
+	/// plans again on this field. Every stroke but paint records the columns whose top surface it moved as exposed at the
+	/// stroke's hour (<see cref="VoxelField.EndSurfaceTracking"/>): bare soil, no grass, until it regrows.
+	/// </summary>
 	public static HashSet<(int X, int Y, int Z)> Apply( VoxelField field, VoxelEdit e, float flatness )
 	{
-		if ( e.IsRake && e.HasPlane )
-			return field.ApplyPlane( e.CenterMeters, e.R, e.Plane );
-		if ( e.IsChip )
-			return field.ApplyChip( e.CenterMeters, e.Normal, e.R, e.D );
 		if ( e.IsPaint )
 			return field.ApplyPaint( e.CenterMeters, e.R, e.Paint, e.Sq );
-		if ( e.IsRaise )
-			return field.ApplyRaise( e.CenterMeters, e.R, e.D, e.Sq );
-		return field.ApplyBrush( e.CenterMeters, e.R, e.BrushMode, flatness );
+		field.BeginSurfaceTracking();
+		try
+		{
+			if ( e.IsRake && e.HasPlane )
+				return field.ApplyPlane( e.CenterMeters, e.R, e.Plane );
+			if ( e.IsChip )
+				return field.ApplyChip( e.CenterMeters, e.Normal, e.R, e.D );
+			if ( e.IsRaise )
+				return field.ApplyRaise( e.CenterMeters, e.R, e.D, e.Sq );
+			return field.ApplyBrush( e.CenterMeters, e.R, e.BrushMode, flatness );
+		}
+		finally
+		{
+			field.EndSurfaceTracking( e.ExposedHour );
+		}
 	}
 }
 

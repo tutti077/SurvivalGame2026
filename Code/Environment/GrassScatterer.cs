@@ -29,6 +29,14 @@ public sealed class GrassScatterer : Scatterer
 	[Property, Title( "Ground Tag" ), Description( "Only colliders carrying this tag count as ground. Empty = anything solid. Ignored when a height field is set." )]
 	public string GroundTag { get; set; } = "";
 
+	/// <summary>
+	/// Runtime-only: hashed with each clump's world cell for its jitter, yaw, model and scale. Every clump is a pure function
+	/// of (seed, cell), so a tile that regenerates after a stroke changes only the cells the stroke changed (Mark 2026-11-30:
+	/// "it only removes the grass that is inside the circle"). One running random sequence per tile shifted every clump after
+	/// the first one a stroke removed.
+	/// </summary>
+	public int Seed { get; set; }
+
 	Func<Vector3, bool> _worldFilter;
 	Func<float, float, (float Z, Vector3 Normal)?> _heightField;
 
@@ -66,12 +74,18 @@ public sealed class GrassScatterer : Scatterer
 		var scaleMin = Math.Min( ScaleMin, ScaleMax );
 		var scaleMax = Math.Max( ScaleMin, ScaleMax );
 
+		// The tiles sit on a world grid of their own size, so the cells do too: (tile corner / spacing) + index is the cell's world index
+		var cellX0 = (int)MathF.Round( bounds.Mins.x / spacingX );
+		var cellY0 = (int)MathF.Round( bounds.Mins.y / spacingY );
+
 		for ( var iy = 0; iy < cellsY; iy++ )
 		{
 			for ( var ix = 0; ix < cellsX; ix++ )
 			{
-				var x = bounds.Mins.x + ((ix + 0.5f) * spacingX) + Random.Float( -jitterX, jitterX );
-				var y = bounds.Mins.y + ((iy + 0.5f) * spacingY) + Random.Float( -jitterY, jitterY );
+				var cx = cellX0 + ix;
+				var cy = cellY0 + iy;
+				var x = bounds.Mins.x + ((ix + 0.5f) * spacingX) + (((CellRandom( cx, cy, 0 ) * 2f) - 1f) * jitterX);
+				var y = bounds.Mins.y + ((iy + 0.5f) * spacingY) + (((CellRandom( cx, cy, 1 ) * 2f) - 1f) * jitterY);
 				var probe = new Vector3( x, y, bounds.Maxs.z );
 				probes++;
 				if ( _worldFilter is not null && !_worldFilter( probe ) )
@@ -123,20 +137,21 @@ public sealed class GrassScatterer : Scatterer
 					continue;
 				}
 
-				var yaw = Random.Float( 0f, 360f );
+				var yaw = CellRandom( cx, cy, 2 ) * 360f;
 				// The instance is tilted onto the ground normal only to carry that normal to grass_blade.shader, which
 				// stands the blades back up and lights them with it — the same normal the terrain under them is lit with
 				// (Mark 2026-10-21: the grass must take the terrain's lighting so it does not stand out).
 				var rotation = GetAlignedRotation( groundNormal, yaw );
 
-				// Uniform pick with our own Random — every clump model gets an equal share.
-				var entry = clutter.Entries[Random.Next( clutter.Entries.Count )];
+				// Uniform pick from the cell hash — every clump model gets an equal share.
+				var pick = Math.Min( clutter.Entries.Count - 1, (int)(CellRandom( cx, cy, 3 ) * clutter.Entries.Count) );
+				var entry = clutter.Entries[pick];
 				if ( entry is null || !entry.HasAsset )
 					continue;
 
 				result.Add( new ClutterInstance
 				{
-					Transform = new Transform( groundPos, rotation, Random.Float( scaleMin, scaleMax ) ),
+					Transform = new Transform( groundPos, rotation, scaleMin + ((scaleMax - scaleMin) * CellRandom( cx, cy, 4 )) ),
 					Entry = entry,
 				} );
 			}
@@ -149,5 +164,25 @@ public sealed class GrassScatterer : Scatterer
 		}
 
 		return result;
+	}
+
+	/// <summary>A uniform 0..1 from (seed, world cell, channel): integer hash, no state.</summary>
+	float CellRandom( int cx, int cy, int channel )
+	{
+		unchecked
+		{
+			var h = (uint)Seed * 0x9E3779B1u;
+			h ^= (uint)cx * 0x85EBCA77u;
+			h = (h << 13) | (h >> 19);
+			h ^= (uint)cy * 0xC2B2AE3Du;
+			h = (h << 17) | (h >> 15);
+			h ^= (uint)channel * 0x27D4EB2Fu;
+			h ^= h >> 16;
+			h *= 0x7FEB352Du;
+			h ^= h >> 15;
+			h *= 0x846CA68Bu;
+			h ^= h >> 16;
+			return (h >> 8) * (1f / 16777216f);
+		}
 	}
 }

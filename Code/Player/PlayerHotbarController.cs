@@ -24,6 +24,7 @@ public sealed class PlayerHotbarController : Component
 	PlayerHotbar _hotbar;
 	PlayerEquipment _equipment;
 	PlayerGameMenuController _menu;
+	PlayerMovement _movement;
 
 	protected override void OnStart()
 	{
@@ -50,12 +51,12 @@ public sealed class PlayerHotbarController : Component
 		if ( _menu is { IsTextCaptureActive: true } )
 			return;
 
-		if ( !string.IsNullOrWhiteSpace( BankToggleAction ) && Input.Pressed( BankToggleAction ) )
+		if ( !string.IsNullOrWhiteSpace( BankToggleAction ) && GameInput.Pressed( BankToggleAction ) )
 			_hotbar.ToggleBank();
 
 		for ( var i = 0; i < SlotActions.Length && i < PlayerHotbar.BankSize; i++ )
 		{
-			if ( !Input.Pressed( SlotActions[i] ) )
+			if ( !GameInput.Pressed( SlotActions[i] ) )
 				continue;
 
 			ExitBuildModeForHotbarSwap();
@@ -64,13 +65,13 @@ public sealed class PlayerHotbarController : Component
 			return;
 		}
 
-		if ( !string.IsNullOrWhiteSpace( SlotPrevAction ) && Input.Pressed( SlotPrevAction ) )
+		if ( !string.IsNullOrWhiteSpace( SlotPrevAction ) && GameInput.Pressed( SlotPrevAction ) )
 		{
 			ExitBuildModeForHotbarSwap();
 			_hotbar.StepActiveSlot( -1 );
 			_equipment?.SyncEquipFromActiveHotbar();
 		}
-		else if ( !string.IsNullOrWhiteSpace( SlotNextAction ) && Input.Pressed( SlotNextAction ) )
+		else if ( !string.IsNullOrWhiteSpace( SlotNextAction ) && GameInput.Pressed( SlotNextAction ) )
 		{
 			ExitBuildModeForHotbarSwap();
 			_hotbar.StepActiveSlot( 1 );
@@ -98,7 +99,16 @@ public sealed class PlayerHotbarController : Component
 			return;
 
 		var hammer = _equipment?.GetActiveTool<ToolBuildHammer>();
-		if ( hammer is not null && hammer.IsPreviewingPlacePiece )
+		// Previewing: the wheel rotates the piece. Picker open: the wheel scrolls the piece grid.
+		if ( hammer is not null && ( hammer.IsPreviewingPlacePiece || hammer.IsBuildMenuOpen ) )
+			return;
+		// Cultivator: the menu grid scrolls, or the plants on the soil turn.
+		if ( _equipment?.GetActiveTool<ToolCultivator>() is { OwnsMouseWheel: true } )
+			return;
+
+		// Just fired the grapple with auto reel-in on Scroll: the wheel turns the winch on, it does not change the item.
+		_movement ??= Components.Get<PlayerMovement>();
+		if ( _movement is { GrappleOwnsMouseWheel: true } )
 			return;
 
 		var scroll = Input.MouseWheel.y;
@@ -119,6 +129,7 @@ public sealed class PlayerHotbarController : Component
 	void ExitBuildModeForHotbarSwap()
 	{
 		_equipment?.GetActiveTool<ToolHoe>()?.SetMenuOpen( false );
+		_equipment?.GetActiveTool<ToolCultivator>()?.SetMenuOpen( false );
 		var hammer = _equipment?.GetActiveTool<ToolBuildHammer>();
 		if ( hammer is null )
 			return;

@@ -1,0 +1,15 @@
+{
+	"crouch_walk_b": 1.2,
+	"crouch_walk_f": 1.6,
+	"crouch_walk_l": 1.4,
+	"crouch_walk_r": 1.4,
+	"run_b": 4.5,
+	"run_f": 4.5,
+	"run_l": 4.5,
+	"run_r": 4.5,
+	"sprint_f": 5.85,
+	"walk_b": 1.2,
+	"walk_f": 1.6,
+	"walk_l": 1.0,
+	"walk_r": 1.0
+}

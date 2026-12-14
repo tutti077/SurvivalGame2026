@@ -68,8 +68,8 @@
         "LogChop": false,
         "MaxHealth": 12,
         "CurrentHealth": 12,
-        "FiberDropMin": 1,
-        "FiberDropMax": 2,
+        "FiberDropMin": 2,
+        "FiberDropMax": 4,
         "WoodDropMin": 1,
         "WoodDropMax": 2
       }

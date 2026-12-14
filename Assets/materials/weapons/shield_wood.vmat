@@ -1,7 +1,0 @@
-Layer0
-{
-	shader "shaders/pixel_lit.shader"
-
-	PixelRoughness "0.800"
-	TextureColor "materials/weapons/shield_wood.png"
-}

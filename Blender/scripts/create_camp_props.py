@@ -21,9 +21,12 @@ materials under materials/environment/camp/, prefabs under prefabs/build/, and o
 CAMP_RENDER_DIR (default Blender/renders/camp).
 
 Run:  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_camp_props.py
-      (optional after `--`: `spit` builds only the roasting spit and leaves every other file alone)
+      (optional after `--`: `spit` builds only the roasting spit, `hive` only the beehive box, and leave every other file alone)
 """
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import bmesh
 import json
 import math
@@ -579,7 +582,33 @@ def build_beehive_box(seed):
 		c = Vector((0, sy * d / 4, top + 0.06))
 		b.box(c, Vector((w + 0.14, d / 2 + 0.08, 0.025)), wood, rng, roll=sy * math.radians(-22), jitter=0.003)
 	b.box(Vector((0, 0, top + 0.125)), Vector((w + 0.16, 0.05, 0.04)), wood, rng, jitter=0.003)
-	return b.finish()
+	hive = b.finish()
+	centre_on_bbox(hive)
+	return hive
+
+
+def centre_on_bbox(obj):
+	"""Build pieces are bbox-centred (BuildPieceCollider centres the placed box on the origin and the ground sit drops the
+	origin half a height above the ground): move the mesh so its bounding box is centred on the origin. Returns the size in m."""
+	vs = [v.co for v in obj.data.vertices]
+	lo = Vector((min(v.x for v in vs), min(v.y for v in vs), min(v.z for v in vs)))
+	hi = Vector((max(v.x for v in vs), max(v.y for v in vs), max(v.z for v in vs)))
+	obj.data.transform(Matrix.Translation(-(lo + hi) * 0.5))
+	return hi - lo
+
+
+def mesh_size(obj):
+	vs = [v.co for v in obj.data.vertices]
+	return Vector((max(v.x for v in vs) - min(v.x for v in vs), max(v.y for v in vs) - min(v.y for v in vs),
+				   max(v.z for v in vs) - min(v.z for v in vs)))
+
+
+def write_hive_prefab(hive):
+	"""Prefab box = the centred mesh bounds in the mesh frame (40 u/m). BuildModuleDimensions.SizesMeters["beehive_box"] is the
+	same size in the table frame (engine Y, engine X, Z) - the numbers this prints."""
+	s = mesh_size(hive)
+	write_build_prefab("beehive_box", f"{BUILD_MODEL_DIR}/beehive_box.vmdl", ("box", f"{s.x * 40:.1f},{s.y * 40:.1f},{s.z * 40:.1f}", "0,0,0"))
+	print(f"[camp] beehive_box SizesMeters row (table frame Y, X, Z): new( {s.y:.3f}f, {s.x:.3f}f, {s.z:.3f}f )")
 
 
 # ------------------------------------------------------------------------------------------------------------- export
@@ -593,7 +622,7 @@ def export_fbx(objs, rel_path):
 		o.data.transform(EXPORT_ROT)
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
 							 global_scale=1.0, axis_forward='-Z', axis_up='Y', mesh_smooth_type='FACE',
 							 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
 	for o in objs:
@@ -883,9 +912,26 @@ def main_spit():
 	render(spit, "roasting_spit", 3.2, 1.2)
 
 
+def main_hive():
+	"""Only the beehive box: reuses the camp_wood texture already on disk, touches no other file."""
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	img = bpy.data.images.load(os.path.join(ASSETS, MAT_DIR.replace("/", os.sep), "camp_wood.png"))
+	img.name = "camp_wood"
+	hive = build_beehive_box(401)
+	fbx = f"{BUILD_MODEL_DIR}/{hive.name}.fbx"
+	export_fbx([hive], fbx)
+	write_vmdl(f"{BUILD_MODEL_DIR}/{hive.name}.vmdl", fbx, hive.name, [m.name for m in hive.data.materials], "hull", "craftable beehive box")
+	write_hive_prefab(hive)
+	print(f"[camp] {hive.name}: {stats(hive)}")
+
+
 def main():
-	if "--" in sys.argv and "spit" in sys.argv[sys.argv.index("--") + 1:]:
+	args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+	if "spit" in args:
 		main_spit()
+		return
+	if "hive" in args:
+		main_hive()
 		return
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	rng = random.Random(2611)
@@ -919,7 +965,7 @@ def main():
 	write_build_prefab("camp_hut_b", f"{CAMP_MODEL_DIR}/camp_hut_b.vmdl", ("model", f"{CAMP_MODEL_DIR}/camp_hut_b.vmdl"))
 	write_build_prefab("camp_fence_a", f"{CAMP_MODEL_DIR}/camp_fence_a.vmdl", ("box", "88,10,54", "0,0,26"))
 	write_build_prefab("camp_fence_b", f"{CAMP_MODEL_DIR}/camp_fence_b.vmdl", ("box", "88,10,54", "0,0,26"))
-	write_build_prefab("beehive_box", f"{BUILD_MODEL_DIR}/beehive_box.vmdl", ("box", "26,20,40", "0,0,20"))
+	write_hive_prefab(hive)
 	write_build_prefab("roasting_spit", f"{BUILD_MODEL_DIR}/roasting_spit.vmdl", ("box", "12,80,48", "0,0,0"))
 
 	render(hut_a, "camp_hut_a", 7.5, 3.2)

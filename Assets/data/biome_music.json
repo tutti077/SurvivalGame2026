@@ -1,0 +1,15 @@
+{
+  // The music of each biome. BiomeMusicSystem (Code/Audio/BiomeMusic.cs) plays the row of the biome the CAMERA stands in
+  // (the same sample the biome air uses, AerialPerspective.CameraBiome), on the Music mixer and scaled by the player's
+  // Settings - Audio - Music slider. A biome without a row is silent: the track fades out at the border and starts from
+  // its beginning the next time the camera comes back. Off the land (afloat) counts as Clover Hills, as for the air.
+  // Scenes without a terrain world have no biome and play nothing from here (testscene1 has its own BackgroundMusic).
+  //   biome    CloverHills | RedwoodForest | AmberDunes | Mountain
+  //   track    path under Assets, e.g. sounds/music/clover_hills_sketch_2.mp3 (loops)
+  //   volume   the track's own level, 0-1 (BackgroundMusic's quiet 0.18)
+  // fadeSeconds  how long a track takes to fade in or out when the camera's biome changes
+  "fadeSeconds": 4,
+  "biomes": [
+    { "biome": "CloverHills", "track": "sounds/music/clover_hills_sketch_2.mp3", "volume": 0.18 }
+  ]
+}

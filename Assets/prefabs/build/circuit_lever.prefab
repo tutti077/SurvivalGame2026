@@ -75,8 +75,6 @@
         "__enabled": true,
         "Flags": 0,
         "LogLever": false,
-        "OffColor": "0.4,0.4,0.44,1",
-        "OnColor": "0.62,0.62,0.66,1",
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
         "OnComponentEnabled": null,
@@ -88,13 +86,13 @@
     ],
     "Children": [
       {
-        "__guid": "5f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b",
+        "__guid": "a3e78a40-694c-5d46-970e-f154b6232269",
         "__version": 2,
         "Flags": 0,
         "Name": "Visual",
         "Position": "0,0,0",
         "Rotation": "0,0,0,1",
-        "Scale": "0.2,0.2,0.3",
+        "Scale": "1,1,1",
         "Tags": "",
         "Enabled": true,
         "NetworkMode": 1,
@@ -105,7 +103,7 @@
         "Components": [
           {
             "__type": "Sandbox.ModelRenderer",
-            "__guid": "6a2e3b4c-5d6e-4f70-9b8c-1d2e3f4a5b6c",
+            "__guid": "ad38f267-645c-50a3-b88d-16e9bd06c3ee",
             "__enabled": true,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
@@ -114,13 +112,7 @@
             "MaterialGroup": null,
             "MaterialOverride": null,
             "Materials": null,
-            "Model": "models/dev/box.vmdl",
-            "OnComponentDestroy": null,
-            "OnComponentDisabled": null,
-            "OnComponentEnabled": null,
-            "OnComponentFixedUpdate": null,
-            "OnComponentStart": null,
-            "OnComponentUpdate": null,
+            "Model": "models/building/circuit_lever/circuit_lever_base.vmdl",
             "RenderOptions": {
               "GameLayer": true,
               "OverlayLayer": false,
@@ -128,7 +120,47 @@
               "AfterUILayer": false
             },
             "RenderType": "On",
-            "Tint": "0.4,0.4,0.44,1"
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "f06df945-bfb7-5d2c-a5a9-8de85eb9abdf",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Handle",
+        "Position": "0,0,-1",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 1,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "0d8b60dc-dfcc-531e-8544-17d39aff1b65",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/building/circuit_lever/circuit_lever_handle.vmdl",
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
           }
         ],
         "Children": []

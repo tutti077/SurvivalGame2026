@@ -300,12 +300,12 @@
       "id": "chest",
       "tab": "furniture",
       "displayName": "Chest",
-      "icon": "",
+      "icon": "ui/build/chest.png",
       "prefab": "prefabs/build/chest.prefab",
       "fallbackColor": "1,1,1,1",
-      "halfWidth": 16.6,
-      "halfHeight": 14.2,
-      "halfDepth": 18.6,
+      "halfWidth": 16.52,
+      "halfHeight": 12.28,
+      "halfDepth": 9.82,
       "costs": [
         {
           "resourceId": "resource_woodBasic",
@@ -317,7 +317,7 @@
       "id": "workbench",
       "tab": "crafting",
       "displayName": "Workbench",
-      "icon": "",
+      "icon": "ui/build/workbench.png",
       "prefab": "prefabs/build/workbench.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 40.4,
@@ -338,7 +338,7 @@
       "id": "augment_station",
       "tab": "crafting",
       "displayName": "Augment Station",
-      "icon": "",
+      "icon": "ui/build/augment_station.png",
       "prefab": "prefabs/build/augment_station.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 37.6,
@@ -350,7 +350,7 @@
       "id": "drying_rack",
       "tab": "crafting",
       "displayName": "Drying Rack",
-      "icon": "",
+      "icon": "ui/build/drying_rack.png",
       "prefab": "prefabs/build/drying_rack.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 44.0,
@@ -375,7 +375,7 @@
       "id": "furnace",
       "tab": "crafting",
       "displayName": "Furnace",
-      "icon": "",
+      "icon": "ui/build/furnace.png",
       "prefab": "prefabs/build/furnace.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 25.0,
@@ -387,7 +387,7 @@
       "id": "anvil",
       "tab": "crafting",
       "displayName": "Anvil",
-      "icon": "",
+      "icon": "ui/build/anvil.png",
       "prefab": "prefabs/build/anvil.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 18.8,
@@ -404,7 +404,7 @@
       "id": "refinery",
       "tab": "crafting",
       "displayName": "Refinery",
-      "icon": "",
+      "icon": "ui/build/refinery.png",
       "prefab": "prefabs/build/refinery.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 41.2,
@@ -416,7 +416,7 @@
       "id": "cauldron",
       "tab": "crafting",
       "displayName": "Cauldron",
-      "icon": "",
+      "icon": "ui/build/cauldron.png",
       "prefab": "prefabs/build/cauldron.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 22.4,
@@ -428,7 +428,7 @@
       "id": "fabricator",
       "tab": "crafting",
       "displayName": "Fabricator",
-      "icon": "",
+      "icon": "ui/build/fabricator.png",
       "prefab": "prefabs/build/fabricator.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 33.2,
@@ -440,7 +440,7 @@
       "id": "chemistry_station",
       "tab": "crafting",
       "displayName": "Chemistry Station",
-      "icon": "",
+      "icon": "ui/build/chemistry_station.png",
       "prefab": "prefabs/build/chemistry_station.prefab",
       "fallbackColor": "1,1,1,1",
       "halfWidth": 32.4,
@@ -521,7 +521,7 @@
       // Roasting spit (create_camp_props.py): stands over a campfire. Free in the Furniture tab, no cooking function yet (Mark 2026-11-19); the abandoned structures stamp it too.
       "id": "roasting_spit",
       "displayName": "Roasting Spit",
-      "icon": "",
+      "icon": "ui/build/roasting_spit.png",
       "prefab": "prefabs/build/roasting_spit.prefab",
       "fallbackColor": "0.47,0.42,0.35,1",
       "tab": "furniture",
@@ -534,13 +534,13 @@
       // Prompt 29: a wild beehive plus wood makes a hive box (Crafting tab).
       "id": "beehive_box",
       "displayName": "Beehive",
-      "icon": "ui/items/resource_beehive.png",
+      "icon": "ui/build/beehive_box.png",
       "prefab": "prefabs/build/beehive_box.prefab",
       "fallbackColor": "0.6,0.56,0.48,1",
       "tab": "crafting",
-      "halfWidth": 13,
-      "halfHeight": 10,
-      "halfDepth": 20,
+      "halfWidth": 9.78,
+      "halfHeight": 14.66,
+      "halfDepth": 18.58,
       "costs": [
         {
           "resourceId": "resource_beehive",
@@ -556,7 +556,7 @@
       "id": "furniture_campfire",
       "tab": "furniture",
       "displayName": "Campfire",
-      "icon": "",
+      "icon": "ui/build/furniture_campfire.png",
       "prefab": "prefabs/build/furniture_campfire.prefab",
       "fallbackColor": "1,0.45,0.12,1",
       "halfWidth": 7,
@@ -568,9 +568,9 @@
       "id": "trap_small",
       "tab": "furniture",
       "displayName": "Foot Trap",
-      "icon": "",
+      "icon": "ui/build/trap_small.png",
       "prefab": "prefabs/build/trap_small.prefab",
-      "fallbackColor": "0.35,0.36,0.4,1",
+      "fallbackColor": "1,1,1,1",
       "halfWidth": 12,
       "halfHeight": 12,
       "halfDepth": 1.2,
@@ -589,9 +589,9 @@
       "id": "trap_large",
       "tab": "furniture",
       "displayName": "Bear Trap",
-      "icon": "",
+      "icon": "ui/build/trap_large.png",
       "prefab": "prefabs/build/trap_large.prefab",
-      "fallbackColor": "0.3,0.31,0.35,1",
+      "fallbackColor": "1,1,1,1",
       "halfWidth": 24,
       "halfHeight": 24,
       "halfDepth": 1.6,
@@ -612,7 +612,7 @@
       "displayName": "Bed",
       "icon": "ui/build/bed.png",
       "prefab": "prefabs/build/bed.prefab",
-      "fallbackColor": "0.72,0.56,0.4,1",
+      "fallbackColor": "1,1,1,1",
       "materialId": "wood",
       "halfWidth": 40,
       "halfHeight": 20,
@@ -625,26 +625,27 @@
       ]
     },
     {
-      // The purple portal to the hub (Code/Hub/HubPortal.cs, prefab from Tools/hub/generate_hub.py): free for now.
+      // The ring gate to the hub (Code/Hub/HubPortal.cs, prefab from Tools/hub/generate_hub.py): free for now. E on its
+      // dial pedestal powers it up (5 s), then walk in. Halves = the plinth's SizesMeters row (5.4 x 1.8 x 0.3 m).
       "id": "hub_portal",
       "tab": "furniture",
       "displayName": "Hub Portal",
-      "icon": "",
+      "icon": "ui/build/hub_portal.png",
       "prefab": "prefabs/build/hub_portal.prefab",
       "fallbackColor": "0.62,0.3,1,1",
       "materialId": "wood",
-      "halfWidth": 68,
-      "halfHeight": 24,
-      "halfDepth": 68,
+      "halfWidth": 108,
+      "halfHeight": 36,
+      "halfDepth": 6,
       "costs": []
     },
     {
       "id": "circuit_light",
       "tab": "furniture",
       "displayName": "Light Bulb",
-      "icon": "",
+      "icon": "ui/build/circuit_light.png",
       "prefab": "prefabs/build/circuit_light.prefab",
-      "fallbackColor": "0.55,0.75,1,1",
+      "fallbackColor": "1,1,1,1",
       "circuitEnabled": true,
       "halfWidth": 6,
       "halfHeight": 6,
@@ -660,9 +661,9 @@
       "id": "circuit_lever",
       "tab": "furniture",
       "displayName": "Lever",
-      "icon": "",
+      "icon": "ui/build/circuit_lever.png",
       "prefab": "prefabs/build/circuit_lever.prefab",
-      "fallbackColor": "0.98,0.85,0.15,1",
+      "fallbackColor": "1,1,1,1",
       "circuitEnabled": true,
       "halfWidth": 4,
       "halfHeight": 4,
@@ -680,9 +681,9 @@
     },
     {
       "id": "vehicle_dune_buggy",
-      "tab": "crafting",
+      "tab": "vehicles",
       "displayName": "Dune Buggy",
-      "icon": "",
+      "icon": "ui/build/vehicle_dune_buggy.png",
       "prefab": "prefabs/build/vehicle_dune_buggy.prefab",
       "fallbackColor": "0.85,0.5,0.15,1",
       "vehicle": true,
@@ -693,9 +694,9 @@
     },
     {
       "id": "vehicle_hover_platform",
-      "tab": "crafting",
+      "tab": "vehicles",
       "displayName": "Hover Platform",
-      "icon": "",
+      "icon": "ui/build/vehicle_hover_platform.png",
       "prefab": "prefabs/build/vehicle_hover_platform.prefab",
       "fallbackColor": "0.35,0.6,0.75,1",
       "vehicle": true,
@@ -706,7 +707,7 @@
     },
     {
       "id": "vehicle_pod_scooter",
-      "tab": "crafting",
+      "tab": "vehicles",
       "displayName": "Pod Scooter",
       "icon": "",
       "prefab": "prefabs/build/vehicle_pod_scooter.prefab",
@@ -717,6 +718,61 @@
       "halfHeight": 12,
       "halfDepth": 22,
       "costs": []
+    },
+    {
+      "id": "vehicle_skiff",
+      "tab": "vehicles",
+      "displayName": "Skiff",
+      "icon": "ui/build/vehicle_skiff.png",
+      "prefab": "prefabs/build/vehicle_skiff.prefab",
+      "fallbackColor": "0.55,0.4,0.24,1",
+      "vehicle": true,
+      "halfWidth": 160,
+      "halfHeight": 60,
+      "halfDepth": 48,
+      "costs": [],
+      "vehicleParts": [
+        {
+          "id": "supports",
+          "displayName": "Construction Supports",
+          "object": "Part_Supports",
+          "scaffold": true,
+          "costs": [
+            { "resourceId": "resource_woodBasic", "amount": 30 }
+          ]
+        },
+        {
+          "id": "platform",
+          "displayName": "Platform",
+          "object": "Part_Platform",
+          "costs": [
+            { "resourceId": "resource_woodBasic", "amount": 60 },
+            { "resourceId": "crafted_rope", "amount": 10 },
+            { "resourceId": "resource_plantFiber", "amount": 20 }
+          ]
+        },
+        {
+          "id": "steer_column",
+          "displayName": "Steer Column",
+          "object": "Part_SteerColumn",
+          "costs": [
+            { "resourceId": "resource_woodBasic", "amount": 20 },
+            { "resourceId": "crafted_rope", "amount": 10 },
+            { "resourceId": "resource_femur", "amount": 10 }
+          ]
+        },
+        {
+          "id": "drive_module",
+          "displayName": "Drive Module",
+          "object": "Part_DriveModule",
+          "costs": [
+            { "resourceId": "resource_woodBasic", "amount": 40 },
+            { "resourceId": "crafted_rope", "amount": 12 },
+            { "resourceId": "resource_levite", "amount": 20 },
+            { "resourceId": "resource_femur", "amount": 5 }
+          ]
+        }
+      ]
     }
   ]
 }

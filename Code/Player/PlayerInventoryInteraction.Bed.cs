@@ -39,7 +39,7 @@ public sealed partial class PlayerInventoryInteraction
 	void TickBedAccess()
 	{
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
-		var pressed = !menuOpen && Input.Pressed( BedUseAction );
+		var pressed = !menuOpen && GameInput.Pressed( BedUseAction );
 		TickBedFocusPrompt( menuOpen, force: pressed );
 
 		if ( !pressed )

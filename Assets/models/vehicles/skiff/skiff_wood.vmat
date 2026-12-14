@@ -1,0 +1,10 @@
+// Skiff: weathered wood, grain along U (256 px over 2 m) - Blender/scripts/create_skiff.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.850"
+	PixelFlatShading "1.000"
+	PixelTexCoordScale "[1.000 1.000]"
+	TextureColor "models/vehicles/skiff/skiff_wood.png"
+}

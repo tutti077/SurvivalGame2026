@@ -41,6 +41,13 @@ public sealed class MineableRock : Component
 	[Property, Group( "Mining" ), Title( "Breaks Persist In The World Save" ), Description( "Mined sections stay gone across sessions; a rock mined away completely leaves the far view too." )]
 	public bool PersistBreaks { get; set; }
 
+	/// <summary>The whole rock as one model: a <see cref="ModelRenderer"/> on the rock's OWN object (the uncut skin the sections
+	/// were cut from, with LODs - create_mineable_rocks.py writes it). It draws while no section is broken, with the section
+	/// renderers authored switched off, so an untouched spire is one draw instead of ten (Mark 2026-12-01: "same color and
+	/// shape from a distance but cost way less to render"). The first break swaps to the sections for good. A rock without
+	/// one (the crashed pod, the redwood slabs, rock_break) always draws its sections.</summary>
+	public ModelRenderer WholeRenderer => Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
+
 	[Property, Group( "Sections" ), Title( "Grounded Sections" ), Description( "Section indices that stand on the ground (never collapse while unbroken)." )]
 	public List<int> GroundedSections { get; set; } = [0];
 
@@ -130,6 +137,34 @@ public sealed class MineableRock : Component
 
 	public bool IsSectionBroken( int index ) => (BrokenMask & (1 << index)) != 0;
 
+	/// <summary>A section's renderer, switched on or not (off while <see cref="WholeRenderer"/> draws the rock).</summary>
+	ModelRenderer SectionRenderer( GameObject section ) => section.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
+
+	/// <summary>A section's world box from its model (a switched-off renderer has no bounds of its own).</summary>
+	bool TryGetSectionBounds( GameObject section, out BBox bounds )
+	{
+		bounds = default;
+		var model = SectionRenderer( section )?.Model;
+		if ( model is null )
+			return false;
+		bounds = model.Bounds.Transform( section.WorldTransform );
+		return true;
+	}
+
+	/// <summary>The first break: the whole skin goes, every section still standing draws itself from now on.</summary>
+	void ShowSections()
+	{
+		var whole = WholeRenderer;
+		if ( whole is null || !whole.IsValid() || !whole.Enabled )
+			return;
+		foreach ( var section in Sections )
+		{
+			if ( section.IsValid() && SectionRenderer( section ) is { } renderer )
+				renderer.Enabled = true;
+		}
+		whole.Enabled = false;
+	}
+
 	/// <summary>Every section is gone (the rock has been brought down).</summary>
 	public bool IsFullyBroken => Sections.Count > 0 && (BrokenMask & AllSectionsMask) == AllSectionsMask;
 
@@ -167,10 +202,8 @@ public sealed class MineableRock : Component
 	{
 		if ( index < 0 || index >= Sections.Count )
 			return false;
-		var renderer = Sections[index].Components.Get<ModelRenderer>();
-		if ( renderer is null )
+		if ( !TryGetSectionBounds( Sections[index], out var box ) )
 			return false;
-		var box = renderer.Bounds;
 		var slack = new Vector3( slackUnits );
 		return new BBox( box.Mins - slack, box.Maxs + slack ).Contains( worldPoint );
 	}
@@ -198,10 +231,9 @@ public sealed class MineableRock : Component
 		var any = false;
 		for ( var i = 0; i < Sections.Count; i++ )
 		{
-			var renderer = (fresh & (1 << i)) != 0 ? Sections[i].Components.Get<ModelRenderer>() : null;
-			if ( renderer is null )
+			if ( (fresh & (1 << i)) == 0 || !TryGetSectionBounds( Sections[i], out var box ) )
 				continue;
-			goneBounds = any ? goneBounds.AddBBox( renderer.Bounds ) : renderer.Bounds;
+			goneBounds = any ? goneBounds.AddBBox( box ) : box;
 			any = true;
 		}
 
@@ -224,6 +256,7 @@ public sealed class MineableRock : Component
 		if ( fresh == 0 )
 			return;
 		BrokenMask |= mask;
+		ShowSections();
 		var sections = Sections;
 		for ( var i = 0; i < sections.Count; i++ )
 		{
@@ -311,11 +344,11 @@ public sealed class MineableRock : Component
 	/// <summary>Every peer: the section bursts. Host: <paramref name="stones"/> of the debris turn into stone drops where they end up.</summary>
 	void SpawnDebris( GameObject section, int stones, GameObject miner )
 	{
-		var renderer = section.Components.Get<ModelRenderer>();
-		if ( renderer?.Model is null )
+		var renderer = SectionRenderer( section );
+		if ( renderer?.Model is null || !TryGetSectionBounds( section, out var sectionBounds ) )
 			return;
 		var xf = section.WorldTransform;
-		var centre = renderer.Bounds.Center;
+		var centre = sectionBounds.Center;
 		var scatter = TerrainWorldUnits.MetersToEngine( DebrisScatterMeters );
 		var debris = new List<GameObject>();
 

@@ -44,19 +44,26 @@ public sealed partial class PlayerAnimation : Component
 	public bool PlayMeleeSwingAnimation { get; set; } = true;
 
 	/// <summary>
-	/// Owner's screen only: past this look-up pitch the local model + held props fade out (and back in
-	/// when the camera drops below the ridge again), so a steep upward camera never stares up the model.
+	/// Owner's screen only, third person: the local model + held props fade out while the pawn's body covers
+	/// more of the screen than <see cref="HideBodyScreenCoverageStart"/> (fully gone at
+	/// <see cref="HideBodyScreenCoverageFull"/>) — the camera squeezed in under the model on a look-up, or
+	/// pushed into it by a wall. Coverage is the screen share of a tapered body hull around the collider axis.
 	/// Other peers see the pawn unchanged (Tint/RenderType are not networked).
 	/// </summary>
-	[Property, Group( "Animation" ), Title( "Hide body on steep look-up" )]
-	public bool HideBodyOnSteepLookUp { get; set; } = true;
+	[Property, Group( "Animation" ), Title( "Fade body when it blocks the screen" )]
+	public bool HideBodyWhenBlockingScreen { get; set; } = true;
 
-	/// <summary>Steeper (more negative) = the camera must be lower / closer before the fade starts.</summary>
-	[Property, Group( "Animation" ), Title( "Look-up hide pitch (°, negative = up)" ), Range( -89f, 0f ), Step( 1f )]
-	public float HideBodyLookUpPitchDegrees { get; set; } = -35f;
+	/// <summary>Share of the screen (0–1) the body's rect must cover before the fade starts.</summary>
+	[Property, Group( "Animation" ), Title( "Body fade starts at screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
+	public float HideBodyScreenCoverageStart { get; set; } = 0.18f;
 
-	[Property, Group( "Animation" ), Title( "Look-up fade duration (s)" ), Range( 0.1f, 3f ), Step( 0.1f )]
-	public float HideBodyLookUpFadeSeconds { get; set; } = 1f;
+	/// <summary>Share of the screen (0–1) at which the body is fully hidden (shadow only).</summary>
+	[Property, Group( "Animation" ), Title( "Body fully hidden at screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
+	public float HideBodyScreenCoverageFull { get; set; } = 0.3f;
+
+	/// <summary>The body is translucent while it fades (transparent surfaces show through it), so keep this short.</summary>
+	[Property, Group( "Animation" ), Title( "Body fade duration (s)" ), Range( 0.1f, 3f ), Step( 0.1f )]
+	public float HideBodyFadeSeconds { get; set; } = 0.3f;
 
 	/// <summary>0 = fully visible, 1 = fully hidden; eased toward the look-up state each frame.</summary>
 	float _lookUpHideFade01;
@@ -160,21 +167,30 @@ public sealed partial class PlayerAnimation : Component
 			return;
 
 		EnsureAnimTargets();
+		// A limp body: every pose pass stands down (PlayerAnimation.Ragdoll.cs).
+		if ( IsRagdolled )
+		{
+			TickRagdollPresentation( fromUpdate: true );
+			return;
+		}
+
 		TickSyncedSwingPresentation();
 		TickHitReactionPose();
 		TickLedgeMantlePose();
-		TickDodgeRollPose();
+		TickAcrobaticShotPose();
 		TickPunchPoseExit();
 		TickHoldPose();
 		TickSeatedPose();
 		TickMeleeSwing();
 		TickWornClothing();
+		TickWornModels();
 		TickLookUpBodyHide();
 		TickBowStanceState();
 		TickCombatFacingPresentation( advance: true );
 		TickLookAimLimits( advance: true );
 		TickWingsuitPose();
 		TickBedPose();
+		PreBonesOwnModel();   // last: the player model's graph parameters for THIS frame's bones (PlayerAnimation.OwnModel.cs)
 	}
 
 	bool _combatFacingApplied;
@@ -245,7 +261,7 @@ public sealed partial class PlayerAnimation : Component
 		return body.GameObject.WorldRotation.Angles().yaw;
 	}
 
-	/// <summary>Owner-only, third person: fade the local model out while the camera pitches steeply upward, back in below the threshold.</summary>
+	/// <summary>Owner-only, third person: fade the local model out while it covers too much of the screen, back in when it does not.</summary>
 	void TickLookUpBodyHide()
 	{
 		if ( GameObject.IsProxy )
@@ -256,18 +272,23 @@ public sealed partial class PlayerAnimation : Component
 		                   && ( GameObject.Network is not { Active: true } n
 		                        || (n.Owner is null ? Networking.IsHost : n.IsOwner) );
 
-		// Fade only when the pawn is standing on the ground AND the camera boom is actually being
-		// squeezed against the ground — a steep look-up in open air (jumping, gliding, high orbit
-		// distance with clearance) keeps the model visible.
-		var movement = Components.Get<PlayerMovement>();
-		var wantHide = HideBodyOnSteepLookUp
-		               && isLocalOwner
-		               && controller is { ThirdPerson: true, IsOnGround: true }
-		               && movement is { CameraBumpingGround: true }
-		               && controller.EyeAngles.pitch <= HideBodyLookUpPitchDegrees;
+		var target = 0f;
+		if ( HideBodyWhenBlockingScreen && isLocalOwner && controller is { ThirdPerson: true } )
+		{
+			BodyScreenCoverage01 = MeasureBodyScreenCoverage( controller );
+			var start = Math.Clamp( HideBodyScreenCoverageStart, 0f, 1f );
+			var full = Math.Max( start + 0.01f, HideBodyScreenCoverageFull );
+			target = Math.Clamp( (BodyScreenCoverage01 - start) / (full - start), 0f, 1f );
+		}
+		else
+		{
+			BodyScreenCoverage01 = 0f;
+		}
 
-		var fadeStep = Time.Delta / Math.Clamp( HideBodyLookUpFadeSeconds, 0.05f, 10f );
-		_lookUpHideFade01 = Math.Clamp( _lookUpHideFade01 + (wantHide ? fadeStep : -fadeStep), 0f, 1f );
+		var fadeStep = Time.Delta / Math.Clamp( HideBodyFadeSeconds, 0.05f, 10f );
+		_lookUpHideFade01 = _lookUpHideFade01 < target
+			? Math.Min( target, _lookUpHideFade01 + fadeStep )
+			: Math.Max( target, _lookUpHideFade01 - fadeStep );
 
 		// Fully visible steady state: one restore pass, then idle.
 		if ( _lookUpHideFade01 <= 0f )
@@ -288,6 +309,182 @@ public sealed partial class PlayerAnimation : Component
 			: ModelRenderer.ShadowRenderType.On;
 		ApplyLookUpHideToRenderers( alpha, renderType );
 		_lookUpHideApplied = true;
+	}
+
+	/// <summary>Owner's last measured share of the screen (0–1) covered by the body's rect (diagnostics + the fade).</summary>
+	public float BodyScreenCoverage01 { get; private set; }
+
+	/// <summary>The body's stand-in shape for the coverage test: rings at (height share, radius share of BodyRadius) — feet, hips, shoulders + hanging arms, head top.</summary>
+	static readonly (float Height, float Radius)[] CoverageRings = { (0f, 0.5f), (0.5f, 0.6f), (0.8f, 0.75f), (1f, 0.35f) };
+
+	const int CoverageRingPoints = 8;
+	static readonly Vector3[] CoverageRingDirs = BuildCoverageRingDirs();
+	readonly Vector3[] _coverageWorld = new Vector3[CoverageRings.Length * CoverageRingPoints];
+	readonly float[] _coverageDepth = new float[CoverageRings.Length * CoverageRingPoints];
+	readonly System.Collections.Generic.List<Vector2> _coverageScreen = new();
+	readonly System.Collections.Generic.List<Vector2> _coverageHull = new();
+	readonly System.Collections.Generic.List<Vector2> _coverageClip = new();
+
+	static Vector3[] BuildCoverageRingDirs()
+	{
+		var dirs = new Vector3[CoverageRingPoints];
+		for ( var i = 0; i < dirs.Length; i++ )
+		{
+			var a = i * MathF.PI * 2f / dirs.Length;
+			dirs[i] = new Vector3( MathF.Cos( a ), MathF.Sin( a ), 0f );
+		}
+
+		return dirs;
+	}
+
+	/// <summary>
+	/// Screen share (0–1) of the pawn's silhouette, approximated by the convex hull of a tapered body shape
+	/// (4 rings × 8 points around the collider axis, no traces). Edges that cross behind the camera are cut at
+	/// the camera plane, so legs that run past the lens fill the screen edge instead of flipping the result.
+	/// The camera inside the body reads 1.
+	/// </summary>
+	float MeasureBodyScreenCoverage( PlayerController controller )
+	{
+		var cam = BuildViewCamera.Resolve( GameObject );
+		if ( cam is null || !cam.IsValid() )
+			return 0f;
+
+		var feet = GameObject.WorldPosition;
+		var radius = Math.Max( 1f, controller.BodyRadius );
+		var height = Math.Max( 1f, controller.BodyHeight );
+		var camPos = cam.WorldPosition;
+		var camFwd = cam.WorldRotation.Forward;
+		if ( (camPos - feet).WithZ( 0f ).Length < radius * 0.6f && camPos.z > feet.z && camPos.z < feet.z + height )
+			return 1f;
+
+		for ( var r = 0; r < CoverageRings.Length; r++ )
+		{
+			for ( var i = 0; i < CoverageRingPoints; i++ )
+			{
+				var k = r * CoverageRingPoints + i;
+				_coverageWorld[k] = feet + CoverageRingDirs[i] * (radius * CoverageRings[r].Radius) + Vector3.Up * (height * CoverageRings[r].Height);
+				_coverageDepth[k] = Vector3.Dot( _coverageWorld[k] - camPos, camFwd );
+			}
+		}
+
+		const float nearDepth = 1f;
+		_coverageScreen.Clear();
+		for ( var r = 0; r < CoverageRings.Length; r++ )
+		{
+			for ( var i = 0; i < CoverageRingPoints; i++ )
+			{
+				var k = r * CoverageRingPoints + i;
+				if ( _coverageDepth[k] >= nearDepth )
+					AddCoveragePoint( cam, _coverageWorld[k] );
+
+				// Ring neighbour and the point above: where the edge crosses the camera plane, keep the crossing.
+				AddCoverageCrossing( cam, k, r * CoverageRingPoints + (i + 1) % CoverageRingPoints, nearDepth );
+				if ( r + 1 < CoverageRings.Length )
+					AddCoverageCrossing( cam, k, k + CoverageRingPoints, nearDepth );
+			}
+		}
+
+		if ( _coverageScreen.Count < 3 )
+			return 0f;
+
+		BuildConvexHull( _coverageScreen, _coverageHull );
+		ClipPolygonToUnitSquare( _coverageHull, _coverageClip );
+		return Math.Clamp( PolygonArea( _coverageHull ), 0f, 1f );
+	}
+
+	void AddCoveragePoint( CameraComponent cam, Vector3 world )
+	{
+		var p = cam.PointToScreenNormal( world, out var behind );
+		if ( !behind )
+			_coverageScreen.Add( new Vector2( p.x, p.y ) );
+	}
+
+	void AddCoverageCrossing( CameraComponent cam, int a, int b, float nearDepth )
+	{
+		var da = _coverageDepth[a];
+		var db = _coverageDepth[b];
+		if ( (da >= nearDepth) == (db >= nearDepth) )
+			return;
+
+		var t = (nearDepth - da) / (db - da);
+		AddCoveragePoint( cam, Vector3.Lerp( _coverageWorld[a], _coverageWorld[b], t ) );
+	}
+
+	/// <summary>Monotone-chain convex hull, counter-clockwise, into <paramref name="hull"/>.</summary>
+	static void BuildConvexHull( System.Collections.Generic.List<Vector2> points, System.Collections.Generic.List<Vector2> hull )
+	{
+		points.Sort( ( l, r ) => l.x != r.x ? l.x.CompareTo( r.x ) : l.y.CompareTo( r.y ) );
+		hull.Clear();
+		for ( var pass = 0; pass < 2; pass++ )
+		{
+			var start = hull.Count;
+			for ( var n = 0; n < points.Count; n++ )
+			{
+				var p = points[pass == 0 ? n : points.Count - 1 - n];
+				while ( hull.Count >= start + 2 && Cross( hull[^2], hull[^1], p ) <= 0f )
+					hull.RemoveAt( hull.Count - 1 );
+				hull.Add( p );
+			}
+
+			hull.RemoveAt( hull.Count - 1 );
+		}
+	}
+
+	static float Cross( Vector2 o, Vector2 a, Vector2 b ) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+	/// <summary>Sutherland–Hodgman clip of a convex polygon to the 0–1 screen square, in place (<paramref name="scratch"/> is a buffer).</summary>
+	static void ClipPolygonToUnitSquare( System.Collections.Generic.List<Vector2> poly, System.Collections.Generic.List<Vector2> scratch )
+	{
+		for ( var edge = 0; edge < 4 && poly.Count > 0; edge++ )
+		{
+			scratch.Clear();
+			for ( var i = 0; i < poly.Count; i++ )
+			{
+				var cur = poly[i];
+				var prev = poly[(i + poly.Count - 1) % poly.Count];
+				var curIn = InsideEdge( cur, edge );
+				if ( curIn != InsideEdge( prev, edge ) )
+					scratch.Add( EdgeCrossing( prev, cur, edge ) );
+				if ( curIn )
+					scratch.Add( cur );
+			}
+
+			poly.Clear();
+			poly.AddRange( scratch );
+		}
+	}
+
+	static bool InsideEdge( Vector2 p, int edge ) => edge switch
+	{
+		0 => p.x >= 0f,
+		1 => p.x <= 1f,
+		2 => p.y >= 0f,
+		_ => p.y <= 1f,
+	};
+
+	static Vector2 EdgeCrossing( Vector2 a, Vector2 b, int edge )
+	{
+		var t = edge switch
+		{
+			0 => (0f - a.x) / (b.x - a.x),
+			1 => (1f - a.x) / (b.x - a.x),
+			2 => (0f - a.y) / (b.y - a.y),
+			_ => (1f - a.y) / (b.y - a.y),
+		};
+		return Vector2.Lerp( a, b, t );
+	}
+
+	static float PolygonArea( System.Collections.Generic.List<Vector2> poly )
+	{
+		var area = 0f;
+		for ( var i = 0; i < poly.Count; i++ )
+		{
+			var a = poly[i];
+			var b = poly[(i + 1) % poly.Count];
+			area += a.x * b.y - b.x * a.y;
+		}
+
+		return MathF.Abs( area ) * 0.5f;
 	}
 
 	void ApplyLookUpHideToRenderers( float alpha, ModelRenderer.ShadowRenderType renderType )
@@ -320,39 +517,54 @@ public sealed partial class PlayerAnimation : Component
 			return;
 
 		EnsureAnimTargets();
+		if ( IsRagdolled )
+		{
+			TickRagdollPresentation( fromUpdate: false );
+			return;
+		}
+
 		TickSyncedSwingPresentation();
 		TickHitReactionPose();
 		TickLedgeMantlePose();
-		TickDodgeRollPose();
+		TickAcrobaticShotPose();
 		TickPunchPoseExit();
 		TickHoldPose();
 		TickSeatedPose();
 		TickWornClothing();
+		TickWornModels();
 		// Facing before the stick transform so the held prop follows the rotated body this frame.
 		TickCombatFacingPresentation( advance: false );
 		TickLookAimLimits( advance: false );
 		TickWingsuitPose();
 		TickBedPose();
 		TickGrappleArmRelease();   // before every arm solve of this frame, so its clear costs them nothing
+		TickTwoHandGripRelease();
 		TickFirstPersonPresentation();   // the owner's first-person body and rest grip, before the sword is placed on it
+		TickSwordDeflectPose();   // a blocked swing holds the sword at the guard and eases back (PlayerAnimation.SwingDeflect.cs)
 		TickGuardMeet();   // a landed block reaches the sword hand out to the contact (PlayerAnimation.GuardMeet.cs)
 		TickMeleeDemoStickTransform();
+		TickSwordDeflectRecord();   // the strike's weapon as placed, for where a blocked swing meets the guard
 		TickHeavyFlashFromHeldBlade();
 		TickHeldLightProp();
 		TickBolaProp();
-		TickOffhandShield();
+		TickWeaponMoves();   // keyed weapon moves: both arms and the weapon on the class's keys (PlayerAnimation.WeaponMoves.cs)
+		TickTwoHandGrip();   // the left hand onto a two-handed weapon's handle (PlayerAnimation.TwoHandGrip.cs)
 		TickHeldBow();
 		TickPickaxeProp();   // both arms onto the pick's haft (PlayerAnimation.Pickaxe.cs)
-		TickGrappleGear();   // last: its arm solve owns the left arm while a rope is out
+		TickOffHandHeldModel();   // the second piece of a weapon worn on both hands (Hand Wraps)
+		TickGrappleGear();   // its arm solve owns the left arm while a rope is out
+		TickWristBlades();   // last: the forearm blades read the arms as every solve left them (PlayerAnimation.WristBlade.cs)
+		TickOwnModel();   // dev look test: the project's own body drawn in place of the engine human (PlayerAnimation.OwnModel.cs)
+		PlaceGrappleGear();   // gauntlet, hook and rope on the left forearm of the body that is drawn
 	}
 
 	protected override void OnDestroy()
 	{
 		DestroyMeleeDemoStick();
+		DestroyWristBlades();
 		DestroyFirstPersonArms();
 		DestroyHeldLightProp();
 		DestroyBolaProp();
-		DestroyOffhandShield();
 		DestroyHeldBow();
 		DestroyGrappleGear();
 		ClearStuckNegativeBodyScale();
@@ -597,6 +809,18 @@ public sealed partial class PlayerAnimation : Component
 		_combatSequenceActive
 		&& !string.IsNullOrEmpty( sequenceName )
 		&& string.Equals( _activeCombatSequenceName, sequenceName, StringComparison.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// Every peer, right after the acrobatic shot tick: the one-shot punch clip hands the body back to the animgraph the moment
+	/// it ends. The pose's exit lives here, with the pose (like the hit reaction's), because the combat recovery state
+	/// that used to end it is not reliable on a peer that only watches the pawn - the host's punch froze the host's
+	/// model on clients on the clip's last frame, sword swings included (playtest 2026-11-18).
+	/// </summary>
+	void TickPunchPoseExit()
+	{
+		if ( IsPlayingCombatSequence( CombatRecoveryAnims.MeleePunchLeft ) && IsCombatSequenceFinished() )
+			ExitCombatSequenceToLocomotion();
+	}
 
 	/// <summary>True when the active combat sequence has reached its end (non-looping).</summary>
 	public bool IsCombatSequenceFinished()
@@ -852,7 +1076,7 @@ public sealed partial class PlayerAnimation : Component
 
 	void EnsureMeleeDemoStick()
 	{
-		if ( !ShowMeleeDemoStick )
+		if ( !ShowMeleeDemoStick || IsWristBladeHand() )
 		{
 			DestroyMeleeDemoStick();
 			return;
@@ -950,8 +1174,9 @@ public sealed partial class PlayerAnimation : Component
 
 	void TickMeleeDemoStickTransform()
 	{
-		// Sword is dropped for the whole hit reaction — don't let PreRender re-create it.
-		if ( _hitReactionPoseActive || !ShowMeleeDemoStick || ResolvePresentationHoldPose() != HoldPose.MeleeTwoHand )
+		// Sword is dropped for the whole hit reaction — don't let PreRender re-create it. The Wrist Blade has no held
+		// prop: its blades ride the forearms (PlayerAnimation.WristBlade.cs).
+		if ( _hitReactionPoseActive || !ShowMeleeDemoStick || ResolvePresentationHoldPose() != HoldPose.MeleeTwoHand || IsWristBladeHand() )
 		{
 			DestroyMeleeDemoStick();
 			return;
@@ -1045,13 +1270,10 @@ public sealed partial class PlayerAnimation : Component
 
 		if ( _demoStickIsHeldModel )
 		{
-			var modelRot = frame
-				* MeleeDemoStickLocalAngles.ToRotation()
-				* Rotation.LookAt( _demoStickFit.HeadDir, _demoStickFit.EdgeDir ).Inverse;
-			var gripLocal = _demoStickFit.ButtPoint + _demoStickFit.HeadDir * (_demoStickFit.Length * along);
+			ResolveHeldStickTransform( hold, out var modelRot, out var modelPos, out _ );
 			_meleeDemoStick.WorldRotation = modelRot;
 			_meleeDemoStick.LocalScale = Vector3.One;
-			_meleeDemoStick.WorldPosition = hold.Position - modelRot * gripLocal + modelRot * MeleeDemoStickLocalOffset;
+			_meleeDemoStick.WorldPosition = modelPos;
 			return;
 		}
 
@@ -1064,6 +1286,22 @@ public sealed partial class PlayerAnimation : Component
 		_meleeDemoStick.WorldPosition = hold.Position + tipWorld * (halfBlade * (1f - 2f * along)) + worldRot * MeleeDemoStickLocalOffset;
 		if ( _meleeDemoStickRenderer is not null && _meleeDemoStickRenderer.IsValid() )
 			_meleeDemoStickRenderer.Tint = MeleeDemoStickTint;
+	}
+
+	/// <summary>
+	/// Where the held model sits for a right fist at <paramref name="hold"/> (world): its rotation, its origin, and the
+	/// fist's grip point in the model's own space (<see cref="TickOneHandedSwordTransform"/>, keyed weapon moves).
+	/// </summary>
+	void ResolveHeldStickTransform( Transform hold, out Rotation modelRot, out Vector3 modelPos, out Vector3 gripLocal )
+	{
+		var frame = Rotation.LookAt( hold.Rotation.Up, hold.Rotation * HoldEdgeLocal );
+		var along = Math.Clamp( MeleeDemoStickGripAlongLength, 0f, 1f );
+		modelRot = frame
+			* MeleeDemoStickLocalAngles.ToRotation()
+			* Rotation.LookAt( _demoStickFit.HeadDir, _demoStickFit.EdgeDir ).Inverse;
+		// The offset rides in the grip point, so "origin = fist - rot * grip" holds for any rotation of the weapon.
+		gripLocal = _demoStickFit.ButtPoint + _demoStickFit.HeadDir * (_demoStickFit.Length * along) - MeleeDemoStickLocalOffset;
+		modelPos = hold.Position - modelRot * gripLocal;
 	}
 
 	bool TryResolveDemoStickGrip( out Vector3 gripPos, out Vector3 tipDir )

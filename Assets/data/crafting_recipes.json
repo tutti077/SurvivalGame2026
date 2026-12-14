@@ -4,7 +4,6 @@
                 "id": "resource_augmentCore",
                 "displayName": "Augment Core",
                 "icon": "ui/items/resource_augmentCore.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "stations": [ "inventory", "workbench" ],
@@ -19,7 +18,6 @@
                 "id": "basic_hook",
                 "displayName": "Basic Grapple",
                 "icon": "ui/items/basic_hook.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -36,7 +34,6 @@
                 "id": "leed",
                 "displayName": "Leed",
                 "icon": "ui/items/leed.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -52,7 +49,6 @@
                 "id": "basic_wingsuit",
                 "displayName": "Basic Wingsuit",
                 "icon": "ui/items/basic_wingsuit.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -67,7 +63,6 @@
                 "id": "build_hammer",
                 "displayName": "Build Hammer",
                 "icon": "ui/items/build_hammer.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "inventory", "workbench" ],
@@ -84,7 +79,6 @@
                 "id": "axe_stone",
                 "displayName": "Stone Axe",
                 "icon": "ui/items/stone_axe.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -103,7 +97,6 @@
                 "id": "tool_hoe",
                 "displayName": "Hoe",
                 "icon": "ui/items/tool_hoe.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -117,10 +110,45 @@
                 ]
               },
               {
+                "id": "cultivator_scrap",
+                "displayName": "Scrap Cultivator",
+                "icon": "ui/items/cultivator_scrap.png",
+                "outputAmount": 1,
+                "maxStack": 1,
+                "stations": [ "workbench" ],
+                // Mark 2026-11-30
+                "ingredients": [
+                  { "resourceId": "resource_scrap", "amount": 15 },
+                  { "resourceId": "resource_woodBasic", "amount": 10 },
+                  { "resourceId": "crafted_rope", "amount": 3 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "Sows seeds straight from your bag, one at a time. Right-click picks the seed, scroll turns the plant" },
+                  { "label": "Type", "value": "Farming Tool" }
+                ]
+              },
+              {
+                "id": "cultivator_iron",
+                "displayName": "Iron Cultivator",
+                "icon": "ui/items/cultivator_iron.png",
+                "outputAmount": 1,
+                "maxStack": 1,
+                "stations": [ "workbench" ],
+                // PLACEHOLDER cost (T-016): Mark has not given the iron cultivator's recipe yet.
+                "ingredients": [
+                  { "resourceId": "crafted_ingotIron", "amount": 5 },
+                  { "resourceId": "resource_woodBasic", "amount": 10 },
+                  { "resourceId": "crafted_rope", "amount": 3 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "Sows three seeds at a time from your bag. Right-click picks the seed, scroll turns the row round the middle seed" },
+                  { "label": "Type", "value": "Farming Tool" }
+                ]
+              },
+              {
                 "id": "tool_wireStripper",
                 "displayName": "Wire Stripper",
                 "icon": "ui/items/tool_wireStripper.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "inventory", "workbench" ],
@@ -138,7 +166,6 @@
                 "id": "light_torch",
                 "displayName": "Torch",
                 "icon": "ui/items/light_torch.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "inventory", "workbench" ],
@@ -156,7 +183,6 @@
                 "id": "light_lantern",
                 "displayName": "Lantern",
                 "icon": "ui/items/light_lantern.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -173,7 +199,6 @@
                 "id": "axe_scrap",
                 "displayName": "Scrap Axe",
                 "icon": "ui/items/axe_scrap.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -188,7 +213,6 @@
                 "id": "pickaxe_scrap",
                 "displayName": "Scrap Pickaxe",
                 "icon": "ui/items/pickaxe_scrap.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -203,7 +227,6 @@
                 "id": "axe_reforged",
                 "displayName": "Reforged Axe",
                 "icon": "ui/items/axe_reforged.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -218,7 +241,6 @@
                 "id": "pickaxe_reforged",
                 "displayName": "Reforged Pickaxe",
                 "icon": "ui/items/pickaxe_reforged.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -233,7 +255,6 @@
                 "id": "axe_iron",
                 "displayName": "Iron Axe",
                 "icon": "ui/items/axe_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -248,7 +269,6 @@
                 "id": "pickaxe_iron",
                 "displayName": "Iron Pickaxe",
                 "icon": "ui/items/pickaxe_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -263,7 +283,6 @@
                 "id": "axe_steel",
                 "displayName": "Arcsteel Axe",
                 "icon": "ui/items/axe_steel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -278,7 +297,6 @@
                 "id": "pickaxe_steel",
                 "displayName": "Arcsteel Pickaxe",
                 "icon": "ui/items/pickaxe_steel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -293,7 +311,6 @@
                 "id": "axe_titanium",
                 "displayName": "Titanium Axe",
                 "icon": "ui/items/axe_titanium.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -308,7 +325,6 @@
                 "id": "pickaxe_titanium",
                 "displayName": "Titanium Pickaxe",
                 "icon": "ui/items/pickaxe_titanium.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -323,7 +339,6 @@
                 "id": "axe_plasma",
                 "displayName": "Plasma Cutter",
                 "icon": "ui/items/axe_plasma.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -338,7 +353,6 @@
                 "id": "pickaxe_plasma",
                 "displayName": "Plasma Cracker",
                 "icon": "ui/items/pickaxe_plasma.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -353,7 +367,6 @@
                 "id": "club_wood",
                 "displayName": "Wooden Club",
                 "icon": "ui/items/club_wood.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "inventory", "workbench" ],
@@ -363,31 +376,46 @@
                 "stats": [
                   { "label": "Description", "value": "A crude wooden club. Better than nothing." },
                   { "label": "Type", "value": "One Handed" },
-                  { "label": "Damage", "value": "12" },
-                  { "label": "Speed", "value": "1.0" }
+                  { "label": "Damage", "value": "35" }
                 ]
               },
               {
-                "id": "shield_wood",
-                "displayName": "Wooden Shield",
-                "icon": "ui/items/shield_wood.png",
-                "unlockId": "",
+                "id": "dagger_wood",
+                "displayName": "Wooden Stake",
+                "icon": "ui/items/dagger_wood.png",
+                "outputAmount": 1,
+                "maxStack": 1,
+                "stations": [ "inventory", "workbench" ],
+                "ingredients": [
+                  { "resourceId": "resource_woodBasic", "amount": 3 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "A whittled stake. Quick, and very short." },
+                  { "label": "Type", "value": "Dagger" },
+                  { "label": "Damage", "value": "30" }
+                ]
+              },
+              {
+                "id": "greatclub_wood",
+                "displayName": "Wooden Greatclub",
+                "icon": "ui/items/greatclub_wood.png",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 12 }
+                  { "resourceId": "resource_woodBasic", "amount": 12 },
+                  { "resourceId": "crafted_rope", "amount": 2 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Planks banded with iron. Straps to the left forearm; right-click raises it." },
-                  { "label": "Type", "value": "Shield (offhand)" }
+                  { "label": "Description", "value": "A straight fighting staff with wrapped grips. Slow, long and hard to stand up to." },
+                  { "label": "Type", "value": "Two Handed" },
+                  { "label": "Damage", "value": "44" }
                 ]
               },
               {
                 "id": "basic_bow",
                 "displayName": "Simple Bow",
                 "icon": "ui/items/basic_bow.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -406,7 +434,6 @@
                 "id": "fishing_rod",
                 "displayName": "Fishing Rod",
                 "icon": "ui/items/tool_fishingRod.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "inventory", "workbench" ],
@@ -423,7 +450,6 @@
                 "id": "arrow_wood",
                 "displayName": "Wooden Arrow",
                 "icon": "ui/items/arrow_wood.png",
-                "unlockId": "",
                 "outputAmount": 10,
                 "maxStack": 100,
                 "stations": [ "inventory", "workbench" ],
@@ -443,13 +469,11 @@
                 "id": "arrow_fire",
                 "displayName": "Fire Arrow",
                 "icon": "ui/items/arrow_fire.png",
-                "unlockId": "",
                 "outputAmount": 10,
                 "maxStack": 100,
                 "ammoType": "bow",
                 "damage": 7,
-                "burnDamage": 15,
-                "burnSeconds": 5,
+                "statusEffect": "onFire",
                 "stations": [ "workbench" ],
                 "ingredients": [
                   { "resourceId": "resource_woodBasic", "amount": 5 },
@@ -458,7 +482,7 @@
                 "stats": [
                   { "label": "Description", "value": "Resin-tipped arrows" },
                   { "label": "Type", "value": "Ammo" },
-                  { "label": "Damage", "value": "Pierce 7, 15 On Fire!" },
+                  { "label": "Damage", "value": "Pierce 7, On Fire! 2/s for 5s" },
                   { "label": "Ammo", "value": "bow" }
                 ]
               },
@@ -466,7 +490,6 @@
                 "id": "arrow_flint",
                 "displayName": "Flint Arrow",
                 "icon": "ui/items/arrow_flint.png",
-                "unlockId": "",
                 "outputAmount": 10,
                 "maxStack": 100,
                 "ammoType": "bow",
@@ -487,7 +510,6 @@
                 "id": "spear_flint",
                 "displayName": "Flint Spear",
                 "icon": "ui/items/spear_flint.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -497,14 +519,14 @@
                 ],
                 "stats": [
                   { "label": "Description", "value": "Sharpened flint on a wooden shaft" },
-                  { "label": "Type", "value": "One Handed" }
+                  { "label": "Type", "value": "Spear" },
+                  { "label": "Damage", "value": "39" }
                 ]
               },
               {
                 "id": "bola_basic",
                 "displayName": "Bola",
                 "icon": "ui/items/bola_basic.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "stations": [ "inventory", "workbench" ],
@@ -521,7 +543,6 @@
                 "id": "sword_bone",
                 "displayName": "Bone Sword",
                 "icon": "ui/items/sword_bone.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -538,7 +559,6 @@
                 "id": "sword_scrap",
                 "displayName": "Scrap Sword",
                 "icon": "ui/items/sword_scrap.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -553,7 +573,6 @@
                 "id": "club_scrap",
                 "displayName": "Scrap Club",
                 "icon": "ui/items/club_scrap.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -568,7 +587,6 @@
                 "id": "fist_scrap",
                 "displayName": "Scrap Knuckles",
                 "icon": "ui/items/fist_scrap.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -583,7 +601,6 @@
                 "id": "bow_quickdraw",
                 "displayName": "Quickdraw Bow",
                 "icon": "ui/items/bow_quickdraw.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -598,7 +615,6 @@
                 "id": "sword_reforged",
                 "displayName": "Reforged Sword",
                 "icon": "ui/items/sword_reforged.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -613,7 +629,6 @@
                 "id": "mace_reforged",
                 "displayName": "Reforged Mace",
                 "icon": "ui/items/mace_reforged.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -628,7 +643,6 @@
                 "id": "dagger_reforged",
                 "displayName": "Reforged Stiletto",
                 "icon": "ui/items/dagger_reforged.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -643,7 +657,6 @@
                 "id": "spear_reforged",
                 "displayName": "Reforged Pike",
                 "icon": "ui/items/spear_reforged.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -658,7 +671,6 @@
                 "id": "sword_iron",
                 "displayName": "Iron Sword",
                 "icon": "ui/items/sword_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -673,7 +685,6 @@
                 "id": "club_iron",
                 "displayName": "Iron Mace",
                 "icon": "ui/items/club_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -688,7 +699,6 @@
                 "id": "fist_iron",
                 "displayName": "Spiked Knuckles",
                 "icon": "ui/items/fist_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -703,7 +713,6 @@
                 "id": "bow_iron",
                 "displayName": "Iron Bow",
                 "icon": "ui/items/bow_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -718,7 +727,6 @@
                 "id": "spear_iron",
                 "displayName": "Iron Spear",
                 "icon": "ui/items/spear_iron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -733,7 +741,6 @@
                 "id": "sword_arcsteel",
                 "displayName": "Arcsteel Sword",
                 "icon": "ui/items/sword_arcsteel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -748,7 +755,6 @@
                 "id": "club_arcsteel",
                 "displayName": "MorningStar",
                 "icon": "ui/items/club_arcsteel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -763,7 +769,6 @@
                 "id": "sword_titanium",
                 "displayName": "Titanium Sword",
                 "icon": "ui/items/sword_titanium.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -778,7 +783,6 @@
                 "id": "bow_long",
                 "displayName": "Long Bow",
                 "icon": "ui/items/bow_long.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -793,7 +797,6 @@
                 "id": "sword_pulse",
                 "displayName": "Pulse Blade",
                 "icon": "ui/items/sword_pulse.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -808,7 +811,6 @@
                 "id": "hammer_arcsteel",
                 "displayName": "Arc Hammer",
                 "icon": "ui/items/hammer_arcsteel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -823,7 +825,6 @@
                 "id": "mace_arcsteel",
                 "displayName": "Coil Mace",
                 "icon": "ui/items/mace_arcsteel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -838,7 +839,6 @@
                 "id": "greatsword_arcsteel",
                 "displayName": "Servo Greatsword",
                 "icon": "ui/items/greatsword_arcsteel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -853,7 +853,6 @@
                 "id": "cyber_bladeSwarm",
                 "displayName": "Blade Swarm",
                 "icon": "ui/items/cyber_bladeSwarm.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -868,7 +867,6 @@
                 "id": "cyber_arcDischarge",
                 "displayName": "Arc Discharge",
                 "icon": "ui/items/cyber_arcDischarge.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -883,7 +881,6 @@
                 "id": "cyber_fireball",
                 "displayName": "Fireball",
                 "icon": "ui/items/cyber_fireball.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -898,7 +895,6 @@
                 "id": "cyber_acid",
                 "displayName": "Battery Acid Spew",
                 "icon": "ui/items/cyber_acid.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -913,7 +909,6 @@
                 "id": "cyber_iceShard",
                 "displayName": "Ice Shard",
                 "icon": "ui/items/cyber_iceShard.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -928,7 +923,6 @@
                 "id": "crafted_rope",
                 "displayName": "Rope",
                 "icon": "ui/items/crafted_rope.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 50,
                 "stations": [ "workbench" ],
@@ -944,7 +938,6 @@
                 "id": "crafted_boneGlue",
                 "displayName": "Bone Glue",
                 "icon": "ui/items/crafted_boneGlue.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 50,
                 "stations": [ "workbench" ],
@@ -960,7 +953,6 @@
                 "id": "crafted_leather",
                 "displayName": "Leather",
                 "icon": "ui/items/crafted_leather.png",
-                "unlockId": "",
                 "outputAmount": 2,
                 "maxStack": 50,
                 "stations": [ "drying_rack" ],
@@ -978,7 +970,6 @@
                 "id": "crafted_charcoal",
                 "displayName": "Charcoal",
                 "icon": "ui/items/crafted_charcoal.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -995,7 +986,6 @@
                 "id": "crafted_clayBricks",
                 "displayName": "Clay Bricks",
                 "icon": "ui/items/crafted_clayBricks.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1011,7 +1001,6 @@
                 "id": "crafted_glass",
                 "displayName": "Glass",
                 "icon": "ui/items/crafted_glass.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "ingredients": [
@@ -1027,7 +1016,6 @@
                 "id": "crafted_silicaIngot",
                 "displayName": "Silica Ingot",
                 "icon": "ui/items/crafted_silicaIngot.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1042,7 +1030,6 @@
                 "id": "crafted_scrapWire",
                 "displayName": "Scrap Wire",
                 "icon": "ui/items/crafted_scrapWire.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1057,7 +1044,6 @@
                 "id": "crafted_scrapPipe",
                 "displayName": "Scrap Pipe",
                 "icon": "ui/items/crafted_scrapPipe.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1072,7 +1058,6 @@
                 "id": "crafted_ingotIron",
                 "displayName": "Iron Ingot",
                 "icon": "ui/items/crafted_ingotIron.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1087,7 +1072,6 @@
                 "id": "crafted_ingotCopper",
                 "displayName": "Copper Ingot",
                 "icon": "ui/items/crafted_ingotCopper.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1102,7 +1086,6 @@
                 "id": "crafted_ingotArcsteel",
                 "displayName": "Steel Ingot",
                 "icon": "ui/items/crafted_ingotArcsteel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1118,7 +1101,6 @@
                 "id": "crafted_ingotTitanium",
                 "displayName": "Titanium Ingot",
                 "icon": "ui/items/crafted_ingotTitanium.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1133,7 +1115,6 @@
                 "id": "crafted_chains",
                 "displayName": "Chains",
                 "icon": "ui/items/crafted_chains.png",
-                "unlockId": "",
                 "outputAmount": 2,
                 "maxStack": 20,
                 "ingredients": [
@@ -1148,7 +1129,6 @@
                 "id": "crafted_nails",
                 "displayName": "Nails",
                 "icon": "ui/items/crafted_nails.png",
-                "unlockId": "",
                 "outputAmount": 5,
                 "maxStack": 20,
                 "ingredients": [
@@ -1163,7 +1143,6 @@
                 "id": "crafted_hydraulicParts",
                 "displayName": "Hydraulic Parts",
                 "icon": "ui/items/crafted_hydraulicParts.png",
-                "unlockId": "",
                 "outputAmount": 2,
                 "maxStack": 10,
                 "ingredients": [
@@ -1180,7 +1159,6 @@
                 "id": "crafted_microchips",
                 "displayName": "Microchips",
                 "icon": "ui/items/crafted_microchips.png",
-                "unlockId": "",
                 "outputAmount": 2,
                 "maxStack": 20,
                 "ingredients": [
@@ -1196,7 +1174,6 @@
                 "id": "crafted_wiringHarness",
                 "displayName": "Wiring Harness",
                 "icon": "ui/items/crafted_wiringHarness.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1213,7 +1190,6 @@
                 "id": "crafted_plastics",
                 "displayName": "Plastics",
                 "icon": "ui/items/crafted_plastics.png",
-                "unlockId": "",
                 "outputAmount": 4,
                 "maxStack": 20,
                 "ingredients": [
@@ -1228,7 +1204,6 @@
                 "id": "crafted_fuel",
                 "displayName": "Fuel",
                 "icon": "ui/items/crafted_fuel.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "ingredients": [
@@ -1243,7 +1218,6 @@
                 "id": "crafted_power_cell",
                 "displayName": "Power Cell",
                 "icon": "ui/items/crafted_power_cell.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "ingredients": [
@@ -1260,7 +1234,6 @@
                 "id": "crafted_vinyl",
                 "displayName": "Vinyl",
                 "icon": "ui/items/crafted_vinyl.png",
-                "unlockId": "",
                 "outputAmount": 3,
                 "maxStack": 20,
                 "ingredients": [
@@ -1276,7 +1249,6 @@
                 "id": "crafted_syntheticRubber",
                 "displayName": "Synthetic Rubber",
                 "icon": "ui/items/crafted_syntheticRubber.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 3,
                 "ingredients": [
@@ -1291,7 +1263,6 @@
                 "id": "crafted_lubricant",
                 "displayName": "Lubricant",
                 "icon": "ui/items/crafted_lubricant.png",
-                "unlockId": "",
                 "outputAmount": 4,
                 "maxStack": 20,
                 "ingredients": [
@@ -1306,7 +1277,6 @@
                 "id": "crafted_chlorine",
                 "displayName": "Chlorine",
                 "icon": "ui/items/crafted_chlorine.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1321,7 +1291,6 @@
                 "id": "crafted_springs",
                 "displayName": "Springs",
                 "icon": "ui/items/crafted_springs.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1336,7 +1305,6 @@
                 "id": "crafted_gears",
                 "displayName": "Gears",
                 "icon": "ui/items/crafted_gears.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1351,7 +1319,6 @@
                 "id": "crafted_pipes",
                 "displayName": "Pipes",
                 "icon": "ui/items/crafted_pipes.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1366,7 +1333,6 @@
                 "id": "crafted_carbonFiber",
                 "displayName": "Carbon Fiber",
                 "icon": "ui/items/crafted_carbonFiber.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 20,
                 "ingredients": [
@@ -1381,7 +1347,6 @@
                 "id": "food_roasted_mushroom",
                 "displayName": "Roasted Mushroom",
                 "icon": "ui/items/food_roasted_mushroom.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "requiredStation": "campfire",
@@ -1397,7 +1362,6 @@
                 "id": "food_roasted_bird",
                 "displayName": "Roasted Bird",
                 "icon": "ui/items/food_roasted_bird.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "requiredStation": "campfire",
@@ -1413,7 +1377,6 @@
                 "id": "food_roasted_fox",
                 "displayName": "Roasted Fox",
                 "icon": "ui/items/food_roasted_fox.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "requiredStation": "campfire",
@@ -1429,7 +1392,6 @@
                 "id": "food_roasted_whitetail",
                 "displayName": "Roasted Whitetail",
                 "icon": "ui/items/food_roasted_whitetail.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "requiredStation": "campfire",
@@ -1445,7 +1407,6 @@
                 "id": "food_roasted_lynx",
                 "displayName": "Roasted Lynx",
                 "icon": "ui/items/food_roasted_lynx.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "requiredStation": "campfire",
@@ -1461,7 +1422,6 @@
                 "id": "food_berry_skewers",
                 "displayName": "Berry Skewers",
                 "icon": "ui/items/food_berry_skewers.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 10,
                 "requiredStation": "campfire",
@@ -1478,7 +1438,6 @@
                 "id": "food_hunter_stew",
                 "displayName": "Hunter Stew",
                 "icon": "ui/items/food_hunter_stew.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 5,
                 "requiredStation": "campfire",
@@ -1496,7 +1455,6 @@
                 "id": "armor_leather_head",
                 "displayName": "Leather Cap",
                 "icon": "ui/items/armor_leather_head.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1512,7 +1470,6 @@
                 "id": "armor_leather_chest",
                 "displayName": "Leather Chest",
                 "icon": "ui/items/armor_leather_chest.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1528,7 +1485,6 @@
                 "id": "armor_leather_legs",
                 "displayName": "Leather Pants",
                 "icon": "ui/items/armor_leather_legs.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1544,7 +1500,6 @@
                 "id": "cowl_leather",
                 "displayName": "Cowl",
                 "icon": "ui/items/cowl_leather.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1560,7 +1515,6 @@
                 "id": "headdress",
                 "displayName": "Headdress",
                 "icon": "ui/items/headdress.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1568,7 +1522,7 @@
                   { "resourceId": "crafted_leather", "amount": 2 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Feathered leather headdress" },
+                  { "label": "Description", "value": "A bare leather headband. Drop a feather on it to add it - one of each bird" },
                   { "label": "Type", "value": "Clothing" }
                 ]
               },
@@ -1576,7 +1530,6 @@
                 "id": "bandana_leather",
                 "displayName": "Bandana",
                 "icon": "ui/items/bandana_leather.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1592,7 +1545,6 @@
                 "id": "handwraps_leather",
                 "displayName": "Hand Wraps",
                 "icon": "ui/items/handwraps_leather.png",
-                "unlockId": "",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
@@ -1600,8 +1552,9 @@
                   { "resourceId": "crafted_leather", "amount": 3 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Leather hand wraps" },
-                  { "label": "Type", "value": "Clothing" }
+                  { "label": "Description", "value": "Leather wraps with wooden studs over the knuckles. The fastest hits there are." },
+                  { "label": "Type", "value": "Fist" },
+                  { "label": "Damage", "value": "23" }
                 ]
               }
   ]

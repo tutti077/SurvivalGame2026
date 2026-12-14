@@ -16,7 +16,6 @@ Writes Assets/models/props/crashed_pod/ (Blender metres, vmdl import_scale 0.4 =
     crashed_pod_v1_scorch                    the burnt ground: a low dome with a raised crater lip whose skirt runs below
                                              the terrain, so it meets a slope anywhere (no collider).
     crashed_pod_shard1..3_v1                 torn plates: the bits a section bursts into and the chips off a hit.
-    crashed_pod_smoke_v1.png / .vmat         pale mottled 128 px tile for the smoke column's blobs (Survival.SmokeColumn tints it).
     crashed_pod_scorch_v1_mask.png           the burnt ground's cut-out rim (alpha test).
     crashed_pod_{shell,trim,pad,scorch}_v1.png / .vmat   256 px: the pod's own textures under soot and heat tint.
 and Assets/prefabs/props/crashed_pod_v1.prefab (MineableRock -> resource_scrap, SmokeColumn, section children, Scorch).
@@ -35,6 +34,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import create_stasis_pod as sp   # noqa: E402  (the intact pod: builders + textures)
 
 ROOT = sp.ROOT
@@ -43,7 +43,7 @@ OUT_DIR = os.path.join(ROOT, "Assets", "models", "props", "crashed_pod")
 PREFAB_REL = "prefabs/props/crashed_pod_v1.prefab"
 RENDER_DIR = os.path.join(ROOT, "Blender", "renders", "crashed_pod")
 NAME = "crashed_pod_v1"
-SHELL, TRIM, PAD, SCORCH, SMOKE = (f"crashed_pod_{n}_v1" for n in ("shell", "trim", "pad", "scorch", "smoke"))
+SHELL, TRIM, PAD, SCORCH = (f"crashed_pod_{n}_v1" for n in ("shell", "trim", "pad", "scorch"))
 LOD_THRESHOLDS = (0.0, 400.0, 800.0, 1200.0)
 LOD_RATIOS = (1.0, 0.5, 0.25, 0.12)
 UNITS_PER_M = 40.0
@@ -129,14 +129,6 @@ def make_scorch(rng):
 	mask = np.zeros((n, n, 3))
 	mask[keep] = 255.0
 	return sp.rgba(np.clip(img, 0, 255)), sp.rgba(mask)
-
-
-def make_smoke(rng):
-	"""The smoke column's blobs: a pale, softly mottled 128 px tile (SmokeColumn tints it dark at the foot)."""
-	n = 128
-	m = 0.6 * value_noise(rng, 6, n) + 0.4 * value_noise(rng, 17, n)
-	img = np.array((196.0, 196.0, 200.0))[None, None, :] * (0.9 + 0.2 * m)[..., None]
-	return sp.rgba(np.clip(img, 0, 255))
 
 
 def pixel_vmat(tex, roughness, specular, mask=None):
@@ -388,7 +380,7 @@ def export(objs, name):
 	for o in objs:
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True, global_scale=1.0,
+	blend_beside.export_fbx(filepath=os.path.join(OUT_DIR, name + ".fbx"), use_selection=True, global_scale=1.0,
 							 apply_unit_scale=True, object_types={'MESH'}, mesh_smooth_type='OFF', path_mode='STRIP',
 							 embed_textures=False, add_leaf_bones=False, bake_anim=False)
 	for o in objs:
@@ -533,12 +525,10 @@ def write_prefab(section_count, grounded, links):
 	smoke = {
 		"__type": "Survival.SmokeColumn", "__guid": guid("smoke"), "__enabled": True, "Flags": 0,
 		"OriginMeters": "%g,%g,%g" % SMOKE_ORIGIN,
-		"PuffModel": "models/props/stasis_pod/stasis_pod_puff.vmdl",
-		"PuffMaterial": f"{REL}/{SMOKE}.vmat",
 		"StopWhenMinedOut": True,
 		# written out (not left to the component defaults): a prefab clone keeps the defaults it was first loaded with
 		"HeightMeters": 100.0, "RiseSeconds": 45.0, "PuffCount": 48, "BaseDiameterMeters": 1.8, "TopDiameterMeters": 22.0,
-		"LeanMeters": 22.0, "WanderMeters": 2.5, "FootTint": "0.22,0.21,0.21,1", "TopTint": "0.8,0.8,0.82,1",
+		"LeanMeters": 22.0, "WanderMeters": 2.5, "FootTint": "0.1,0.095,0.095,1", "TopTint": "0.45,0.45,0.47,1",
 	}
 	children = [child(f"section{i}", [renderer(f"s{i}", f"{REL}/{NAME}_s{i}.vmdl"), collider(f"s{i}", f"{REL}/{NAME}_s{i}.vmdl")],
 					  tags="rock_section") for i in range(section_count)]
@@ -603,8 +593,10 @@ def main():
 		TRIM: (scorch_metal(sp.make_trim(), rng, 0.6, 0.4), 0.7, 0.4),
 		PAD: (scorch_metal(sp.make_pad(), rng, 0.9, 0.9), 0.95, 0.0),
 		SCORCH: (scorch_img, 1.0, 0.0),
-		SMOKE: (make_smoke(rng), 1.0, 0.0),
 	}
+	# the draws the retired smoke-blob tile took, so the crush and shards below stay the same shape (the column now
+	# draws Tools/small_textures/make_smoke_puff.py's sprite)
+	value_noise(rng, 6, 128), value_noise(rng, 17, 128)
 	mats = {}
 	for name, (img, rough, spec) in textures.items():
 		sp.write_png(os.path.join(OUT_DIR, name + ".png"), img)

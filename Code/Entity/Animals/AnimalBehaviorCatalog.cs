@@ -14,6 +14,9 @@ public static class AnimalBehaviorCatalog
 		new( StringComparer.OrdinalIgnoreCase );
 
 	static bool _loaded;
+
+	/// <summary>The <c>"shared"</c> block: brain rules every species uses. Never null (old constants until the file loads).</summary>
+	public static AnimalBrainSharedData Shared { get; private set; } = new();
 	static int _loadedJsonHash;
 	// A JSON edit is picked up without a restart (same pattern as EquipmentCatalog): the file is read + hashed at
 	// most every JsonChangeCheckSeconds, never per call. Resolve runs per spawn, so this costs nothing per frame.
@@ -69,6 +72,7 @@ public static class AnimalBehaviorCatalog
 	{
 		_loaded = true;
 		Rows.Clear();
+		Shared = new AnimalBrainSharedData();
 
 		if ( TryLoadFromFile() )
 			return;
@@ -92,6 +96,8 @@ public static class AnimalBehaviorCatalog
 				var file = JsonSerializer.Deserialize<AnimalBehaviorFile>( json );
 				if ( file?.Animals is null || file.Animals.Count == 0 )
 					continue;
+
+				Shared = file.Shared ?? new AnimalBrainSharedData();
 
 				foreach ( var (key, value) in file.Animals )
 				{

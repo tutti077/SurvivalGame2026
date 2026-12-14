@@ -18,6 +18,9 @@ and renders three views to CORPSE_BAG_RENDER_DIR (default Blender/renders/corpse
 Run:  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_corpse_bag.py
 """
 import bpy
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import bmesh
 import math
 import os
@@ -291,7 +294,7 @@ def export_fbx(obj, rel_path):
 		o.select_set(False)
 	obj.select_set(True)
 	bpy.context.view_layer.objects.active = obj
-	bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=path, use_selection=True, object_types={'MESH'}, apply_unit_scale=True,
 							 global_scale=1.0, axis_forward='-Z', axis_up='Y', mesh_smooth_type='FACE',
 							 add_leaf_bones=False, bake_anim=False, path_mode='STRIP', embed_textures=False)
 

@@ -69,7 +69,10 @@
             "Path": "materials/lighttest/ground_grass.vmat"
           },
           "Materials": null,
-          "Model": "models/dev/box.vmdl",
+          "Model": {
+            "Id": "8a84e5a0-01f8-0000-f0db-b088f8010000",
+            "Path": "models/dev/box.vmdl"
+          },
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -143,7 +146,7 @@
           "Materials": null,
           "Model": {
             "Id": "c2703cca-97a1-4d36-a327-e02f20070238",
-            "Path": "models/environment/cloverHills/trees/elm/environment_elm1_v76.vmdl"
+            "Path": "models/environment/cloverhills/trees/elm/environment_elm1_v76.vmdl"
           },
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
@@ -184,11 +187,54 @@
           "__guid": "fed514e4-100a-43e2-aee7-40c1dc229ab6",
           "__enabled": true,
           "Flags": 0,
-          "ContactShadows": true,
+          "__version": 1,
+          "AnimationCurve": [
+            {
+              "x": 0,
+              "y": 0,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            },
+            {
+              "x": 0.5,
+              "y": 1,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            },
+            {
+              "x": 1,
+              "y": 0,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            }
+          ],
+          "AnimationDuration": 2,
+          "AnimationEnabled": false,
+          "AnimationGradient": {
+            "blend": "Linear",
+            "color": [
+              {
+                "t": 0.5,
+                "c": "1,1,1,1"
+              }
+            ],
+            "alpha": []
+          },
+          "AnimationPattern": "Flicker",
+          "AnimationSpeed": 1,
+          "AnimationTimeOffset": 0,
+          "BakeLightIndex": -1,
+          "ContactShadows": false,
           "Contribution": "Diffuse, Specular, Transmissive",
           "FogMode": "Disabled",
           "FogStrength": 0,
+          "IncludeStaticShadowCasters": false,
+          "Intensity": 1,
           "LightColor": "3.2,2.95,2.6,1",
+          "MixedShadows": false,
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -201,6 +247,7 @@
           "ShadowHardness": 0,
           "Shadows": true,
           "SkyColor": "0.18,0.23,0.33,1",
+          "Temperature": 6500,
           "Visualizer": {}
         }
       ],
@@ -229,6 +276,7 @@
           "Flags": 0,
           "BackgroundColor": "0.02,0.03,0.06,1",
           "ClearFlags": "All",
+          "DisableAntiAliasing": false,
           "EnablePostProcessing": true,
           "FieldOfView": 80,
           "FovAxis": "Horizontal",
@@ -347,11 +395,54 @@
           "__guid": "462151bb-479d-4571-824f-c9892124df9f",
           "__enabled": true,
           "Flags": 0,
+          "__version": 1,
+          "AnimationCurve": [
+            {
+              "x": 0,
+              "y": 0,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            },
+            {
+              "x": 0.5,
+              "y": 1,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            },
+            {
+              "x": 1,
+              "y": 0,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            }
+          ],
+          "AnimationDuration": 2,
+          "AnimationEnabled": false,
+          "AnimationGradient": {
+            "blend": "Linear",
+            "color": [
+              {
+                "t": 0.5,
+                "c": "1,1,1,1"
+              }
+            ],
+            "alpha": []
+          },
+          "AnimationPattern": "Flicker",
+          "AnimationSpeed": 1,
+          "AnimationTimeOffset": 0,
+          "BakeLightIndex": -1,
           "ContactShadows": false,
           "Contribution": "Diffuse, Specular, Transmissive",
           "FogMode": "Disabled",
           "FogStrength": 0,
+          "IncludeStaticShadowCasters": false,
+          "Intensity": 1,
           "LightColor": "0.55,0.65,0.95,1",
+          "MixedShadows": false,
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -364,6 +455,7 @@
           "ShadowHardness": 0,
           "Shadows": true,
           "SkyColor": "0.22,0.28,0.42,1",
+          "Temperature": 6500,
           "Visualizer": {}
         }
       ],
@@ -399,7 +491,10 @@
             "Path": "materials/environment/sky/sun_disk.vmat"
           },
           "Materials": null,
-          "Model": "models/dev/sphere.vmdl",
+          "Model": {
+            "Id": "00000000-0000-0000-f09f-a6f0fe7f0000",
+            "Path": "models/dev/sphere.vmdl"
+          },
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -448,7 +543,10 @@
             "Path": "materials/environment/sky/moon_disk.vmat"
           },
           "Materials": null,
-          "Model": "models/dev/sphere.vmdl",
+          "Model": {
+            "Id": "00000000-0000-0000-f09f-a6f0fe7f0000",
+            "Path": "models/dev/sphere.vmdl"
+          },
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -503,8 +601,6 @@
             "go": "af79ec20-3687-4c97-8191-127dcf670ce3",
             "component_type": "AerialPerspective"
           },
-          "JumpToDayAction": "CycleDay",
-          "JumpToNightAction": "CycleNight",
           "LogPhaseChanges": false,
           "MoonColor": "0.74,0.86,1.15,1",
           "MoonDirectionalBrightness": 0.34,
@@ -523,6 +619,7 @@
             "component_type": "DirectionalLight"
           },
           "NightAmbientBrightness": 0.6,
+          "NightMaxExposure": 1,
           "NightSeconds": 75,
           "NightSkyAmbient": "0.22,0.28,0.42,1",
           "OnComponentDestroy": null,
@@ -539,8 +636,10 @@
             "go": "ab195997-6317-4443-86ab-f78d7c5b7446",
             "component_type": "SkyDome"
           },
+          "SkyPresetBlendSeconds": 45,
           "SkyPresetId": "clear",
-          "StartAtNight": false,
+          "SleepTimeScale": 10,
+          "StartHour": 6,
           "SunBloomBrightness": 4,
           "SunDisk": {
             "_type": "gameobject",
@@ -569,6 +668,7 @@
           "FogColor": "0.72,0.76,0.84,1",
           "FogDistanceMeters": 4500,
           "FogScaleHeightMeters": 1200,
+          "FogStartMeters": 2500,
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -674,7 +774,10 @@
             "Path": "materials/lighttest/fire_post_bark.vmat"
           },
           "Materials": null,
-          "Model": "models/dev/box.vmdl",
+          "Model": {
+            "Id": "8a84e5a0-01f8-0000-f0db-b088f8010000",
+            "Path": "models/dev/box.vmdl"
+          },
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -714,11 +817,55 @@
           "__guid": "4186023e-3e54-49cc-a5bd-adfe141f77bf",
           "__enabled": true,
           "Flags": 0,
+          "__version": 1,
+          "AnimationCurve": [
+            {
+              "x": 0,
+              "y": 0,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            },
+            {
+              "x": 0.5,
+              "y": 1,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            },
+            {
+              "x": 1,
+              "y": 0,
+              "in": 0,
+              "out": 0,
+              "mode": "Mirrored"
+            }
+          ],
+          "AnimationDuration": 2,
+          "AnimationEnabled": false,
+          "AnimationGradient": {
+            "blend": "Linear",
+            "color": [
+              {
+                "t": 0.5,
+                "c": "1,1,1,1"
+              }
+            ],
+            "alpha": []
+          },
+          "AnimationPattern": "Flicker",
+          "AnimationSpeed": 1,
+          "AnimationTimeOffset": 0,
           "Attenuation": 1,
+          "BakeLightIndex": -1,
+          "ConstantAttenuation": 0,
           "Contribution": "Diffuse, Specular, Transmissive",
           "FogMode": "Enabled",
           "FogStrength": 1,
+          "Intensity": 1,
           "LightColor": "1,0.55,0.2,1",
+          "LinearAttenuation": 0,
+          "MixedShadows": false,
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,
           "OnComponentEnabled": null,
@@ -728,7 +875,8 @@
           "Radius": 400,
           "ShadowBias": 0,
           "ShadowHardness": 0,
-          "Shadows": true
+          "Shadows": true,
+          "Temperature": 6500
         },
         {
           "__type": "Survival.FireLightFlicker",
@@ -773,6 +921,10 @@
       "AgentRadius": 16,
       "AgentStepSize": 40,
       "AgentMaxSlope": 55,
+      "GenerateLinks": false,
+      "AgentMaxDrop": 192,
+      "AgentMaxJumpDistance": 250,
+      "AgentMaxJumpHeight": 80,
       "ExcludedBodies": "",
       "IncludedBodies": "",
       "DeferGeneration": false,

@@ -19,7 +19,7 @@ public partial class PlayerCombat
 	[Property, Group( "Combat — Timings" ), Title( "Defender recovery after shove (unblocked) (s)" )]
 	public float RecoveryDefenderShoveSeconds { get; set; } = 0.9f;
 
-	[Property, Group( "Combat — Timings" ), Title( "Attacker shove combat lock (s)" ), Description( "After a punch / shield bash: no sword, block or punch for this long (the punch pose itself may play on; a swing or a raised guard cuts it)." ), Range( 0.05f, 2f ), Step( 0.05f )]
+	[Property, Group( "Combat — Timings" ), Title( "Attacker shove combat lock (s)" ), Description( "After a punch: no sword, block or punch for this long (the punch pose itself may play on; a swing or a raised guard cuts it)." ), Range( 0.05f, 2f ), Step( 0.05f )]
 	public float RecoveryShoveCombatLockSeconds { get; set; } = 0.2f;
 
 	float _combatRecoveryRemaining;
@@ -63,7 +63,8 @@ public partial class PlayerCombat
 	/// Locks attack / block / shove / parry for the recovery pose duration.
 	/// Soft recoveries include swing return frames + short pistol.
 	/// </summary>
-	public bool IsCombatActionLocked => IsInCombatRecovery || IsHitReactionActive;
+	public bool IsCombatActionLocked => IsInCombatRecovery || IsHitReactionActive
+		|| Components.Get<PlayerAnimation>() is { IsRagdolled: true }; // nor from a limp body (PlayerAnimation.Ragdoll.cs)
 
 	internal void ServerTickCombatRecovery()
 	{
@@ -432,7 +433,7 @@ public partial class PlayerCombat
 		if ( IsLocalCombatDriver() )
 			ClearOwnerMeleeBusyExpect( "local sweep finish" );
 
-		if ( IsLocalCombatDriver() && !Input.Down( BlockAction ) )
+		if ( IsLocalCombatDriver() && !GameInput.Down( BlockAction ) )
 			CombatState = CombatState.PostAttack;
 	}
 
@@ -454,7 +455,7 @@ public partial class PlayerCombat
 
 		// The owner predicts its own swing (release + the class recovery) and keeps the guard down while it runs
 		// (CanStartBlock / IsOwnerSwingHoldingGuard). Stopped on contact, that prediction is wrong: the lockout above is all
-		// there is. Left running, a HELD guard came up ~0.7 s after the block - after the blocker's counter had landed
+		// there is. Left running, a HELD guard came up ~0.7 s after the block - after the blocker's riposte had landed
 		// (Mark 2026-11-17: "Scav uses its initiative, i hold block and it goes right through and hits me anyway").
 		if ( GameObject.Network is { Active: true } && !IsLocalCombatDriver() )
 			RpcOwnerSwingStoppedOnContact();

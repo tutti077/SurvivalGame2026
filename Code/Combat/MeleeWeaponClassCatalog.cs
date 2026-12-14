@@ -9,13 +9,15 @@ namespace Survival;
 /// One melee weapon class row (oneHanded / twoHanded / spear / dagger …). Edited in the inspector on
 /// <see cref="MeleeWeaponTimingLibrary"/>; <c>data/melee_weapon_classes.json</c> is the fallback for
 /// scenes without that component. Directional exchange (Mark 2026-11-14, Last Oasis spec v0.1): every swing is
-/// windup → release (the only damaging phase) → recovery. A chained follow-up skips the recovery and winds up in
-/// <c>comboWindupSeconds</c> when it changes direction; the third chained swing ends in <c>comboEndRecoverySeconds</c>.
-/// Held past the light windup a swing turns heavy (its own windup / release / recovery, ×<c>heavyDamageMultiplier</c>).
+/// windup → release (the only damaging phase) → recovery. A chained follow-up skips the recovery and is otherwise the same
+/// swing: the same windup, no cap on how many chain (Mark 2026-12-03: no 3-hit slowdown, no follow-up speed-up).
+/// Held past the light windup a swing charges (strikes on release, damage sliding up to PlayerCombat.LightChargeMaxShareOfHeavy of a heavy); held to the heavy windup it turns heavy (its own release / recovery, ×<c>heavyDamageMultiplier</c>).
 /// A blocked or chambered swing stops on contact and recovers for <c>recoveryBlockedSeconds</c> (a heavy for
-/// <c>recoveryBlockedHeavySeconds</c>). Hits stagger the victim (<c>hitStaggerSeconds</c> / <c>heavyHitStaggerSeconds</c>),
-/// a blocked heavy staggers the blocker (<c>heavyBlockStaggerSeconds</c>), and the blocker of a light gets one counter
-/// swing that winds up in <c>counterWindupSeconds</c>. The rules that do not depend on the weapon live on
+/// <c>recoveryBlockedHeavySeconds</c>). Hits stun the victim (<c>hitStunSeconds</c> / <c>heavyHitStunSeconds</c>),
+/// a blocked heavy stuns the blocker (<c>heavyBlockStunSeconds</c>), and the blocker of a light gets one riposte:
+/// a light swing that winds up in <c>riposteWindupSeconds</c> and recovers in <c>riposteRecoverySeconds</c>. Each side has its
+/// own windup scale (<c>windupScaleLeft / Right / Overhead</c>), and a small weapon's lights stop stunning a victim they
+/// just stunned (<c>lightStunProtectionSeconds</c>). The rules that do not depend on the weapon live on
 /// <see cref="PlayerCombat"/> (PlayerCombat.Exchange.cs).
 /// </summary>
 public sealed class MeleeWeaponClassData
@@ -27,11 +29,8 @@ public sealed class MeleeWeaponClassData
 
 	// --- Light swing: windup → release → recovery ---
 
-	/// <summary>Click → release, for a swing from neutral (and a chained one in the same direction).</summary>
+	/// <summary>Click → release, for every light swing (a chained one too).</summary>
 	public float WindupSeconds { get; set; } = 0.2f;
-
-	/// <summary>Windup of a chained follow-up that changes direction (right → left → overhead).</summary>
-	public float ComboWindupSeconds { get; set; } = 0.15f;
 
 	/// <summary>Release: the blade sweeps the attack path and deals damage for this long.</summary>
 	public float ActiveSeconds { get; set; } = 0.18f;
@@ -39,13 +38,10 @@ public sealed class MeleeWeaponClassData
 	/// <summary>Recovery after an unchained swing (hit or miss).</summary>
 	public float RecoverySeconds { get; set; } = 0.25f;
 
-	/// <summary>Recovery after the last swing of a full combo (it cannot be chained out of).</summary>
-	public float ComboEndRecoverySeconds { get; set; } = 0.4f;
-
 	/// <summary>Recovery after a light swing was blocked or chambered (it stops on contact).</summary>
 	public float RecoveryBlockedSeconds { get; set; } = 0.25f;
 
-	// --- Heavy (held past the light windup) ---
+	// --- Heavy (held to the heavy windup; let go sooner it is a charged light) ---
 
 	/// <summary>Click → heavy release, at the earliest (the strike comes on the button release).</summary>
 	public float HeavyWindupSeconds { get; set; } = 0.35f;
@@ -54,7 +50,7 @@ public sealed class MeleeWeaponClassData
 
 	public float HeavyRecoverySeconds { get; set; } = 0.4f;
 
-	/// <summary>Recovery after a heavy was blocked — shorter than the blocker's stagger, so the attacker keeps the initiative.</summary>
+	/// <summary>Recovery after a heavy was blocked — shorter than the blocker's stun, so the attacker keeps the initiative.</summary>
 	public float RecoveryBlockedHeavySeconds { get; set; } = 0.15f;
 
 	/// <summary>Heavy damage = light damage × this.</summary>
@@ -62,25 +58,46 @@ public sealed class MeleeWeaponClassData
 
 	// --- What the swing does to the other side ---
 
-	/// <summary>A landed light swing staggers the victim this long (and interrupts its attack).</summary>
-	public float HitStaggerSeconds { get; set; } = 0.15f;
+	/// <summary>A landed light swing stuns the victim this long (and interrupts its attack).</summary>
+	public float HitStunSeconds { get; set; } = 0.15f;
 
-	/// <summary>A landed heavy staggers the victim this long (a hard stagger).</summary>
-	public float HeavyHitStaggerSeconds { get; set; } = 0.3f;
+	/// <summary>A landed heavy stuns the victim this long (a hard stun).</summary>
+	public float HeavyHitStunSeconds { get; set; } = 0.3f;
 
-	/// <summary>A blocked heavy staggers the blocker this long (no attacks; the guard stays up; a hard stagger).</summary>
-	public float HeavyBlockStaggerSeconds { get; set; } = 0.25f;
+	/// <summary>A blocked heavy stuns the blocker this long (no attacks; the guard stays up; a hard stun).</summary>
+	public float HeavyBlockStunSeconds { get; set; } = 0.25f;
 
-	/// <summary>The first swing after blocking a light (inside the counter window) winds up this fast.</summary>
-	public float CounterWindupSeconds { get; set; } = 0.15f;
+	/// <summary>A riposte - the first light swing started inside the riposte window after blocking a light - winds up this fast.</summary>
+	public float RiposteWindupSeconds { get; set; } = 0.5f;
+
+	/// <summary>A light riposte recovers this long instead of <see cref="RecoverySeconds"/> (Mark 2026-11-25: the riposter keeps the initiative).</summary>
+	public float RiposteRecoverySeconds { get; set; } = 0.4f;
 
 	// --- Reach and arcs ---
 
-	/// <summary>Blade reach for the overhead/forward attack, in meters (converted once per pawn via BodyHeight/1.8).</summary>
+	/// <summary>Reach for the overhead/forward attack, in meters (converted once per pawn via BodyHeight/1.8). Only for a
+	/// weapon with no measurable held model (fists, a torch): a modelled weapon's reach comes from its blade
+	/// (<see cref="PlayerCombat.GetMeleeAttackRangeUnits"/>).</summary>
 	public float ReachForwardMeters { get; set; } = 1.54f;
 
 	/// <summary>Blade reach for left/right slashes, in meters.</summary>
 	public float ReachLateralMeters { get; set; } = 1.54f;
+
+	// --- Per direction (Mark 2026-12-03) ---
+
+	/// <summary>Windup scale of the left attack: its light, chained and heavy windup x this (1 = the class windup). A riposte
+	/// and the counter after a parry keep their own windup.</summary>
+	public float WindupScaleLeft { get; set; } = 1f;
+
+	/// <summary>Windup scale of the right attack.</summary>
+	public float WindupScaleRight { get; set; } = 1f;
+
+	/// <summary>Windup scale of the up attack (the overhead, or the stab of a weapon whose up side stabs).</summary>
+	public float WindupScaleOverhead { get; set; } = 1f;
+
+	/// <summary>Light stun protection: a light hit from this weapon does not stun (or cut the swing of) a victim that was
+	/// stunned by a light hit less than this long ago; the damage still lands. 0 = every light hit stuns.</summary>
+	public float LightStunProtectionSeconds { get; set; }
 
 	/// <summary>Stamina spent per light swing.</summary>
 	public float StaminaCost { get; set; } = 10f;
@@ -88,42 +105,31 @@ public sealed class MeleeWeaponClassData
 	/// <summary>Total stamina a heavy costs (the light cost on the click, the rest when it turns heavy).</summary>
 	public float StaminaHeavyCost { get; set; } = 20f;
 
-	/// <summary>Total horizontal span (°) of left/right slashes — narrow for a spear jab, wide for a two-hander.</summary>
-	public float LateralArcDegrees { get; set; } = 150f;
-
-	/// <summary>Overhead/forward arc span (°); end = start − total.</summary>
-	public float ForwardArcTotalDegrees { get; set; } = 158f;
-
-	/// <summary>Start angle on the vertical overhead arc (0° = forward, 90° = up). Higher = more raised at windup.</summary>
-	public float ForwardArcStartDegrees { get; set; } = 146f;
-
 }
 
 /// <summary>Optional per-weapon overrides in <c>equipment_profiles.json</c> — only set fields replace the class value.</summary>
 public sealed class MeleeTimingOverridesData
 {
 	public float? WindupSeconds { get; set; }
-	public float? ComboWindupSeconds { get; set; }
 	public float? ActiveSeconds { get; set; }
 	public float? RecoverySeconds { get; set; }
-	public float? ComboEndRecoverySeconds { get; set; }
 	public float? RecoveryBlockedSeconds { get; set; }
 	public float? HeavyWindupSeconds { get; set; }
 	public float? HeavyActiveSeconds { get; set; }
 	public float? HeavyRecoverySeconds { get; set; }
 	public float? RecoveryBlockedHeavySeconds { get; set; }
 	public float? HeavyDamageMultiplier { get; set; }
-	public float? HitStaggerSeconds { get; set; }
-	public float? HeavyHitStaggerSeconds { get; set; }
-	public float? HeavyBlockStaggerSeconds { get; set; }
-	public float? CounterWindupSeconds { get; set; }
-	public float? ReachForwardMeters { get; set; }
-	public float? ReachLateralMeters { get; set; }
+	public float? HitStunSeconds { get; set; }
+	public float? HeavyHitStunSeconds { get; set; }
+	public float? HeavyBlockStunSeconds { get; set; }
+	public float? RiposteWindupSeconds { get; set; }
+	public float? RiposteRecoverySeconds { get; set; }
+	public float? WindupScaleLeft { get; set; }
+	public float? WindupScaleRight { get; set; }
+	public float? WindupScaleOverhead { get; set; }
+	public float? LightStunProtectionSeconds { get; set; }
 	public float? StaminaCost { get; set; }
 	public float? StaminaHeavyCost { get; set; }
-	public float? LateralArcDegrees { get; set; }
-	public float? ForwardArcTotalDegrees { get; set; }
-	public float? ForwardArcStartDegrees { get; set; }
 }
 
 /// <summary>Resolved timings for the weapon in hand (class values with per-weapon overrides applied).</summary>
@@ -131,27 +137,38 @@ public readonly struct MeleeWeaponTimings
 {
 	public string ClassId { get; init; }
 	public float WindupSeconds { get; init; }
-	public float ComboWindupSeconds { get; init; }
 	public float ActiveSeconds { get; init; }
 	public float RecoverySeconds { get; init; }
-	public float ComboEndRecoverySeconds { get; init; }
 	public float RecoveryBlockedSeconds { get; init; }
 	public float HeavyWindupSeconds { get; init; }
 	public float HeavyActiveSeconds { get; init; }
 	public float HeavyRecoverySeconds { get; init; }
 	public float RecoveryBlockedHeavySeconds { get; init; }
 	public float HeavyDamageMultiplier { get; init; }
-	public float HitStaggerSeconds { get; init; }
-	public float HeavyHitStaggerSeconds { get; init; }
-	public float HeavyBlockStaggerSeconds { get; init; }
-	public float CounterWindupSeconds { get; init; }
+	public float HitStunSeconds { get; init; }
+	public float HeavyHitStunSeconds { get; init; }
+	public float HeavyBlockStunSeconds { get; init; }
+	public float RiposteWindupSeconds { get; init; }
+	public float RiposteRecoverySeconds { get; init; }
 	public float ReachForwardMeters { get; init; }
 	public float ReachLateralMeters { get; init; }
 	public float StaminaCost { get; init; }
 	public float StaminaHeavyCost { get; init; }
-	public float LateralArcDegrees { get; init; }
-	public float ForwardArcTotalDegrees { get; init; }
-	public float ForwardArcStartDegrees { get; init; }
+	public float WindupScaleLeft { get; init; }
+	public float WindupScaleRight { get; init; }
+	public float WindupScaleOverhead { get; init; }
+	public float LightStunProtectionSeconds { get; init; }
+
+	/// <summary>Windup scale of a swing of <paramref name="attackType"/> (<see cref="MeleeAttackTypes"/>): left, right, or
+	/// the up side (overhead / stab). Scales the light, chained and heavy windup of that swing; 1 when the row has none.</summary>
+	public float WindupScaleFor( byte attackType )
+	{
+		var scale = attackType == MeleeAttackTypes.Left ? WindupScaleLeft
+			: attackType == MeleeAttackTypes.Right ? WindupScaleRight
+			: WindupScaleOverhead;
+		// A row saved before the columns existed (a scene's timing library) reads 0: the class windup then.
+		return scale > 1e-3f ? scale : 1f;
+	}
 
 	/// <summary>Release length for a light or a heavy swing.</summary>
 	public float ActiveFor( bool heavy ) => heavy ? HeavyActiveSeconds : ActiveSeconds;
@@ -258,48 +275,50 @@ public static class MeleeWeaponClassCatalog
 	{
 		MeleeWeaponClassData data = null;
 
-		if ( MeleeWeaponTimingLibrary.Instance is { } library && library.IsValid()
-		     && !library.TryGetClass( classId, out data ) )
-			library.TryGetClass( DefaultClassId, out data );
-
+		// A class the scene's library has no row for (one added to the JSON later, e.g. wristBlade) comes from the JSON;
+		// only a class neither knows falls back to the default class - the library's row first.
+		var library = MeleeWeaponTimingLibrary.Instance is { } lib && lib.IsValid() ? lib : null;
+		library?.TryGetClass( classId, out data );
 		if ( data is null )
 		{
 			EnsureLoaded();
 			if ( string.IsNullOrWhiteSpace( classId ) || !ByClassId.TryGetValue( classId.Trim(), out data ) )
-				data = ByClassId[DefaultClassId];
+			{
+				data = null;
+				library?.TryGetClass( DefaultClassId, out data );
+				data ??= ByClassId[DefaultClassId];
+			}
 		}
 
-		// Semantic flags live in the JSON row too: an inspector row saved before the flag existed holds false.
-		EnsureLoaded();
-		ByClassId.TryGetValue( data.ClassId ?? string.Empty, out var jsonRow );
 		var windup = Math.Max( 0f, overrides?.WindupSeconds ?? data.WindupSeconds );
+		// A heavy can never wind up faster than the light it grows out of.
+		var heavyWindup = Math.Max( windup, overrides?.HeavyWindupSeconds ?? data.HeavyWindupSeconds );
 
 		return new MeleeWeaponTimings
 		{
 			ClassId = data.ClassId,
 			WindupSeconds = windup,
-			ComboWindupSeconds = Math.Max( 0f, overrides?.ComboWindupSeconds ?? data.ComboWindupSeconds ),
 			ActiveSeconds = Math.Max( 0.04f, overrides?.ActiveSeconds ?? data.ActiveSeconds ),
 			RecoverySeconds = Math.Max( 0f, overrides?.RecoverySeconds ?? data.RecoverySeconds ),
-			ComboEndRecoverySeconds = Math.Max( 0f, overrides?.ComboEndRecoverySeconds ?? data.ComboEndRecoverySeconds ),
 			RecoveryBlockedSeconds = Math.Max( 0f, overrides?.RecoveryBlockedSeconds ?? data.RecoveryBlockedSeconds ),
-			// A heavy can never wind up faster than the light it grows out of.
-			HeavyWindupSeconds = Math.Max( windup, overrides?.HeavyWindupSeconds ?? data.HeavyWindupSeconds ),
+			HeavyWindupSeconds = heavyWindup,
 			HeavyActiveSeconds = Math.Max( 0.04f, overrides?.HeavyActiveSeconds ?? data.HeavyActiveSeconds ),
 			HeavyRecoverySeconds = Math.Max( 0f, overrides?.HeavyRecoverySeconds ?? data.HeavyRecoverySeconds ),
 			RecoveryBlockedHeavySeconds = Math.Max( 0f, overrides?.RecoveryBlockedHeavySeconds ?? data.RecoveryBlockedHeavySeconds ),
 			HeavyDamageMultiplier = Math.Max( 0f, overrides?.HeavyDamageMultiplier ?? data.HeavyDamageMultiplier ),
-			HitStaggerSeconds = Math.Max( 0f, overrides?.HitStaggerSeconds ?? data.HitStaggerSeconds ),
-			HeavyHitStaggerSeconds = Math.Max( 0f, overrides?.HeavyHitStaggerSeconds ?? data.HeavyHitStaggerSeconds ),
-			HeavyBlockStaggerSeconds = Math.Max( 0f, overrides?.HeavyBlockStaggerSeconds ?? data.HeavyBlockStaggerSeconds ),
-			CounterWindupSeconds = Math.Max( 0f, overrides?.CounterWindupSeconds ?? data.CounterWindupSeconds ),
-			ReachForwardMeters = Math.Max( 0.3f, overrides?.ReachForwardMeters ?? data.ReachForwardMeters ),
-			ReachLateralMeters = Math.Max( 0.3f, overrides?.ReachLateralMeters ?? data.ReachLateralMeters ),
+			HitStunSeconds = Math.Max( 0f, overrides?.HitStunSeconds ?? data.HitStunSeconds ),
+			HeavyHitStunSeconds = Math.Max( 0f, overrides?.HeavyHitStunSeconds ?? data.HeavyHitStunSeconds ),
+			HeavyBlockStunSeconds = Math.Max( 0f, overrides?.HeavyBlockStunSeconds ?? data.HeavyBlockStunSeconds ),
+			RiposteWindupSeconds = Math.Max( 0f, overrides?.RiposteWindupSeconds ?? data.RiposteWindupSeconds ),
+			RiposteRecoverySeconds = Math.Max( 0f, overrides?.RiposteRecoverySeconds ?? data.RiposteRecoverySeconds ),
+			ReachForwardMeters = Math.Max( 0.3f, data.ReachForwardMeters ),
+			ReachLateralMeters = Math.Max( 0.3f, data.ReachLateralMeters ),
 			StaminaCost = Math.Max( 0f, overrides?.StaminaCost ?? data.StaminaCost ),
 			StaminaHeavyCost = Math.Max( 0f, overrides?.StaminaHeavyCost ?? data.StaminaHeavyCost ),
-			LateralArcDegrees = Math.Clamp( overrides?.LateralArcDegrees ?? data.LateralArcDegrees, 20f, 340f ),
-			ForwardArcTotalDegrees = Math.Clamp( overrides?.ForwardArcTotalDegrees ?? data.ForwardArcTotalDegrees, 90f, 180f ),
-			ForwardArcStartDegrees = overrides?.ForwardArcStartDegrees ?? data.ForwardArcStartDegrees
+			WindupScaleLeft = overrides?.WindupScaleLeft ?? data.WindupScaleLeft,
+			WindupScaleRight = overrides?.WindupScaleRight ?? data.WindupScaleRight,
+			WindupScaleOverhead = overrides?.WindupScaleOverhead ?? data.WindupScaleOverhead,
+			LightStunProtectionSeconds = Math.Max( 0f, overrides?.LightStunProtectionSeconds ?? data.LightStunProtectionSeconds ),
 		};
 	}
 
@@ -354,27 +373,26 @@ public static class MeleeWeaponClassCatalog
 			ClassId = "oneHanded",
 			DisplayName = "One-Handed",
 			WindupSeconds = 0.6f,
-			ComboWindupSeconds = 0.5f,
 			ActiveSeconds = 0.2f,
 			RecoverySeconds = 0.5f,
-			ComboEndRecoverySeconds = 0.75f,
 			RecoveryBlockedSeconds = 0.2f,
 			HeavyWindupSeconds = 0.9f,
 			HeavyActiveSeconds = 0.25f,
 			HeavyRecoverySeconds = 0.75f,
 			RecoveryBlockedHeavySeconds = 0.4f,
 			HeavyDamageMultiplier = 1.5f,
-			HitStaggerSeconds = 0.4f,
-			HeavyHitStaggerSeconds = 0.75f,
-			HeavyBlockStaggerSeconds = 0.6f,
-			CounterWindupSeconds = 0.5f,
+			HitStunSeconds = 0.4f,
+			HeavyHitStunSeconds = 0.75f,
+			HeavyBlockStunSeconds = 0.6f,
+			RiposteWindupSeconds = 0.5f,
+			RiposteRecoverySeconds = 0.4f,
 			ReachForwardMeters = 1.54f,
 			ReachLateralMeters = 1.54f,
-			StaminaCost = 10f,
-			StaminaHeavyCost = 20f,
-			LateralArcDegrees = 150f,
-			ForwardArcTotalDegrees = 158f,
-			ForwardArcStartDegrees = 146f,
+			StaminaCost = 9f,
+			StaminaHeavyCost = 13f,
+			WindupScaleLeft = 0.9f,
+			WindupScaleRight = 1f,
+			WindupScaleOverhead = 1.15f,
 		};
 
 		yield return new MeleeWeaponClassData
@@ -382,27 +400,26 @@ public static class MeleeWeaponClassCatalog
 			ClassId = "twoHanded",
 			DisplayName = "Two-Handed",
 			WindupSeconds = 0.9f,
-			ComboWindupSeconds = 0.75f,
 			ActiveSeconds = 0.25f,
 			RecoverySeconds = 0.7f,
-			ComboEndRecoverySeconds = 0.95f,
 			RecoveryBlockedSeconds = 0.3f,
 			HeavyWindupSeconds = 1.3f,
 			HeavyActiveSeconds = 0.3f,
 			HeavyRecoverySeconds = 0.95f,
 			RecoveryBlockedHeavySeconds = 0.55f,
 			HeavyDamageMultiplier = 1.5f,
-			HitStaggerSeconds = 0.55f,
-			HeavyHitStaggerSeconds = 0.85f,
-			HeavyBlockStaggerSeconds = 0.7f,
-			CounterWindupSeconds = 0.75f,
+			HitStunSeconds = 0.55f,
+			HeavyHitStunSeconds = 0.85f,
+			HeavyBlockStunSeconds = 0.7f,
+			RiposteWindupSeconds = 0.75f,
+			RiposteRecoverySeconds = 0.55f,
 			ReachForwardMeters = 1.78f,
 			ReachLateralMeters = 1.78f,
-			StaminaCost = 14f,
-			StaminaHeavyCost = 28f,
-			LateralArcDegrees = 170f,
-			ForwardArcTotalDegrees = 165f,
-			ForwardArcStartDegrees = 150f,
+			StaminaCost = 11f,
+			StaminaHeavyCost = 17f,
+			WindupScaleLeft = 0.9f,
+			WindupScaleRight = 1f,
+			WindupScaleOverhead = 1.15f,
 		};
 
 		yield return new MeleeWeaponClassData
@@ -410,27 +427,26 @@ public static class MeleeWeaponClassCatalog
 			ClassId = "spear",
 			DisplayName = "Spear",
 			WindupSeconds = 0.8f,
-			ComboWindupSeconds = 0.65f,
 			ActiveSeconds = 0.2f,
 			RecoverySeconds = 0.6f,
-			ComboEndRecoverySeconds = 0.85f,
 			RecoveryBlockedSeconds = 0.25f,
 			HeavyWindupSeconds = 1.15f,
 			HeavyActiveSeconds = 0.25f,
 			HeavyRecoverySeconds = 0.85f,
 			RecoveryBlockedHeavySeconds = 0.5f,
 			HeavyDamageMultiplier = 1.5f,
-			HitStaggerSeconds = 0.4f,
-			HeavyHitStaggerSeconds = 0.75f,
-			HeavyBlockStaggerSeconds = 0.6f,
-			CounterWindupSeconds = 0.65f,
+			HitStunSeconds = 0.4f,
+			HeavyHitStunSeconds = 0.75f,
+			HeavyBlockStunSeconds = 0.6f,
+			RiposteWindupSeconds = 0.65f,
+			RiposteRecoverySeconds = 0.5f,
 			ReachForwardMeters = 2.11f,
 			ReachLateralMeters = 1.94f,
-			StaminaCost = 12f,
-			StaminaHeavyCost = 24f,
-			LateralArcDegrees = 34f,
-			ForwardArcTotalDegrees = 110f,
-			ForwardArcStartDegrees = 125f,
+			StaminaCost = 10f,
+			StaminaHeavyCost = 15f,
+			WindupScaleLeft = 1f,
+			WindupScaleRight = 0.9f,
+			WindupScaleOverhead = 1.15f,
 		};
 
 		yield return new MeleeWeaponClassData
@@ -438,27 +454,23 @@ public static class MeleeWeaponClassCatalog
 			ClassId = "trainingDummy",
 			DisplayName = "Training Dummy",
 			WindupSeconds = 0.6f,
-			ComboWindupSeconds = 0.5f,
 			ActiveSeconds = 0.2f,
 			RecoverySeconds = 0.5f,
-			ComboEndRecoverySeconds = 0.75f,
 			RecoveryBlockedSeconds = 0.2f,
 			HeavyWindupSeconds = 0.9f,
 			HeavyActiveSeconds = 0.25f,
 			HeavyRecoverySeconds = 0.75f,
 			RecoveryBlockedHeavySeconds = 0.4f,
 			HeavyDamageMultiplier = 1.5f,
-			HitStaggerSeconds = 0.4f,
-			HeavyHitStaggerSeconds = 0.75f,
-			HeavyBlockStaggerSeconds = 0.6f,
-			CounterWindupSeconds = 0.5f,
+			HitStunSeconds = 0.4f,
+			HeavyHitStunSeconds = 0.75f,
+			HeavyBlockStunSeconds = 0.6f,
+			RiposteWindupSeconds = 0.5f,
+			RiposteRecoverySeconds = 0.4f,
 			ReachForwardMeters = 1.71f,
 			ReachLateralMeters = 1.71f,
-			StaminaCost = 10f,
-			StaminaHeavyCost = 20f,
-			LateralArcDegrees = 150f,
-			ForwardArcTotalDegrees = 168f,
-			ForwardArcStartDegrees = 118f,
+			StaminaCost = 9f,
+			StaminaHeavyCost = 13f,
 		};
 
 		yield return new MeleeWeaponClassData
@@ -466,27 +478,27 @@ public static class MeleeWeaponClassCatalog
 			ClassId = "dagger",
 			DisplayName = "Dagger",
 			WindupSeconds = 0.45f,
-			ComboWindupSeconds = 0.35f,
 			ActiveSeconds = 0.15f,
 			RecoverySeconds = 0.35f,
-			ComboEndRecoverySeconds = 0.55f,
 			RecoveryBlockedSeconds = 0.15f,
 			HeavyWindupSeconds = 0.7f,
 			HeavyActiveSeconds = 0.15f,
 			HeavyRecoverySeconds = 0.55f,
 			RecoveryBlockedHeavySeconds = 0.3f,
 			HeavyDamageMultiplier = 1.5f,
-			HitStaggerSeconds = 0.3f,
-			HeavyHitStaggerSeconds = 0.65f,
-			HeavyBlockStaggerSeconds = 0.5f,
-			CounterWindupSeconds = 0.35f,
+			HitStunSeconds = 0.2f,
+			HeavyHitStunSeconds = 0.65f,
+			HeavyBlockStunSeconds = 0.5f,
+			RiposteWindupSeconds = 0.35f,
+			RiposteRecoverySeconds = 0.3f,
 			ReachForwardMeters = 1.05f,
 			ReachLateralMeters = 0.97f,
 			StaminaCost = 7f,
-			StaminaHeavyCost = 14f,
-			LateralArcDegrees = 110f,
-			ForwardArcTotalDegrees = 120f,
-			ForwardArcStartDegrees = 130f,
+			StaminaHeavyCost = 11f,
+			WindupScaleLeft = 0.9f,
+			WindupScaleRight = 1f,
+			WindupScaleOverhead = 1.15f,
+			LightStunProtectionSeconds = 1f,
 		};
 	}
 

@@ -24,7 +24,7 @@ public sealed partial class PlayerTerraform : Component
 	[Property, Group( "Materials" ), Title( "Dirt Resource Id" )] public string DirtResourceId { get; set; } = "resource_dirt";
 	[Property, Group( "Materials" ), Title( "Raise Dirt Cost" ), Range( 0, 20 ), Description( "Dirt one Raise layer costs (Mark 2026-11-02: \"make it cost some dirt\")." )] public int RaiseDirtCost { get; set; } = 1;
 	[Property, Group( "Materials" ), Title( "Chip Dirt Yield" ), Range( 0, 20 ), Description( "Dirt one pickaxe chip of soil hands back - what the Raise layer is paid with." )] public int ChipDirtYield { get; set; } = 1;
-	[Property, Group( "Materials" ), Title( "Chip Stone Yield" ), Range( 0, 20 ), Description( "Stone one pickaxe chip of rock hands back (rock tile: mountain, 4-8 m down, cobblestone) instead of dirt." )] public int ChipStoneYield { get; set; } = 1;
+	[Property, Group( "Materials" ), Title( "Chip Stone Yield" ), Range( 0, 20 ), Description( "Stone one pickaxe chip of rock hands back (the underground's rock under the 2 m dirt topsoil, a cliff body, cobblestone) instead of dirt." )] public int ChipStoneYield { get; set; } = 1;
 	[Property, Group( "Materials" ), Title( "Chip Pocket Yield" ), Range( 0, 20 ), Description( "What one chip of an underground pocket hands back (scrap, sand, stone: data/underground.json says which)." )] public int ChipPocketYield { get; set; } = 1;
 	[Property, Group( "Materials" ), Title( "Stone Resource Id" )] public string StoneResourceId { get; set; } = "resource_stone";
 	[Property, Group( "Materials" ), Title( "Cobble Stone Cost" ), Range( 0, 20 ), Description( "Stone one Cobblestone stroke costs (Mark 2026-11-02: \"should require 1 rock per action\")." )] public int CobbleStoneCost { get; set; } = 1;

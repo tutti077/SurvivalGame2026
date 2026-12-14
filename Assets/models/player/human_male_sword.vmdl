@@ -729,6 +729,52 @@
 							},
 							{
 								_class = "AnimFile"
+								name = "Sword_Cocked_Stab"
+								activity_name = ""
+								activity_weight = 1
+								weight_list_name = ""
+								fade_in_time = 0.15
+								fade_out_time = 0.15
+								looping = false
+								delta = false
+								worldSpace = false
+								hidden = false
+								anim_markup_ordered = false
+								disable_compression = true
+								disable_interpolation = false
+								enable_scale = false
+								source_filename = "models/player/animations/human@sword_cocked_stab.fbx"
+								start_frame = -1
+								end_frame = -1
+								framerate = -1.0
+								take = 0
+								reverse = false
+							},
+							{
+								_class = "AnimFile"
+								name = "Sword_Combat_Ready"
+								activity_name = ""
+								activity_weight = 1
+								weight_list_name = ""
+								fade_in_time = 0.15
+								fade_out_time = 0.15
+								looping = true
+								delta = false
+								worldSpace = false
+								hidden = false
+								anim_markup_ordered = false
+								disable_compression = true
+								disable_interpolation = false
+								enable_scale = false
+								source_filename = "models/player/animations/human@sword_combat_ready.fbx"
+								start_frame = -1
+								end_frame = -1
+								framerate = -1.0
+								take = 0
+								reverse = false
+							},
+							{
+								_class = "AnimFile"
 								name = "Sword_Block_L"
 								activity_name = ""
 								activity_weight = 1
@@ -867,6 +913,29 @@
 							},
 							{
 								_class = "AnimFile"
+								name = "Sword_Attack_Stab"
+								activity_name = ""
+								activity_weight = 1
+								weight_list_name = ""
+								fade_in_time = 0.0
+								fade_out_time = 0.2
+								looping = false
+								delta = false
+								worldSpace = false
+								hidden = false
+								anim_markup_ordered = false
+								disable_compression = true
+								disable_interpolation = false
+								enable_scale = false
+								source_filename = "models/player/animations/human@sword_attack_stab.fbx"
+								start_frame = -1
+								end_frame = -1
+								framerate = -1.0
+								take = 0
+								reverse = false
+							},
+							{
+								_class = "AnimFile"
 								name = "Wingsuit_Glide"
 								activity_name = ""
 								activity_weight = 1
@@ -882,6 +951,52 @@
 								disable_interpolation = false
 								enable_scale = false
 								source_filename = "models/player/animations/human@wingsuit_glide.fbx"
+								start_frame = -1
+								end_frame = -1
+								framerate = -1.0
+								take = 0
+								reverse = false
+							},
+							{
+								_class = "AnimFile"
+								name = "Acrobatic_Shot_Air"
+								activity_name = ""
+								activity_weight = 1
+								weight_list_name = ""
+								fade_in_time = 0.0
+								fade_out_time = 0.0
+								looping = false
+								delta = false
+								worldSpace = false
+								hidden = false
+								anim_markup_ordered = false
+								disable_compression = true
+								disable_interpolation = false
+								enable_scale = false
+								source_filename = "models/player/animations/human@acrobatic_shot_air.fbx"
+								start_frame = -1
+								end_frame = -1
+								framerate = -1.0
+								take = 0
+								reverse = false
+							},
+							{
+								_class = "AnimFile"
+								name = "Acrobatic_Shot_Land"
+								activity_name = ""
+								activity_weight = 1
+								weight_list_name = ""
+								fade_in_time = 0.0
+								fade_out_time = 0.0
+								looping = false
+								delta = false
+								worldSpace = false
+								hidden = false
+								anim_markup_ordered = false
+								disable_compression = true
+								disable_interpolation = false
+								enable_scale = false
+								source_filename = "models/player/animations/human@acrobatic_shot_land.fbx"
 								start_frame = -1
 								end_frame = -1
 								framerate = -1.0

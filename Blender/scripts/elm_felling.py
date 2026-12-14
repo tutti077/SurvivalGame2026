@@ -36,7 +36,7 @@ LOG_FRICTION, LOG_ELASTICITY = 0.9, 0.35
 LOG_MASS, HALF_MASS = 3000.0, 1500.0  # kg; the tow scales by mass so this only sets how hard a body shove moves it (Mark: pushing was easier than towing)
 HALF_WOOD = (8, 10)
 STUMP_WOOD = (3, 4)
-TREE_FIBER = (4, 6)  # plant fiber from the leaves when the standing tree is felled (Mark 2026-11-19)
+TREE_FIBER = (8, 12)  # plant fiber from the leaves when the standing tree is felled (Mark 2026-11-19; doubled 2026-12-02 "more plant fiber")
 
 ENDGRAIN_RAMP = [(88, 62, 40), (118, 86, 56), (146, 110, 72), (170, 132, 88), (190, 152, 104), (208, 172, 122), (224, 192, 142)]
 
@@ -299,7 +299,7 @@ PREFAB_FILE = {"RootObject": None, "ResourceVersion": 2, "ShowInMenu": False, "M
 
 def write_prefab(path, name, model, chop, dynamic, mass=0.0):
 	"""Prefab: model renderer + collider, DamageReceiver, ChopableTree(chop), and a Rigidbody (mass kg)
-	+ TowableProp + the "tow" tag when dynamic."""
+	+ TowableProp + FallingCrush + the "tow" tag when dynamic."""
 	d = json.loads(json.dumps(PREFAB_FILE))
 	root = json.loads(json.dumps(PREFAB_ROOT))
 	d["RootObject"] = root
@@ -323,6 +323,9 @@ def write_prefab(path, name, model, chop, dynamic, mass=0.0):
 		if mass > 0:
 			body["MassOverride"] = mass
 		comps.append(body)
+		# A falling / rolling log crushes AI entities it passes through (T-029, Code/Environment/FallingCrush.cs).
+		comps.append({"__type": "Survival.FallingCrush", "__guid": _g(), "__enabled": True,
+					  "CrushDamage": 60, "MinSpeedMeters": 3})
 	comps.append({"__type": "Survival.DamageReceiver", "__guid": _g(), "__enabled": True, "DamageMultiplier": 1})
 	c = {"__type": "Survival.ChopableTree", "__guid": _g(), "__enabled": True, "RequireAxe": True,
 		 "WoodResourceId": "resource_woodBasic", "LogChop": False}

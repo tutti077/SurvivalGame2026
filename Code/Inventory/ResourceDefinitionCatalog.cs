@@ -158,7 +158,7 @@ public static class ResourceDefinitionCatalog
 		if ( string.IsNullOrWhiteSpace( resourceId ) )
 			return false;
 
-		resourceId = ResourceCatalog.NormalizeResourceId( resourceId );
+		resourceId = ResourceCatalog.BaseId( resourceId );
 		return ById.TryGetValue( resourceId, out data );
 	}
 
@@ -369,7 +369,7 @@ public static class ResourceDefinitionCatalog
 		{
 			Id = "resource_stone",
 			DisplayName = "Stone",
-			Icon = "ui/items/resource_stone.jpg",
+			Icon = "ui/items/resource_stone.png",
 			MaxStack = 20,
 			FallbackColor = "0.58,0.5,0.42,1",
 		};

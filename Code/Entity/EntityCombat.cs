@@ -7,7 +7,7 @@ namespace Survival;
 	/// <summary>
 	/// Host-only scav fighter. It plays the directional exchange through the same host intake a remote player's click and
 	/// guard report take, so its <see cref="PlayerCombat"/> runs the class rows of the weapon it holds exactly as for a
-	/// player — windup, combo windup, release, recovery, heavy, counter windup, staggers, chamber, feint, stamina (its
+	/// player — windup, release, recovery, heavy, riposte windup, stuns, chamber, feint, stamina (its
 	/// <see cref="EntityVitals"/> bar). This component only decides what to press, when, and when to step away, from the
 	/// current difficulty level (<see cref="ScavCombatStyle"/>, <c>Assets/data/scav_combat_styles.json</c>): a ladder from 1, the
 	/// scav's real difficulty (the dumbest fighter), through Medium (easy one at a time, Mark 2026-11-14: "the goal is to be
@@ -20,9 +20,9 @@ namespace Survival;
 	/// and drops a moment after the swing ends.</item>
 	/// <item><b>Offense</b> (needs the attack token) — an opener after a think pause, sides weighted away from its last one
 	/// and from the opponent's guard; sometimes a 2nd / 3rd chained hit (pressed in the recovery so it gets the combo
-	/// windup), a heavy, a feint into another side, a counter after blocking a light; it steps out of reach between
+	/// windup), a heavy, a feint into another side, a riposte after blocking a light; it steps out of reach between
 	/// sequences and to catch its breath below its stamina reserve.</item>
-	/// <item><b>Stagger</b> — a landed hit cuts its swing and drops its guard (<see cref="HostOnStaggered"/>).</item>
+	/// <item><b>Stun</b> — a landed hit cuts its swing and drops its guard (<see cref="HostOnStunned"/>).</item>
 	/// </list>
 	/// Backsteps are carried out by the brain (<see cref="IsBackingOff"/>, <see cref="BackstepDistanceUnits"/>). Yaw locks
 	/// from the click through the release; the body turns toward the target between swings and in the recovery. Against a
@@ -35,7 +35,7 @@ namespace Survival;
 	/// player holds.
 	/// </summary>
 [Title( "Entity Combat" )]
-public sealed class EntityCombat : Component
+public sealed partial class EntityCombat : Component
 {
 	[Property] public PlayerCombat Combat { get; set; }
 
@@ -55,8 +55,6 @@ public sealed class EntityCombat : Component
 	const float RecoveryTurnDegreesPerSecond = 220f;
 	/// <summary>A chained follow-up is pressed this long before the recovery ends, so it aims at where the target is now.</summary>
 	const double ChainPressLeadSeconds = 0.1;
-	/// <summary>An incoming blade reaches the body about this far into its release (the chamber aims its own release here).</summary>
-	const double ChamberContactLeadSeconds = 0.08;
 	/// <summary>Its own release must beat the incoming one by this much to keep swinging instead of guarding.</summary>
 	const double LandsFirstMarginSeconds = 0.05;
 	/// <summary>The opponent's swing counts as aimed at it inside this cone of its basis.</summary>
@@ -64,9 +62,7 @@ public sealed class EntityCombat : Component
 	/// <summary>Extra reach (units) on top of the opponent's weapon reach before its swing counts as a threat.</summary>
 	const float ThreatReachSlackUnits = 24f;
 
-	[Property, Group( "Swing" )] public float AttackPathVerticalOffset { get; set; } = -24f;
-
-	/// <summary>Log every duel decision to the console (<c>[Duel]</c>: guard / chamber / opener / chain / feint / heavy / counter / stagger).</summary>
+	/// <summary>Log every duel decision to the console (<c>[Duel]</c>: guard / chamber / opener / chain / feint / heavy / riposte / stun).</summary>
 	[Property, Group( "Debug" ), Title( "Log duel decisions" )]
 	public bool LogDuel { get; set; }
 
@@ -77,8 +73,6 @@ public sealed class EntityCombat : Component
 	GameObject _attackTarget;
 	Rotation _attackRotation;
 	Rotation _lockedAttackRotation;
-	float _baseMeleeAttackZaxisStart;
-	float _baseForwardPivotUpFromEye;
 	bool _engaged;
 	ushort _intentSequence;
 
@@ -120,9 +114,9 @@ public sealed class EntityCombat : Component
 	float _guardSentYaw;
 	/// <summary>A one-frame guard press (the feint) — released on the next frame.</summary>
 	bool _guardPulse;
-	bool _counterArmed;
-	/// <summary>The current counter window was already rolled for.</summary>
-	bool _counterWindowSeen;
+	bool _riposteArmed;
+	/// <summary>The current riposte window was already rolled for.</summary>
+	bool _riposteWindowSeen;
 
 	// ---- host: offense
 	ushort _ownSeq;
@@ -138,7 +132,7 @@ public sealed class EntityCombat : Component
 	double _nextOffenseAt;
 	bool _sequenceActive;
 	bool _ownWasActive;
-	double _staggeredUntil;
+	double _stunnedUntil;
 	/// <summary>Hit a moment ago: guards more and quicker, holds its openers until this (or until the opponent raises a guard).</summary>
 	double _defensiveUntil;
 
@@ -169,6 +163,15 @@ public sealed class EntityCombat : Component
 		Duel( $"backstep {seconds:0.00}s to {BackstepDistanceUnits / 40f:0.0} m ({why})" );
 	}
 
+	/// <summary>Host: it took a hit — a short step back out of reach (Mark 2026-12-01). The brain calls it after the hit's state change.</summary>
+	internal void HostBackstepFromHit()
+	{
+		if ( Combat is null || IsMovementLocked )
+			return;
+
+		BeginBackstep( Style.BackstepSeconds, "hit" );
+	}
+
 	/// <summary>Brain → combat each frame: false holds openers back (another attacker has the token, <see cref="EntityAttackSlots"/>). Defense never waits for it.</summary>
 	public bool AttackPermitted { get; set; } = true;
 
@@ -180,13 +183,16 @@ public sealed class EntityCombat : Component
 	}
 
 	/// <summary>Free for the next opener (the think pause after its last sequence has run out).</summary>
-	public bool IsReadyToSwing => Time.NowDouble >= _nextOffenseAt && !IsMovementLocked && Time.NowDouble >= _staggeredUntil;
+	public bool IsReadyToSwing => Time.NowDouble >= _nextOffenseAt && !IsMovementLocked && Time.NowDouble >= _stunnedUntil;
 
 	/// <summary>Host: its own swing is winding up (the body may still step in).</summary>
 	public bool IsWindingUp => Combat is not null && Combat.TryGetHostSwing( out var s ) && s.Phase == MeleeSwingPhase.Windup;
 
 	/// <summary>Host: its own swing is in the release or the recovery (feet planted).</summary>
 	public bool IsSwingInFlight => Combat is not null && Combat.TryGetHostSwing( out var s ) && s.Phase != MeleeSwingPhase.Windup;
+
+	/// <summary>Host: its own swing is in the recovery (the body re-aims, the feet may move again).</summary>
+	public bool IsRecovering => Combat is not null && Combat.TryGetHostSwing( out var s ) && s.Phase == MeleeSwingPhase.Recovery;
 
 	/// <summary>Any of its own swings in flight, or one stored to chain — the brain must not cancel or retarget.</summary>
 	public bool IsMovementLocked => IsAttackCommitted;
@@ -223,6 +229,7 @@ public sealed class EntityCombat : Component
 
 	// Graph sword_pose / sword_attack values (PlayerAnimation.SwordPose / SwordAttack).
 	const int PoseCockedL = PlayerAnimation.SwordPose.CockedL, PoseRest = PlayerAnimation.SwordPose.Rest,
+		PoseCombatReady = PlayerAnimation.SwordPose.CombatReady,
 		PoseCockedR = PlayerAnimation.SwordPose.CockedR, PoseCockedOver = PlayerAnimation.SwordPose.CockedOver;
 	const int StrikeR = 0, StrikeL = 1, StrikeOver = 2;
 
@@ -233,6 +240,13 @@ public sealed class EntityCombat : Component
 	bool _strikeSeenInit;
 	int _strikeSeen;
 	double _strikeEndsAt;
+	/// <summary>On guard until then: the carry after a swing or the guard (the strike clips settle into it).</summary>
+	double _combatStanceUntil = double.NegativeInfinity;
+	/// <summary>Scavs stay on guard this long after a swing or the guard (the players' time is PlayerAnimation.CombatStanceSeconds).</summary>
+	const float CombatStanceSeconds = 5f;
+
+	/// <summary>The carry's <c>sword_pose</c>: on guard after a swing or the guard, else the waist.</summary>
+	int CarryPose( double now ) => now < _combatStanceUntil ? PoseCombatReady : PoseRest;
 	int _appliedPose = -1;
 	float _appliedWind = -1f;
 	bool _appliedInterrupt;
@@ -243,8 +257,9 @@ public sealed class EntityCombat : Component
 	int _appliedGuardDir = -1;
 	GameObject _sword;
 	HeldModelFit _swordFit;
-	/// <summary>Where the fist sits on the held model, as a fraction of its length up from the butt (the pawn's MeleeDemoStickGripAlongLength).</summary>
-	const float SwordGripAlongLength = 0.12f;
+	/// <summary>Where the fist sits on the held model, as a fraction of its length up from the butt (the pawn's
+	/// MeleeDemoStickGripAlongLength); <see cref="PlayerCombat.GetMeleeBladeUnits"/> measures an entity's blade from it.</summary>
+	internal const float SwordGripAlongLength = 0.12f;
 	bool _swordTried;
 
 	/// <summary>Its own attack sequence (an opener and any chain / feint follow-up) ended — the brain returns the attack token.</summary>
@@ -301,7 +316,7 @@ public sealed class EntityCombat : Component
 		_defensiveUntil = 0;
 		_wantGuard = false;
 		_guardPulse = false;
-		_counterArmed = false;
+		_riposteArmed = false;
 		_response = ThreatResponse.None;
 		_feintPlanned = false;
 		_heavyPlanned = false;
@@ -312,32 +327,27 @@ public sealed class EntityCombat : Component
 	protected override void OnStart()
 	{
 		Combat ??= Components.Get<PlayerCombat>();
-		if ( Combat is null )
-			return;
-
-		_baseMeleeAttackZaxisStart = Combat.MeleeAttackZaxisStart;
-		_baseForwardPivotUpFromEye = Combat.MeleeAttackForwardPivotUpFromEye;
 	}
 
-	/// <summary>Host: a landed hit staggered it (its PlayerCombat already cut the swing): guard down, no attack until it ends.</summary>
-	internal void HostOnStaggered( float seconds )
+	/// <summary>Host: a landed hit stunned it (its PlayerCombat already cut the swing): guard down, no attack until it ends.</summary>
+	internal void HostOnStunned( float seconds )
 	{
 		var now = Time.NowDouble;
-		_staggeredUntil = Math.Max( _staggeredUntil, now + seconds );
+		_stunnedUntil = Math.Max( _stunnedUntil, now + seconds );
 		Combat?.ApplyAttackLock( seconds );
 		_wantGuard = false;
 		_guardPulse = false;
-		_counterArmed = false;
+		_riposteArmed = false;
 		_feintPlanned = false;
 		_heavyPlanned = false;
 		_response = ThreatResponse.None;
 		if ( Combat is not null && _guardSent )
 			SendGuard( false );
-		_nextOffenseAt = Math.Max( _nextOffenseAt, _staggeredUntil + RandRange( 0.06f, 0.31f ) );
+		_nextOffenseAt = Math.Max( _nextOffenseAt, _stunnedUntil + RandRange( 0.06f, 0.31f ) );
 		var defensive = Style.DefensiveSeconds;
 		if ( defensive > 0f )
-			_defensiveUntil = Math.Max( _defensiveUntil, _staggeredUntil + defensive );
-		Duel( $"staggered {seconds:0.00}s{(defensive > 0f ? $", defensive {defensive:0.0}s" : "")}" );
+			_defensiveUntil = Math.Max( _defensiveUntil, _stunnedUntil + defensive );
+		Duel( $"stunned {seconds:0.00}s{(defensive > 0f ? $", defensive {defensive:0.0}s" : "")}" );
 	}
 
 	protected override void OnUpdate()
@@ -362,8 +372,6 @@ public sealed class EntityCombat : Component
 		PresentOwnSwing( ownActive, in own );
 		TickSequenceEnd( ownActive, now );
 
-		ApplyAttackPathVerticalOffset();
-
 		// Locked from the click through the release, whatever the brain does.
 		if ( ownActive && own.Phase is MeleeSwingPhase.Windup or MeleeSwingPhase.Release )
 			GameObject.WorldRotation = _lockedAttackRotation;
@@ -386,7 +394,7 @@ public sealed class EntityCombat : Component
 		}
 
 		RefreshFoe();
-		if ( now < _staggeredUntil )
+		if ( now < _stunnedUntil )
 		{
 			if ( _guardSent )
 				SendGuard( false );
@@ -439,8 +447,8 @@ public sealed class EntityCombat : Component
 		_ownWasActive = false;
 		_heavyPlanned = false;
 		_releaseSent = false;
-		if ( _feintPlanned || _counterArmed )
-			return;   // the feint's follow-up / the counter is part of the same sequence
+		if ( _feintPlanned || _riposteArmed )
+			return;   // the feint's follow-up / the riposte is part of the same sequence
 
 		if ( _sequenceActive )
 		{
@@ -448,7 +456,9 @@ public sealed class EntityCombat : Component
 			var st = Style;
 			var gap = _foe is not null ? RandRange( st.ThinkMinSeconds, st.ThinkMaxSeconds ) : st.BreachSwingGapSeconds * RandRange( 0.6f, 1.4f );
 			_nextOffenseAt = Math.Max( _nextOffenseAt, now + gap );
-			if ( _foe is not null && !_wantGuard && Roll( st.SpacingChance ) )
+			// Every sequence ends with a short step back out of reach (Mark 2026-12-01: "back up a little bit after every
+			// time they attack"); the brain circles out there until the think pause lets it back in.
+			if ( _foe is not null )
 				BeginBackstep( Math.Min( gap, RandRange( 0.4f, 0.8f ) ), "spacing" );
 			AttackCycleFinished?.Invoke();
 		}
@@ -584,11 +594,11 @@ public sealed class EntityCombat : Component
 			Duel( $"guard {SwingDirs.Letter( _wantGuardDir )} (blade from {SwingDirs.Letter( incoming )})" );
 		}
 
-		// Its own opener still early in the windup: the guard press feints it (PlayerCombat); later the guard waits for
+		// Its own opener still winding up: the guard press feints it (PlayerCombat); past the windup the guard waits for
 		// its swing to end.
 		_wantGuard = true;
 		_guardDropAt = double.MaxValue;
-		_counterArmed = false;
+		_riposteArmed = false;
 		_feintPlanned = false;
 	}
 
@@ -602,8 +612,9 @@ public sealed class EntityCombat : Component
 		}
 
 		var t = Combat.GetMeleeWeaponTimings();
-		var windup = Combat.HostCounterWindowOpen ? t.CounterWindupSeconds : t.WindupSeconds;
-		var idealPress = sw.ReleaseStartAt + ChamberContactLeadSeconds - windup;
+		// A chamber mirrors the incoming attack: its windup is that side's (a riposte keeps its own).
+		var windup = (Combat.HostRiposteWindowOpen ? t.RiposteWindupSeconds : t.WindupSeconds * t.WindupScaleFor( MeleeAttackTypes.Mirror( sw.AttackType ) )) * Combat.AttackWindupScale;
+		var idealPress = sw.ReleaseStartAt + PlayerCombat.ChamberContactLeadSeconds - windup;
 		if ( now < Math.Max( idealPress, _reactAt ) )
 			return;
 
@@ -622,15 +633,15 @@ public sealed class EntityCombat : Component
 		var dir = CursorDirForAttackType( mirror );
 		if ( PressAttack( dir, comboStep: 1, heavy: false, note: "chamber" ) )
 		{
-			Duel( $"chamber swing {MeleeAttackTypes.Label( mirror )} vs {MeleeAttackTypes.Label( sw.AttackType )} (release due {(sw.ReleaseStartAt + ChamberContactLeadSeconds - now):0.000}s)" );
+			Duel( $"chamber swing {MeleeAttackTypes.Label( mirror )} vs {MeleeAttackTypes.Label( sw.AttackType )} (release due {(sw.ReleaseStartAt + PlayerCombat.ChamberContactLeadSeconds - now):0.000}s)" );
 			_comboPlanned = 1;
 			_feintPlanned = false;
 			_sequenceActive = true;
 		}
 	}
 
-	/// <summary>Its own swing (in its windup, or the armed counter about to go) releases before the incoming one: a landed hit
-	/// staggers the attacker and cuts its swing, so it keeps the initiative instead of guarding — or feinting its own swing to
+	/// <summary>Its own swing (in its windup, or the armed riposte about to go) releases before the incoming one: a landed hit
+	/// stuns the attacker and cuts its swing, so it keeps the initiative instead of guarding — or feinting its own swing to
 	/// guard (Mark 2026-11-15: scavs that blocked an overhead gave the turn straight back).</summary>
 	bool OwnSwingLandsFirst( double now, PlayerCombat foe, in HostSwingView sw )
 	{
@@ -644,8 +655,8 @@ public sealed class EntityCombat : Component
 				return false;
 			ownAt = own.ReleaseStartAt;
 		}
-		else if ( _counterArmed && Combat.HostCounterWindowOpen )
-			ownAt = now + (Combat.IsAttackLocked ? 0.1 : 0.02) + Combat.GetMeleeWeaponTimings().CounterWindupSeconds;
+		else if ( _riposteArmed && Combat.HostRiposteWindowOpen )
+			ownAt = now + (Combat.IsAttackLocked ? 0.1 : 0.02) + Combat.GetMeleeWeaponTimings().RiposteWindupSeconds;
 		else
 			return false;
 
@@ -654,15 +665,15 @@ public sealed class EntityCombat : Component
 	}
 
 	/// <summary>Its own swing pressed at <paramref name="earliestPress"/> (after a human reaction) could still release on the
-	/// incoming blade: with equal windups only from its counter window, never off a fresh read of a click.</summary>
+	/// incoming blade: with equal windups only from its riposte window, never off a fresh read of a click.</summary>
 	bool ChamberFitsAfter( in HostSwingView sw, double earliestPress )
 	{
 		if ( double.IsNaN( sw.ReleaseStartAt ) )
 			return false;
 
 		var t = Combat.GetMeleeWeaponTimings();
-		var windup = Combat.HostCounterWindowOpen ? t.CounterWindupSeconds : t.WindupSeconds;
-		var latestPress = sw.ReleaseStartAt + ChamberContactLeadSeconds - windup + Combat.ChamberToleranceSeconds * 0.6f;
+		var windup = (Combat.HostRiposteWindowOpen ? t.RiposteWindupSeconds : t.WindupSeconds * t.WindupScaleFor( MeleeAttackTypes.Mirror( sw.AttackType ) )) * Combat.AttackWindupScale;
+		var latestPress = sw.ReleaseStartAt + PlayerCombat.ChamberContactLeadSeconds - windup + Combat.ChamberToleranceSeconds * 0.6f;
 		return earliestPress <= latestPress;
 	}
 
@@ -752,23 +763,23 @@ public sealed class EntityCombat : Component
 		if ( Combat.HostHasPendingSwing )
 			return;
 
-		// Blocked a light: drop the guard and swing back inside the counter window (the light block reaction locks the
-		// first 0.1 s; the class counter windup is shorter).
-		var counterOpen = Combat.HostCounterWindowOpen;
-		if ( !counterOpen )
-			_counterWindowSeen = false;
-		else if ( !_counterWindowSeen && _foe is not null )
+		// Blocked a light: drop the guard and swing back inside the riposte window (the light block reaction locks the
+		// first 0.1 s; the class riposte windup is shorter).
+		var riposteOpen = Combat.HostRiposteWindowOpen;
+		if ( !riposteOpen )
+			_riposteWindowSeen = false;
+		else if ( !_riposteWindowSeen && _foe is not null )
 		{
 			// A block hands it the initiative (Mark 2026-11-15: "they dont use their block initiative when they block the
-			// overhead"): the defensive wait ends; it counters in the window or swings back shortly after.
-			_counterWindowSeen = true;
+			// overhead"): the defensive wait ends; it ripostes in the window or swings back shortly after.
+			_riposteWindowSeen = true;
 			_defensiveUntil = 0;
 			var st = Style;
-			if ( Roll( st.CounterChance ) )
+			if ( Roll( st.RiposteChance ) )
 			{
-				_counterArmed = true;
+				_riposteArmed = true;
 				_wantGuard = false;
-				Duel( "blocked a light - counter armed" );
+				Duel( "blocked a light - riposte armed" );
 			}
 			else
 			{
@@ -784,20 +795,20 @@ public sealed class EntityCombat : Component
 
 		if ( _foe is not null && IsCatchingBreath() )
 		{
-			_counterArmed = false;
+			_riposteArmed = false;
 			_feintPlanned = false;
 			if ( InReach() )
 				BeginBackstep( 0.6f, "catching its breath" );
 			return;
 		}
 
-		var counter = _counterArmed;
-		if ( _counterArmed && !Combat.HostCounterWindowOpen )
-			_counterArmed = false;
+		var riposte = _riposteArmed;
+		if ( _riposteArmed && !Combat.HostRiposteWindowOpen )
+			_riposteArmed = false;
 
 		// Defensive after a hit: no openers until it runs out - unless the opponent raises a guard, then it walks in and
 		// swings (the bait players use on Rupu: drop the charge into a block, step back, punish the miss).
-		if ( !counter && _foe is not null && IsDefensive( now ) )
+		if ( !riposte && _foe is not null && IsDefensive( now ) )
 		{
 			if ( !_foe.IsAuthoritativeMeleeBlocking )
 				return;
@@ -808,32 +819,33 @@ public sealed class EntityCombat : Component
 		}
 
 		var feintFollowUp = _feintPlanned;
-		var opener = counter || feintFollowUp || (AttackPermitted && now >= _nextOffenseAt);
+		var opener = riposte || feintFollowUp || (AttackPermitted && now >= _nextOffenseAt);
 		var fights = _foe is not null;
 		// A wall it breaches: the brain already stands it in reach (its bounds centre can be far off).
-		if ( !opener || (fights && !InReach()) || (!counter && !feintFollowUp && !IsFacingAttackAim()) )
+		if ( !opener || (fights && !InReach()) || (!riposte && !feintFollowUp && !IsFacingAttackAim()) )
 			return;
 
-		var heavy = fights && !counter && !feintFollowUp
+		var heavy = fights && !riposte && !feintFollowUp
 		            && Roll( _foe.IsAuthoritativeMeleeBlocking ? Math.Min( 1f, Style.HeavyChance * 2f ) : Style.HeavyChance );
 		var dir = ChooseSwingDir( avoid: feintFollowUp ? _lastSwingDir : byte.MaxValue );
-		var planFeint = fights && !heavy && !counter && !feintFollowUp && Roll( Style.FeintChance );
-		if ( !PressAttack( dir, comboStep: 1, heavy: heavy && !planFeint, note: counter ? "counter" : feintFollowUp ? "after feint" : "opener" ) )
+		var planFeint = fights && !heavy && !riposte && !feintFollowUp && Roll( Style.FeintChance );
+		if ( !PressAttack( dir, comboStep: 1, heavy: heavy && !planFeint, note: riposte ? "riposte" : feintFollowUp ? "after feint" : "opener" ) )
 			return;
 
-		_counterArmed = false;
+		_riposteArmed = false;
 		_sequenceActive = true;
 		_planSeq = _ownSeq;
 		_chainPressedAfterStep = 0;
 		_comboPlanned = !fights || heavy ? 1 : 1 + (Roll( Style.SecondHitChance ) ? 1 + (Roll( Style.ThirdHitChance ) ? 1 : 0) : 0);
 		_heavyPlanned = heavy && !planFeint;
 		var t = Combat.GetMeleeWeaponTimings();
-		_heavyReleaseAfter = t.HeavyWindupSeconds + RandRange( 0f, 0.44f );
+		// A staggered swing's heavy windup is longer (PlayerCombat.Stagger.cs): hold for the one the host gave it.
+		_heavyReleaseAfter = t.HeavyWindupSeconds * Combat.SwingWindupScale * Combat.SwingDirectionScale + RandRange( 0f, 0.44f );
 		_feintPlanned = planFeint;
 		_feintAfter = t.WindupSeconds * RandRange( 0.3f, 0.6f );
 		if ( planFeint )
 			_comboPlanned = 1;
-		Duel( $"{(counter ? "counter" : feintFollowUp ? "after-feint" : "opener")} {SwingDirs.Letter( dir )} seq={_ownSeq} heavy={_heavyPlanned} feint={_feintPlanned} combo={_comboPlanned}" );
+		Duel( $"{(riposte ? "riposte" : feintFollowUp ? "after-feint" : "opener")} {SwingDirs.Letter( dir )} seq={_ownSeq} heavy={_heavyPlanned} feint={_feintPlanned} combo={_comboPlanned}" );
 	}
 
 	/// <summary>Host: its swing in flight — release a heavy when charged, feint when planned, press the chained follow-up in the recovery.</summary>
@@ -852,9 +864,9 @@ public sealed class EntityCombat : Component
 		if ( own.Sequence == _planSeq && _feintPlanned && !_guardPulse && own.Phase == MeleeSwingPhase.Windup
 		     && elapsed >= _feintAfter )
 		{
-			// The guard press in the early windup feints it (PlayerCombat.HostTryFeint); the guard drops next frame and the
+			// The guard press in the windup feints it (PlayerCombat.HostTryFeint); the guard drops next frame and the
 			// follow-up swings from another side once the feint lock (and the guard's minimum hold) is over.
-			_lastSwingDir = DirOfType( own.AttackType );
+			_lastSwingDir = MeleeAttackTypes.ToCursorDir( own.AttackType );
 			_guardPulse = true;
 			SendGuard( true );
 			Duel( $"feint at {elapsed:0.00}s" );
@@ -874,11 +886,12 @@ public sealed class EntityCombat : Component
 			Duel( $"chain {own.ComboStep + 1} {SwingDirs.Letter( chainDir )} pressed {(own.RecoveryEndAt - now):0.000}s before the recovery end" );
 	}
 
-	/// <summary>Host: click like a player (the host intake picks the windup: class, combo, counter); a light lets go at once.</summary>
+	/// <summary>Host: click like a player (the host intake picks the windup: class or riposte); a light lets go at once.</summary>
 	bool PressAttack( byte swingDir, int comboStep, bool heavy, string note )
 	{
 		var t = Combat.GetMeleeWeaponTimings();
-		var windupGuess = comboStep > 1 ? t.ComboWindupSeconds : heavy ? t.HeavyWindupSeconds : t.WindupSeconds;
+		var windupGuess = (heavy ? t.HeavyWindupSeconds : t.WindupSeconds)
+		                  * Combat.AttackWindupScale * t.WindupScaleFor( Combat.ResolveAttackTypeFromCursorDir( swingDir ) );
 		_lockedAttackRotation = Rotation.FromYaw( GameObject.WorldRotation.Angles().yaw + ReleaseLeadYaw( windupGuess ) );
 		GameObject.WorldRotation = _lockedAttackRotation;
 
@@ -934,18 +947,19 @@ public sealed class EntityCombat : Component
 		Span<float> weight = stackalloc float[3];
 		var guarded = _foe is { IsAuthoritativeMeleeBlocking: true } ? _foe.AuthoritativeMeleeBlockDirection : byte.MaxValue;
 		var total = 0f;
-		for ( var i = 0; i < 3; i++ )
+		for ( var i = 0; i < dirs.Length; i++ )
 		{
 			var w = dirs[i] == avoid ? 0.35f : 1f;
 			if ( guarded != byte.MaxValue
-			     && MeleeBlockResolution.ResolveIncomingSide( _foe, GameObject, Combat.ResolveAttackTypeFromCursorDir( dirs[i] ) ) == guarded )
-				w *= 0.25f;
+			     && MeleeBlockResolution.ResolveIncomingSide( _foe, GameObject, Combat.ResolveAttackTypeFromCursorDir( dirs[i] ) )
+				     == guarded )
+				w *= 0.25f;   // the side it guards
 			weight[i] = w;
 			total += w;
 		}
 
 		var pick = (float)_rng.NextDouble() * total;
-		for ( var i = 0; i < 3; i++ )
+		for ( var i = 0; i < dirs.Length; i++ )
 		{
 			pick -= weight[i];
 			if ( pick <= 0f )
@@ -964,15 +978,8 @@ public sealed class EntityCombat : Component
 				return dir;
 		}
 
-		return DirOfType( attackType );
+		return MeleeAttackTypes.ToCursorDir( attackType );
 	}
-
-	static byte DirOfType( byte attackType ) => attackType switch
-	{
-		MeleeAttackTypes.Left => SwingDirs.Left,
-		MeleeAttackTypes.Right => SwingDirs.Right,
-		_ => SwingDirs.Up
-	};
 
 	static byte OtherSide( byte side ) => side switch
 	{
@@ -1028,7 +1035,8 @@ public sealed class EntityCombat : Component
 			_guardDropAt = double.MaxValue;
 		}
 
-		// A blocked blow or a hit broke the guard: like a player it lets go, then presses again after a human beat.
+		// A hit or an empty bar broke the guard: like a player it lets go, then presses again after a human beat. (A blocked
+		// blow only lowers it for the block reaction; the held guard comes back by itself, PlayerCombat.HostLowerGuardAfterBlock.)
 		if ( _guardSent && Combat.HostGuardAwaitingRelease )
 		{
 			SendGuard( false );
@@ -1225,6 +1233,7 @@ public sealed class EntityCombat : Component
 		{
 			_strikeSeen = StrikeSerial;
 			_strikeEndsAt = now + StrikeClipSeconds;
+			OnStrikeShown( now );
 			_body.Set( "sword_attack", StrikeFor( SwingAttackType ) );
 			_body.Set( "b_attack", true );
 		}
@@ -1232,6 +1241,9 @@ public sealed class EntityCombat : Component
 		// The host's guard (synced to every peer by PlayerCombat's block broadcast) covers the stance under it.
 		var guard = Combat is not null && Combat.IsAuthoritativeMeleeBlocking;
 		SetGuard( guard, guard ? Combat.AuthoritativeMeleeBlockDirection : SwingDirs.Up );
+		// A blocked swing's rebound owns the sword parameters until it is back at the waist (EntityCombat.SwingDeflect.cs).
+		if ( TickDeflectGraph( now, guard ) )
+			return;
 		SetPose( ResolvePose( now, guard ) );
 	}
 
@@ -1239,32 +1251,35 @@ public sealed class EntityCombat : Component
 	{
 		// The pawn's presentation, step for step (PlayerAnimation.MeleeSwing.cs): a new wind-up cuts a strike still
 		// settling (b_sword_interrupt) and draws the wind-up clip over the swing's windup - from the waist, or from the
-		// wind frame out of a strike or the guard - holding the cocked frame once it is drawn (a held heavy).
+		// wind frame out of a strike, the guard or the on-guard stance - holding the cocked frame once it is drawn (a held heavy).
 		var cocked = !guard && SwordCocked;
 		if ( cocked && !_cockShown )
 		{
 			_cockShown = true;
 			_cockShownAt = now;
-			_windFrom = now < _strikeEndsAt || _appliedGuard == 1 ? PlayerAnimation.WindFrameShare : 0f;
+			_windFrom = now < _strikeEndsAt || _appliedGuard == 1 || now < _combatStanceUntil ? PlayerAnimation.WindFrameShare : 0f;
 			_strikeEndsAt = Math.Min( _strikeEndsAt, now );
 		}
 		else if ( !cocked )
 			_cockShown = false;
 
 		var striking = now < _strikeEndsAt;
+		if ( cocked || striking || guard )
+			_combatStanceUntil = now + CombatStanceSeconds;
 		IsWindupShown = cocked;
 		SetInterrupt( cocked );
 		if ( cocked )
 		{
-			var t = (float)((now - _cockShownAt) / Math.Max( 0.05f, SwingWindupSeconds ));
-			SetWind( _windFrom + (1f - _windFrom) * PlayerAnimation.WindDrawCurve( t ) );
+			var light = Math.Max( 0.05f, SwingWindupSeconds );
+			var heavy = Combat is not null ? Math.Max( light, Combat.GetMeleeWeaponTimings().HeavyWindupSeconds * Combat.DirectionWindupScale( SwingAttackType ) ) : light;
+			SetWind( PlayerAnimation.WindDrawShare( SwingAttackType, _windFrom, (float)(now - _cockShownAt), light, heavy ) );
 		}
 
 		// Under a strike the hidden pose stays on the strike's cocked pose until the settle, so a guard raised out of it
 		// does not drag the hand through the waist (PlayerAnimation.ResolveSwordPose).
 		var underStrike = striking && now < _strikeEndsAt - StrikeClipSeconds * 0.3f;
 		if ( !cocked && !underStrike )
-			return PoseRest;
+			return CarryPose( now );
 
 		var type = SwingAttackType;
 		if ( cocked )
@@ -1332,6 +1347,8 @@ public sealed class EntityCombat : Component
 		if ( _body is null || !_body.IsValid() || !_body.Enabled )
 			return;
 
+		TickDeflectPose();   // before the sword is placed on hold_R: a blocked swing holds the hand at the guard
+
 		if ( !_body.TryGetBoneTransform( "hold_R", out var hold ) || hold.Position.LengthSquared <= 1e-6f )
 			return;
 
@@ -1345,6 +1362,7 @@ public sealed class EntityCombat : Component
 		_sword.WorldRotation = modelRot;
 		// The fist closes on the handle, not the pommel: the same 12 % up from the butt as the pawn (basicplayer MeleeDemoStickGripAlongLength).
 		_sword.WorldPosition = hold.Position - modelRot * (_swordFit.ButtPoint + _swordFit.HeadDir * (_swordFit.Length * SwordGripAlongLength));
+		TickDeflectRecord();   // the strike's sword as placed, for where a blocked swing meets the guard (EntityCombat.SwingDeflect.cs)
 
 		// The heavy-ready glint rides this blade (a pawn's comes from PlayerAnimation).
 		if ( Combat is not null && Combat.WantsHeavyFlashBlade )
@@ -1385,12 +1403,6 @@ public sealed class EntityCombat : Component
 			_sword.Destroy();
 	}
 
-	void ApplyAttackPathVerticalOffset()
-	{
-		Combat.MeleeAttackZaxisStart = _baseMeleeAttackZaxisStart + AttackPathVerticalOffset;
-		Combat.MeleeAttackForwardPivotUpFromEye = _baseForwardPivotUpFromEye + AttackPathVerticalOffset;
-	}
-
 	Vector2 GetSwingFromXz( byte swingDir, Vector3 viewForward )
 	{
 		var f = new Vector2( viewForward.x, viewForward.z );
@@ -1403,6 +1415,6 @@ public sealed class EntityCombat : Component
 			return -right;
 		if ( swingDir == SwingDirs.Right )
 			return right;
-		return f;
+		return f;   // overhead: straight ahead
 	}
 }

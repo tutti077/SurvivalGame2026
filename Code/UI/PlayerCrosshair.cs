@@ -22,7 +22,9 @@ namespace Survival;
 ///           player (<see cref="PlayerCombat.ArrowHitConfirm01"/>); overlay lines, only while it shows
 ///   threat — a red triangle further out, pointing in from the side the guard has to be on against the wind-up
 ///           aimed at this pawn (<see cref="PlayerCombat.TryGetIncomingAttackSide"/>, scavs and players); same left /
-///           right / top frame as the guard teardrop, so guarding toward it blocks; overlay lines, only while one winds up
+///           right / top frame as the guard teardrop, so guarding toward it blocks (a Wrist Blade jab from the front shows at the
+///           top, and any raised guard stops it); overlay lines, only while one winds up;
+///           blue inside the chamber window with Chamber training on (<see cref="PlayerCombat.TryGetIncomingAttack"/>)
 /// Hidden while any game menu is open.
 /// <para>
 /// The rings are UI panels (a bordered circle each) under the pawn's <see cref="PlayerScreenHud"/>
@@ -58,7 +60,16 @@ public sealed class PlayerCrosshair : Component
 	static readonly Color BowDrawRing = Color.White.WithAlpha( 0.35f );
 	/// <summary>The bow ring's power charge, and the whole ring once power is full (the crosshair's one yellow).</summary>
 	static readonly Color BowChargedRing = GrappleYellow;
+	/// <summary>The centre ring's heavy charge (T-045): it fills with the crosshair's one yellow, as the bow does.</summary>
+	static readonly Color HeavyChargedRing = GrappleYellow;
+	/// <summary>The heavy-ready blink: the ring goes white and thicker this many times over the sword's glint.</summary>
+	const int HeavyBlinkCount = 2;
+	const float HeavyBlinkWidthScale = 1.8f;
 	static readonly Color ArrowHitRed = new( 1f, 0.25f, 0.18f, 1f );
+	/// <summary>Incoming attack inside the chamber window, with Chamber training on.</summary>
+	static readonly Color ThreatChamberBlue = new( 0.2f, 0.55f, 1f, 1f );
+	/// <summary>Parry training's window - the same yellow as the parry sparks (CombatSparkKind.Parry).</summary>
+	static readonly Color ThreatParryYellow = new( 1f, 0.85f, 0.15f, 1f );
 	const float HitTickInner = 9f;
 	const float HitTickOuter = 17f;
 	const float HitTickWidth = 2.5f;
@@ -78,6 +89,7 @@ public sealed class PlayerCrosshair : Component
 	RingUi _base;
 	RingUi _bow;
 	RingFillUi _bowFill;
+	RingFillUi _heavyFill;
 	RingUi _lock;
 	/// <summary>Practice readout under the crosshair: the last hit's damage and turn bonus (settings: show damage information).</summary>
 	Label _damageInfo;
@@ -123,21 +135,27 @@ public sealed class PlayerCrosshair : Component
 
 		var grappleMode = _movement?.IsAimHudActive == true;
 		var weaponOut = _equipment?.MainHandHasAction( EquippedItemActions.PrimaryMelee ) == true;
-		// Shield alone: the teardrop shows only while the guard is actually up (it is the block direction then).
-		var shieldGuardUp = !weaponOut && _combat is not null && _combat.IsGuardShown
-		                    && _equipment?.OffHandHasAction( EquippedItemActions.Block ) == true;
 		var bowDrawing = _combat is not null && _combat.IsBowCharging;
 
 		// Base: thin hollow white donut while grappling (hole shows the yellow lock helper); thin white ring otherwise.
 		float baseOuterEdge;
 		if ( grappleMode )
 		{
+			_heavyFill.Apply( false, 0f, 0f, default, 0f );
 			_base.Apply( true, GrappleRingRadius, GrappleRingWidth, CrosshairWhite, null );
 			baseOuterEdge = GrappleRingRadius + GrappleRingWidth * 0.5f;
 		}
 		else
 		{
-			_base.Apply( true, BaseRadius, BaseLineWidth, CrosshairWhite, null );
+			// Held swing (T-045): the centre ring fills yellow from the click to the heavy windup (again after each morph), is
+			// all yellow once armed, and blinks white with the sword's heavy-ready glint.
+			var heavy = weaponOut && _combat is not null ? _combat.HeavyCharge01 : -1f;
+			var blink = heavy >= 0f ? _combat.HeavyReadyBlink01 : -1f;
+			var blinkOn = blink >= 0f && (blink * HeavyBlinkCount) % 1f < 0.5f;
+			var ringColor = blinkOn ? CrosshairWhite : heavy >= 1f ? HeavyChargedRing : CrosshairWhite;
+			var ringWidth = blinkOn ? BaseLineWidth * HeavyBlinkWidthScale : BaseLineWidth;
+			_base.Apply( true, BaseRadius, ringWidth, ringColor, null );
+			_heavyFill.Apply( heavy >= 0f && heavy < 1f, BaseRadius, BaseLineWidth, HeavyChargedRing, heavy );
 			baseOuterEdge = BaseRadius + BaseLineWidth * 0.5f;
 		}
 
@@ -165,13 +183,13 @@ public sealed class PlayerCrosshair : Component
 		if ( hit > 0f )
 			DrawArrowHitTick( hit );
 
-		if ( _combat is not null && _combat.TryGetIncomingAttackSide( out var threatSide ) )
-			DrawThreatMarker( threatSide );
+		if ( _combat is not null && _combat.TryGetIncomingAttack( out var threatSide, out var threatCue ) )
+			DrawThreatMarker( threatSide, ThreatColor( threatCue ) );
 
 		ApplyDamageInfo( _combat is not null && _combat.TryGetDamageInfoText( out var damageText ) ? damageText : null );
 
 		// The attack teardrop is a filled triangle — still overlay lines, only while a melee weapon is out.
-		if ( (weaponOut || shieldGuardUp) && _combat is not null )
+		if ( weaponOut && _combat is not null )
 		{
 			var cam = BuildViewCamera.Resolve( GameObject );
 			if ( cam.IsValid() )
@@ -244,8 +262,9 @@ public sealed class PlayerCrosshair : Component
 		_host.Style.Set( "pointer-events", "none" );
 		_hostShown = null;
 
-		// Draw order = creation order: base, bow ring, its yellow charge, lock ring on top.
+		// Draw order = creation order: base, its heavy charge, bow ring, its yellow charge, lock ring on top.
 		_base = new RingUi( _host );
+		_heavyFill = new RingFillUi( _host );
 		_bow = new RingUi( _host );
 		_bowFill = new RingFillUi( _host );
 		_lock = new RingUi( _host );
@@ -286,6 +305,7 @@ public sealed class PlayerCrosshair : Component
 		_base = null;
 		_bow = null;
 		_bowFill = null;
+		_heavyFill = null;
 		_lock = null;
 		_damageInfo = null;
 		_damageInfoShown = null;
@@ -506,8 +526,19 @@ public sealed class PlayerCrosshair : Component
 		}
 	}
 
-	/// <summary>Incoming attack: a red triangle on the side the guard has to be on, pointing at the centre.</summary>
-	void DrawThreatMarker( byte side )
+	/// <summary>The marker's colour: red, or a training window's own colour while that training setting is on (one row each).
+	/// The windows overlap: parry yellow, the narrower one, wins over chamber blue (Mark 2026-11-25).</summary>
+	static Color ThreatColor( IncomingAttackCue cue )
+	{
+		if ( (cue & IncomingAttackCue.ParryWindow) != 0 && CombatControlSettings.ParryTraining )
+			return ThreatParryYellow;
+		if ( (cue & IncomingAttackCue.ChamberWindow) != 0 && CombatControlSettings.ChamberTraining )
+			return ThreatChamberBlue;
+		return ArrowHitRed;
+	}
+
+	/// <summary>Incoming attack: a triangle (<see cref="ThreatColor"/>) on the side the guard has to be on, pointing at the centre.</summary>
+	void DrawThreatMarker( byte side, Color color )
 	{
 		var cam = BuildViewCamera.Resolve( GameObject );
 		if ( !cam.IsValid() )
@@ -525,7 +556,7 @@ public sealed class PlayerCrosshair : Component
 		var basePos = center + dir * ThreatBaseRadius;
 		var tipPos = center + dir * (ThreatBaseRadius - ThreatTipLength);
 		DrawTriangleFan( cam, tipPos - dir * BorderWidth * 2f, basePos + dir * BorderWidth, dir, ThreatHalfWidth + BorderWidth * 1.5f, BorderBlack );
-		DrawTriangleFan( cam, tipPos, basePos, dir, ThreatHalfWidth, ArrowHitRed );
+		DrawTriangleFan( cam, tipPos, basePos, dir, ThreatHalfWidth, color );
 	}
 
 	static void DrawTriangleFan( CameraComponent cam, Vector2 tipPos, Vector2 baseCenter, Vector2 dir, float halfWidth, Color color )

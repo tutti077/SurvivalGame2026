@@ -14,10 +14,13 @@
     {
       "id": "onFire",
       "displayName": "On Fire!",
-      "description": "Burning from a fire arrow. The flames do their damage over a few seconds.",
+      "description": "You're burning! Jump in water to put it out.",
       "icon": "ui/status/onfire.png",
       "fallbackColor": "1,0.45,0.1,1",
-      "isBuff": false
+      "isBuff": false,
+      "defaultSeconds": 5,
+      "damagePerSecond": 2,
+      "removedByWater": true
     },
     {
       "id": "poisoned",
@@ -37,12 +40,14 @@
       "isBuff": false
     },
     {
-      "id": "trapped",
-      "displayName": "Trapped",
-      "description": "Caught in a foot trap. Wait it out, or have someone open it.",
-      "icon": "ui/status/trapped.png",
+      "id": "snared",
+      "displayName": "Snared",
+      "description": "Your feet are caught - a foot trap, a bear trap or a bola. You cannot move until it lets go, or someone opens the trap.",
+      "icon": "ui/status/snared.png",
       "fallbackColor": "0.6,0.6,0.65,1",
-      "isBuff": false
+      "isBuff": false,
+      "defaultSeconds": 5,
+      "applySound": "sounds/traps/snare.sound"
     }
   ]
 }

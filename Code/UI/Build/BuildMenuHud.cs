@@ -16,15 +16,34 @@ public sealed class BuildMenuHud
 	public const float BodyFontSize = CraftingMenuSection.SectionEntryFontSize;
 	public const float DetailNameFontSize = CraftingMenuSection.ItemNameFontSize;
 	public const int Columns = 8;
+	/// <summary>
+	/// Rows the grid window shows. The picker is the same size on every tab (Mark 2026-11-30); a tab
+	/// with more pieces scrolls in whole rows behind the scrollbar instead of growing the panel.
+	/// </summary>
+	public const int VisibleRows = 4;
+	/// <summary>Inset of the slots inside the grid window — room for the hovered tile's 1.08 lift.</summary>
+	public const float GridPad = 6f;
+	public const float RowPitch = SlotSize + SlotGap;
+	/// <summary>
+	/// The UI rounds every tile and gap up to whole screen pixels, so at a 0.9 or 0.5 scale a row of eight
+	/// is up to ~3 % longer and a row ~3 % taller than the design numbers. The grid window keeps this much
+	/// spare room so eight tiles and four rows still fit at any window size.
+	/// </summary>
+	const float RoundingSlackWidth = 24f;
+	const float RoundingSlackHeight = 6f;
+	public const float GridWidth = Columns * SlotSize + ( Columns - 1 ) * SlotGap + GridPad * 2f + RoundingSlackWidth;
+	public const float GridViewHeight = VisibleRows * SlotSize + ( VisibleRows - 1 ) * SlotGap + GridPad * 2f + RoundingSlackHeight;
 
 	public const float DetailPanelHeight = 72f * Scale;
-	public const float PanelWidth = Columns * SlotSize + ( Columns - 1 ) * SlotGap + 32f * Scale;
+	/// <summary>Grid window + scrollbar + the frame's side padding.</summary>
+	public const float PanelWidth = GridWidth + UiScrollView.BarWidth + UiScrollView.BarGap + 32f * Scale;
 
 	readonly PlayerEquipment _equipment;
 	readonly List<PieceSlotUi> _slots = new();
 
 	BuildMenuInputOverlay _overlay;
 	Panel _panelRoot;
+	UiScrollView _scroll;
 	Panel _grid;
 	Panel _detailRoot;
 	Label _detailName;
@@ -96,7 +115,7 @@ public sealed class BuildMenuHud
 		_overlay.Style.Set( "pointer-events", "none" );
 		_overlay.SetOpen( false );
 
-		_panelRoot = new Panel { Parent = _overlay };
+		_panelRoot = new WheelForwardPanel { Parent = _overlay, Owner = this };
 		_panelRoot.Style.Set( "position", "absolute" );
 		_panelRoot.Style.Set( "left", "50%" );
 		_panelRoot.Style.Set( "top", "50%" );
@@ -114,7 +133,7 @@ public sealed class BuildMenuHud
 
 		UiStyle.AddTitle( _panelRoot, "Build", TitleFontSize );
 
-		// Tabs (Mark 2026-11-10, prompt 30): All / Crafting / Building / Furniture, from each piece's "tab".
+		// Tabs (Mark 2026-11-10, prompt 30): All / Crafting / Building / Furniture / Vehicles, from each piece's "tab".
 		_tabRow = new Panel { Parent = _panelRoot };
 		_tabRow.Style.Set( "flex-direction", "row" );
 		_tabRow.Style.Set( "justify-content", "center" );
@@ -161,12 +180,21 @@ public sealed class BuildMenuHud
 		_blueprintToggleLabel = new Label { Parent = _blueprintToggleRow, Text = "Blueprint mode: ON" };
 		UiStyle.Text( _blueprintToggleLabel, UiText.Body, BodyFontSize );
 
-		_grid = new Panel { Parent = _panelRoot };
-		_grid.Style.Set( "flex-direction", "row" );
-		_grid.Style.Set( "flex-wrap", "wrap" );
-		_grid.Style.Set( "justify-content", "center" );
+		// Fixed grid window (VisibleRows high) with the theme scrollbar: the OS cursor is live here, so
+		// the wheel and the bar take real mouse events; rows outside the window are made unhittable.
+		_scroll = new UiScrollView { Parent = _panelRoot, OsCursor = true, RowPitch = RowPitch };
+		_scroll.Style.Set( "width", "100%" );
+		_scroll.Style.Height = Length.Pixels( GridViewHeight );
+		_scroll.Style.MinHeight = Length.Pixels( GridViewHeight );
+		_scroll.Style.MaxHeight = Length.Pixels( GridViewHeight );
+		_scroll.Scrolled = UpdateSlotHittability;
+
+		// Explicit rows of Columns tiles (no flex-wrap): with pixel rounding a wrapped row dropped to seven.
+		_grid = _scroll.Content;
+		_grid.Style.Set( "flex-direction", "column" );
+		_grid.Style.Set( "align-items", "center" );
 		_grid.Style.Set( "gap", $"{SlotGap}px" );
-		_grid.Style.Set( "max-width", $"{Columns * SlotSize + ( Columns - 1 ) * SlotGap}px" );
+		_grid.Style.Set( "padding", $"{GridPad}px" );
 
 		_detailRoot = new Panel { Parent = _panelRoot };
 		_detailRoot.Style.Set( "flex-direction", "column" );
@@ -201,11 +229,14 @@ public sealed class BuildMenuHud
 	void EnsureSlotsMatchCatalog()
 	{
 		BuildPieceCatalog.EnsureLoaded();
-		if ( _builtPieceContentVersion == BuildPieceCatalog.ContentVersion )
+		if ( _builtPieceContentVersion == PieceListVersion )
 			return;
 
 		RebuildSlots();
 	}
+
+	/// <summary>The grid rebuilds when the catalog or the player's known recipes change (RecipeKnowledge).</summary>
+	static int PieceListVersion => BuildPieceCatalog.ContentVersion ^ (RecipeKnowledge.ListVersion << 10);
 
 	void RebuildSlots()
 	{
@@ -217,16 +248,26 @@ public sealed class BuildMenuHud
 		_slots.Clear();
 
 		BuildPieceCatalog.EnsureLoaded();
+		Panel row = null;
 		foreach ( var piece in BuildPieceCatalog.All )
 		{
 			if ( piece is null || string.IsNullOrWhiteSpace( piece.Id ) )
 				continue;
-			if ( !BuildMenuTabs.Shows( piece, _activeTab ) )
+			if ( !BuildMenuTabs.Shows( piece, _activeTab ) || !RecipeKnowledge.IsListed( piece.Id ) )
 				continue;
 
-			var slotPanel = new Panel { Parent = _grid };
+			if ( _slots.Count % Columns == 0 )
+			{
+				row = new WheelForwardPanel { Parent = _grid, Owner = this };
+				row.Style.Set( "flex-direction", "row" );
+				row.Style.Set( "flex-shrink", "0" );
+				row.Style.Set( "gap", $"{SlotGap}px" );
+			}
+
+			var slotPanel = new WheelForwardPanel { Parent = row, Owner = this };
 			slotPanel.Style.Width = Length.Pixels( SlotSize );
 			slotPanel.Style.Height = Length.Pixels( SlotSize );
+			slotPanel.Style.Set( "flex-shrink", "0" );
 			UiStyle.Slot( slotPanel );
 			slotPanel.Style.Set( "align-items", "center" );
 			slotPanel.Style.Set( "justify-content", "center" );
@@ -267,7 +308,9 @@ public sealed class BuildMenuHud
 			_slots.Add( slotUi );
 		}
 
-		_builtPieceContentVersion = BuildPieceCatalog.ContentVersion;
+		_builtPieceContentVersion = PieceListVersion;
+		_scroll?.ScrollToTop();
+		UpdateSlotHittability();
 		UpdateSlotHighlights( null );
 		UpdateDetailPanel( null );
 		ApplyBlueprintModeUi();
@@ -372,8 +415,12 @@ public sealed class BuildMenuHud
 		                          || BuildPieceCatalog.TryGet( _hoveredPieceId, out var hovered )
 		                          && hovered.IsRepairTool;
 
+		// Hidden in place (never display:none) so the picker keeps one size whatever is hovered.
 		if ( _blueprintToggleRow is not null )
-			_blueprintToggleRow.Style.Set( "display", hideBlueprintToggle ? "none" : "flex" );
+		{
+			_blueprintToggleRow.Style.Set( "opacity", hideBlueprintToggle ? "0" : "1" );
+			_blueprintToggleRow.Style.Set( "pointer-events", hideBlueprintToggle ? "none" : "all" );
+		}
 
 		if ( _blueprintToggleLabel is not null )
 			_blueprintToggleLabel.Text = enabled ? "Blueprint mode: ON" : "Blueprint mode: OFF";
@@ -428,10 +475,48 @@ public sealed class BuildMenuHud
 		_detailCosts.Text = FormatMaterialLines( piece );
 	}
 
+	/// <summary>"60 Wood, 10 Rope" for one cost list.</summary>
+	static string FormatCostList( List<BuildPieceCost> costs )
+	{
+		var sb = new StringBuilder();
+		for ( var i = 0; costs is not null && i < costs.Count; i++ )
+		{
+			var cost = costs[i];
+			if ( cost is null || string.IsNullOrWhiteSpace( cost.ResourceId ) || cost.Amount <= 0 )
+				continue;
+			if ( sb.Length > 0 )
+				sb.Append( ", " );
+			sb.Append( cost.Amount ).Append( ' ' ).Append( ResourceCatalog.Resolve( cost.ResourceId ).DisplayName );
+		}
+
+		return sb.Length == 0 ? "free" : sb.ToString();
+	}
+
 	static string FormatMaterialLines( BuildPieceData piece )
 	{
 		if ( BuildSettings.FreeBuild )
 			return "Materials: Free build";
+
+		// A vehicle is only laid down as a blueprint here; its parts are paid for one by one on the blueprint.
+		if ( piece is { Vehicle: true } )
+		{
+			var vehicleLines = new StringBuilder();
+			vehicleLines.AppendLine( "Places the blueprint (free). Parts are built on it:" );
+			if ( piece.VehicleParts is { Count: > 0 } )
+			{
+				for ( var p = 0; p < piece.VehicleParts.Count; p++ )
+				{
+					var part = piece.VehicleParts[p];
+					vehicleLines.Append( "  " ).Append( part.DisplayName ).Append( ": " ).AppendLine( FormatCostList( part.Costs ) );
+				}
+			}
+			else
+			{
+				vehicleLines.Append( "  " ).Append( piece.DisplayName ).Append( ": " ).AppendLine( FormatCostList( piece.Costs ) );
+			}
+
+			return vehicleLines.ToString().TrimEnd();
+		}
 
 		if ( piece?.Costs is null || piece.Costs.Count == 0 )
 			return "Materials: None";
@@ -449,6 +534,53 @@ public sealed class BuildMenuHud
 		}
 
 		return sb.ToString().TrimEnd();
+	}
+
+	/// <summary>
+	/// Only the rows fully inside the grid window take the mouse — a row scrolled under the tabs or the
+	/// detail block must not be hovered or clicked through them. Runs on scroll and rebuild, not per frame.
+	/// </summary>
+	void UpdateSlotHittability()
+	{
+		if ( _scroll is null )
+			return;
+
+		// Real row pitch and first-row offset off the laid-out tiles (relative to the grid box, so the
+		// frame of lag after a scroll cancels out). Pixel rounding at small windows makes rows a little
+		// taller than the nominal pitch; scroll snapping and this test both follow the measured one.
+		var pitch = RowPitch;
+		var firstTop = GridPad;
+		var slotHeight = SlotSize;
+		var scale = _scroll.ScaleToScreen > 0.001f ? _scroll.ScaleToScreen : 1f;
+		var gridTop = _grid.Box.Rect.Top;
+		if ( _slots.Count > Columns && _slots[0]?.Panel is { } first && _slots[Columns]?.Panel is { } below
+		     && first.Box.Rect.Height > 1f && below.Box.Rect.Height > 1f )
+		{
+			pitch = ( below.Box.Rect.Top - first.Box.Rect.Top ) / scale;
+			firstTop = ( first.Box.Rect.Top - gridTop ) / scale;
+			slotHeight = first.Box.Rect.Height / scale;
+			if ( MathF.Abs( pitch - _scroll.RowPitch ) > 0.05f )
+				_scroll.RowPitch = pitch;
+		}
+
+		for ( var i = 0; i < _slots.Count; i++ )
+		{
+			var panel = _slots[i]?.Panel;
+			if ( panel is null || !panel.IsValid() )
+				continue;
+
+			var top = firstTop + ( i / Columns ) * pitch;
+			var hittable = _scroll.IsBandFullyVisible( top, slotHeight );
+			panel.Style.Set( "pointer-events", hittable ? "all" : "none" );
+		}
+	}
+
+	/// <summary>Wheel anywhere on the picker scrolls the grid (the tiles would otherwise swallow it).</summary>
+	sealed class WheelForwardPanel : Panel
+	{
+		public BuildMenuHud Owner { get; init; }
+
+		public override void OnMouseWheel( Vector2 value ) => Owner?._scroll?.ApplyWheel( value );
 	}
 
 	sealed class PieceSlotUi

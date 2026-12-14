@@ -60,11 +60,8 @@
         "__guid": "d9447251-7357-457a-b4bf-af3bbe45e734",
         "__enabled": true,
         "Flags": 0,
-        "ArmedColor": "0.35,0.36,0.4,1",
         "CatchDamage": 0,
-        "DisarmedColor": "0.55,0.5,0.42,1",
         "EntityHoldSeconds": 10,
-        "HoldingColor": "0.75,0.2,0.16,1",
         "LogTrap": false,
         "MaxCatchSize": "Small",
         "MinCatchSize": "Small",
@@ -75,18 +72,19 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "PlayerHoldSeconds": 5,
+        "SetHoldSeconds": 1.5,
         "UseReachMeters": 3
       }
     ],
     "Children": [
       {
-        "__guid": "51172e48-ad9f-4539-bbee-197678358316",
+        "__guid": "36d25b26-f89a-5d54-b587-0eec30b93b0d",
         "__version": 2,
         "Flags": 0,
         "Name": "Visual",
         "Position": "0,0,0",
         "Rotation": "0,0,0,1",
-        "Scale": "0.6,0.6,0.06",
+        "Scale": "1,1,1",
         "Tags": "",
         "Enabled": true,
         "NetworkMode": 1,
@@ -97,7 +95,7 @@
         "Components": [
           {
             "__type": "Sandbox.ModelRenderer",
-            "__guid": "bc0c6cda-8896-4b57-9cc0-f6d00903566c",
+            "__guid": "108862e3-0296-5985-9229-bf4b10f6ee0f",
             "__enabled": true,
             "Flags": 0,
             "BodyGroups": 18446744073709551615,
@@ -106,13 +104,7 @@
             "MaterialGroup": null,
             "MaterialOverride": null,
             "Materials": null,
-            "Model": "models/dev/box.vmdl",
-            "OnComponentDestroy": null,
-            "OnComponentDisabled": null,
-            "OnComponentEnabled": null,
-            "OnComponentFixedUpdate": null,
-            "OnComponentStart": null,
-            "OnComponentUpdate": null,
+            "Model": "models/building/bear_trap/bear_trap_small_base.vmdl",
             "RenderOptions": {
               "GameLayer": true,
               "OverlayLayer": false,
@@ -120,7 +112,87 @@
               "AfterUILayer": false
             },
             "RenderType": "On",
-            "Tint": "0.35,0.36,0.4,1"
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "20b25703-44fc-5d87-b7e1-4733d7cd8993",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "JawA",
+        "Position": "0,0,-0.48",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 1,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "22d26dee-ecbe-519d-b880-83101f468b19",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/building/bear_trap/bear_trap_small_jaw.vmdl",
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "5fe3d25a-788a-59a0-b091-a3974b1ff6ee",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "JawB",
+        "Position": "0,0,-0.48",
+        "Rotation": "0,0,1,0",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 1,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "68a26154-0003-5c31-9a59-172802d0c170",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/building/bear_trap/bear_trap_small_jaw.vmdl",
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
           }
         ],
         "Children": []

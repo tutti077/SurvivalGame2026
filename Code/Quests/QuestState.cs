@@ -35,6 +35,9 @@ public sealed class QuestSaveEntry
 
 	public string CompletedUtc { get; set; } = string.Empty;
 
+	/// <summary>The quest's rewards were paid (<see cref="PlayerQuests"/>). A completed quest without it pays on the next pawn bind.</summary>
+	public bool Rewarded { get; set; }
+
 	/// <summary>Per-objective counts, in <see cref="QuestDefinition.Objectives"/> order.</summary>
 	public int[] Progress { get; set; } = Array.Empty<int>();
 }

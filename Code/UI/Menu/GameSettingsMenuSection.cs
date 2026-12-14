@@ -14,14 +14,18 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 	public string SectionId => "settings";
 
-	static readonly (string Id, string Title)[] SubPages =
+	/// <summary>Per instance, not static: a hotload keeps static arrays, so a page added here would not show until a restart.</summary>
+	readonly (string Id, string Title)[] SubPages =
 	{
+		( "character", "Character" ),
 		( "game_settings", "Game settings" ),
 		( "controls", "Controls" ),
 		( "audio", "Audio" ),
 		( "video", "Video" ),
 		( "player_stats", "Player stats" ),
 		( "dev_tools", "Dev tools" ),
+		// Not on the root list: opened from Dev tools → Show all items, and Back returns there.
+		( "dev_items", "All items" ),
 		( "bug_report", "Report a bug" ),
 	};
 
@@ -39,7 +43,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 	readonly Dictionary<string, Panel> _subPageById = new();
 	readonly List<SettingsMenuButtonPanel> _rootButtons = new();
-	readonly List<SettingsMenuButtonPanel> _controlSchemeButtons = new();
 	readonly List<SettingsMenuButtonPanel> _gameSettingButtons = new();
 	readonly List<SettingsMenuButtonPanel> _devToolButtons = new();
 	readonly List<SettingsMenuButtonPanel> _audioButtons = new();
@@ -47,22 +50,35 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	VolumeSlider _sfxSlider;
 	/// <summary>The slider whose track was pressed and is still held (Attack1 down).</summary>
 	VolumeSlider _dragSlider;
-	Label _fluidBlockLabel;
-	Label _sensitivityLabel;
 	Label _damageInfoLabel;
+	ControlsMenuPage _controlsPage;
 	Label _allCraftingLabel;
+	Label _showAllRecipesLabel;
+	Label _showAllItemsLabel;
+	DevItemsPage _devItemsPage;
 	Label _staminaLabel;
 	Label _dayLockLabel;
+	Label _slowMotionLabel;
 	Label _resyncLabel;
 	Label _scavDifficultyLabel;
 	Label _scavEasierLabel;
 	Label _scavHarderLabel;
+	Label _wingsuitLevelLabel;
+	Label _wingsuitLowerLabel;
+	Label _wingsuitHigherLabel;
 	SettingsMenuButtonPanel _staminaButton;
 	SettingsMenuButtonPanel _dayLockButton;
 	SettingsMenuBackButtonPanel _backButton;
 	SettingsMenuButtonPanel _bugIconButton;
 	BugReportPage _bugReportPage;
+	CharacterCreatorPage _characterPage;
+	Label _characterCreatorLabel;
 	string _activeSubPageId;
+	/// <summary>A sub-page to show the next time the panel opens (the first-join character page).</summary>
+	string _pendingSubPageId;
+
+	/// <summary>Set by the HUD: closes the whole menu (Done on the character page).</summary>
+	public Action CloseMenu { get; set; }
 
 	bool _menuOpen;
 	bool _panelVisible;
@@ -162,6 +178,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		buttonColumn.Style.Width = Length.Pixels( ButtonWidth );
 
 		_rootButtons.Clear();
+		AddMenuButton( buttonColumn, "character", "Character" );
 		AddMenuButton( buttonColumn, "game_settings", "Game settings" );
 		AddMenuButton( buttonColumn, "controls", "Controls" );
 		AddMenuButton( buttonColumn, "audio", "Audio" );
@@ -213,8 +230,88 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		_buildLabel = new Label { Parent = footer, Text = $"Build {GameBuildLabel.Display}" };
 		UiStyle.Text( _buildLabel, UiText.Muted, CraftingMenuSection.SectionEntryFontSize );
 
+		BuildConfirm();
 		NavigateToRoot();
 		UpdateVisibility();
+	}
+
+	// ---- Yes / Cancel popup (quit to menu, quit to desktop, reset controls) ----
+
+	Panel _confirmLayer;
+	Label _confirmMessage;
+	Label _confirmYesLabel;
+	SettingsMenuButtonPanel _confirmYes;
+	SettingsMenuButtonPanel _confirmCancel;
+	Action _confirmAction;
+
+	bool IsConfirmOpen => _confirmAction is not null;
+
+	/// <summary>Covers the whole section; while it is up only its two buttons can be clicked.</summary>
+	void BuildConfirm()
+	{
+		_confirmLayer = new Panel { Parent = _sectionRoot };
+		_confirmLayer.Style.Set( "position", "absolute" );
+		_confirmLayer.Style.Set( "left", "0" );
+		_confirmLayer.Style.Set( "top", "0" );
+		_confirmLayer.Style.Set( "right", "0" );
+		_confirmLayer.Style.Set( "bottom", "0" );
+		_confirmLayer.Style.Set( "z-index", "20" );
+		_confirmLayer.Style.Set( "align-items", "center" );
+		_confirmLayer.Style.Set( "justify-content", "center" );
+		_confirmLayer.Style.Set( "display", "none" );
+		UiStyle.Backdrop( _confirmLayer );
+
+		var card = new Panel { Parent = _confirmLayer };
+		card.Style.Set( "flex-direction", "column" );
+		card.Style.Set( "align-items", "center" );
+		card.Style.Width = Length.Pixels( ButtonWidth * 2f + ButtonGap + 48f );
+		card.Style.PaddingTop = Length.Pixels( 24f );
+		card.Style.PaddingBottom = Length.Pixels( 24f );
+		card.Style.PaddingLeft = Length.Pixels( 24f );
+		card.Style.PaddingRight = Length.Pixels( 24f );
+		UiStyle.Surface( card, UiSurface.Frame );
+
+		_confirmMessage = new Label { Parent = card, Text = "" };
+		UiStyle.Text( _confirmMessage, UiText.Header, CraftingMenuSection.SectionHeaderFontSize );
+		_confirmMessage.Style.Set( "text-align", "center" );
+		_confirmMessage.Style.Set( "white-space", "nowrap" );
+		_confirmMessage.Style.MarginBottom = Length.Pixels( 20f );
+
+		var row = new Panel { Parent = card };
+		row.Style.Set( "flex-direction", "row" );
+		row.Style.Set( "gap", $"{ButtonGap}px" );
+		row.Style.Width = Length.Percent( 100 );
+
+		_confirmYes = new SettingsMenuButtonPanel { Parent = row, Section = this, ActionId = "confirm_yes" };
+		StyleMenuButton( _confirmYes, UiButton.Danger );
+		_confirmYes.Style.Set( "justify-content", "center" );
+		_confirmYesLabel = new Label { Parent = _confirmYes, Text = "" };
+		UiStyle.ButtonLabel( _confirmYesLabel, UiButton.Danger, CraftingMenuSection.ItemNameFontSize );
+
+		_confirmCancel = new SettingsMenuButtonPanel { Parent = row, Section = this, ActionId = "confirm_cancel" };
+		StyleMenuButton( _confirmCancel, UiButton.Default );
+		_confirmCancel.Style.Set( "justify-content", "center" );
+		var cancelLabel = new Label { Parent = _confirmCancel, Text = "Cancel" };
+		UiStyle.ButtonLabel( cancelLabel, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
+	}
+
+	/// <summary>Asks first: <paramref name="onConfirm"/> runs only on a click of the red button.</summary>
+	void ShowConfirm( string message, string confirmLabel, Action onConfirm )
+	{
+		if ( _confirmLayer is null || onConfirm is null )
+			return;
+
+		_confirmAction = onConfirm;
+		SetLabel( _confirmMessage, message );
+		SetLabel( _confirmYesLabel, confirmLabel );
+		_confirmLayer.Style.Set( "display", "flex" );
+		SetHoveredButton( null );
+	}
+
+	void HideConfirm()
+	{
+		_confirmAction = null;
+		_confirmLayer?.Style.Set( "display", "none" );
 	}
 
 	void BuildSubPage( string pageId, string titleText )
@@ -241,58 +338,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 		if ( string.Equals( pageId, "controls", StringComparison.OrdinalIgnoreCase ) )
 		{
-			var intro = new Label
-			{
-				Parent = body,
-				Text = "Grapple winch — Pro is E retract / Q detract. Training Wheels is Space retract / Ctrl detract.",
-			};
-			UiStyle.Text( intro, UiText.Secondary, CraftingMenuSection.SectionEntryFontSize );
-			intro.Style.Set( "text-align", "center" );
-			intro.Style.Set( "white-space", "normal" );
-			intro.Style.Set( "margin-bottom", "14px" );
-
-			AddControlSchemeButton( body, "grapple_pro", "Pro (E / Q)" );
-			AddControlSchemeButton( body, "grapple_training", "Training Wheels (Space / Ctrl)" );
-
-			var blockHint = new Label
-			{
-				Parent = body,
-				Text = "Fluid block — ON: flick the mouse to move a held guard to another side; hold attack as well to keep it where it is while you turn. OFF: let go of block and press again to change sides.",
-			};
-			UiStyle.Text( blockHint, UiText.Secondary, CraftingMenuSection.SectionEntryFontSize );
-			blockHint.Style.Set( "text-align", "center" );
-			blockHint.Style.Set( "white-space", "normal" );
-			blockHint.Style.Set( "margin-top", "24px" );
-			blockHint.Style.Set( "margin-bottom", "14px" );
-
-			_fluidBlockLabel = AddControlSchemeButton( body, "fluid_block", "" );
-
-			var sensitivityHint = new Label
-			{
-				Parent = body,
-				Text = "Combat sensitivity — how much mouse movement flips the attack / guard direction (left, right, overhead). 1 is the quickest; 10 needs a long, deliberate movement.",
-			};
-			UiStyle.Text( sensitivityHint, UiText.Secondary, CraftingMenuSection.SectionEntryFontSize );
-			sensitivityHint.Style.Set( "text-align", "center" );
-			sensitivityHint.Style.Set( "white-space", "normal" );
-			sensitivityHint.Style.Set( "margin-top", "24px" );
-			sensitivityHint.Style.Set( "margin-bottom", "14px" );
-
-			// [-] value [+] on one fixed-width row: the label has its own width, so the buttons never move.
-			var sensitivityRow = new Panel { Parent = body };
-			sensitivityRow.Style.Set( "flex-direction", "row" );
-			sensitivityRow.Style.Set( "align-items", "center" );
-			sensitivityRow.Style.Set( "justify-content", "center" );
-			sensitivityRow.Style.Set( "gap", $"{ButtonGap}px" );
-			AddControlStepButton( sensitivityRow, "sensitivity_down", "-" );
-			_sensitivityLabel = new Label { Parent = sensitivityRow, Text = "" };
-			UiStyle.Text( _sensitivityLabel, UiText.Body, CraftingMenuSection.ItemNameFontSize );
-			_sensitivityLabel.Style.Width = Length.Pixels( 260f );
-			_sensitivityLabel.Style.Set( "flex-shrink", "0" );
-			_sensitivityLabel.Style.Set( "text-align", "center" );
-			_sensitivityLabel.Style.Set( "white-space", "nowrap" );
-			AddControlStepButton( sensitivityRow, "sensitivity_up", "+" );
-			RefreshControlLabels();
+			// Key bindings (two per action) + the Options tab: ControlsMenuPage.
+			_controlsPage = new ControlsMenuPage { RequestConfirm = ShowConfirm };
+			_controlsPage.Build( body );
 		}
 		else if ( string.Equals( pageId, "game_settings", StringComparison.OrdinalIgnoreCase ) )
 		{
@@ -308,7 +356,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_gameSettingButtons.Add( row );
 			_damageInfoLabel = new Label { Parent = row, Text = "" };
 			UiStyle.ButtonLabel( _damageInfoLabel, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
-			RefreshControlLabels();
+			RefreshGameSettingLabels();
 		}
 		else if ( string.Equals( pageId, "dev_tools", StringComparison.OrdinalIgnoreCase ) )
 		{
@@ -325,15 +373,27 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 			AddDevToolHint( column, "Crafting menu: every recipe in your pocket and free (dev), or only where it belongs - workbench and stations." );
 			_allCraftingLabel = AddDevToolButton( column, "dev_all_crafting", out _ );
+			// No hint of its own (the column is full): the label says what OFF means.
+			_showAllRecipesLabel = AddDevToolButton( column, "dev_show_all_recipes", out _ );
+
+			AddDevToolHint( column, "Your wingsuit (next time you open it): 1 drag suit, 2 light wingsuit, 3 wingsuit, 4 powered (Shift burns fuel)." ).Style.Set( "margin-top", "14px" );
+			_wingsuitLevelLabel = AddDevStepperRow( column, "dev_wingsuit_lower", "dev_wingsuit_higher", out _wingsuitLowerLabel, out _wingsuitHigherLabel );
 
 			AddDevToolHint( column, "Everyone on the server (host only):" ).Style.Set( "margin-top", "14px" );
 			_staminaLabel = AddDevToolButton( column, "dev_stamina", out _staminaButton );
 			_dayLockLabel = AddDevToolButton( column, "dev_day_lock", out _dayLockButton );
-			AddScavDifficultyStepper( column );
+			_slowMotionLabel = AddDevToolButton( column, "dev_slow_motion", out _ );
+			_characterCreatorLabel = AddDevToolButton( column, "dev_character_creator", out _ );
+			_scavDifficultyLabel = AddDevStepperRow( column, "dev_scav_easier", "dev_scav_harder", out _scavEasierLabel, out _scavHarderLabel );
 
 			AddDevToolHint( column, "Out of sync after a code change: the host sends everything to everyone again." ).Style.Set( "margin-top", "14px" );
 			_resyncLabel = AddDevToolButton( column, "dev_resync", out _ );
 			RefreshDevToolLabels();
+		}
+		else if ( string.Equals( pageId, "dev_items", StringComparison.OrdinalIgnoreCase ) )
+		{
+			_devItemsPage = new DevItemsPage();
+			_devItemsPage.Build( body );
 		}
 		else if ( string.Equals( pageId, "audio", StringComparison.OrdinalIgnoreCase ) )
 		{
@@ -352,6 +412,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		{
 			_bugReportPage = new BugReportPage();
 			_bugReportPage.Build( body );
+		}
+		else if ( string.Equals( pageId, "character", StringComparison.OrdinalIgnoreCase ) )
+		{
+			_characterPage = new CharacterCreatorPage { Finished = () => CloseMenu?.Invoke() };
+			_characterPage.Build( body );
 		}
 		else
 		{
@@ -380,47 +445,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		UiStyle.ButtonLabel( label, kind, CraftingMenuSection.ItemNameFontSize );
 	}
 
-	/// <summary>Controls page: the toggle labels read the saved state.</summary>
-	void RefreshControlLabels()
+	/// <summary>Game settings page: the toggle labels read the saved state.</summary>
+	void RefreshGameSettingLabels()
 	{
-		SetLabel( _fluidBlockLabel, $"Fluid block: {OnOff( CombatControlSettings.FluidBlock )}" );
-		SetLabel( _sensitivityLabel, $"Combat sensitivity: {CombatControlSettings.Sensitivity}" );
 		SetLabel( _damageInfoLabel, $"Show damage information: {OnOff( CombatControlSettings.ShowDamageInfo )}" );
-	}
-
-	/// <summary>A 52 px [-] / [+] button on the controls page (hit-tested with the page's other buttons).</summary>
-	void AddControlStepButton( Panel row, string actionId, string text )
-	{
-		var button = new SettingsMenuButtonPanel { Parent = row, Section = this, ActionId = actionId };
-		StyleMenuButton( button, UiButton.Default );
-		button.Style.Set( "width", $"{IconButtonSize}px" );
-		button.Style.Set( "height", $"{IconButtonSize}px" );
-		button.Style.Set( "flex-shrink", "0" );
-		button.Style.Set( "justify-content", "center" );
-		button.Style.Set( "align-items", "center" );
-		button.Style.PaddingLeft = Length.Pixels( 0f );
-		button.Style.PaddingRight = Length.Pixels( 0f );
-		_controlSchemeButtons.Add( button );
-
-		var label = new Label { Parent = button, Text = text };
-		UiStyle.ButtonLabel( label, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
-		label.Style.Set( "text-align", "center" );
-	}
-
-	Label AddControlSchemeButton( Panel parent, string actionId, string labelText )
-	{
-		var row = new SettingsMenuButtonPanel
-		{
-			Parent = parent,
-			Section = this,
-			ActionId = actionId
-		};
-		StyleMenuButton( row, UiButton.Default );
-		_controlSchemeButtons.Add( row );
-
-		var label = new Label { Parent = row, Text = labelText };
-		UiStyle.ButtonLabel( label, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
-		return label;
 	}
 
 	static Label AddDevToolHint( Panel parent, string text )
@@ -464,7 +492,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 	void BuildDevPlayersColumn( Panel column )
 	{
-		AddDevToolHint( column, "Players (host only): pick one, then move or respawn them." );
+		// Across from Show all recipes (the left column is full): opens the All items page (DevItemsPage).
+		AddDevToolHint( column, "Every item in the game: click one to get it." );
+		_showAllItemsLabel = AddDevToolButton( column, "dev_show_all_items", out _ );
+
+		AddDevToolHint( column, "Players (host only): pick one, then move or respawn them." ).Style.Set( "margin-top", "14px" );
 
 		var row = new Panel { Parent = column };
 		row.Style.Set( "flex-direction", "row" );
@@ -494,7 +526,18 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		_devPlayerStatusLabel.Style.Set( "white-space", "nowrap" );
 		_devPlayerStatusLabel.Style.Set( "overflow", "hidden" );
 		_devPlayerStatusLabel.Style.Height = Length.Pixels( 24f );
+
+		// Combat debug volumes (host-wide; PlayerCombat.DebugVolumes.cs).
+		AddDevToolHint( column, "Combat debug (everyone): the swing's damage sweep, the guard's block volumes, every pawn's hit colliders." )
+			.Style.Set( "margin-top", "14px" );
+		_damageVolumesLabel = AddDevToolButton( column, "dev_damage_volumes", out _ );
+		_blockVolumesLabel = AddDevToolButton( column, "dev_block_volumes", out _ );
+		_hitboxesLabel = AddDevToolButton( column, "dev_hitboxes", out _ );
 	}
+
+	Label _damageVolumesLabel;
+	Label _blockVolumesLabel;
+	Label _hitboxesLabel;
 
 	int DevPlayerIndex()
 	{
@@ -582,8 +625,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			label.Style.FontColor = active ? UiTheme.Colors.TextPrimaryColor : UiTheme.Colors.TextMutedColor;
 	}
 
-	/// <summary>Scav difficulty: [-] level name [+] on one row, the label a fixed width so the row never reflows.</summary>
-	void AddScavDifficultyStepper( Panel parent )
+	/// <summary>A stepper (scav difficulty, wingsuit level): [-] value [+] on one row, the label a fixed width so the row never reflows.</summary>
+	Label AddDevStepperRow( Panel parent, string downActionId, string upActionId, out Label down, out Label up )
 	{
 		var row = new Panel { Parent = parent };
 		row.Style.Set( "flex-direction", "row" );
@@ -591,13 +634,14 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		row.Style.Set( "gap", $"{ButtonGap}px" );
 		row.Style.Set( "width", "100%" );
 
-		_scavEasierLabel = AddStepButton( row, "dev_scav_easier", "-" );
-		_scavDifficultyLabel = new Label { Parent = row, Text = "" };
-		UiStyle.Text( _scavDifficultyLabel, UiText.Body, CraftingMenuSection.ItemNameFontSize );
-		_scavDifficultyLabel.Style.Set( "flex-grow", "1" );
-		_scavDifficultyLabel.Style.Set( "text-align", "center" );
-		_scavDifficultyLabel.Style.Set( "white-space", "nowrap" );
-		_scavHarderLabel = AddStepButton( row, "dev_scav_harder", "+" );
+		down = AddStepButton( row, downActionId, "-" );
+		var value = new Label { Parent = row, Text = "" };
+		UiStyle.Text( value, UiText.Body, CraftingMenuSection.ItemNameFontSize );
+		value.Style.Set( "flex-grow", "1" );
+		value.Style.Set( "text-align", "center" );
+		value.Style.Set( "white-space", "nowrap" );
+		up = AddStepButton( row, upActionId, "+" );
+		return value;
 	}
 
 	Label AddStepButton( Panel row, string actionId, string text )
@@ -770,7 +814,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		if ( _dragSlider is null )
 			return;
 
-		if ( Input.Down( "Attack1" ) )
+		if ( GameInput.KeyDown( GameInput.LeftMouse ) )
 			SetVolumeFromPointer( _dragSlider, InventoryScreenPointer.GetMenuOrMousePosition() );
 		else
 			EndVolumeDrag();
@@ -802,20 +846,93 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	static UiButton ButtonKindFor( string actionId ) =>
 		actionId switch
 		{
-			"quit_menu" or "quit_desktop" => UiButton.Danger,
+			"quit_menu" or "quit_desktop" or "confirm_yes" => UiButton.Danger,
 			"bug_report" => UiButton.Ghost,
 			_ => UiButton.Default,
 		};
 
 	bool OnBugReportPage => string.Equals( _activeSubPageId, "bug_report", StringComparison.OrdinalIgnoreCase );
 
-	/// <summary>True while a bug report box has the keyboard — the menu's page hotkeys and hotbar keys stand down.</summary>
-	public bool IsCapturingText => _menuOpen && _panelVisible && OnBugReportPage && ( _bugReportPage?.HasTextFocus ?? false );
+	bool OnCharacterPage => string.Equals( _activeSubPageId, "character", StringComparison.OrdinalIgnoreCase );
 
-	/// <summary>Escape while typing a report only lets go of the keyboard; the next Escape closes the menu.</summary>
+	/// <summary>
+	/// Show Settings -> <paramref name="pageId"/> on the next menu tick with the panel up (opening the menu resets to the root
+	/// from more than one callback, so the jump waits for the tick after them).
+	/// </summary>
+	public void OpenSubPageWhenShown( string pageId ) => _pendingSubPageId = pageId;
+
+	void TakePendingSubPage()
+	{
+		if ( _pendingSubPageId is null || !_menuOpen || !_panelVisible )
+			return;
+		var page = _pendingSubPageId;
+		_pendingSubPageId = null;
+		NavigateToSubPage( page );
+	}
+
+	bool OnControlsPage => string.Equals( _activeSubPageId, "controls", StringComparison.OrdinalIgnoreCase );
+
+	bool OnDevItemsPage => string.Equals( _activeSubPageId, "dev_items", StringComparison.OrdinalIgnoreCase );
+
+	/// <summary>Back from a sub-page: the All items page returns to Dev tools, every other page to the root list.</summary>
+	void NavigateBack()
+	{
+		if ( OnDevItemsPage )
+			NavigateToSubPage( "dev_tools" );
+		else
+			NavigateToRoot();
+	}
+
+	// ---- Scrolled list (All items page): the HUD forwards the wheel and the scrollbar pointer while Settings is open ----
+
+	public void ApplyListWheel( Vector2 wheel )
+	{
+		if ( _menuOpen && _panelVisible && OnDevItemsPage && !IsConfirmOpen )
+			_devItemsPage?.ApplyWheel( wheel );
+	}
+
+	public bool TryHandleScrollbarPointer( Vector2 screenPos, bool pressed )
+	{
+		if ( _devItemsPage is null )
+			return false;
+
+		// A release always reaches the list, so a drag never outlives the page flip that hid it.
+		if ( pressed && ( !_menuOpen || !_panelVisible || !OnDevItemsPage || IsConfirmOpen ) )
+			return false;
+
+		return _devItemsPage.TryHandleScrollbarPointer( screenPos, pressed );
+	}
+
+	/// <summary>True while a bug report box has the keyboard or a key box waits for its key — the menu's page hotkeys and hotbar keys stand down.</summary>
+	public bool IsCapturingText => _menuOpen && _panelVisible
+		&& ( ( OnBugReportPage && ( _bugReportPage?.HasTextFocus ?? false ) ) || ( OnControlsPage && ( _controlsPage?.IsCapturing ?? false ) )
+			|| ( OnCharacterPage && ( _characterPage?.HasTextFocus ?? false ) ) );
+
+	/// <summary>
+	/// Escape first closes a Yes / Cancel popup, cancels a key capture, or lets go of a report box; only the next one closes
+	/// the menu.
+	/// </summary>
 	public bool TryConsumeEscape()
 	{
-		if ( !IsCapturingText )
+		if ( !_menuOpen || !_panelVisible )
+			return false;
+
+		if ( IsConfirmOpen )
+		{
+			HideConfirm();
+			return true;
+		}
+
+		if ( OnControlsPage && ( _controlsPage?.TryConsumeEscape() ?? false ) )
+			return true;
+
+		if ( OnCharacterPage && ( _characterPage?.HasTextFocus ?? false ) )
+		{
+			_characterPage.OnHidden();
+			return true;
+		}
+
+		if ( !OnBugReportPage || !( _bugReportPage?.HasTextFocus ?? false ) )
 			return false;
 
 		_bugReportPage.OnHidden();
@@ -825,14 +942,24 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	/// <summary>Button labels read the live state (host-wide ones arrive by sync, so this also runs while the page is open).</summary>
 	void RefreshDevToolLabels()
 	{
-		SetLabel( _allCraftingLabel, GameHacks.AllCrafting ? "Recipes: all in pocket, free" : "Recipes: stations only" );
-
-		// Clients see the host-wide state greyed out; only the host's click changes it.
+		// Every dev setting is host-wide (Mark 2026-12-04): clients see the host's state greyed out; only the host's click changes it.
 		var host = DevToolsSettings.CanChangeHostSettings;
 		var suffix = host ? "" : "  (host only)";
+		SetLabel( _allCraftingLabel, (GameHacks.AllCrafting ? "Recipes: all in pocket, free" : "Recipes: stations only") + suffix );
+		SetLabel( _showAllRecipesLabel, (DevToolsSettings.ShowAllRecipes ? "Show all recipes: ON" : "Show all recipes: OFF (discovered only)") + suffix );
+		SetLabel( _showAllItemsLabel, "Show all items" );
+		var wingsuit = DevToolsSettings.WingsuitLevel;
+		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
 		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{suffix}" );
 		SetLabel( _dayLockLabel, $"Lock daytime: {OnOff( DevToolsSettings.DayLocked )}{suffix}" );
+		SetLabel( _slowMotionLabel, DevToolsSettings.SlowMotion
+			? $"Slow motion: ON ({DevToolsSettings.SlowMotionScale:0.##}x){suffix}"
+			: $"Slow motion: OFF{suffix}" );
+		SetLabel( _characterCreatorLabel, $"Character creator on first join: {OnOff( DevToolsSettings.CharacterCreatorOnJoin )}{suffix}" );
 		SetLabel( _resyncLabel, "Resync players" );
+		SetLabel( _damageVolumesLabel, $"Weapon damage volumes: {OnOff( DevToolsSettings.ShowDamageVolumes )}{suffix}" );
+		SetLabel( _blockVolumesLabel, $"Block volumes: {OnOff( DevToolsSettings.ShowBlockVolumes )}{suffix}" );
+		SetLabel( _hitboxesLabel, $"Player hitboxes: {OnOff( DevToolsSettings.ShowHitboxes )}{suffix}" );
 		var level = DevToolsSettings.ScavDifficulty;
 		SetLabel( _scavDifficultyLabel, $"Scav difficulty: {level}/{ScavCombatStyleCatalog.LevelCount} {ScavCombatStyleCatalog.Get( level ).Name}{suffix}" );
 		var tint = host ? UiTheme.Colors.TextPrimaryColor : UiTheme.Colors.TextMutedColor;
@@ -840,7 +967,12 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_staminaLabel.Style.FontColor = tint;
 		if ( _dayLockLabel is not null && _dayLockLabel.IsValid() )
 			_dayLockLabel.Style.FontColor = tint;
-		foreach ( var label in new[] { _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel } )
+		if ( _slowMotionLabel is not null && _slowMotionLabel.IsValid() )
+			_slowMotionLabel.Style.FontColor = tint;
+		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
+			_characterCreatorLabel.Style.FontColor = tint;
+		foreach ( var label in new[] { _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
+			_wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel } )
 		{
 			if ( label is not null && label.IsValid() )
 				label.Style.FontColor = tint;
@@ -879,7 +1011,14 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		var pos = InventoryScreenPointer.GetMenuOrMousePosition();
 		Panel hit = null;
 
-		if ( !OnBugReportPage && InventoryScreenPointer.PanelBoxContainsScreen( _bugIconButton, pos ) )
+		if ( IsConfirmOpen )
+		{
+			if ( InventoryScreenPointer.PanelBoxContainsScreen( _confirmYes, pos ) )
+				hit = _confirmYes;
+			else if ( InventoryScreenPointer.PanelBoxContainsScreen( _confirmCancel, pos ) )
+				hit = _confirmCancel;
+		}
+		else if ( !OnBugReportPage && InventoryScreenPointer.PanelBoxContainsScreen( _bugIconButton, pos ) )
 			hit = _bugIconButton;
 		else if ( string.IsNullOrEmpty( _activeSubPageId ) )
 		{
@@ -889,8 +1028,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		{
 			if ( _backButton is not null && _backButton.IsValid() && InventoryScreenPointer.PanelBoxContainsScreen( _backButton, pos ) )
 				hit = _backButton;
-			else if ( string.Equals( _activeSubPageId, "controls", StringComparison.OrdinalIgnoreCase ) )
-				hit = FindButtonAt( _controlSchemeButtons, pos );
 			else if ( string.Equals( _activeSubPageId, "game_settings", StringComparison.OrdinalIgnoreCase ) )
 				hit = FindButtonAt( _gameSettingButtons, pos );
 			else if ( string.Equals( _activeSubPageId, "dev_tools", StringComparison.OrdinalIgnoreCase ) )
@@ -940,6 +1077,21 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		if ( !_menuOpen || !_panelVisible )
 			return false;
 
+		// The popup is modal: a click outside its two buttons does nothing.
+		if ( IsConfirmOpen )
+		{
+			if ( InventoryScreenPointer.PanelBoxContainsScreen( _confirmYes, screenPos ) )
+			{
+				var action = _confirmAction;
+				HideConfirm();
+				action?.Invoke();
+			}
+			else if ( InventoryScreenPointer.PanelBoxContainsScreen( _confirmCancel, screenPos ) )
+				HideConfirm();
+
+			return true;
+		}
+
 		if ( !OnBugReportPage && InventoryScreenPointer.PanelBoxContainsScreen( _bugIconButton, screenPos ) )
 		{
 			NavigateToSubPage( "bug_report" );
@@ -952,15 +1104,21 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			if ( _backButton is not null && _backButton.IsValid()
 			     && InventoryScreenPointer.PanelBoxContainsScreen( _backButton, screenPos ) )
 			{
-				NavigateToRoot();
+				NavigateBack();
 				return true;
 			}
+
+			if ( OnDevItemsPage )
+				return _devItemsPage?.TryClick( screenPos ) ?? false;
 
 			if ( OnBugReportPage )
 				return _bugReportPage?.TryClick( screenPos ) ?? false;
 
-			if ( string.Equals( _activeSubPageId, "controls", StringComparison.OrdinalIgnoreCase ) )
-				return TryInvokeButtonAt( _controlSchemeButtons, screenPos );
+			if ( OnCharacterPage )
+				return _characterPage?.TryClick( screenPos ) ?? false;
+
+			if ( OnControlsPage )
+				return _controlsPage?.TryClick( screenPos ) ?? false;
 
 			if ( string.Equals( _activeSubPageId, "game_settings", StringComparison.OrdinalIgnoreCase ) )
 				return TryInvokeButtonAt( _gameSettingButtons, screenPos );
@@ -999,6 +1157,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	{
 		switch ( actionId )
 		{
+			case "character":
 			case "game_settings":
 			case "controls":
 			case "audio":
@@ -1012,6 +1171,13 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				GameHacks.SetAllCrafting( !GameHacks.AllCrafting );
 				RefreshDevToolLabels();
 				break;
+			case "dev_show_all_recipes":
+				DevToolsSettings.HostSetShowAllRecipes( !DevToolsSettings.ShowAllRecipes );
+				RefreshDevToolLabels();
+				break;
+			case "dev_show_all_items":
+				NavigateToSubPage( "dev_items" );
+				break;
 			case "dev_stamina":
 				DevToolsSettings.HostSetInfiniteStamina( !DevToolsSettings.InfiniteStamina );
 				RefreshDevToolLabels();
@@ -1020,8 +1186,37 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				DevToolsSettings.HostSetDayLocked( !DevToolsSettings.DayLocked );
 				RefreshDevToolLabels();
 				break;
+			case "dev_slow_motion":
+				DevToolsSettings.HostSetSlowMotion( !DevToolsSettings.SlowMotion );
+				RefreshDevToolLabels();
+				break;
+			case "dev_character_creator":
+				DevToolsSettings.HostSetCharacterCreatorOnJoin( !DevToolsSettings.CharacterCreatorOnJoin );
+				RefreshDevToolLabels();
+				break;
+			case "dev_damage_volumes":
+				DevToolsSettings.HostSetShowDamageVolumes( !DevToolsSettings.ShowDamageVolumes );
+				RefreshDevToolLabels();
+				break;
+			case "dev_block_volumes":
+				DevToolsSettings.HostSetShowBlockVolumes( !DevToolsSettings.ShowBlockVolumes );
+				RefreshDevToolLabels();
+				break;
+			case "dev_hitboxes":
+				DevToolsSettings.HostSetShowHitboxes( !DevToolsSettings.ShowHitboxes );
+				RefreshDevToolLabels();
+				break;
 			case "dev_resync":
 				DevToolsSettings.RequestResync();
+				break;
+			case "dev_wingsuit_lower":
+				DevToolsSettings.HostSetWingsuitLevel( Math.Min( DevToolsSettings.WingsuitLevel - 1, PlayerMovement.WingsuitMenuLevelCount ) );
+				RefreshDevToolLabels();
+				break;
+			case "dev_wingsuit_higher":
+				// The hoverboard (5) is hidden from the stepper - console wingsuit_level 5 only.
+				DevToolsSettings.HostSetWingsuitLevel( Math.Min( DevToolsSettings.WingsuitLevel + 1, PlayerMovement.WingsuitMenuLevelCount ) );
+				RefreshDevToolLabels();
 				break;
 			case "dev_scav_easier":
 				DevToolsSettings.HostSetScavDifficulty( DevToolsSettings.ScavDifficulty - 1 );
@@ -1063,33 +1258,16 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			case "audio_sfx_up":
 				StepVolume( _sfxSlider, VolumeStep );
 				break;
-			case "grapple_pro":
-				GrappleControlSchemeStore.Set( GrappleControlScheme.Pro );
-				break;
-			case "grapple_training":
-				GrappleControlSchemeStore.Set( GrappleControlScheme.TrainingWheels );
-				break;
-			case "fluid_block":
-				CombatControlSettings.SetFluidBlock( !CombatControlSettings.FluidBlock );
-				RefreshControlLabels();
-				break;
-			case "sensitivity_down":
-				CombatControlSettings.SetSensitivity( CombatControlSettings.Sensitivity - 1 );
-				RefreshControlLabels();
-				break;
-			case "sensitivity_up":
-				CombatControlSettings.SetSensitivity( CombatControlSettings.Sensitivity + 1 );
-				RefreshControlLabels();
-				break;
 			case "damage_info":
 				CombatControlSettings.SetShowDamageInfo( !CombatControlSettings.ShowDamageInfo );
-				RefreshControlLabels();
+				RefreshGameSettingLabels();
 				break;
+			// Quitting asks first (Mark 2026-11-25: the quit buttons were hit by accident).
 			case "quit_menu":
-				GameSettingsMenuActions.QuitToMainMenu();
+				ShowConfirm( "Quit to the main menu?", "Quit to menu", GameSettingsMenuActions.QuitToMainMenu );
 				break;
 			case "quit_desktop":
-				GameSettingsMenuActions.QuitToDesktop();
+				ShowConfirm( "Quit to desktop?", "Quit to desktop", GameSettingsMenuActions.QuitToDesktop );
 				break;
 		}
 	}
@@ -1109,7 +1287,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		ApplyNavigationState();
 	}
 
-	static string ResolveSubPageTitle( string pageId )
+	string ResolveSubPageTitle( string pageId )
 	{
 		for ( var i = 0; i < SubPages.Length; i++ )
 		{
@@ -1126,6 +1304,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 		EndVolumeDrag();
 		RefreshVolumeSliders();
+		HideConfirm();
 
 		if ( _bugReportPage is not null )
 		{
@@ -1133,6 +1312,31 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				_bugReportPage.OnShown();
 			else
 				_bugReportPage.OnHidden();
+		}
+
+		if ( _characterPage is not null )
+		{
+			if ( OnCharacterPage && _menuOpen && _panelVisible )
+				_characterPage.OnShown();
+			else
+				_characterPage.OnHidden();
+		}
+
+		if ( _controlsPage is not null )
+		{
+			if ( OnControlsPage && _menuOpen && _panelVisible )
+				_controlsPage.OnShown();
+			else
+				_controlsPage.OnHidden();
+		}
+
+		if ( _devItemsPage is not null )
+		{
+			_devItemsPage.EndDrag();
+			if ( OnDevItemsPage && _menuOpen && _panelVisible )
+				_devItemsPage.OnShown();
+			else
+				_devItemsPage.OnHidden();
 		}
 
 		if ( _rootHeader is not null )
@@ -1172,6 +1376,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		else
 		{
 			_bugReportPage?.OnHidden();
+			_controlsPage?.OnHidden();
+			_characterPage?.OnHidden();
+			HideConfirm();
 		}
 
 		UpdateVisibility();
@@ -1181,9 +1388,16 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	{
 		_panelVisible = visible;
 		if ( visible )
+		{
 			NavigateToRoot();
+		}
 		else
+		{
 			_bugReportPage?.OnHidden();
+			_controlsPage?.OnHidden();
+			_characterPage?.OnHidden();
+			HideConfirm();
+		}
 
 		UpdateVisibility();
 	}
@@ -1194,16 +1408,28 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		{
 			SetHoveredButton( null );
 			EndVolumeDrag();
+			_devItemsPage?.EndDrag();
+			_devItemsPage?.OnHidden();
 			return;
 		}
 
+		TakePendingSubPage();
 		PollHover();
 		TickVolumeDrag();
+
+		if ( IsConfirmOpen )
+			return;
 
 		if ( string.Equals( _activeSubPageId, "dev_tools", StringComparison.OrdinalIgnoreCase ) )
 			RefreshDevToolLabels();
 		else if ( OnBugReportPage )
 			_bugReportPage?.Tick( InventoryScreenPointer.GetMenuOrMousePosition() );
+		else if ( OnCharacterPage )
+			_characterPage?.Tick( InventoryScreenPointer.GetMenuOrMousePosition() );
+		else if ( OnControlsPage )
+			_controlsPage?.Tick( InventoryScreenPointer.GetMenuOrMousePosition() );
+		else if ( OnDevItemsPage )
+			_devItemsPage?.Tick( InventoryScreenPointer.GetMenuOrMousePosition() );
 	}
 
 	public void OnMenuGlobalMouseUp() { }

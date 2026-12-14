@@ -168,13 +168,13 @@ public partial class PlayerCombat
 		}
 
 		// Right-click press or release while drawing cancels the shot (ADS toggle mid-draw = cancel).
-		if ( _bowCharging && ( Input.Pressed( BlockAction ) || Input.Released( BlockAction ) ) )
+		if ( _bowCharging && ( GameInput.Pressed( BlockAction ) || GameInput.Released( BlockAction ) ) )
 		{
 			CancelBowCharge();
 			return;
 		}
 
-		if ( Input.Pressed( PrimaryAttackAction ) && !_bowCharging )
+		if ( GameInput.Pressed( PrimaryAttackAction ) && !_bowCharging )
 		{
 			// Deadshot with tags placed: the press releases the volley instead of drawing.
 			if ( Components.Get<PlayerAugments>() is { } augments && augments.TryOwnerFireDeadshot() )
@@ -190,7 +190,7 @@ public partial class PlayerCombat
 		if ( !_bowCharging )
 			return;
 
-		if ( !Input.Down( PrimaryAttackAction ) )
+		if ( !GameInput.Down( PrimaryAttackAction ) )
 		{
 			var held = (float)( Time.NowDouble - _bowChargeStartedAt );
 			_bowCharging = false;
@@ -210,7 +210,7 @@ public partial class PlayerCombat
 
 	void TickBowAdsState( bool hasBow )
 	{
-		_bowAdsActive = hasBow && Input.Down( BlockAction ) && !IsCombatActionLocked;
+		_bowAdsActive = hasBow && GameInput.Down( BlockAction ) && !IsCombatActionLocked;
 	}
 
 	bool OwnerHasAmmoForEquippedBow()

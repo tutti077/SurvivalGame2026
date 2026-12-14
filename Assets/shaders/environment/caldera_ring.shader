@@ -1,3 +1,4 @@
+// caldera_ring: a standalone module, the whole shader for Borealis.Vulkan (docs/reference/borealis-standalone-modules.md).
 //
 // caldera_ring — the mountain wall round the whole map (Code/World/Environment/CalderaRing.cs).
 //
@@ -10,27 +11,16 @@
 //   RingMoonDirection / RingMoonColor   same for the moon
 //   RingAmbient                         sun light's SkyColor (the scene's ambient fill)
 //
-HEADER
-{
-	Description = "Caldera ring — far mountain wall, lit by the day/night cycle (fog from the aerial perspective pass).";
-	DevShader = true;
-}
+// HEADER: Description = "Caldera ring — far mountain wall, lit by the day/night cycle (fog from the aerial perspective pass).";
+// HEADER: DevShader = true;
 
-FEATURES
-{
-	#include "common/features.hlsl"
-}
+#include "sbox/pass.slangh"
 
-MODES
-{
-	Forward();
-	Depth( S_MODE_DEPTH );
-}
+Mode( Forward );
+Mode( Depth, S_MODE_DEPTH );
+#include "common/features.hlsl"
 
-COMMON
-{
-	#include "common/shared.hlsl"
-}
+#include "common/shared.hlsl"
 
 struct VertexInput
 {
@@ -43,47 +33,48 @@ struct PixelInput
 	#include "common/pixelinput.hlsl"
 };
 
-VS
-{
-	#include "common/vertex.hlsl"
+#if ( PROGRAM == VFX_PROGRAM_VS )
+#include "common/vertex.hlsl"
 
-	PixelInput MainVs( VertexInput i )
-	{
-		PixelInput o = ProcessVertex( i );
-		o.vVertexColor = i.vColor;
-		return FinalizeVertex( o );
-	}
+[shader( "vertex" )] PixelInput MainVs( VertexInput i )
+{
+	PixelInput o = ProcessVertex( i );
+	o.vVertexColor = i.vColor;
+	return FinalizeVertex( o );
 }
 
-PS
+#endif // VS
+
+#if ( PROGRAM == VFX_PROGRAM_PS )
+#include "common/utils/Material.CommonInputs.hlsl"
+#include "common/pixel.hlsl"
+
+RenderState( CullMode, NONE );
+
+float3 g_vRingSunDirection < Attribute( "RingSunDirection" ); Default3( 0.0, 0.0, 1.0 ); >;
+float3 g_vRingSunColor < Attribute( "RingSunColor" ); Default3( 1.0, 0.95, 0.85 ); >;
+float3 g_vRingMoonDirection < Attribute( "RingMoonDirection" ); Default3( 0.0, 0.0, -1.0 ); >;
+float3 g_vRingMoonColor < Attribute( "RingMoonColor" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vRingAmbient < Attribute( "RingAmbient" ); Default3( 0.18, 0.23, 0.33 ); >;
+
+[shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
 {
-	#include "common/utils/Material.CommonInputs.hlsl"
-	#include "common/pixel.hlsl"
+	float3 rel = i.vPositionWithOffsetWs.xyz;          // camera → point, engine units
+	float dist = max( length( rel ), 1.0 );
+	float3 viewDir = rel / dist;
 
-	RenderState( CullMode, NONE );
+	// Faceted: one normal per triangle from the screen derivatives, turned toward the camera.
+	float3 n = normalize( cross( ddy( rel ), ddx( rel ) ) );
+	if ( dot( n, viewDir ) > 0.0 )
+		n = -n;
 
-	float3 g_vRingSunDirection < Attribute( "RingSunDirection" ); Default3( 0.0, 0.0, 1.0 ); >;
-	float3 g_vRingSunColor < Attribute( "RingSunColor" ); Default3( 1.0, 0.95, 0.85 ); >;
-	float3 g_vRingMoonDirection < Attribute( "RingMoonDirection" ); Default3( 0.0, 0.0, -1.0 ); >;
-	float3 g_vRingMoonColor < Attribute( "RingMoonColor" ); Default3( 0.0, 0.0, 0.0 ); >;
-	float3 g_vRingAmbient < Attribute( "RingAmbient" ); Default3( 0.18, 0.23, 0.33 ); >;
-
-	float4 MainPs( PixelInput i ) : SV_Target0
-	{
-		float3 rel = i.vPositionWithOffsetWs.xyz;          // camera → point, engine units
-		float dist = max( length( rel ), 1.0 );
-		float3 viewDir = rel / dist;
-
-		// Faceted: one normal per triangle from the screen derivatives, turned toward the camera.
-		float3 n = normalize( cross( ddy( rel ), ddx( rel ) ) );
-		if ( dot( n, viewDir ) > 0.0 )
-			n = -n;
-
-		float3 albedo = i.vVertexColor.rgb;
-		float3 sunDir = normalize( g_vRingSunDirection );
-		float3 light = g_vRingAmbient * lerp( 0.55, 1.0, saturate( n.z * 0.5 + 0.5 ) );
-		light += g_vRingSunColor * saturate( dot( n, sunDir ) );
-		light += g_vRingMoonColor * saturate( dot( n, normalize( g_vRingMoonDirection ) ) );
-		return float4( albedo * light, 1.0 );
-	}
+	float3 albedo = i.vVertexColor.rgb;
+	float3 sunDir = normalize( g_vRingSunDirection );
+	float3 light = g_vRingAmbient * lerp( 0.55, 1.0, saturate( n.z * 0.5 + 0.5 ) );
+	light += g_vRingSunColor * saturate( dot( n, sunDir ) );
+	light += g_vRingMoonColor * saturate( dot( n, normalize( g_vRingMoonDirection ) ) );
+	return float4( albedo * light, 1.0 );
 }
+
+#endif // PS
+

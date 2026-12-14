@@ -222,91 +222,140 @@ def simple_bow_held(rng):
 
 @item("bone_sword", "weapons", surface="default")
 def bone_sword(rng):
-	cells = [P.bone(), P.bone_dirty(), P.leather_dark(), P.rope()]
-	# a sword carved from one long bone: flat blade, with the vertebra spines left on the back edge
-	rows = []
-	n = 9
-	for i, t in enumerate(np.linspace(0, 1, n)):
-		x = 0.22 + t * 0.82   # blade 0.82 m, 1.05 m overall (Mark 2026-11-23: swords longer)
-		w = 0.03 * (1 - t ** 3.5) + 0.002 * (1 - t)
-		th = 0.013 * (1 - 0.75 * t)
-		rows.append([(x, -th / 2, -w), (x, -th, 0), (x, -th / 2, w), (x, th / 2, w), (x, th, 0), (x, th / 2, -w)])
-	g = np.array(rows)
-	g = g + (rng.random(g.shape) - 0.5) * 0.004
-	blade = from_quads_grid(g, closed_v=True, mat=0)
-	blade.add(fan(g[0][::-1], mat=1))
-	blade.add(fan(g[-1], mat=0))
-	m = blade
-	# jagged spine along the back edge (+Z): a row of swept-back bony teeth, shrinking toward the tip
-	for i in range(12):
-		t = i / 12
-		x = 0.26 + t * 0.7
-		h = 0.034 * (1 - 0.6 * t) + 0.004 * ((i % 2) * 2 - 1)
-		tooth = prism([(-0.014, 0), (0.016, 0), (-0.028, h)], 0.009, mat=1, side_mat=1, rng=rng, jitter=0.003)
-		tooth.rotate("x", 90).translate(x, 0.0045, 0.03 * (1 - t ** 3.5) - 0.004)
-		m.add(tooth)
-	# guard: a knobbly bone cross piece, grip wrapped in leather and twine, bone knob pommel
-	guard = blob(rng, 0.03, subdiv=1, jitter=0.3, noise=0.2, scale=(0.9, 0.9, 2.6), mat=1).translate(0.215, 0, 0)
-	m.add(guard)
-	grip = lathe([(0.015, 0), (0.018, 0.03), (0.016, 0.09), (0.019, 0.15), (0.016, 0.2)], segs=7, mat=2, rng=rng, jitter=0.1)
-	m.add(grip.rotate("y", 90).translate(0.02, 0, 0))
-	m.add(lashing(rng, 0.07, 0.016, width=0.03, mat=3, turns=4))
-	m.add(lashing(rng, 0.14, 0.016, width=0.03, mat=3, turns=4))
-	pommel = blob(rng, 0.028, subdiv=1, jitter=0.25, noise=0.15, scale=(0.9, 1.2, 1.2), mat=1).translate(0.02, 0, 0)
-	m.add(pommel)
+	"""A curved wooden club with a row of bone fangs lashed along its leading edge (Mark 2026-11-28: a toothed
+	club, not a pointed blade). The grip stays straight on the X axis for HeldModelFit; the haft bows toward +Z,
+	the fang side, and ends blunt. 0.75 m overall: 10 % longer than the 0.68 m wooden club (Mark 2026-11-28). The hit path's
+	tip is this length out from the hand (SwordStrikeBlade.HeldBladeUnits), so the length is the reach."""
+	cells = [P.wood_handle(), P.bone(), P.bone_dirty(), P.rope(), P.leather_dark(), P.wood_end()]
+	L, GRIP = 0.68 * 1.1, 0.2
+
+	def centre(x):
+		if x <= GRIP:
+			return 0.0, 0.0
+		s = (x - GRIP) / (L - GRIP)
+		z = 0.05 * math.sin(math.pi * s) ** 1.2 - 0.025 * s
+		dz = (0.05 * 1.2 * math.sin(math.pi * s) ** 0.2 * math.cos(math.pi * s) * math.pi - 0.025) / (L - GRIP)
+		return z, math.atan(dz)
+
+	def radius(x):
+		# thin grip, swelling into the haft, thickest two thirds along, rounding in at the blunt end
+		k = np.interp(x, [0.0, 0.03, 0.17, 0.27, 0.44, 0.61, 0.71, L], [0.02, 0.017, 0.017, 0.026, 0.035, 0.039, 0.034, 0.022])
+		return float(k)
+
+	xs = np.linspace(0, L, 22)
+	path = np.array([(x, 0, centre(x)[0]) for x in xs])
+	m = path_tube(rng, path, radius=1.0, segs=7, jitter=0.07, radius_fn=lambda t: radius(t * L), mat=0, cap_mat=5)
+	m.scale(1, 0.8, 1)  # an oval haft: deeper across the fang edge than it is thick
+
+	def place(part, x, lift=0.0):
+		z, phi = centre(x)
+		part.rotate("y", -math.degrees(phi))
+		return part.translate(x - math.sin(phi) * lift, 0, z + math.cos(phi) * lift)
+
+	# fangs: curved bone teeth sunk into the +Z edge, leaning toward the tip, biggest in the middle of the row
+	n = 7
+	tooth_x = np.linspace(0.315, L - 0.055, n)
+	for i, x in enumerate(tooth_x):
+		s = i / (n - 1)
+		h = 0.052 + 0.03 * math.sin(math.pi * (0.12 + 0.8 * s)) + 0.006 * (rng.random() - 0.5)
+		w = 0.038 + 0.25 * (h - 0.052)
+		outline = [(-w, 0), (w * 0.75, 0), (w * 1.0, h * 0.45), (w * 1.25, h), (w * 0.2, h * 0.72), (-w * 0.7, h * 0.36)]
+		th = 0.028
+		tooth = prism(outline, th, mat=1, side_mat=1, rng=rng, jitter=0.004)
+		tooth.rotate("x", 90).translate(0, th / 2, 0)
+		pts = tooth.tris.reshape(-1, 3)
+		pts[:, 1] *= 1 - 0.75 * np.clip(pts[:, 2] / h, 0, 1)   # thick root, thin point
+		tooth.tris = pts.reshape(-1, 3, 3)
+		tooth.mat[tooth.centroids()[:, 2] < h * 0.3] = 2        # stained where it sits in the wood
+		tooth.rotate("x", (rng.random() - 0.5) * 14)
+		m.add(place(tooth, x, lift=radius(x) * 0.55))
+
+	# cord: two crossed turns around the haft in every gap between fangs
+	def turn(x, tilt):
+		r = radius(x)
+		ring = lathe([(r * 1.02, -0.007), (r * 1.2, -0.004), (r * 1.2, 0.004), (r * 1.02, 0.007)], segs=6, mat=3, rng=rng, jitter=0.1)
+		ring.scale(1, 0.84, 1).rotate("y", 90).rotate("y", tilt)
+		return place(ring, x)
+
+	gaps = [(a + b) / 2 for a, b in zip(tooth_x[:-1], tooth_x[1:])] + [tooth_x[0] - 0.04]
+	for x in gaps:
+		m.add(turn(x, 30))
+		m.add(turn(x, -30))
+
+	# grip: leather wrap with twine at both ends, a flared wooden knob at the butt
+	grip = lathe([(0.017, 0), (0.02, 0.02), (0.018, 0.07), (0.02, 0.12), (0.018, 0.145)], segs=7, mat=4, rng=rng, jitter=0.1)
+	m.add(grip.rotate("y", 90).translate(0.04, 0, 0))
+	m.add(lashing(rng, 0.045, 0.017, width=0.025, mat=3, turns=3))
+	m.add(lashing(rng, 0.165, 0.017, width=0.03, mat=3, turns=4))
+	m.add(blob(rng, 0.029, subdiv=1, jitter=0.25, noise=0.15, scale=(0.85, 1.0, 1.25), mat=0).translate(0.022, 0, 0))
+	# blunt rounded end past the last fang
+	tip = blob(rng, 0.027, subdiv=1, jitter=0.2, noise=0.15, scale=(1.0, 0.8, 1.1), mat=0)
+	m.add(place(tip, L - 0.022))
+	lo, hi = m.bounds()
+	m.translate(-lo[0], 0, 0)
+	return m.scale(L / (hi[0] - lo[0]), 1, 1), cells   # exactly L from butt to tip
+
+# ---------------------------------------------------------------- Clover Hills weapon set (2026-12-02)
+# The first-biome weapon of each melee class beside the wooden club (oneHanded) and the flint spear (spear).
+
+@item("wooden_stake", "weapons", surface="wood")
+def wooden_stake(rng):
+	"""The first dagger: a short whittled stake, fibre-wrapped grip, the cut point left pale. 0.34 m."""
+	cells = [P.wood_handle(), P.rope(), P.wood_pale(), P.wood_end()]
+	grip = lathe([(0.015, 0.0), (0.017, 0.03), (0.016, 0.1), (0.021, 0.14), (0.022, 0.19)], segs=7, mat=0, rng=rng, jitter=0.1,
+				 cap_mat=3, closed_top=False)
+	m = grip.rotate("y", 90)
+	# the whittled point: fewer sides, flat cuts, running off centre a little like a hand-carved one
+	point = lathe([(0.022, 0.19), (0.019, 0.24), (0.012, 0.3), (0.002, 0.34)], segs=5, mat=2, rng=rng, jitter=0.16,
+				  closed_bottom=False)
+	m.add(point.rotate("y", 90))
+	m.add(lashing(rng, 0.035, 0.016, width=0.075, mat=1, turns=7))
 	return butt_at_origin(m), cells
 
 
-def _arrow(rng, head_cells, head_fn, length=0.78):
-	cells = [P.wood_pale(), P.feather_white(), P.cloth_red()] + head_cells
-	m = tube(rng, length=length, radius=0.0065, segs=5, rings=3, jitter=0.06, wobble=0.05, profile=lambda t: 1.0, mat=0, axis="x")
-	# nock: a small notch block at the butt
-	nock = box(size=(0.02, 0.012, 0.014), center=(0.01, 0, 0), mat=0)
-	m.add(nock)
-	# three fletching vanes: flat cards along the shaft near the nock, red tipped white
-	for k in range(3):
-		a = 2 * math.pi * k / 3
-		vane = card(0.11, 0.028, mat=1, double=True)  # width along x, height along z, facing +y
-		vane.translate(0.055 + 0.015, 0, 0.004)
-		# red rear third
-		c = vane.centroids()
-		vane.mat[c[:, 0] < 0.045] = 2
-		vane.rotate("x", math.degrees(a))
-		m.add(vane)
-	m.add(head_fn(rng, length))
+@item("wooden_greatclub_v2", "weapons", surface="wood")
+def wooden_greatclub_v2(rng):
+	"""The first two-hander as a fighting staff (Mark 2026-12-02: the v1 club read as a stretched wooden club; "it should
+	look like a bo staff almost"). One straight pole, near the same thickness end to end and a touch heavier at the far
+	end, two cloth-and-rope grips for the hands and bound ends. 1.45 m, the v1 length, so every reach and arc is unchanged."""
+	cells = [P.wood_handle(), P.rope(), P.bark_dark(), P.wood_end(), P.leather()]
+	prof = [(0.017, 0.0), (0.021, 0.02), (0.0205, 0.3), (0.0195, 0.62), (0.0205, 0.9), (0.0225, 1.2), (0.024, 1.4),
+			(0.022, 1.435), (0.016, 1.45)]
+	m = lathe(prof, segs=8, mat=0, rng=rng, jitter=0.06, cap_mat=3)
+	m.rotate("y", 90)
+	m.scale(1, 0.9, 1)   # a little oval, so HeldModelFit finds an edge
+	# the two grips: right hand near the butt, left hand a forearm up - leather under a rope winding
+	for x in (0.03, 0.4):
+		m.add(lashing(rng, x, 0.0205, width=0.19, mat=4, turns=6))
+		m.add(lashing(rng, x + 0.015, 0.0225, width=0.03, mat=1, turns=3))
+		m.add(lashing(rng, x + 0.145, 0.0225, width=0.03, mat=1, turns=3))
+	# bound ends: a dark band and a rope winding keep the pole from splitting
+	m.add(lashing(rng, 1.3, 0.0235, width=0.09, mat=2, turns=5))
+	m.add(lashing(rng, 1.285, 0.025, width=0.022, mat=1, turns=3))
+	m.add(lashing(rng, 1.385, 0.025, width=0.022, mat=1, turns=3))
+	m.add(lashing(rng, 0.78, 0.0205, width=0.05, mat=2, turns=4))
 	return butt_at_origin(m), cells
 
 
-@item("wood_arrow", "weapons", surface="wood")
-def wood_arrow(rng):
-	def head(rng, L):
-		return tube(rng, length=0.06, radius=0.0065, segs=5, rings=2, jitter=0.05, profile=lambda t: 1.0 - 0.95 * t, mat=0,
-					cap_mat=0, axis="x").translate(L, 0, 0)
-	return _arrow(rng, [], head)
+@item("hand_wrap_held", "weapons", surface="default")
+def hand_wrap_held(rng):
+	"""Hand Wraps as they sit in the fist (the item on the ground is armor/hand_wraps, the roll): a wrapped grip
+	bar, a leather band over the knuckles and four wooden studs on it. 0.12 m along the grip, studs toward +Z."""
+	cells = [P.leather(), P.leather_dark(), P.wood_pale(), P.rope()]
+	L, H = 0.12, 0.05
+	m = handle(rng, L, 0.013, mat=3, segs=6, rings=3, wobble=0.04)
+	# the band: up from the butt end, across the knuckles, down to the other end
+	pts = [(0.006, 0, 0.0), (0.0, 0, H * 0.6), (0.012, 0, H), (L - 0.012, 0, H), (L, 0, H * 0.6), (L - 0.006, 0, 0.0)]
+	band = path_tube(rng, np.array(pts), radius=0.012, segs=5, jitter=0.1, mat=0, cap_mat=1)
+	band.scale(1, 1.9, 1)   # a flat strap, wide across the back of the hand
+	m.add(band)
+	for i in range(4):
+		x = 0.021 + i * (L - 0.042) / 3
+		stud = blob(rng, 0.0105, subdiv=0, jitter=0.35, noise=0.2, scale=(1.0, 1.0, 1.25), mat=2)
+		m.add(stud.translate(x, 0, H + 0.011))
+	# wrap ends wound round the bar
+	m.add(lashing(rng, 0.03, 0.013, width=0.06, mat=1, turns=5))
+	return butt_at_origin(m), cells
 
 
-@item("fire_arrow", "weapons", surface="wood")
-def fire_arrow(rng):
-	def head(rng, L):
-		h = tube(rng, length=0.05, radius=0.0065, segs=5, rings=2, jitter=0.05, profile=lambda t: 1.0 - 0.9 * t, mat=0, axis="x").translate(L, 0, 0)
-		wrap = lathe([(0.008, 0), (0.016, 0.01), (0.017, 0.05), (0.013, 0.065)], segs=7, mat=4, rng=rng, jitter=0.12)
-		h.add(wrap.rotate("y", 90).translate(L - 0.06, 0, 0))
-		flame = blob(rng, 0.03, subdiv=1, jitter=0.35, noise=0.3, scale=(1.5, 0.9, 1.0), mat=3).translate(L - 0.02, 0, 0.02)
-		h.add(flame)
-		h.add(blob(rng, 0.018, subdiv=1, jitter=0.35, noise=0.3, scale=(1.4, 0.8, 1.0), mat=3).translate(L + 0.02, 0.01, 0.045))
-		return h
-	return _arrow(rng, [P.fire(), P.ember()], head)
-
-
-@item("flint_arrow", "weapons", surface="wood")
-def flint_arrow(rng):
-	def head(rng, L):
-		pt = blob(rng, 0.03, subdiv=1, jitter=0.5, noise=0.25, scale=(1.9, 0.25, 0.65), mat=3)
-		pts = pt.tris.reshape(-1, 3)
-		f = np.clip(pts[:, 0] / 0.055, 0, 1)
-		pts[:, 1:] *= (1 - 0.85 * f ** 1.3)[:, None]
-		pt.tris = pts.reshape(-1, 3, 3)
-		pt.translate(L + 0.02, 0, 0)
-		pt.add(lashing(rng, L - 0.03, 0.007, width=0.03, mat=4, turns=5))
-		return pt
-	return _arrow(rng, [P.flint(), P.rope()], head)
+# arrows: itemgen/items_arrows.py (the eight arrow types, 2026-11-30)

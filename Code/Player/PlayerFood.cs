@@ -72,7 +72,7 @@ public sealed class PlayerFood : Component
 		if ( _menu is not null && _menu.IsMenuOpen )
 			return;
 
-		if ( !Input.Pressed( "Attack1" ) )
+		if ( !GameInput.Pressed( "Attack1" ) )
 			return;
 
 		TryOwnerEatActiveHotbarFood();

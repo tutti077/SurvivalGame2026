@@ -27,12 +27,14 @@ public sealed class QuestDefinition
 	public bool Side { get; set; }
 
 	/// <summary>
-	/// Authored but not live: the catalog drops it and strips it from other quests' <see cref="Requires"/>,
-	/// so the chain heals around it. Flip to false when the content it needs exists.
+	/// Authored but not live: the catalog drops it and re-links other quests' <see cref="Requires"/> through it (a
+	/// quest after it waits on the quest before it), so the chain heals around it. Its rewards are never paid. Flip to
+	/// false when the content it needs exists.
 	/// </summary>
 	public bool Disabled { get; set; }
 
 	public List<QuestObjective> Objectives { get; set; } = new();
 
-	public List<string> Rewards { get; set; } = new();
+	/// <summary>Paid once on completion (<see cref="QuestReward"/>): recipes on this machine, items by the host, unlocks.</summary>
+	public List<QuestReward> Rewards { get; set; } = new();
 }

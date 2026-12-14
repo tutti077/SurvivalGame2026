@@ -226,6 +226,7 @@ public sealed class TerrainWorldPreviewJob
 
 		{
 
+			TerrainMapLagoon.Apply( _resolution, _worldSettings.WorldDiameterMeters / _resolution, _insideWorld, _isWater, _biomeMap, _colors );
 			TerrainBiomeEdgeDisplay.ApplyShoreAndBiomeEdgeJitter(
 
 				_worldSettings,
@@ -266,7 +267,7 @@ public sealed class TerrainWorldPreviewJob
 
 
 
-		TerrainRiverMapOverlay.Stamp( _worldSettings, _colors, _resolution, _insideWorld );
+		TerrainRiverMapOverlay.Stamp( _worldSettings, _colors, _resolution, _insideWorld, TerrainBiomeMapPalette.Game );
 
 		var bitmap = new Bitmap( _resolution, _resolution );
 
@@ -348,7 +349,9 @@ public sealed class TerrainWorldPreviewJob
 
 					landResolved.Shade01,
 
-					sample.Height01 );
+					sample.Height01,
+
+					TerrainBiomeMapPalette.Game );
 
 			}
 
@@ -412,7 +415,7 @@ public sealed class TerrainWorldPreviewJob
 
 					_biomeMap[idx] = TerrainPreviewBiomeId.Water;
 
-					_colors[idx] = TerrainPreviewBiomeColors.PaletteColor( TerrainPreviewBiomeId.Water, 1f );
+					_colors[idx] = TerrainPreviewBiomeColors.PaletteColor( TerrainPreviewBiomeId.Water, 1f, TerrainBiomeMapPalette.Game );
 
 					continue;
 
@@ -438,7 +441,7 @@ public sealed class TerrainWorldPreviewJob
 
 				_colors[idx] = TerrainPreviewBiomeColors.SampleBiomeOverlay(
 
-					_worldSettings, sample, wx, wy, landResolved );
+					_worldSettings, sample, wx, wy, landResolved, TerrainBiomeMapPalette.Game );
 
 			}
 

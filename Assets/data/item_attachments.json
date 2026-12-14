@@ -1,0 +1,20 @@
+{
+  // Things a player adds to an item by dropping them on it in the inventory (ItemAttachmentCatalog).
+  // One of the resource is used up and stays on the item for good. An attachment's place in its list is its bit in the
+  // item id's variant (headdress#5 = bits 0 and 2), so lists are APPEND-ONLY: never reorder or remove a row.
+  // "model" is drawn at the item model's own origin: it is authored already standing in its place on the item
+  // (Tools/item_models/itemgen/items_wearables.py, HEADDRESS_FEATHER_PLACES).
+  "items": [
+    {
+      "itemId": "headdress",
+      "attachments": [
+        { "resourceId": "resource_feathers",          "model": "models/armor/headdress_feather_jay/headdress_feather_jay.vmdl" },
+        { "resourceId": "resource_ravenFeather",      "model": "models/armor/headdress_feather_raven/headdress_feather_raven.vmdl" },
+        { "resourceId": "resource_vultureFeather",    "model": "models/armor/headdress_feather_vulture/headdress_feather_vulture.vmdl" },
+        { "resourceId": "resource_eagleFeather",      "model": "models/armor/headdress_feather_eagle/headdress_feather_eagle.vmdl" },
+        { "resourceId": "resource_albatrossFeather",  "model": "models/armor/headdress_feather_albatross/headdress_feather_albatross.vmdl" },
+        { "resourceId": "resource_parrotFeather",     "model": "models/armor/headdress_feather_parrot/headdress_feather_parrot.vmdl" }
+      ]
+    }
+  ]
+}

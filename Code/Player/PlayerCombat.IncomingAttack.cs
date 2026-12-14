@@ -45,8 +45,9 @@ public partial class PlayerCombat
 		return _serverMeleeAttack is { } runtime && runtime.TryGetLatchedSide( defender, out side );
 	}
 
-	/// <summary>Client: the side the host latched for each attacker's swing at this pawn (attacker id → type, side, received).</summary>
-	readonly System.Collections.Generic.Dictionary<Guid, (byte Type, byte Side, float At)> _hostIncomingSides = new();
+	/// <summary>Client: the side the host latched for each attacker's swing at this pawn (attacker id → type, side, received,
+	/// and when the swing is due to release on this machine's clock - NaN when unknown).</summary>
+	readonly System.Collections.Generic.Dictionary<Guid, (byte Type, byte Side, float At, double ReleaseAt)> _hostIncomingSides = new();
 	/// <summary>A sent side older than this is from a swing long over.</summary>
 	const float HostIncomingSideMaxAgeSeconds = 8f;
 
@@ -56,18 +57,22 @@ public partial class PlayerCombat
 	/// (playtest 2026-11-18: after a morph the marker "is wrong and gets stuck being wrong" - a client only had its own
 	/// guess, taken a trip later against its own facing). Once per swing / morph per defender in range.
 	/// </summary>
-	internal void HostSendIncomingSide( Guid attackerId, byte attackType, byte side )
+	/// <param name="releaseInSeconds">How long until the swing is due to release on the host (the chamber window's blue
+	/// arrow, PlayerCombat.ChamberWindow.cs); sent again when it turns heavy.</param>
+	internal void HostSendIncomingSide( Guid attackerId, byte attackType, byte side, float releaseInSeconds )
 	{
 		if ( !Networking.IsHost || GameObject.Network is not { Active: true, Owner: not null } || IsLocalCombatDriver() )
 			return;
 
-		RpcOwnerIncomingSide( attackerId, attackType, side );
+		RpcOwnerIncomingSide( attackerId, attackType, side, releaseInSeconds );
 	}
 
 	[Rpc.Owner]
-	void RpcOwnerIncomingSide( Guid attackerId, byte attackType, byte side )
+	void RpcOwnerIncomingSide( Guid attackerId, byte attackType, byte side, float releaseInSeconds )
 	{
-		_hostIncomingSides[attackerId] = (attackType, side, Time.Now);
+		// Arrived one trip late: the release is that much sooner than the host said.
+		var releaseAt = Time.NowDouble + releaseInSeconds - OwnerOneWayLatencySeconds();
+		_hostIncomingSides[attackerId] = (attackType, side, Time.Now, releaseAt);
 	}
 
 	/// <summary>This machine's swing clip for this pawn fired its strike: its slash-ribbon replay releases now.</summary>
@@ -102,8 +107,8 @@ public partial class PlayerCombat
 	}
 
 	/// <summary>
-	/// Owner HUD: the guard side (<see cref="SwingDirs.Left"/> / <see cref="SwingDirs.Right"/> / <see cref="SwingDirs.Up"/>)
-	/// that stops the nearest swing winding up at this pawn. False when nothing threatens.
+	/// Owner HUD: the guard side (<see cref="SwingDirs.Left"/> / <see cref="SwingDirs.Right"/> / <see cref="SwingDirs.Up"/>) of the nearest swing winding up at
+	/// this pawn. False when nothing threatens.
 	/// </summary>
 	public bool TryGetIncomingAttackSide( out byte side )
 	{
@@ -176,6 +181,7 @@ public partial class PlayerCombat
 			return false;
 
 		side = LatchedMarkerSide( best, bestType, now );
+		_incomingIconContactAt = PredictedIncomingContactAt( best, bestType );
 		PruneIncomingLatch( now );
 		return true;
 	}

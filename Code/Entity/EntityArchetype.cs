@@ -48,10 +48,12 @@ public static class EntityArchetype
 			MoveSpeed = 260f,
 			TrapSize = TrapSize.Small
 		},
+		// The scav: its hide wrap is slight armor (Mark 2026-12-03: "takes like 4 hits to kill the scav with the one handed") -
+		// the club's 35 lands as 25, so 100 health is four lights (the Bone Sword's 45 lands as 35: three).
 		_ => new Profile
 		{
-			MaxHealth = 80f,
-			ArmorFlat = 0f,
+			MaxHealth = 100f,
+			ArmorFlat = 10f,
 			MoveSpeed = 220f,
 			TrapSize = TrapSize.Small
 		}

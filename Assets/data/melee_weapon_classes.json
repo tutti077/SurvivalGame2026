@@ -1,156 +1,226 @@
 {
   // Directional melee (Mark 2026-11-14). Wind-ups slowed 2026-11-15 (Mark: "if i barely hesitate after the red arrow
   // pops up then i take a hit 100% of the time"): every class's light + chained wind-up x1.22, oneHanded 0.45 -> 0.55 s,
-  // heavy and counter wind-ups unchanged. Retimed 2026-11-14 from Mark's Last Oasis footage: oneHanded wind-up 0.45 s,
+  // heavy and counter (now riposte) wind-ups unchanged. Retimed 2026-11-14 from Mark's Last Oasis footage: oneHanded wind-up 0.45 s,
   // release 0.18 s (Last Oasis ~0.10 s; the sword strike clips bake 0.18), follow-through 0.45 s, a chain ~1.03 s strike
   // to strike (Last Oasis ~1.07 s). Other classes are the spec v0.1 guesses scaled the same way. Scavs swing oneHanded (the club they hold).
   // Every swing: windupSeconds (no damage) -> activeSeconds (release, the only damaging phase) -> recoverySeconds.
-  // A follow-up clicked from the last 150 ms of the release through the recovery chains: it winds up when the recovery
-  // ends, in comboWindupSeconds (25 % shorter than windupSeconds, any direction); the third chained swing ends in
-  // comboEndRecoverySeconds. Held past the light windup a swing turns heavy: heavyWindupSeconds (earliest strike,
-  // on release) / heavyActiveSeconds / heavyRecoverySeconds, x heavyDamageMultiplier, staminaHeavyCost in total.
+  // A follow-up clicked from the last 150 ms of the release through the recovery chains: it skips the recovery and
+  // winds up in windupSeconds like any swing. No cap on a chain, no speed-up, no slowdown (Mark 2026-12-03); stamina is
+  // the only limit. Held past the light windup a swing charges (Mark 2026-11-28): it strikes the moment the
+  // button comes up, a light whose damage slides from x1 up to PlayerCombat's "Charged light: max damage" share (0.75) of
+  // the heavy at heavyWindupSeconds. Still held at heavyWindupSeconds it turns heavy: strikes on release,
+  // heavyActiveSeconds / heavyRecoverySeconds, x heavyDamageMultiplier, staminaHeavyCost in total.
+  // Stamina (Mark 2026-12-03, lowered 2026-12-09 so 20 one-handed swings empty the bar): staminaCost = a seventh of the class's damage budget (58.3 x windupSeconds, x1.15 short
+  // reach, x0.85 long reach - equipment_profiles.json), staminaHeavyCost = x1.5 of it like heavyDamageMultiplier. So every
+  // class pays the same stamina per point of damage; reach and speed are already priced into the damage budget.
   // A blocked or chambered swing stops on contact and recovers recoveryBlockedSeconds (a heavy recoveryBlockedHeavySeconds).
   // 2026-11-17 (Mark: a scav counter after its block always landed - "from the moment the player knows the attack is coming
-  // to when it can damage me is just simply too fast"): recoveryBlockedSeconds x0.55 and counterWindupSeconds x1.5, so the
+  // to when it can damage me is just simply too fast"): recoveryBlockedSeconds x0.55 and the counter (riposte) windup x1.5, so the
   // blocked attacker is free ~0.35 s before the counter lands and initiative can be traded back.
   // Square set 2026-11-17 (Mark: "everything should be nice and square so we can add different equipment later on"):
   // one-handed is the table in AGENTS.md *Square timing set*; every other class keeps its original ratio to it, per field,
   // rounded to 0.05.
-  // A landed hit staggers the victim hitStaggerSeconds (heavy: heavyHitStaggerSeconds) and interrupts its attack; a
-  // blocked heavy staggers the blocker heavyBlockStaggerSeconds; the blocker of a light gets one counter swing that
-  // winds up in counterWindupSeconds. Rules that do not depend on the weapon (chain window, input buffer, feint,
-  // chamber, turn damage, stagger protection) live on PlayerCombat (PlayerCombat.Exchange.cs).
+  // A landed hit stuns the victim hitStunSeconds (heavy: heavyHitStunSeconds) and interrupts its attack; a
+  // blocked heavy stuns the blocker heavyBlockStunSeconds; the blocker of a light gets one riposte (Mark 2026-11-25): its first light swing
+  // inside PlayerCombat's riposte window winds up in riposteWindupSeconds and recovers in riposteRecoverySeconds (x0.8 recovery). Rules that do not depend on the weapon (chain window, input buffer, feint,
+  // chamber, turn damage, stun protection) live on PlayerCombat (PlayerCombat.Exchange.cs).
+  // Directional windups (Mark 2026-12-03: "For the weapons with a left slash the left slash is faster than the right attack,
+  // and the overhead is the slowest ... The spear is the only weapon ... where the left attack should be slower than the
+  // right"): windupScaleLeft / Right / Overhead scale the light, chained and heavy windup of a swing from that side (the up
+  // side is the overhead or the stab); a riposte and the counter after a parry keep their own windup. Fist and wrist blade
+  // rows stay at 1.
+  // Small weapons (same day: "so players dont feel stun locked when always facing the small ones"): dagger / fist / wrist
+  // blade light stuns cut (0.3 / 0.25 / 0.15 -> 0.2 / 0.15 / 0.1 s) and lightStunProtectionSeconds 1: a light from that
+  // weapon does not stun or interrupt a victim a light stunned less than 1 s ago (the damage and the stagger still land).
   // Every edit here also updates combat_timings.csv at the repo root (and testscene1's MeleeWeaponTimingLibrary rows).
   "classes": [
     {
       "classId": "oneHanded",
       "displayName": "One-Handed",
       "windupSeconds": 0.6,
-      "comboWindupSeconds": 0.5,
       "activeSeconds": 0.2,
       "recoverySeconds": 0.5,
-      "comboEndRecoverySeconds": 0.75,
       "recoveryBlockedSeconds": 0.2,
       "heavyWindupSeconds": 0.9,
       "heavyActiveSeconds": 0.25,
       "heavyRecoverySeconds": 0.75,
       "recoveryBlockedHeavySeconds": 0.4,
       "heavyDamageMultiplier": 1.5,
-      "hitStaggerSeconds": 0.4,
-      "heavyHitStaggerSeconds": 0.75,
-      "heavyBlockStaggerSeconds": 0.6,
-      "counterWindupSeconds": 0.5,
+      "hitStunSeconds": 0.4,
+      "heavyHitStunSeconds": 0.75,
+      "heavyBlockStunSeconds": 0.6,
+      "riposteWindupSeconds": 0.5,
+      "riposteRecoverySeconds": 0.4,
       "reachForwardMeters": 1.54,
       "reachLateralMeters": 1.54,
-      "staminaCost": 10,
-      "staminaHeavyCost": 20,
-      "lateralArcDegrees": 150,
-      "forwardArcTotalDegrees": 158,
-      "forwardArcStartDegrees": 146
+      "staminaCost": 5,
+      "staminaHeavyCost": 8,
+      "windupScaleLeft": 0.9,
+      "windupScaleRight": 1,
+      "windupScaleOverhead": 1.15,
+      "lightStunProtectionSeconds": 0
     },
     {
       "classId": "twoHanded",
       "displayName": "Two-Handed",
       "windupSeconds": 0.9,
-      "comboWindupSeconds": 0.75,
       "activeSeconds": 0.25,
       "recoverySeconds": 0.7,
-      "comboEndRecoverySeconds": 0.95,
       "recoveryBlockedSeconds": 0.3,
       "heavyWindupSeconds": 1.3,
       "heavyActiveSeconds": 0.3,
       "heavyRecoverySeconds": 0.95,
       "recoveryBlockedHeavySeconds": 0.55,
       "heavyDamageMultiplier": 1.5,
-      "hitStaggerSeconds": 0.55,
-      "heavyHitStaggerSeconds": 0.85,
-      "heavyBlockStaggerSeconds": 0.7,
-      "counterWindupSeconds": 0.75,
+      "hitStunSeconds": 0.55,
+      "heavyHitStunSeconds": 0.85,
+      "heavyBlockStunSeconds": 0.7,
+      "riposteWindupSeconds": 0.75,
+      "riposteRecoverySeconds": 0.55,
       "reachForwardMeters": 1.78,
       "reachLateralMeters": 1.78,
-      "staminaCost": 14,
-      "staminaHeavyCost": 28,
-      "lateralArcDegrees": 170,
-      "forwardArcTotalDegrees": 165,
-      "forwardArcStartDegrees": 150
+      "staminaCost": 6,
+      "staminaHeavyCost": 10,
+      "windupScaleLeft": 0.9,
+      "windupScaleRight": 1,
+      "windupScaleOverhead": 1.15,
+      "lightStunProtectionSeconds": 0
     },
     {
       "classId": "spear",
       "displayName": "Spear",
       "windupSeconds": 0.8,
-      "comboWindupSeconds": 0.65,
       "activeSeconds": 0.2,
       "recoverySeconds": 0.6,
-      "comboEndRecoverySeconds": 0.85,
       "recoveryBlockedSeconds": 0.25,
       "heavyWindupSeconds": 1.15,
       "heavyActiveSeconds": 0.25,
       "heavyRecoverySeconds": 0.85,
       "recoveryBlockedHeavySeconds": 0.5,
       "heavyDamageMultiplier": 1.5,
-      "hitStaggerSeconds": 0.4,
-      "heavyHitStaggerSeconds": 0.75,
-      "heavyBlockStaggerSeconds": 0.6,
-      "counterWindupSeconds": 0.65,
+      "hitStunSeconds": 0.4,
+      "heavyHitStunSeconds": 0.75,
+      "heavyBlockStunSeconds": 0.6,
+      "riposteWindupSeconds": 0.65,
+      "riposteRecoverySeconds": 0.5,
       "reachForwardMeters": 2.11,
       "reachLateralMeters": 1.94,
-      "staminaCost": 12,
-      "staminaHeavyCost": 24,
-      "lateralArcDegrees": 34,
-      "forwardArcTotalDegrees": 110,
-      "forwardArcStartDegrees": 125
+      "staminaCost": 6,
+      "staminaHeavyCost": 9,
+      "windupScaleLeft": 1,
+      "windupScaleRight": 0.9,
+      "windupScaleOverhead": 1.15,
+      "lightStunProtectionSeconds": 0
     },
     {
       "classId": "trainingDummy",
       "displayName": "Training Dummy",
       "windupSeconds": 0.6,
-      "comboWindupSeconds": 0.5,
       "activeSeconds": 0.2,
       "recoverySeconds": 0.5,
-      "comboEndRecoverySeconds": 0.75,
       "recoveryBlockedSeconds": 0.2,
       "heavyWindupSeconds": 0.9,
-      "heavyActiveSeconds": 0.25,
+      "heavyActiveSeconds": 0.2,
       "heavyRecoverySeconds": 0.75,
       "recoveryBlockedHeavySeconds": 0.4,
       "heavyDamageMultiplier": 1.5,
-      "hitStaggerSeconds": 0.4,
-      "heavyHitStaggerSeconds": 0.75,
-      "heavyBlockStaggerSeconds": 0.6,
-      "counterWindupSeconds": 0.5,
+      "hitStunSeconds": 0.4,
+      "heavyHitStunSeconds": 0.75,
+      "heavyBlockStunSeconds": 0.6,
+      "riposteWindupSeconds": 0.5,
+      "riposteRecoverySeconds": 0.4,
       "reachForwardMeters": 1.71,
       "reachLateralMeters": 1.71,
-      "staminaCost": 10,
-      "staminaHeavyCost": 20,
-      "lateralArcDegrees": 150,
-      "forwardArcTotalDegrees": 168,
-      "forwardArcStartDegrees": 118
+      "staminaCost": 5,
+      "staminaHeavyCost": 8,
+      "windupScaleLeft": 1,
+      "windupScaleRight": 1,
+      "windupScaleOverhead": 1,
+      "lightStunProtectionSeconds": 0
     },
     {
       "classId": "dagger",
       "displayName": "Dagger",
       "windupSeconds": 0.45,
-      "comboWindupSeconds": 0.35,
       "activeSeconds": 0.15,
       "recoverySeconds": 0.35,
-      "comboEndRecoverySeconds": 0.55,
       "recoveryBlockedSeconds": 0.15,
       "heavyWindupSeconds": 0.7,
       "heavyActiveSeconds": 0.15,
       "heavyRecoverySeconds": 0.55,
       "recoveryBlockedHeavySeconds": 0.3,
       "heavyDamageMultiplier": 1.5,
-      "hitStaggerSeconds": 0.3,
-      "heavyHitStaggerSeconds": 0.65,
-      "heavyBlockStaggerSeconds": 0.5,
-      "counterWindupSeconds": 0.35,
+      "hitStunSeconds": 0.2,
+      "heavyHitStunSeconds": 0.65,
+      "heavyBlockStunSeconds": 0.5,
+      "riposteWindupSeconds": 0.35,
+      "riposteRecoverySeconds": 0.3,
       "reachForwardMeters": 1.05,
       "reachLateralMeters": 0.97,
-      "staminaCost": 7,
-      "staminaHeavyCost": 14,
-      "lateralArcDegrees": 110,
-      "forwardArcTotalDegrees": 120,
-      "forwardArcStartDegrees": 130
+      "staminaCost": 4,
+      "staminaHeavyCost": 6,
+      "windupScaleLeft": 0.9,
+      "windupScaleRight": 1,
+      "windupScaleOverhead": 1.15,
+      "lightStunProtectionSeconds": 1
+    },
+    {
+      // Fist weapons (Hand Wraps, Mark 2026-12-02): the fastest and shortest class. Every column keeps the dagger's ratio
+      // to one-handed, one step further down, rounded to 0.05.
+      "classId": "fist",
+      "displayName": "Fist",
+      "windupSeconds": 0.35,
+      "activeSeconds": 0.15,
+      "recoverySeconds": 0.3,
+      "recoveryBlockedSeconds": 0.15,
+      "heavyWindupSeconds": 0.55,
+      "heavyActiveSeconds": 0.15,
+      "heavyRecoverySeconds": 0.45,
+      "recoveryBlockedHeavySeconds": 0.25,
+      "heavyDamageMultiplier": 1.5,
+      "hitStunSeconds": 0.15,
+      "heavyHitStunSeconds": 0.55,
+      "heavyBlockStunSeconds": 0.4,
+      "riposteWindupSeconds": 0.3,
+      "riposteRecoverySeconds": 0.25,
+      "reachForwardMeters": 0.9,
+      "reachLateralMeters": 0.85,
+      "staminaCost": 3,
+      "staminaHeavyCost": 5,
+      "windupScaleLeft": 1,
+      "windupScaleRight": 1,
+      "windupScaleOverhead": 1,
+      "lightStunProtectionSeconds": 1
+    },
+    {
+      // Wrist Blade augment (Mark 2026-12-02: "like a flurry of blows. Just boom boom boom hit after hit"): the forearm blades
+      // the augment swaps into the main hand for 3 s (PlayerCombat.WristBlade.cs). Every swing is a stab, held = a chain of
+      // jabs (windup + active = one jab every 0.25 s), never a heavy - the heavy columns only keep the row complete.
+      "classId": "wristBlade",
+      "displayName": "Wrist Blade",
+      "windupSeconds": 0.15,
+      "activeSeconds": 0.1,
+      "recoverySeconds": 0.15,
+      "recoveryBlockedSeconds": 0.2,
+      "heavyWindupSeconds": 0.7,
+      "heavyActiveSeconds": 0.1,
+      "heavyRecoverySeconds": 0.3,
+      "recoveryBlockedHeavySeconds": 0.3,
+      "heavyDamageMultiplier": 1,
+      "hitStunSeconds": 0.1,
+      "heavyHitStunSeconds": 0.3,
+      "heavyBlockStunSeconds": 0.3,
+      "riposteWindupSeconds": 0.15,
+      "riposteRecoverySeconds": 0.15,
+      "reachForwardMeters": 1.0,
+      "reachLateralMeters": 0.8,
+      "staminaCost": 2,
+      "staminaHeavyCost": 2,
+      "windupScaleLeft": 1,
+      "windupScaleRight": 1,
+      "windupScaleOverhead": 1,
+      "lightStunProtectionSeconds": 1
     }
   ]
 }

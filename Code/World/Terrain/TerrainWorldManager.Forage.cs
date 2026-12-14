@@ -17,8 +17,7 @@ namespace Survival;
 /// | wild wheat      | 90 m    | 0.025  | 3–6 tufts   | ~6             |
 /// | night crawlers  | 110 m   | 0.40   | 2–4 casts   | ~33            |
 /// | daisies         | 35 m    | 0.60   | 1–3         | ~490           |
-/// | blueberry bush  | 150 m   | 0.40   | 1–2         | ~18            |
-/// | leafy bush      | 32 m    | 0.60   | 1–3         | ~586 (≈ 1,170 bushes) |
+/// | bush            | 8 m     | 0.30   | 1–3         | ~4,700 (≈ 9,400 bushes, one in ten a blueberry bush) |
 /// | red mushrooms   | 60 m    | 0.50   | 1–3         | ~139           |
 ///
 /// Note the cell never exceeds a chunk: <c>ClusterCell</c> clamps every spacing to the 64 m chunk, so the 90 / 110 /
@@ -138,13 +137,31 @@ public sealed partial class TerrainWorldManager
 			// same day to the hand-harvest stone's size, 0.38 - 0.48 m across and 0.27 - 0.34 m tall (Mark: "enormous ... scale
 			// them down to be like the little harvestable rock size"; the stone is 0.36 - 0.5 m long). data/item_world_models.json "scales" holds the middle of each range: an inventory drop's size.
 			Make( "daisy", ["daisy1", "daisy2", "daisy3"], 9500, 35f, 0.6f, 1, 3, 1.6f, scaleMin: 2f, scaleMax: 2.4f ),
-			Make( "blueberry", ["blueberry_bush1", "blueberry_bush2"], 9700, 150f, 0.4f, 1, 2, 2f ),
-			// Leafy bushes (Mark 2026-11-19): plain green shrubs, waist to shoulder high; hand harvest gives plant fiber.
-			// Spread through the whole biome since 2026-11-23 (Mark: "add those randomly throughout the biome? Its empty at
-			// the moment" - the first pass was one clump of 3-6 per ~108 m): a 32 m cell, 0.6, 1-3 bushes across a 3 m disc,
-			// so a small group every ~40 m. Scale kept near 1 so the 128 texels / m leaf cards stay at that density.
-			Make( "bush", ["leafy_bush1_v1", "leafy_bush2_v1", "leafy_bush3_v1", "leafy_bush4_v1", "leafy_bush5_v1"], 9650, 32f, 0.6f, 1, 3, 3f, scaleMin: 0.95f, scaleMax: 1.05f )
-				with { TrunkClearanceMeters = 1.5f },
+			// Bushes (Mark 2026-11-19): plain green shrubs, waist to shoulder high; hand harvest gives plant fiber. Spread
+			// through the whole biome since 2026-11-23 ("add those randomly throughout the biome"). 2026-12-01, Mark: "theres
+			// no bushes at all in clover hills, can you make them as common as the small trees? I also cant see any blueberry
+			// bushes ... should be like 10% of bushes in this biome":
+			//  - they ride the small-tree pass (WithSaplings): planted and drawn out to Sapling Visible Range (m), 150 m. As
+			//    pickups they went at 60 m, which is why there seemed to be none.
+			//  - as many as the small trees: a 16 m cell at 0.3, 1-3 per cluster. Measured in terrainTest on freshly planted
+			//    chunks: 9.4 bushes per 64 m chunk (8.3 leafy + 1.1 blueberry, 11 %) against 8.3 small trees; it was 4.1.
+			//  - one bush in ten is a blueberry bush (RarePrefabs): the same scatter, so the share holds everywhere. The
+			//    berries on it are the inventory item's own model, gone while the bush is picked (create_cloverhills_forage.py).
+			// Later the same day: "add some variations to the bushes ... some bigger and smaller than the ones we currently
+			// have. I also want like 3x as many bushes" - leafy_bush6-9_v1 (0.64 / 0.8 m and 1.9 / 2.4 m, built with fewer / more
+			// stems by create_cloverhills_bushes.py, not scaled), and an 8 m cell at 0.225: the same clusters, three times as many.
+			// Then "can we add even more bushes?": 0.45, twice that again (8 m is the smallest cluster cell, so the chance carries it) -
+			// 60 per chunk, and "dial back how many bushes there are.. too many!": 0.3, about 40 per chunk.
+			// Scale kept near 1 so the 128 texels / m leaf cards stay at that density (and the berries at their item size).
+			Make( "bush", ["leafy_bush1_v1", "leafy_bush2_v1", "leafy_bush3_v1", "leafy_bush4_v1", "leafy_bush5_v1", "leafy_bush6_v1", "leafy_bush7_v1", "leafy_bush8_v1", "leafy_bush9_v1"], 9650, BushCellMeters, BushChance01, 1, 3, 3f, scaleMin: 0.95f, scaleMax: 1.05f )
+				with
+				{
+					TrunkClearanceMeters = 1.5f,
+					WithSaplings = true,
+					MaxPerChunk = 96,
+					RarePrefabs = [ForagePrefabFolder + "blueberry_bush1_v2.prefab", ForagePrefabFolder + "blueberry_bush2_v2.prefab"],
+					RareChance01 = BlueberryBushShare01,
+				},
 			Make( "mushroom", ["mushroom_red1", "mushroom_red2", "mushroom_red3"], 9800, 60f, 0.5f, 1, 3, 1.6f, scaleMin: 1.0f, scaleMax: 1.25f ),
 			// Ground bird nests (prompt 28): one per cell.
 			Make( "nest", ["nest_ground"], 9900, Math.Clamp( VegetationCloverGroundNestSpacingMeters, 30f, 400f ), Math.Clamp( VegetationCloverGroundNestChance01, 0f, 1f ), 1, 1, 0.5f, NestPrefabFolder ),
@@ -159,13 +176,20 @@ public sealed partial class TerrainWorldManager
 		return clusters;
 	}
 
+	/// <summary>The bush grid: a cluster of 1-3 (2 on average) per cell at this chance.</summary>
+	const float BushCellMeters = 8f;
+	const float BushChance01 = 0.3f;
+
+	/// <summary>Share of the bushes that are blueberry bushes (Mark 2026-12-01: "like 10% of bushes in this biome").</summary>
+	const float BlueberryBushShare01 = 0.1f;
+
 	/// <summary>How far the wheat's tilled bed reaches past the cluster radius (1.5 m): a 2.7 m-radius bed, ±19 % wobble, 0.75 m soft rim (Mark 2026-11-02: smaller patches).</summary>
 	const float WildWheatTilledPadMeters = 1.2f;
 
 	/// <summary>The cluster kinds that lay generated tilled soil (today: wild wheat), for the chunk worker's <see cref="TerrainVegetationScatter.PlanGroundPatches"/>.</summary>
 	TerrainVegetationScatter.PropClusterOptions[] GroundPatchSources()
 	{
-		var all = ConcatClusters( BuildForageClusters(), PoiPatchClusters() );   // + the crashed pod's burnt ground
+		var all = ConcatClusters( ConcatClusters( BuildForageClusters(), PoiPatchClusters() ), BuildLeviteClusters() );   // + the crashed pod's burnt ground, the levite veins' bare ground
 		var list = new List<TerrainVegetationScatter.PropClusterOptions>( 1 );
 		foreach ( var c in all )
 		{

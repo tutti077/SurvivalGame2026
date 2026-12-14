@@ -1,0 +1,80 @@
+[
+  {
+    "id": "combat",
+    "title": "Combat",
+    "files": [
+      { "file": "melee_weapon_classes.json", "cards": ["classes"], "about": "Melee timings, reach, stamina and damage multipliers per weapon class (wind-up → active → recovery). Read by the host's phased attack on PlayerCombat / CombatAuthority. One chart per weapon type, fields in the same order so they line up side by side. Saving here also updates combat_timings.csv." },
+      { "file": "melee_block_outcomes.json", "about": "What a blocked / parried swing costs each side (stamina, chip damage, stun)." },
+      { "file": "melee_arc_designs.json", "about": "Designed attack paths per weapon class and swing direction (WeaponDesign in testscene1 writes these too)." },
+      { "file": "sword_strike_blade.json", "about": "The blade samples the strike hit path sweeps (rewritten by every strike-clip export)." },
+      { "file": "sword_wind_arc.json", "about": "The visible swing arc effect." },
+      { "file": "status_effects.json", "about": "Bleed, poison, buffs: durations, ticks and strengths." }
+    ]
+  },
+  {
+    "id": "ai",
+    "title": "Animals & AI",
+    "files": [
+      { "file": "animal_behaviors.json", "about": "Every animal species: health, walk / run / sneak speed (m/s), sight + hearing, flee and attack ranges, damage, taming food, and the loot each one drops (resourceId, min, max). The 'shared' block holds the brain rules all species use. Read by AnimalBrain when an animal spawns, so a change shows on animals spawned after the save." },
+      { "file": "entity_perception.json", "about": "How scavs see and hear players (ranges, cones, noise)." },
+      { "file": "scav_combat_styles.json", "about": "Scav difficulty levels: reaction times and the chance to block, guess the wrong guard, chamber or back-step." },
+      { "file": "enemy_camps.json", "about": "Enemy camp layouts and who spawns there." },
+      { "file": "bosses.json", "about": "Bosses: health, second form, health bar range." },
+      { "file": "raids.json", "about": "Base raids: enemy count, wave size and interval, spawn distances, aggro." }
+    ]
+  },
+  {
+    "id": "items",
+    "title": "Items & Loot",
+    "files": [
+      { "file": "resources.json", "about": "Every item: name, icon, stack size, weight." },
+      { "file": "equipment_profiles.json", "about": "Weapons, tools and armor: damage, durability, armor values." },
+      { "file": "food_items.json", "about": "What each food restores and which buffs it gives." },
+      { "file": "item_world_models.json", "about": "Which model and scale an item uses when dropped in the world or held." },
+      { "file": "item_attachments.json", "about": "Pieces dropped onto items (feathers on the headdress)." },
+      { "file": "drying_rack.json", "about": "What the drying rack turns into what, and how long it takes." }
+    ]
+  },
+  {
+    "id": "crafting",
+    "title": "Crafting & Building",
+    "files": [
+      { "file": "crafting_recipes.json", "about": "Every recipe: inputs, output amount, station, unlock." },
+      { "file": "recipe_discovery.json", "about": "Which recipes are known from the start and which are discovered." },
+      { "file": "build_pieces.json", "about": "Build hammer pieces: sizes (m), health, costs, traps." },
+      { "file": "augment_definitions.json", "about": "Body augments: sockets, activation, cooldowns, effect strength, craft cost." },
+      { "file": "skills.json", "about": "The skill tree: nodes, their place on the page and links." }
+    ]
+  },
+  {
+    "id": "world",
+    "title": "World",
+    "files": [
+      { "file": "biome_population.json", "about": "What spawns in each biome and how densely." },
+      { "file": "pois.json", "about": "Points of interest: structures, layouts, chest loot tables." },
+      { "file": "underground.json", "about": "Underground layers, pickaxe tiers, loot rooms and their chance per chunk." },
+      { "file": "pipe_systems.json", "about": "The buried pipe systems." },
+      { "file": "weather.json", "about": "Weather states: sky, wind, gusts, how likely (weight) and how long each lasts." },
+      { "file": "biome_atmosphere.json", "about": "Mist and shade per biome." },
+      { "file": "sky_presets.json", "about": "Sky colours over the day." },
+      { "file": "far_card_light.json", "about": "Lighting calibration of the far tree cards." }
+    ]
+  },
+  {
+    "id": "progress",
+    "title": "Quests & Hub",
+    "files": [
+      { "file": "quests.json", "about": "Quests: steps, targets, rewards." },
+      { "file": "stratagems.json", "about": "Stratagem machine codes in the hub." },
+      { "file": "time_trial_variations.json", "about": "Time trial courses and their checkpoint orders." }
+    ]
+  },
+  {
+    "id": "ui",
+    "title": "UI",
+    "files": [
+      { "file": "ui_themes.json", "about": "Menu colours, fonts and radii per theme (docs: Code/UI/docs/UI_THEME.md)." },
+      { "file": "nameplates.json", "about": "Overhead nameplate sizes, distances and fades." }
+    ]
+  }
+]

@@ -16,6 +16,8 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 	const float DefaultYaw = -12f;
 
 	SkinnedModelRenderer _body;
+	/// <summary>The stasis suit the pawn wears, on the preview body too.</summary>
+	SkinnedModelRenderer _suit;
 	GameObject _bodyObject;
 	float _yaw = DefaultYaw;
 	string _appliedClothingKey;
@@ -68,6 +70,8 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 			_bodyObject = bodyObject;
 			_body = bodyObject.AddComponent<SkinnedModelRenderer>();
 			_body.Model = Model.Load( HumanModelPath );
+			_suit = PlayerAnimation.CreateStasisSuitFor( _body );
+			PlayerAnimation.EndStasisSuitDress( _body, _suit );
 		}
 
 		if ( !string.IsNullOrWhiteSpace( _appliedClothingKey ) )
@@ -87,21 +91,33 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 			_bodyObject.WorldRotation = Rotation.FromYaw( _yaw );
 	}
 
-	/// <summary>Mirror the pawn's skin (<see cref="PlayerAnimation.AuthoredSkin"/>); null (pawn not dressed yet) leaves the body as it is.</summary>
+	/// <summary>Mirror the pawn's skin (<see cref="PlayerAnimation.BodySkin"/>); null (pawn not dressed yet) leaves the body as it is.</summary>
 	public void SetSkin( (string MaterialGroup, int Head)? skin )
 	{
 		if ( skin == _skin )
 			return;
 
 		_skin = skin;
-		ApplySkin();
+		// A head already set is never replaced by ApplyBodySkin (a worn piece may have hidden it): re-dress, which resets it.
+		if ( _body is not null && _body.IsValid() )
+			Dress( _appliedClothingKey ?? string.Empty );
 	}
+
+	/// <summary>Colour the preview's stasis suit (<see cref="PlayerAnimation.SuitTint"/>).</summary>
+	public void SetSuitTint( Color tint )
+	{
+		_suitTint = tint;
+		PlayerAnimation.SetSuitTint( _suit, tint );
+	}
+
+	Color _suitTint = Color.White;
 
 	void ApplySkin()
 	{
+		PlayerAnimation.SetSuitTint( _suit, _suitTint );
 		if ( _skin is not { } skin || _body is null || !_body.IsValid() )
 			return;
-		PlayerAnimation.ApplyBodySkin( _body, skin.MaterialGroup, skin.Head );
+		PlayerAnimation.ApplyBodySkin( _body, skin.MaterialGroup, skin.Head, _suit );
 	}
 
 	/// <summary>Mirror the pawn's worn outfit (<see cref="PlayerEquipment.NetworkedWornClothing"/> key). Re-dresses only on change.</summary>
@@ -131,8 +147,10 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 
 		using ( scene.Push() )
 		{
+			PlayerAnimation.BeginStasisSuitDress( _body, _suit );
 			container.Apply( _body );
 		}
 		ApplySkin();
+		PlayerAnimation.EndStasisSuitDress( _body, _suit );
 	}
 }

@@ -101,8 +101,7 @@ public sealed partial class TerrainWorldManager
 				column.TopDiameterMeters = source.TopDiameterMeters;
 				column.LeanMeters = source.LeanMeters;
 				column.WanderMeters = source.WanderMeters;
-				column.PuffModel = source.PuffModel;
-				column.PuffMaterial = source.PuffMaterial;
+				column.Opacity = source.Opacity;
 				column.FootTint = source.FootTint;
 				column.TopTint = source.TopTint;
 				column.StopWhenMinedOut = false;

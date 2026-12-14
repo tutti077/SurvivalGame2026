@@ -6,7 +6,8 @@ namespace Survival;
 
 /// <summary>
 /// Placeable campfire: fuel 0–20 (each wood = 60s), auto-lit while fueled (orange / grey),
-/// E adds wood from inventory. Proximity unlocks campfire cooking recipes.
+/// E adds wood from inventory. Proximity unlocks campfire cooking recipes. Walking into a lit fire
+/// sets players and creatures on fire (the <c>onFire</c> status, <see cref="StatusEffects"/>).
 /// </summary>
 [Title( "Campfire" )]
 public sealed class Campfire : Component
@@ -32,6 +33,14 @@ public sealed class Campfire : Component
 	[Property, Group( "Campfire" ), Title( "Warmth range (m)" ), Range( 1f, 20f )]
 	public float WarmthRangeMeters { get; set; } = 5f;
 
+	/// <summary>A player or creature whose collider reaches into this zone over a lit fire catches fire (Mark 2026-11-30).</summary>
+	[Property, Group( "Campfire" ), Title( "Burn radius (m)" ), Range( 0.2f, 3f )]
+	public float BurnRadiusMeters { get; set; } = 0.8f;
+
+	/// <summary>How high above the fire's base the burn zone reaches (standing on the logs counts).</summary>
+	[Property, Group( "Campfire" ), Title( "Burn height (m)" ), Range( 0.2f, 3f )]
+	public float BurnHeightMeters { get; set; } = 1.2f;
+
 	[Property, Group( "Campfire" ), Title( "Lit color" )]
 	public Color LitColor { get; set; } = new( 1f, 0.45f, 0.12f );
 
@@ -54,6 +63,9 @@ public sealed class Campfire : Component
 
 	float _burnProgress;
 	ModelRenderer _renderer;
+	/// <summary>Host: the burn zone is checked this often while lit (the status lasts 5 s, so this only needs to be quick enough to feel instant).</summary>
+	const float BurnContactInterval = 0.25f;
+	float _burnContactTimer;
 
 	public static IReadOnlyList<Campfire> All => Active;
 
@@ -100,6 +112,43 @@ public sealed class Campfire : Component
 			return;
 
 		TickBurn( Time.Delta );
+		TickBurnContact( Time.Delta );
+	}
+
+	/// <summary>Host, while lit: anything living inside the burn zone gets (or keeps) <c>onFire</c>.</summary>
+	void TickBurnContact( float dt )
+	{
+		if ( !IsLit )
+		{
+			_burnContactTimer = 0f;
+			return;
+		}
+
+		_burnContactTimer -= dt;
+		if ( _burnContactTimer > 0f )
+			return;
+
+		_burnContactTimer = BurnContactInterval;
+		var scene = Scene;
+		if ( scene is null || !scene.IsValid() )
+			return;
+
+		var radius = TerrainWorldUnits.MetersToEngine( Math.Max( 0.1f, BurnRadiusMeters ) );
+		var height = TerrainWorldUnits.MetersToEngine( Math.Max( 0.1f, BurnHeightMeters ) );
+		var origin = WorldPosition;
+		var zone = new BBox( origin + new Vector3( -radius, -radius, -4f ), origin + new Vector3( radius, radius, height ) );
+		foreach ( var go in scene.FindInPhysics( zone ) )
+		{
+			// Players and creatures only (StatusEffects rejects build pieces, trees, this fire's own collider).
+			if ( go is null || !go.IsValid() || go == GameObject )
+				continue;
+
+			// A touch that sets a player alight plays the hurt thud once (Mark 2026-11-30); staying in the fire only tops
+			// the 5 s back up, and a pawn's second collider in the zone finds it already burning.
+			var alreadyBurning = StatusEffects.Has( go, StatusEffectCatalog.OnFireId );
+			if ( StatusEffects.HostApply( go, StatusEffectCatalog.OnFireId ) && !alreadyBurning )
+				go.Components.GetInAncestorsOrSelf<PlayerVitals>()?.HostPlayHurtSound();
+		}
 	}
 
 	void TickBurn( float dt )

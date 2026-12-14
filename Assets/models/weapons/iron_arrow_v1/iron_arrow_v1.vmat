@@ -1,0 +1,9 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.600"
+	PixelSpecular "1.000"
+	PixelFlatShading "1.000"
+	TextureColor "models/weapons/iron_arrow_v1/iron_arrow_v1.png"
+}

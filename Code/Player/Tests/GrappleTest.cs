@@ -116,6 +116,9 @@ public sealed class GrappleTest : Component
 				await RunTether();
 				await RunSkip();
 				await RunVehicleTow();
+				await RunAnchorLoss();
+				await RunTeleportDrop();
+				await RunSlackReel();
 			}
 		}
 		catch ( Exception e )
@@ -141,6 +144,7 @@ public sealed class GrappleTest : Component
 		var shooterFreeWalk = _shooterCtl.WalkSpeed;
 		var (freeSpeed, shooterFreeSpeed) = await AverageFlatSpeeds( 0.3f );
 
+		var thwipsBefore = _shooter.TestGrappleThwipCount;
 		var hooked = _shooter.TestHostHookPlayer( _targetGo );
 		var hookedAt = Time.NowDouble;
 		Check( "a hook on a player lands (host attach path)", hooked && _target.IsHeldByPlayerGrapple,
@@ -181,6 +185,9 @@ public sealed class GrappleTest : Component
 			$"held {held:0.###} s, tether {tether:0.##} s, still attached {_shooter.GrappleAttached}" );
 
 		await Seconds( 0.15f );
+		Check( "the grapple thwips once on attach and once on release",
+			_shooter.TestGrappleThwipCount - thwipsBefore == 2 && ResourceLibrary.Get<SoundEvent>( "sounds/grapple/grapple_thwip.sound" ) is not null,
+			$"{_shooter.TestGrappleThwipCount - thwipsBefore} thwips (want 2), sound event loaded {ResourceLibrary.Get<SoundEvent>( "sounds/grapple/grapple_thwip.sound" ) is not null}" );
 		Check( "the freed player walks at full speed again",
 			!_target.IsHeldByPlayerGrapple && MathF.Abs( _targetCtl.WalkSpeed - freeWalk ) <= freeWalk * 0.02f,
 			$"held {_target.IsHeldByPlayerGrapple}, walk {_targetCtl.WalkSpeed:0.#} u/s, free {freeWalk:0.#}" );
@@ -386,6 +393,191 @@ public sealed class GrappleTest : Component
 		_sledBody = null;
 		_sled.Destroy();
 		_sled = null;
+	}
+
+	// ── Anchor loss, teleport, slack reel (Mark 2026-12-02) ──────────────────────────────────
+
+	/// <summary>A grapple-tagged static pillar 1.5 m wide, <paramref name="heightMeters"/> tall, standing on the floor at <paramref name="flat"/>.</summary>
+	GameObject SpawnPillar( string name, Vector3 flat, float heightMeters, out BoxCollider box )
+	{
+		var unitsPerMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		var go = Scene.CreateObject();
+		go.Name = name;
+		go.NetworkMode = NetworkMode.Never;
+		go.Tags.Add( PlayerMovement.GrappleSurfaceTag );
+		var h = heightMeters * unitsPerMeter;
+		go.WorldPosition = new Vector3( flat.x, flat.y, Origin.z + 10f + h * 0.5f );
+		box = go.Components.Create<BoxCollider>();
+		box.Scale = new Vector3( 1.5f * unitsPerMeter, 1.5f * unitsPerMeter, h );
+		box.Static = true;
+		return go;
+	}
+
+	/// <summary>The point on the pillar's face toward -X, <paramref name="upMeters"/> above the floor.</summary>
+	static Vector3 PillarFace( GameObject pillar, float upMeters )
+	{
+		var unitsPerMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		return new Vector3( pillar.WorldPosition.x - 0.75f * unitsPerMeter, pillar.WorldPosition.y, Origin.z + 10f + upMeters * unitsPerMeter );
+	}
+
+	async System.Threading.Tasks.Task PlaceShooter( Vector3 at )
+	{
+		_shooterWish = Vector3.Zero;
+		_shooterGo.WorldPosition = at;
+		_shooterGo.Transform.ClearInterpolation();
+		_shooterCtl.Body.Velocity = Vector3.Zero;
+		await Seconds( 0.4f );
+	}
+
+	/// <summary>Rocks lose sections, trees fell to stumps, build pieces are destroyed: the rope on them lets go.</summary>
+	async System.Threading.Tasks.Task RunAnchorLoss()
+	{
+		var unitsPerMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		var spot = Origin + new Vector3( 2000f, -2000f, 14f );
+		await PlaceShooter( spot );
+		var pillarAt = spot + Vector3.Forward * 8f * unitsPerMeter;
+
+		// Control: an intact anchor keeps the rope.
+		var pillar = SpawnPillar( "GrappleTest_Pillar", pillarAt, 8f, out var box );
+		await Seconds( 0.2f );
+		var hooked = _shooter.TestHostHookSurface( PillarFace( pillar, 6f ) );
+		Check( "a surface hook remembers the collider it hangs on",
+			hooked && _shooter.TestGrappleAnchorCollider == box,
+			$"attached {_shooter.GrappleAttached}, anchor {_shooter.TestGrappleAnchorCollider?.GameObject?.Name ?? "none"}" );
+		await Seconds( 1f );
+		_shooter.TestTickGrappleAnchorNow();
+		Check( "an intact anchor keeps the rope", _shooter.GrappleAttached, $"attached {_shooter.GrappleAttached}" );
+
+		// Mined rock section / broken tree: the collider is switched off.
+		box.Enabled = false;
+		_shooter.TestTickGrappleAnchorNow();
+		Check( "a switched-off anchor drops the rope", !_shooter.GrappleAttached, $"attached {_shooter.GrappleAttached}" );
+		box.Enabled = true;
+		await Seconds( 0.2f );
+
+		// Felled tree: the trunk becomes a stump far below the hook point.
+		_shooter.TestHostHookSurface( PillarFace( pillar, 6f ) );
+		var stumpHooked = _shooter.GrappleAttached;
+		box.Scale = box.Scale.WithZ( 1f * unitsPerMeter );
+		box.Center = Vector3.Down * 3.5f * unitsPerMeter;
+		await Seconds( 0.2f );
+		_shooter.TestTickGrappleAnchorNow();
+		Check( "an anchor cut down below the hook drops the rope", stumpHooked && !_shooter.GrappleAttached,
+			$"hooked {stumpHooked}, still attached {_shooter.GrappleAttached}" );
+		pillar.Destroy();
+		await Seconds( 0.2f );
+
+		// Destroyed build piece: the object is gone.
+		pillar = SpawnPillar( "GrappleTest_Pillar2", pillarAt, 8f, out _ );
+		await Seconds( 0.2f );
+		_shooter.TestHostHookSurface( PillarFace( pillar, 6f ) );
+		var wasHooked = _shooter.GrappleAttached;
+		pillar.Destroy();
+		var until = Time.NowDouble + 1.0;
+		while ( _shooter.GrappleAttached && Time.NowDouble < until )
+			await Task.Frame();
+		Check( "a destroyed anchor drops the rope by itself",
+			wasHooked && !_shooter.GrappleAttached,
+			$"hooked {wasHooked}, still attached {_shooter.GrappleAttached} after 1 s" );
+	}
+
+	/// <summary>Any teleport drops the teleported pawn's rope and the rope of whoever holds it.</summary>
+	async System.Threading.Tasks.Task RunTeleportDrop()
+	{
+		var unitsPerMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		var spot = Origin + new Vector3( 2000f, 0f, 14f );
+		await PlaceShooter( spot );
+		var pillar = SpawnPillar( "GrappleTest_TeleportPillar", spot + Vector3.Forward * 8f * unitsPerMeter, 8f, out _ );
+		await Seconds( 0.2f );
+		var hooked = _shooter.TestHostHookSurface( PillarFace( pillar, 6f ) );
+
+		// A bare position write, the way a pad / portal / console teleport moves the pawn.
+		var away = spot + new Vector3( 0f, 40f * unitsPerMeter, 0f );
+		_shooterGo.WorldPosition = away;
+		_shooterGo.Transform.ClearInterpolation();
+		await Seconds( 0.5f );
+		Check( "a teleport drops the pawn's own rope",
+			hooked && !_shooter.GrappleAttached,
+			$"hooked {hooked}, still attached {_shooter.GrappleAttached}" );
+		Check( "the teleported pawn is not dragged back",
+			FlatDistance( _shooterGo.WorldPosition, away ) <= 2f * unitsPerMeter,
+			$"{FlatDistance( _shooterGo.WorldPosition, away ) / unitsPerMeter:0.#} m from where it was put" );
+		pillar.Destroy();
+
+		// Held player teleports: the holder's rope lets go before the tether would.
+		_targetGo.WorldPosition = _shooterGo.WorldPosition + Vector3.Forward * 6f * unitsPerMeter;
+		_targetGo.Transform.ClearInterpolation();
+		_targetCtl.Body.Velocity = Vector3.Zero;
+		await Seconds( 0.4f );
+		var held = _shooter.TestHostHookPlayer( _targetGo );
+		var hookedAt = Time.NowDouble;
+		_targetGo.WorldPosition += Vector3.Left * 30f * unitsPerMeter;
+		_targetGo.Transform.ClearInterpolation();
+		while ( _shooter.GrappleAttached && Time.NowDouble - hookedAt < 2.0 )
+			await Task.Frame();
+		var after = Time.NowDouble - hookedAt;
+		Check( "a held player's teleport drops the holder's rope",
+			held && !_shooter.GrappleAttached && !_target.IsHeldByPlayerGrapple && after < Math.Max( 0.05f, _shooter.PlayerTetherSeconds ) * 0.6f,
+			$"hooked {held}, holder attached {_shooter.GrappleAttached}, target held {_target.IsHeldByPlayerGrapple}, dropped after {after:0.###} s (tether {_shooter.PlayerTetherSeconds:0.##} s)" );
+		await Seconds( 0.5f );
+	}
+
+	/// <summary>A slack rope reels itself in fast, to just short of taut, and never past the pawn.</summary>
+	async System.Threading.Tasks.Task RunSlackReel()
+	{
+		var unitsPerMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		var spot = Origin + new Vector3( 2000f, 2000f, 14f );
+		await PlaceShooter( spot );
+		var pillar = SpawnPillar( "GrappleTest_SlackPillar", spot + Vector3.Forward * 12f * unitsPerMeter, 10f, out _ );
+		await Seconds( 0.2f );
+		var hooked = _shooter.TestHostHookSurface( PillarFace( pillar, 8f ) );
+		if ( !hooked )
+		{
+			Fail( "slack reel: hook", $"attached {_shooter.GrappleAttached}" );
+			pillar.Destroy();
+			return;
+		}
+
+		var anchor = _shooter.GrappleRopeAnchorWorld;
+		var dist = Vector3.DistanceBetween( _shooterGo.WorldPosition, anchor );
+		var slackMeters = 20f;
+		_shooter.TestHostSetRopeLength( dist + slackMeters * unitsPerMeter );
+		var rate = MathF.Max( 1f, _shooter.SlackReelMetersPerSecond );
+		var start = Time.NowDouble;
+		var band = MathF.Max( 2f, dist * 0.02f ) + 4f;
+		var minGap = float.MaxValue;
+		while ( Time.NowDouble - start < slackMeters / rate * 3f + 0.5f )
+		{
+			await Task.Frame();
+			var d = Vector3.DistanceBetween( _shooterGo.WorldPosition, anchor );
+			minGap = MathF.Min( minGap, _shooter.GrappleRopeLengthEngine - d );
+			if ( _shooter.GrappleRopeLengthEngine - d <= band )
+				break;
+		}
+
+		var took = Time.NowDouble - start;
+		var gap = _shooter.GrappleRopeLengthEngine - Vector3.DistanceBetween( _shooterGo.WorldPosition, anchor );
+		var winchTime = slackMeters / MathF.Max( 0.1f, _shooter.RetractMetersPerSecond );
+		Check( "a slack rope reels in at the slack speed",
+			gap <= band && took <= slackMeters / rate * 1.5f + 0.15f && took < winchTime * 0.5f,
+			$"{slackMeters:0} m of slack gone in {took:0.###} s (slack speed {rate:0} m/s = {slackMeters / rate:0.###} s, winch {winchTime:0.#} s), {gap / unitsPerMeter:0.##} m left" );
+		Check( "the slack reel stops short of pulling the pawn",
+			minGap > 0f,
+			$"rope came within {minGap:0.#} u of the pawn's distance (negative = it pulled)" );
+
+		// Walking toward the anchor: the rope follows, so it is taut the moment the pawn turns away.
+		_shooterWish = Vector3.Forward;
+		await Seconds( 2f );
+		_shooterWish = Vector3.Zero;
+		await Seconds( 0.2f );
+		var dAfter = Vector3.DistanceBetween( _shooterGo.WorldPosition, anchor );
+		gap = _shooter.GrappleRopeLengthEngine - dAfter;
+		Check( "walking in toward the anchor leaves no slack",
+			gap <= MathF.Max( 2f, dAfter * 0.02f ) + 4f && dAfter < dist - 0.5f * unitsPerMeter,
+			$"walked {(dist - dAfter) / unitsPerMeter:0.#} m in, {gap / unitsPerMeter:0.##} m slack left" );
+
+		_shooter.TestHostDetach();
+		pillar.Destroy();
 	}
 
 	// ── Setup + helpers ──────────────────────────────────────────────────────────────────────

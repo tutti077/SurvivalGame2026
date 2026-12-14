@@ -312,8 +312,79 @@ public static partial class VehicleDevCommands
 		Log.Info( $"[Vehicle] damage {amount:0} -> removed {removed:0}, hp now {( vehicle.IsValid() ? vehicle.Health : 0f ):0}, broken={( vehicle.IsValid() && vehicle.IsBroken )}" );
 	}
 
+	/// <summary>Usage: <c>vehicle_blueprint [pieceId] [metersAhead]</c> — lay a vehicle down as a blueprint, the way the hammer does.</summary>
+	[ConCmd( "vehicle_blueprint" )]
+	public static void ConCmdBlueprint( string pieceId = "vehicle_skiff", float metersAhead = 5f ) => Spawn( pieceId, metersAhead, blueprint: true );
+
+	/// <summary>
+	/// Usage: <c>vehicle_build [part|all|pay]</c> — on the nearest vehicle blueprint: build one part by index or
+	/// every part for free (default), or <c>pay</c> to build the next open part out of the local pawn's bag
+	/// through the same host path as the E press.
+	/// </summary>
+	[ConCmd( "vehicle_build" )]
+	public static void ConCmdBuild( string what = "all" )
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+		{
+			Log.Warning( "[Vehicle] vehicle_build: host only." );
+			return;
+		}
+
+		var pawn = FindLocalPawn();
+		var vehicle = FindNearestVehicle( pawn );
+		if ( vehicle is null || !vehicle.IsUnderConstruction )
+		{
+			Log.Warning( "[Vehicle] vehicle_build: the nearest vehicle is not a blueprint (vehicle_blueprint first)." );
+			return;
+		}
+
+		if ( string.Equals( what, "pay", StringComparison.OrdinalIgnoreCase ) )
+		{
+			var parts = vehicle.ConstructionParts;
+			var built = false;
+			for ( var i = 0; i < parts.Count && !built; i++ )
+			{
+				if ( vehicle.IsPartBuilt( i ) )
+					continue;
+				built = vehicle.HostTryBuildPart( pawn, i );
+				Log.Info( $"[Vehicle] vehicle_build pay: part {i} '{parts[i].Id}' -> {( built ? "built" : "refused (materials or order)" )}" );
+				if ( !built )
+					break;
+			}
+		}
+		else
+		{
+			vehicle.HostDevBuildParts( int.TryParse( what, out var index ) ? index : -1 );
+		}
+
+		Log.Info( $"[Vehicle] {( vehicle.IsValid() ? vehicle.DebugConstruction() : "gone" )}" );
+	}
+
+	/// <summary>Usage: <c>vehicle_crank [off]</c> — start (or stop) the nearest crank-started hover engine.</summary>
+	[ConCmd( "vehicle_crank" )]
+	public static void ConCmdCrank( string mode = "on" )
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+		{
+			Log.Warning( "[Vehicle] vehicle_crank: host only." );
+			return;
+		}
+
+		var vehicle = FindNearestVehicle( FindLocalPawn() );
+		if ( vehicle is null || !vehicle.HoverCrankStart )
+		{
+			Log.Warning( "[Vehicle] vehicle_crank: the nearest vehicle has no crank." );
+			return;
+		}
+
+		vehicle.HostSetHoverEngine( !string.Equals( mode, "off", StringComparison.OrdinalIgnoreCase ) );
+		Log.Info( $"[Vehicle] {vehicle.DisplayName} engine {( vehicle.HoverEngineOn ? "on" : "off" )}; {vehicle.DebugHover()}" );
+	}
+
 	[ConCmd( "vehicle_spawn" )]
-	public static void ConCmdSpawn( string pieceId = "vehicle_dune_buggy", float metersAhead = 5f )
+	public static void ConCmdSpawn( string pieceId = "vehicle_dune_buggy", float metersAhead = 5f ) => Spawn( pieceId, metersAhead, blueprint: false );
+
+	static void Spawn( string pieceId, float metersAhead, bool blueprint )
 	{
 		if ( Networking.IsActive && !Networking.IsHost )
 		{
@@ -341,7 +412,7 @@ public static partial class VehicleDevCommands
 		var sit = BuildModuleDimensions.GetGroundSitHalfExtent( pieceId, Rotation.FromYaw( pawn.WorldRotation.Yaw() ) );
 		var transform = new Transform( ground + Vector3.Up * sit, Rotation.FromYaw( pawn.WorldRotation.Yaw() ) );
 
-		if ( !BuildAuthority.HostPlacePiece( pawn.Scene, pieceId, transform, blueprint: false, out var spawned ) || spawned is null )
+		if ( !BuildAuthority.HostPlacePiece( pawn.Scene, pieceId, transform, blueprint, out var spawned ) || spawned is null )
 		{
 			Log.Warning( $"[Vehicle] vehicle_spawn: HostPlacePiece failed for '{pieceId}'." );
 			return;

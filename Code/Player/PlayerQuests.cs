@@ -11,8 +11,14 @@ namespace Survival;
 /// calls it on the acting pawn; it lands on the owning client via <see cref="RpcOwnerReport"/>.</item>
 /// <item><see cref="OwnerReport"/> — actions the owner already knows locally (wingsuit, augment install).</item>
 /// <item>Pickups come from <see cref="PlayerInventory.ResourcePickedUp"/>, which is already owner-side.</item>
-/// <item>Biome entry is polled once a second from the pawn position (owner only).</item>
+/// <item>Biome entry is polled once a second from the pawn position (owner only), and only while a quest waits on it.</item>
 /// </list>
+/// <para>
+/// Reports are gated (Mark 2026-11-30): <see cref="Wants"/> is true only for event ids an active quest still listens
+/// for (<see cref="QuestTracker.IsListening"/>). The owner reports that set to the host whenever it changes, so host
+/// emitters skip finished quests' events without an RPC. Rewards (<see cref="QuestReward"/>) are paid here when a
+/// quest completes: recipes on the owner's machine, items by the host, once per quest (the save marks them paid).
+/// </para>
 /// Authored on <c>basicplayer.prefab</c>.
 /// </summary>
 [Title( "Player Quests" )]
@@ -45,6 +51,13 @@ public sealed class PlayerQuests : Component
 
 	bool _ownerBound;
 
+	/// <summary>Host copy of the owner's listened event ids (<see cref="RpcHostListened"/>). Game-type set: hotload-safe.</summary>
+	readonly RecipeIdSet _hostListened = new();
+	bool _hostListenedReported;
+
+	/// <summary>Host: quest item rewards already paid this host session, keyed "steamid:questId" — a claim pays once.</summary>
+	static readonly RecipeIdSet HostPaidClaims = new();
+
 	protected override void OnStart()
 	{
 		base.OnStart();
@@ -55,6 +68,12 @@ public sealed class PlayerQuests : Component
 	{
 		if ( _inventory is not null )
 			_inventory.ResourcePickedUp -= OnResourcePickedUp;
+
+		if ( _ownerBound )
+		{
+			QuestTracker.ListenedChanged -= ReportListenedToHost;
+			QuestTracker.QuestCompleted -= OnQuestCompleted;
+		}
 
 		base.OnDestroy();
 	}
@@ -83,13 +102,59 @@ public sealed class PlayerQuests : Component
 		if ( _inventory is not null )
 			_inventory.ResourcePickedUp += OnResourcePickedUp;
 
+		QuestTracker.ListenedChanged += ReportListenedToHost;
+		QuestTracker.QuestCompleted += OnQuestCompleted;
+		ReportListenedToHost();
+
+		// Quests completed with no pawn bound (or before rewards existed) pay now.
+		foreach ( var quest in QuestTracker.UnpaidCompleted() )
+			PayRewards( quest );
+
 		return true;
+	}
+
+	/// <summary>
+	/// Should an emitter report <paramref name="eventId"/> for this pawn? The owner asks its tracker; the host asks the set
+	/// the owner reported (everything passes until the first report arrives, so nothing is lost on join).
+	/// </summary>
+	public bool Wants( string eventId )
+	{
+		if ( string.IsNullOrWhiteSpace( eventId ) )
+			return false;
+
+		if ( IsLocalManagingClient() )
+			return QuestTracker.IsListening( eventId );
+
+		return !_hostListenedReported || _hostListened.Contains( eventId );
+	}
+
+	void ReportListenedToHost()
+	{
+		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+			return;
+
+		RpcHostListened( QuestTracker.ListenedKey );
+	}
+
+	[Rpc.Host( NetFlags.Reliable )]
+	void RpcHostListened( string joinedIds )
+	{
+		if ( !Networking.IsHost )
+			return;
+
+		if ( Rpc.Caller is { } caller && GameObject.Network is { Active: true, Owner: { } owner } && caller.Id != owner.Id )
+			return;
+
+		_hostListened.Clear();
+		foreach ( var id in (joinedIds ?? string.Empty).Split( ',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries ) )
+			_hostListened.Add( id );
+		_hostListenedReported = true;
 	}
 
 	/// <summary>Host-side emitters call this on the acting pawn; the report is delivered to the owner.</summary>
 	public void HostReport( string eventId, string match = null, int amount = 1 )
 	{
-		if ( !HasHostAuthority || string.IsNullOrWhiteSpace( eventId ) || amount <= 0 )
+		if ( !HasHostAuthority || amount <= 0 || !Wants( eventId ) )
 			return;
 
 		if ( IsLocalManagingClient() )
@@ -105,7 +170,7 @@ public sealed class PlayerQuests : Component
 	/// <summary>Owner-side emitters (movement, UI) call this directly; proxies ignore it.</summary>
 	public void OwnerReport( string eventId, string match = null, int amount = 1 )
 	{
-		if ( !IsLocalManagingClient() || string.IsNullOrWhiteSpace( eventId ) || amount <= 0 )
+		if ( !IsLocalManagingClient() || amount <= 0 || !QuestTracker.IsListening( eventId ) )
 			return;
 
 		Deliver( eventId, match, amount );
@@ -133,10 +198,93 @@ public sealed class PlayerQuests : Component
 		if ( notice.Amount <= 0 || string.IsNullOrWhiteSpace( notice.ResourceId ) )
 			return;
 
-		Deliver( QuestEventIds.ResourceCollected, notice.ResourceId, notice.Amount );
+		if ( QuestTracker.IsListening( QuestEventIds.ResourceCollected ) )
+			Deliver( QuestEventIds.ResourceCollected, notice.ResourceId, notice.Amount );
 
-		if ( FoodCatalog.IsEdible( notice.ResourceId ) )
+		if ( QuestTracker.IsListening( QuestEventIds.FoodCollected ) && FoodCatalog.IsEdible( notice.ResourceId ) )
 			Deliver( QuestEventIds.FoodCollected, notice.ResourceId, notice.Amount );
+	}
+
+	// ---- Rewards ----------------------------------------------------------------------------
+
+	void OnQuestCompleted( QuestDefinition quest ) => PayRewards( quest );
+
+	/// <summary>Owner: pay <paramref name="quest"/>'s rewards once — recipes here, items through the host — and mark them paid.</summary>
+	void PayRewards( QuestDefinition quest )
+	{
+		if ( quest is null || !IsLocalManagingClient() )
+			return;
+
+		var hasItems = false;
+		foreach ( var reward in quest.Rewards )
+		{
+			if ( reward.IsRecipe )
+				RecipeKnowledge.Award( reward.Recipe );
+			hasItems |= reward.IsItem;
+		}
+
+		if ( hasItems )
+		{
+			if ( HasHostAuthority )
+				HostPayItemRewards( quest.Id, Connection.Local );
+			else
+				RpcHostClaimItemRewards( quest.Id );
+		}
+
+		QuestTracker.MarkRewarded( quest.Id );
+
+		if ( LogQuests )
+			Log.Info( $"[PlayerQuests] {GameObject.Name}: rewards paid for '{quest.Id}'." );
+	}
+
+	/// <summary>Host / offline: forget the paid claims (<c>quests_reset</c> on the host, so a replayed chain pays again).</summary>
+	public static void HostClearPaidClaims()
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+			return;
+
+		HostPaidClaims.Clear();
+	}
+
+	[Rpc.Host( NetFlags.Reliable )]
+	void RpcHostClaimItemRewards( string questId )
+	{
+		if ( !Networking.IsHost )
+			return;
+
+		if ( Rpc.Caller is not { } caller || GameObject.Network is not { Active: true, Owner: { } owner } || caller.Id != owner.Id )
+			return;
+
+		HostPayItemRewards( questId, caller );
+	}
+
+	/// <summary>
+	/// Host: add <paramref name="questId"/>'s item rewards to this pawn (at the feet when the bag is full). The items come
+	/// from the host's own quests.json, never from the client, and each player is paid once per quest this host session.
+	/// </summary>
+	void HostPayItemRewards( string questId, Connection player )
+	{
+		var quest = QuestCatalog.Get( questId );
+		if ( quest is null )
+			return;
+
+		var claim = $"{player?.SteamId.ValueUnsigned ?? 0UL}:{quest.Id}";
+		if ( !HostPaidClaims.Add( claim ) )
+			return;
+
+		var inventory = Components.Get<PlayerInventory>();
+		foreach ( var reward in quest.Rewards )
+		{
+			if ( !reward.IsItem )
+				continue;
+
+			if ( inventory is not null && inventory.HostCanFitResource( reward.Item, reward.ItemCount )
+			     && inventory.HostTryAddResource( reward.Item, reward.ItemCount ) )
+				continue;
+
+			HeldStackWorldDrop.TrySpawnWorldDrop( Scene, reward.Item, reward.ItemCount,
+				GameObject.WorldPosition + Vector3.Up * 40f, GameObject );
+		}
 	}
 
 	// ---- Kills ------------------------------------------------------------------------------
@@ -145,7 +293,7 @@ public sealed class PlayerQuests : Component
 	public static void HostReportKill( Component victim, Component attacker )
 	{
 		var quests = FindOnAttacker( attacker );
-		if ( quests is null )
+		if ( quests is null || !quests.Wants( QuestEventIds.EntityKilled ) )
 			return;
 
 		var kind = ResolveKillKind( victim );
@@ -184,6 +332,14 @@ public sealed class PlayerQuests : Component
 	{
 		if ( _sinceBiomePoll < Math.Max( 0.25f, BiomePollSeconds ) )
 			return;
+
+		// No terrain sampling at all while no active quest waits on a biome.
+		if ( !QuestTracker.IsListening( QuestEventIds.BiomeEntered ) )
+		{
+			_sinceBiomePoll = 0f;
+			_lastBiome = TerrainPreviewBiomeId.None;
+			return;
+		}
 
 		_sinceBiomePoll = 0f;
 

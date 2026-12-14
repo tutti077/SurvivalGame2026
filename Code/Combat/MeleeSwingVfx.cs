@@ -28,6 +28,8 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 		public Vector3 Heel;
 		public float Time;
 		public bool Break;
+		/// <summary>Share of the damage arc this sample was fed at (-1 = untagged), for <see cref="TrimNewestRibbonPast"/>.</summary>
+		public float Progress;
 	}
 
 	struct Spark
@@ -38,6 +40,7 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 		public float Life;
 		public float Length;
 		public float Width;
+		public Color Color;
 	}
 
 	readonly Sample[] _samples = new Sample[MaxSamples];
@@ -54,7 +57,6 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 	public Color TrailColor { get; set; } = Color.White;
 	/// <summary>Alpha at the heel edge relative to the tip edge - the inside of the crescent fades away.</summary>
 	public float TrailHeelAlpha { get; set; } = 0.1f;
-	public Color SparkColor { get; set; } = Color.White;
 
 	// Heavy-ready glint: the weapon's grip / tip are re-fed every frame (it rides the cocked pose).
 	float _flashBorn = -1f;
@@ -101,7 +103,7 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 	public bool IsIdle => _sampleCount == 0 && _sparkCount == 0 && !(FlashActive && _flashHasBlade);
 
 	/// <summary>Ribbon sample (world): outer (tip) edge, inner edge, its time. <paramref name="newRibbon"/> starts the next swing's ribbon.</summary>
-	public void PushSample( Vector3 tip, Vector3 heel, float now, bool newRibbon = false )
+	public void PushSample( Vector3 tip, Vector3 heel, float now, bool newRibbon = false, float progress = -1f )
 	{
 		var brk = newRibbon;
 		if ( !brk && _sampleCount > 0 )
@@ -119,12 +121,50 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 			_sampleCount--;
 		}
 
-		_samples[(_sampleStart + _sampleCount) % MaxSamples] = new Sample { Tip = tip, Heel = heel, Time = now, Break = brk };
+		_samples[(_sampleStart + _sampleCount) % MaxSamples] = new Sample { Tip = tip, Heel = heel, Time = now, Break = brk, Progress = progress };
 		_sampleCount++;
 	}
 
-	/// <summary>Streaks fanning out from <paramref name="center"/> around <paramref name="normal"/> (the shield face).</summary>
-	public void AddSparks( Vector3 center, Vector3 normal, int count, float lengthUnits, float seconds, float now )
+	/// <summary>
+	/// A blocked swing: the newest ribbon's outer edge is pulled in to <paramref name="maxDistance"/> from the swing pivot
+	/// (where the guard caught it), so a guard closer than the weapon's reach is never drawn through.
+	/// </summary>
+	public void ClampNewestRibbonReach( Vector3 pivot, float maxDistance )
+	{
+		for ( var i = _sampleCount - 1; i >= 0; i-- )
+		{
+			ref var s = ref _samples[(_sampleStart + i) % MaxSamples];
+			var tipOut = s.Tip - pivot;
+			if ( tipOut.Length > maxDistance )
+			{
+				var heelShare = tipOut.Length > 1e-3f ? (s.Heel - pivot).Length / tipOut.Length : 0f;
+				s.Tip = pivot + tipOut.Normal * maxDistance;
+				s.Heel = pivot + (s.Heel - pivot).Normal * (maxDistance * Math.Clamp( heelShare, 0f, 1f ));
+			}
+
+			if ( s.Break )
+				return;
+		}
+	}
+
+	/// <summary>
+	/// A blocked swing: drops the newest ribbon's samples fed past <paramref name="progress"/> of the arc (its first sample
+	/// stays), so a block notice that arrived late takes back what was drawn through the guard.
+	/// </summary>
+	public void TrimNewestRibbonPast( float progress )
+	{
+		while ( _sampleCount > 1 )
+		{
+			ref var last = ref _samples[(_sampleStart + _sampleCount - 1) % MaxSamples];
+			if ( last.Break || last.Progress <= progress )
+				return;
+			_sampleCount--;
+		}
+	}
+
+	/// <summary>Streaks fanning out from <paramref name="center"/> around <paramref name="normal"/> (the shield face), in
+	/// <paramref name="color"/> (the exchange's outcome, <see cref="CombatSparkKind"/>).</summary>
+	public void AddSparks( Vector3 center, Vector3 normal, int count, float lengthUnits, float seconds, float now, Color color )
 	{
 		if ( normal.LengthSquared < 1e-6f )
 			normal = Vector3.Up;
@@ -151,6 +191,7 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 				Life = MathF.Max( 0.05f, seconds ) * rng.Float( 0.75f, 1.15f ),
 				Length = lengthUnits * rng.Float( 0.7f, 1.3f ),
 				Width = rng.Float( 0.9f, 1.6f ),
+				Color = color,
 			};
 		}
 	}
@@ -259,9 +300,9 @@ public sealed class MeleeSwingVfx : SceneCustomObject
 			// Fast out, easing to a stop; the tail trails a third of the length behind the head.
 			var head = (1f - (1f - age01) * (1f - age01)) * s.Length;
 			var tail = MathF.Max( 0f, head - s.Length * 0.35f );
-			var alpha = (1f - age01) * SparkColor.a;
-			var c0 = SparkColor.WithAlpha( alpha * 0.25f );
-			var c1 = SparkColor.WithAlpha( alpha );
+			var alpha = (1f - age01) * s.Color.a;
+			var c0 = s.Color.WithAlpha( alpha * 0.25f );
+			var c1 = s.Color.WithAlpha( alpha );
 			UnlitVfxGeometry.AddCrossLine( _verts, s.Origin + s.Dir * tail, s.Origin + s.Dir * head, s.Width, c0, c1 );
 		}
 	}

@@ -108,6 +108,56 @@ public static class FarmingRules
 		return true;
 	}
 
+	/// <summary>Most seeds one cultivator click may plant, whatever a profile row says (the host clamps to it).</summary>
+	public const int MaxSowCount = 5;
+
+	/// <summary>
+	/// The points one cultivator click sows: <paramref name="count"/> seeds on a line through <paramref name="center"/>, the middle
+	/// one on the centre and the others turning round it with <paramref name="yawDegrees"/> (Mark 2026-11-30: the iron cultivator's
+	/// two outer seeds rotate around the middle one). Horizontal only - each point's height comes from <see cref="TryResolveSowSurface"/>.
+	/// </summary>
+	public static void SowPattern( Vector3 center, float yawDegrees, int count, float spacingMeters, System.Collections.Generic.List<Vector3> into )
+	{
+		into.Clear();
+		count = Math.Clamp( count, 1, MaxSowCount );
+		var gap = TerrainWorldUnits.MetersToEngine( Math.Max( MinPlantSpacingMeters, spacingMeters ) );
+		var across = Rotation.FromYaw( yawDegrees ).Right;
+		var first = -(count - 1) * 0.5f;
+		for ( var i = 0; i < count; i++ )
+			into.Add( center + across * (gap * (first + i)) );
+	}
+
+	/// <summary>
+	/// Where a seed at <paramref name="point"/>'s x / y would sit: a tilled tile's surface, or the hit on painted tilled ground,
+	/// found by a short trace down from just above <paramref name="point"/> (so the outer seeds of a pattern follow the ground).
+	/// False when no tilled soil is under it. Client ghosts and the host's commit both use it.
+	/// </summary>
+	public static bool TryResolveSowSurface( Scene scene, GameObject pawn, Vector3 point, out Vector3 surface )
+	{
+		surface = point;
+		if ( scene is null || !scene.IsValid() || pawn is null || !pawn.IsValid() )
+			return false;
+
+		var probe = TerrainWorldUnits.MetersToEngine( 1f );
+		var tr = TraceView( scene, pawn, point + Vector3.Up * probe, Vector3.Down, probe * 2f );
+		if ( !tr.Hit || tr.GameObject is null || FarmPlant.TryFindOnHierarchy( tr.GameObject, out _ ) )
+		{
+			// A plant under the probe: that spot is taken anyway; CanSowAt rejects it on spacing.
+			if ( tr.Hit )
+				surface = new Vector3( point.x, point.y, tr.HitPosition.z );
+			return tr.Hit;
+		}
+
+		if ( TilledSoil.TryFindOnHierarchy( tr.GameObject, out var tile ) )
+		{
+			surface = new Vector3( point.x, point.y, tile.SurfaceZ );
+			return true;
+		}
+
+		surface = new Vector3( point.x, point.y, tr.HitPosition.z );
+		return ToolPickaxe.IsGround( tr.GameObject ) && IsTilledGroundAt( tr.HitPosition );
+	}
+
 	public static Color ParseColor( string value, Color fallback )
 	{
 		if ( string.IsNullOrWhiteSpace( value ) )

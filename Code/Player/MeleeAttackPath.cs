@@ -5,13 +5,16 @@ namespace Survival;
 
 /// <summary>
 /// Shared player-local combat-space attack path for host hits and debug overlay on <see cref="PlayerCombat"/>.
-/// Local axes: +X forward, +Y up, +Z right — every attack basis carries yaw + camera pitch 1:1 (clamped to the up/down caps),
-/// rotating about the shoulder-height pitch pivot (see <see cref="GetPitchPivotHeightLocal"/>), not the pawn origin.
+/// Local axes: +X forward, +Y up from the feet, +Z right — every attack basis carries yaw + camera pitch 1:1 (clamped to the
+/// up/down caps), rotating about the shoulder-height pitch pivot (see <see cref="GetPitchPivotHeightLocal"/>), not the pawn origin.
+/// The right / left / overhead strikes follow the strike clip's own blade (<see cref="SwordStrikeBlade"/>, baked by
+/// <c>create_sword_anims.py</c>) with the tip one held-weapon blade length out (Mark 2026-11-27: the hits "should follow the
+/// swords path of attack"). A weapon class with a keyed move for the swing (<see cref="WeaponMoveCatalog"/>) follows
+/// that move's strike track; failing that, a weapon class with an
+/// enabled <see cref="MeleeArcDesign"/> for the swing follows that designed path instead of the clip.
 /// </summary>
 public static class MeleeAttackPath
 {
-	const float Deg2Rad = MathF.PI / 180f;
-
 	/// <summary>Damage-swoop seconds — one class value for every attack type.</summary>
 	public static float GetActiveDurationSeconds( PlayerCombat pc ) =>
 		Math.Max( 0.04f, pc.GetMeleeActiveSeconds() );
@@ -19,85 +22,15 @@ public static class MeleeAttackPath
 	public static float GetAttackRange( PlayerCombat pc, byte attackType ) =>
 		Math.Max( 8f, pc.GetMeleeAttackRangeUnits( attackType ) );
 
-	public static void GetArcDegreeSpan( PlayerCombat pc, byte attackType, out float startDeg, out float endDeg )
+	/// <summary>
+	/// Path samples for the debug overlay along one strike: <paramref name="perFrame"/> per gap between the clip's baked
+	/// frames (the overlay knob <see cref="PlayerCombat.MeleeAttackArcDegreeStep"/> picks it: 15 / step).
+	/// </summary>
+	public static int GetArcPathSampleCount( byte attackType, float degreeStep )
 	{
-		if ( attackType == MeleeAttackTypes.Left )
-		{
-			var half = Math.Max( 1f, pc.GetMeleeLateralArcDegrees() ) * 0.5f;
-			startDeg = -half;
-			endDeg = half;
-			return;
-		}
-
-		if ( attackType == MeleeAttackTypes.Right )
-		{
-			var half = Math.Max( 1f, pc.GetMeleeLateralArcDegrees() ) * 0.5f;
-			startDeg = half;
-			endDeg = -half;
-			return;
-		}
-
-		GetForwardArcDegreeSpan( pc, out startDeg, out endDeg );
-	}
-
-	static void GetForwardArcDegreeSpan( PlayerCombat pc, out float startDeg, out float endDeg )
-	{
-		var total = Math.Clamp( pc.GetMeleeForwardArcTotalDegrees(), 90f, 180f );
-		startDeg = pc.GetMeleeForwardArcStartDegrees();
-		endDeg = startDeg - total;
-	}
-
-	/// <summary>Maps an arc angle (degrees along the attack fan) to normalized stroke progress 0–1.</summary>
-	public static float ArcDegreeToProgress01( float startDeg, float endDeg, float arcDegree )
-	{
-		var span = endDeg - startDeg;
-		if ( MathF.Abs( span ) < 1e-4f )
-			return 0f;
-		return Math.Clamp( (arcDegree - startDeg) / span, 0f, 1f );
-	}
-
-	/// <summary>Inverse of <see cref="ArcDegreeToProgress01"/> — arc angle at stroke progress 0–1.</summary>
-	public static float ArcProgress01ToDegree( float startDeg, float endDeg, float progress01 ) =>
-		startDeg + (endDeg - startDeg) * Math.Clamp( progress01, 0f, 1f );
-
-	public static bool IsArcDegreeRevealed( PlayerCombat pc, byte attackType, float arcDegree, float activeProgress01 )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		var t = ArcDegreeToProgress01( startDeg, endDeg, arcDegree );
-		return t <= Math.Clamp( activeProgress01, 0f, 1f ) + 1e-4f;
-	}
-
-	/// <summary>Invokes <paramref name="perDegree"/> only for arc steps revealed up to <paramref name="activeProgress01"/>.</summary>
-	public static void ForEachRevealedArcDegreeStep(
-		PlayerCombat pc,
-		byte attackType,
-		float degreeStep,
-		float activeProgress01,
-		Action<float> perDegree )
-	{
-		if ( perDegree is null )
-			return;
-
-		ForEachArcDegreeStep( pc, attackType, degreeStep, arcDegree =>
-		{
-			if ( IsArcDegreeRevealed( pc, attackType, arcDegree, activeProgress01 ) )
-				perDegree( arcDegree );
-		} );
-	}
-
-	public static float ArcDegreeToProgress01( PlayerCombat pc, byte attackType, float arcDegree )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		return ArcDegreeToProgress01( startDeg, endDeg, arcDegree );
-	}
-
-	/// <summary>Number of path samples along the attack arc (e.g. 150° ÷ 1° → 151 inclusive steps).</summary>
-	public static int GetArcPathSampleCount( PlayerCombat pc, byte attackType, float degreeStep )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		degreeStep = Math.Max( 1f, degreeStep );
-		var span = MathF.Abs( endDeg - startDeg );
-		return Math.Max( 1, (int)MathF.Floor( span / degreeStep ) + 1 );
+		var frames = Math.Max( 2, SwordStrikeBlade.FrameCount( attackType ) );
+		var perFrame = Math.Max( 1, (int)MathF.Round( 15f / Math.Max( 1f, degreeStep ) ) );
+		return (frames - 1) * perFrame + 1;
 	}
 
 	/// <summary>Stroke progress 0–1 for arc sample index 0…count−1.</summary>
@@ -106,23 +39,6 @@ public static class MeleeAttackPath
 		sampleCount = Math.Max( 1, sampleCount );
 		sampleIndex = Math.Clamp( sampleIndex, 0, sampleCount - 1 );
 		return sampleCount <= 1 ? 0f : sampleIndex / (float)(sampleCount - 1);
-	}
-
-	/// <summary>Sample index for an arc angle along the attack fan (matches <see cref="ForEachArcDegreeStep"/> spacing).</summary>
-	public static int ArcDegreeToSampleIndex( PlayerCombat pc, byte attackType, float degreeStep, float arcDegree )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		var count = GetArcPathSampleCount( pc, attackType, degreeStep );
-		var t = ArcDegreeToProgress01( startDeg, endDeg, arcDegree );
-		return Math.Clamp( (int)MathF.Round( t * (count - 1) ), 0, count - 1 );
-	}
-
-	/// <summary>Arc angle for debug sample index along the attack path.</summary>
-	public static float ArcSampleIndexToDegree( PlayerCombat pc, byte attackType, float degreeStep, int sampleIndex )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		var count = GetArcPathSampleCount( pc, attackType, degreeStep );
-		return ArcProgress01ToDegree( startDeg, endDeg, ArcSampleIndexToProgress01( count, sampleIndex ) );
 	}
 
 	public static int RevealedArcSampleExclusiveEnd( float activeProgress01, int sampleCount )
@@ -144,7 +60,7 @@ public static class MeleeAttackPath
 	public static int GetRotationDebugSpokeCount( float degreeStep ) =>
 		Math.Max( 1, (int)(360f / Math.Max( 1f, degreeStep )) );
 
-	/// <summary>Arc pivot in world space (debug spokes + sweep basis). Forward attacks use head-adjacent local offsets.</summary>
+	/// <summary>The swing pivot in world space (debug spokes, the guard ray origin): the pitch pivot over the body at shoulder height.</summary>
 	public static Vector3 GetSwingPivotWorld( GameObject attacker, PlayerCombat pc, byte attackType ) =>
 		GetSwingPivotWorld( attacker, pc, attackType, pc.GetMeleeCombatBasisRotation( attackType ) );
 
@@ -152,62 +68,10 @@ public static class MeleeAttackPath
 	{
 		if ( !attacker.IsValid() || pc is null )
 			return pc?.GameObject.IsValid() == true ? pc.GameObject.WorldPosition : Vector3.Zero;
-		var range = GetAttackRange( pc, attackType );
-		Vector3 pivotLocal;
 
-		if ( attackType == MeleeAttackTypes.Forward )
-			pivotLocal = GetForwardSwingPivotLocal( pc, 0f );
-		else
-		{
-			pivotLocal = new Vector3(
-				range * 0.14f,
-				pc.ServerEyeHeight + pc.MeleeAttackZaxisStart,
-				0f );
-		}
-
+		var pivotLocal = new Vector3( 0f, GetPitchPivotHeightLocal( pc, attackType ), 0f );
 		TransformLocalToWorld( attacker, pc, attackType, combatBasis, pivotLocal, pivotLocal, out var pivotWorld, out _ );
 		return pivotWorld;
-	}
-
-	/// <summary>World blade sample at a point on the arc fan (by degrees along start→end).</summary>
-	public static void EvaluateWorldBladeAtArcDegree(
-		GameObject attacker,
-		PlayerCombat pc,
-		byte attackType,
-		float arcDegree,
-		out Vector3 tipWorld,
-		out Vector3 heelWorld ) =>
-		EvaluateWorldBladeAtArcDegree( attacker, pc, attackType, arcDegree, pc.GetMeleeCombatBasisRotation( attackType ),
-			out tipWorld, out heelWorld );
-
-	public static void EvaluateWorldBladeAtArcDegree(
-		GameObject attacker,
-		PlayerCombat pc,
-		byte attackType,
-		float arcDegree,
-		Rotation combatBasis,
-		out Vector3 tipWorld,
-		out Vector3 heelWorld )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		var t = ArcDegreeToProgress01( startDeg, endDeg, arcDegree );
-		EvaluateWorldBlade( attacker, pc, attackType, t, combatBasis, out tipWorld, out heelWorld );
-	}
-
-	/// <summary>Invokes <paramref name="perDegree"/> for each debug step along the arc (inclusive endpoints).</summary>
-	public static void ForEachArcDegreeStep(
-		PlayerCombat pc,
-		byte attackType,
-		float degreeStep,
-		Action<float> perDegree )
-	{
-		if ( perDegree is null )
-			return;
-
-		degreeStep = Math.Max( 1f, degreeStep );
-		var count = GetArcPathSampleCount( pc, attackType, degreeStep );
-		for ( var i = 0; i < count; i++ )
-			perDegree( ArcSampleIndexToDegree( pc, attackType, degreeStep, i ) );
 	}
 
 	public static void EvaluateWorldBlade(
@@ -234,6 +98,20 @@ public static class MeleeAttackPath
 		TransformLocalToWorld( attacker, pc, attackType, combatBasis, tipLocal, heelLocal, out tipWorld, out heelWorld );
 	}
 
+	/// <summary>A design's tip and hilt at swing progress 0–1 in world space on this pawn (the <see cref="WeaponDesign"/> preview).</summary>
+	public static void EvaluateWorldDesign( PlayerCombat pc, MeleeArcDesign design, float progress01, out Vector3 tipWorld, out Vector3 hiltWorld )
+	{
+		var attackType = design.AttackType;
+		design.EvaluateLocal( progress01, pc.GetPawnUnitsPerMeter(), GetPitchPivotHeightLocal( pc, attackType ), out var tipLocal, out var hiltLocal );
+		TransformLocalToWorld( pc.GameObject, pc, attackType, pc.GetMeleeCombatBasisRotation( attackType ), tipLocal, hiltLocal, out tipWorld, out hiltWorld );
+	}
+
+	/// <summary>
+	/// Tip and heel at damage-window progress 0–1, pawn-local. A strike: the clip's fist + blade direction at that point of
+	/// its swoop, the tip <see cref="PlayerCombat.GetMeleeBladeUnits"/> along the blade, the heel
+	/// <see cref="PlayerCombat.MeleeBladeHeelFraction"/> of the way up from the fist; both shifted by
+	/// <see cref="PlayerCombat.MeleeAttackPathVerticalOffset"/>.
+	/// </summary>
 	public static void EvaluateLocalBlade(
 		PlayerCombat pc,
 		byte attackType,
@@ -243,231 +121,134 @@ public static class MeleeAttackPath
 	{
 		arcProgress01 = Math.Clamp( arcProgress01, 0f, 1f );
 
-		if ( attackType == MeleeAttackTypes.Forward )
-			EvaluateForwardLocal( pc, arcProgress01, out tipLocal, out heelLocal );
-		else
-			EvaluateLateralLocal( pc, attackType, arcProgress01, out tipLocal, out heelLocal );
-	}
-
-	/// <summary>
-	/// Side slash: arc in local XZ (forward/right); basis pitch tips the plane. Height from <see cref="PlayerCombat.MeleeAttackZaxisStart"/> + tilt.
-	/// </summary>
-	static void EvaluateLateralLocal(
-		PlayerCombat pc,
-		byte attackType,
-		float t,
-		out Vector3 tipLocal,
-		out Vector3 heelLocal )
-	{
-		GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-		ComputeLateralTip( pc, attackType, startDeg, endDeg, t, out tipLocal );
-
-		var prevT = Math.Max( 0f, t - 0.04f );
-		ComputeLateralTip( pc, attackType, startDeg, endDeg, prevT, out var prevTip );
-		var travel = tipLocal - prevTip;
-		if ( travel.LengthSquared < 1e-6f )
+		// A player: the blade the player model's own strike clip draws (PlayerStrikeBlade), unless a designed path is live
+		// for this swing. Ferals have none and go on to the engine human's paths below.
+		var classId = pc.GetMeleeWeaponTimings().ClassId;
+		if ( PlayerStrikeBlade.TryEvaluate( pc, attackType, arcProgress01, out var ownFist, out var ownDir )
+			&& !MeleeArcDesignCatalog.TryGetActive( classId, attackType, out _ ) )
 		{
-			travel = attackType == MeleeAttackTypes.Right
-				? new Vector3( 0f, 0f, -1f )
-				: new Vector3( 0f, 0f, 1f );
-		}
+			BladeFromFist( pc, ownFist, ownDir, out tipLocal, out heelLocal );
+			// the strike's own turn onto the body's centre line (see Landing)
+			var aimYaw = pc.GetMeleeAimYawDegrees( attackType );
+			if ( aimYaw != 0f )
+			{
+				tipLocal = YawLocal( tipLocal, aimYaw );
+				heelLocal = YawLocal( heelLocal, aimYaw );
+			}
 
-		var range = GetAttackRange( pc, attackType );
-		var heelBack = Math.Clamp( pc.MeleeBladeHeelFraction, 0.04f, 0.6f ) * range;
-		heelLocal = tipLocal - travel.Normal * heelBack;
-	}
-
-	/// <summary>Total vertical drop across a lateral slash from tilt degrees only (0° = none).</summary>
-	static float LateralTiltVerticalDrop( float range, float tiltDegrees )
-	{
-		if ( tiltDegrees <= 0.01f )
-			return 0f;
-
-		var tiltRad = Math.Clamp( tiltDegrees, 0f, 89f ) * Deg2Rad;
-		var maxDrop = range * 0.42f;
-		return MathF.Min( range * MathF.Tan( tiltRad ) * 0.28f, maxDrop );
-	}
-
-	static void ComputeLateralTip(
-		PlayerCombat pc,
-		byte attackType,
-		float startDeg,
-		float endDeg,
-		float t,
-		out Vector3 tipLocal )
-	{
-		var range = GetAttackRange( pc, attackType );
-		var angleRad = Lerp( startDeg, endDeg, t ) * Deg2Rad;
-
-		var radius = range;
-
-		var pivotForward = range * 0.14f;
-		var arcForward = pivotForward + MathF.Cos( angleRad ) * radius;
-		var arcRight = MathF.Sin( angleRad ) * radius;
-
-		var tiltDeg = attackType == MeleeAttackTypes.Left
-			? pc.MeleeAttackTiltDegreesLeft
-			: pc.MeleeAttackTiltDegreesRight;
-		var startHeight = pc.ServerEyeHeight + pc.MeleeAttackZaxisStart;
-		var dropTotal = LateralTiltVerticalDrop( range, tiltDeg );
-		var y = startHeight - dropTotal * t;
-
-		tipLocal = new Vector3( arcForward, y, arcRight );
-	}
-
-	/// <summary>
-	/// Overhead chop: same arc math as lateral, but in the vertical forward-up plane (+X/+Y).
-	/// </summary>
-	static void EvaluateForwardLocal(
-		PlayerCombat pc,
-		float progress01,
-		out Vector3 tipLocal,
-		out Vector3 heelLocal )
-	{
-		GetForwardArcDegreeSpan( pc, out var startDeg, out var endDeg );
-		ComputeForwardTip( pc, startDeg, endDeg, progress01, out tipLocal );
-
-		var prevProgress = Math.Max( 0f, progress01 - 0.04f );
-		ComputeForwardTip( pc, startDeg, endDeg, prevProgress, out var prevTip );
-		var travel = tipLocal - prevTip;
-		if ( travel.LengthSquared < 1e-6f )
-			travel = new Vector3( 0.55f, 0.25f, 0f );
-
-		var range = GetAttackRange( pc, MeleeAttackTypes.Forward );
-		var heelBack = Math.Clamp( pc.MeleeBladeHeelFraction, 0.04f, 0.6f ) * range;
-		heelLocal = tipLocal - travel.Normal * heelBack;
-	}
-
-	/// <summary>
-	/// Vertical-plane arc: angle 0° = +X forward, 90° = +Y up. Sweeps overhead (positive sin) from start→end once.
-	/// </summary>
-	static void ComputeForwardTip(
-		PlayerCombat pc,
-		float startDeg,
-		float endDeg,
-		float t,
-		out Vector3 tipLocal ) =>
-		ComputeForwardTip( pc, startDeg, endDeg, t, applyLean: true, out tipLocal );
-
-	static void ComputeForwardTip(
-		PlayerCombat pc,
-		float startDeg,
-		float endDeg,
-		float t,
-		bool applyLean,
-		out Vector3 tipLocal )
-	{
-		t = Math.Clamp( t, 0f, 1f );
-		var range = GetAttackRange( pc, MeleeAttackTypes.Forward );
-		var angleRad = Lerp( startDeg, endDeg, t ) * Deg2Rad;
-
-		var pivot = GetForwardSwingPivotLocal( pc, t );
-		var reachScale = Math.Clamp( pc.MeleeAttackForwardPathReachScale, 0.75f, 1.15f );
-		var pivotForward = range * 0.14f;
-		var verticalScale = Math.Clamp( pc.MeleeAttackForwardArcVerticalScale, 0.2f, 2f );
-
-		// +X reach ≈ lateral slashes, scaled by <see cref="PlayerCombat.MeleeAttackForwardPathReachScale"/>.
-		var arcForward = pivotForward + MathF.Cos( angleRad ) * range * reachScale;
-		var arcUp = pivot.y + MathF.Sin( angleRad ) * range * verticalScale;
-
-		tipLocal = new Vector3( arcForward, arcUp, pc.MeleeAttackForwardPlaneRightOffset );
-
-		ApplyForwardPlaneTilt( ref tipLocal, pc.ServerEyeHeight, pc.MeleeAttackTiltDegreesForward * Deg2Rad );
-		if ( applyLean )
-		ClampForwardLocalFromPivot( ref tipLocal, pivot, range * 1.14f * reachScale, pc );
-	}
-
-	/// <summary>Head-adjacent arc origin in combat-local space (+X forward, +Y up, +Z right).</summary>
-	static Vector3 GetForwardSwingPivotLocal( PlayerCombat pc, float strokeProgress01 )
-	{
-		strokeProgress01 = Math.Clamp( strokeProgress01, 0f, 1f );
-		var range = GetAttackRange( pc, MeleeAttackTypes.Forward );
-		var forward = Lerp( range * 0.14f, range * 0.18f, strokeProgress01 );
-		var up = pc.ServerEyeHeight + pc.MeleeAttackForwardPivotUpFromEye;
-		return new Vector3( forward, up, pc.MeleeAttackForwardPivotRightOffset );
-	}
-
-	/// <summary>Forward (cos) scale along the stroke — low at windup, full by mid-swing.</summary>
-	static float GetForwardArcForwardScale( PlayerCombat pc, float strokeProgress01 )
-	{
-		strokeProgress01 = Math.Clamp( strokeProgress01, 0f, 1f );
-		var start = Math.Clamp( pc.MeleeAttackForwardArcForwardScaleStart, 0.15f, 1.5f );
-		var end = Math.Clamp( pc.MeleeAttackForwardArcForwardScale, 0.15f, 1.5f );
-		return Lerp( start, end, SmoothStep( Math.Min( strokeProgress01 * 2f, 1f ) ) );
-	}
-
-	static float GetForwardReachMultiplier( PlayerCombat pc, float progress01 )
-	{
-		progress01 = Math.Clamp( progress01, 0f, 1f );
-		var start = Math.Clamp( pc.MeleeAttackForwardReachStartMultiplier, 0.05f, 2f );
-		var active = Math.Clamp( pc.MeleeAttackForwardReachActiveMultiplier, 0.05f, 2f );
-		var end = Math.Clamp( pc.MeleeAttackForwardReachEndMultiplier, 0.05f, 2f );
-
-		if ( progress01 <= 0.5f )
-			return Lerp( start, active, SmoothStep( progress01 / 0.5f ) );
-
-		return Lerp( active, end, SmoothStep( (progress01 - 0.5f) / 0.5f ) );
-	}
-
-	static void ApplyForwardPlaneTilt( ref Vector3 p, float chestY, float tiltRad )
-	{
-		if ( MathF.Abs( tiltRad ) <= 1e-5f )
 			return;
+		}
 
-		var relY = p.y - chestY;
-		var z = p.z;
-		p.y = chestY + relY * MathF.Cos( tiltRad ) - z * MathF.Sin( tiltRad );
-		p.z = relY * MathF.Sin( tiltRad ) + z * MathF.Cos( tiltRad );
+		// A keyed move for this weapon class and swing (data/weapon_moves.json): the hit follows the same strike track the
+		// weapon and both arms are posed on (PlayerAnimation WeaponMoves).
+		if ( WeaponMoveCatalog.TryGetAttack( classId, attackType, out var move ) )
+		{
+			var upm = pc.GetPawnUnitsPerMeter();
+			var pose = move.Strike.Evaluate( arcProgress01 );
+			WeaponMoveCatalog.TipAndHeel( move, pose, pc.GetMeleeWeaponLengthUnits() / upm, pc.GetMeleeBladeUnits() / upm, out var tipM, out var heelM );
+			var pivotHeight = GetPitchPivotHeightLocal( pc, attackType );
+			tipLocal = new Vector3( tipM.x * upm, pivotHeight + tipM.z * upm, tipM.y * upm );
+			heelLocal = new Vector3( heelM.x * upm, pivotHeight + heelM.z * upm, heelM.y * upm );
+			return;
+		}
+
+		// A designed path for this weapon class and swing (WeaponDesign, data/melee_arc_designs.json) replaces the baked clip.
+		if ( MeleeArcDesignCatalog.TryGetActive( classId, attackType, out var design ) )
+		{
+			design.EvaluateLocal( arcProgress01, pc.GetPawnUnitsPerMeter(), GetPitchPivotHeightLocal( pc, attackType ), out tipLocal, out heelLocal );
+			return;
+		}
+
+		if ( !SwordStrikeBlade.TryEvaluate( attackType, arcProgress01, out var fist, out var dir ) )
+		{
+			// No baked table: a point on the pivot, which reaches nothing (SwordStrikeBlade warns once).
+			tipLocal = heelLocal = new Vector3( 0f, GetPitchPivotHeightLocal( pc, attackType ), 0f );
+			return;
+		}
+
+		BladeFromFist( pc, fist, dir, out tipLocal, out heelLocal );
 	}
 
-	static void ClampForwardLocalFromPivot( ref Vector3 local, Vector3 pivotLocal, float maxReach, PlayerCombat pc )
+	/// <summary>A pawn-local point (x forward, y up, z right) turned about the body's vertical axis, + to the left.</summary>
+	static Vector3 YawLocal( Vector3 p, float degrees )
 	{
-		maxReach *= Math.Clamp( pc.MeleeAttackForwardMaxReachFraction, 0.85f, 1.25f );
-		var offset = local - pivotLocal;
-		var dist = offset.Length;
-		if ( dist > maxReach && dist > 1e-4f )
-			local = pivotLocal + offset * (maxReach / dist);
-	}
-
-	static float Lerp( float a, float b, float t ) => a + (b - a) * Math.Clamp( t, 0f, 1f );
-
-	static float SmoothStep( float t )
-	{
-		t = Math.Clamp( t, 0f, 1f );
-		return t * t * (3f - 2f * t);
+		var a = degrees * MathF.PI / 180f;
+		float c = MathF.Cos( a ), s = MathF.Sin( a );
+		return new Vector3( p.x * c + p.z * s, p.y, -p.x * s + p.z * c );
 	}
 
 	/// <summary>
-	/// Distance from the pitch pivot to the mid-swing (arc 0°) blade tip, including the forward offset.
-	/// This is the sphere radius the cursor-alignment solve intersects with the camera ray; lean is skipped so the solve cannot recurse into itself.
+	/// The turn that puts a player's strike on the body's centre line. A side cut crosses that line in front by itself;
+	/// an overhead or a thrust is furthest forward a little to one side (the weapon hand), so the whole path is turned by
+	/// <see cref="YawDegrees"/> to land it on the line (the drawn body turns with it, PlayerAnimation.OwnModelTilt.cs).
 	/// </summary>
-	internal static float GetMidSwingTipRadius( PlayerCombat pc, byte attackType )
+	internal struct Landing
 	{
-		Vector3 tipLocal;
-		if ( attackType == MeleeAttackTypes.Forward )
-		{
-			GetForwardArcDegreeSpan( pc, out var startDeg, out var endDeg );
-			var t = ArcDegreeToProgress01( startDeg, endDeg, 0f );
-			ComputeForwardTip( pc, startDeg, endDeg, t, applyLean: false, out tipLocal );
-		}
-		else
-		{
-			GetArcDegreeSpan( pc, attackType, out var startDeg, out var endDeg );
-			var t = ArcDegreeToProgress01( startDeg, endDeg, 0f );
-			ComputeLateralTip( pc, attackType, startDeg, endDeg, t, out tipLocal );
-		}
-
-		var pivotY = GetPitchPivotHeightLocal( pc, attackType );
-		var dx = tipLocal.x + pc.GetMeleeSwingForwardOffsetUnits();
-		var dy = tipLocal.y - pivotY;
-		return MathF.Sqrt( dx * dx + dy * dy );
+		public float YawDegrees;
 	}
 
-	/// <summary>Height on the pawn the pitched basis rotates about — shoulder-adjacent so tipping the swing never pushes the arc off the body.</summary>
+	/// <summary>Largest turn an overhead or thrust is given to land on the centre line, degrees.</summary>
+	const float LandingYawLimitDegrees = 15f;
+
+	/// <summary>Scanned with <see cref="PlayerCombat.MeleePathIsHeavy"/> already set to the clip wanted (PlayerCombat.GetMeleeLanding).</summary>
+	internal static Landing ComputeLanding( PlayerCombat pc, byte attackType )
+	{
+		// ferals and designed paths are not turned
+		var classId = pc.GetMeleeWeaponTimings().ClassId;
+		if ( PlayerStrikeBlade.FrameCount( pc, attackType ) < 2 || MeleeArcDesignCatalog.TryGetActive( classId, attackType, out _ ) )
+			return default;
+
+		const int steps = 60;
+		var side = attackType is MeleeAttackTypes.Left or MeleeAttackTypes.Right;
+		var crossed = false;
+		Vector3 front = default, previous = default;
+		var frontX = float.MinValue;
+		for ( var i = 0; i <= steps; i++ )
+		{
+			PlayerStrikeBlade.TryEvaluate( pc, attackType, i / (float)steps, out var fist, out var dir );
+			BladeFromFist( pc, fist, dir, out var tip, out _ );
+			if ( tip.x > frontX )
+			{
+				frontX = tip.x;
+				front = tip;
+			}
+
+			if ( side && i > 0 && tip.x > 0f && previous.x > 0f && (previous.z > 0f) != (tip.z > 0f) )
+				crossed = true;
+
+			previous = tip;
+		}
+
+		if ( crossed )
+			return default;
+
+		return new Landing { YawDegrees = Math.Clamp( MathF.Atan2( front.z, Math.Max( 1f, front.x ) ) * 180f / MathF.PI, -LandingYawLimitDegrees, LandingYawLimitDegrees ) };
+	}
+
+	/// <summary>Tip and heel of the held blade from a clip's fist and blade direction (pawn-local).</summary>
+	static void BladeFromFist( PlayerCombat pc, Vector3 fist, Vector3 dir, out Vector3 tipLocal, out Vector3 heelLocal )
+	{
+		var blade = pc.GetMeleeBladeUnits();
+		var lift = new Vector3( 0f, pc.MeleeAttackPathVerticalOffset, 0f );
+		tipLocal = fist + dir * blade + lift;
+		// an item with a head (a spear) hits with that length at the tip only; every other from the heel fraction up
+		var head = pc.MeleeStrikeHeadUnits;
+		var heelAlong = head > 0f ? Math.Max( 0f, blade - head ) : blade * Math.Clamp( pc.MeleeBladeHeelFraction, 0f, 0.9f );
+		heelLocal = fist + dir * heelAlong + lift;
+	}
+
+	/// <summary>A point given in meters from the swing pivot (x forward, y right, z up) in world space on this pawn (keyed weapon moves).</summary>
+	public static Vector3 PivotMetersToWorld( PlayerCombat pc, byte attackType, Rotation combatBasis, Vector3 meters )
+	{
+		var upm = pc.GetPawnUnitsPerMeter();
+		var origin = pc.GameObject.WorldPosition + Vector3.Up * GetPitchPivotHeightLocal( pc, attackType );
+		return origin + (combatBasis.Forward * meters.x + combatBasis.Right * meters.y + combatBasis.Up * meters.z) * upm;
+	}
+
+	/// <summary>Height on the pawn the pitched basis rotates about — shoulder-adjacent so tipping the swing never pushes the
+	/// path off the body.</summary>
 	internal static float GetPitchPivotHeightLocal( PlayerCombat pc, byte attackType ) =>
-		attackType == MeleeAttackTypes.Forward
-			? pc.ServerEyeHeight + pc.MeleeAttackForwardPivotUpFromEye
-			: pc.ServerEyeHeight + pc.MeleeAttackZaxisStart;
+		pc.ServerEyeHeight + pc.MeleeAttackZaxisStart + pc.MeleeAttackPathVerticalOffset;
 
 	static void TransformLocalToWorld(
 		GameObject attacker,
@@ -487,12 +268,11 @@ public static class MeleeAttackPath
 		}
 
 		var pivotY = GetPitchPivotHeightLocal( pc, attackType );
-		var forwardPush = pc.GetMeleeSwingForwardOffsetUnits();
 		var origin = attacker.WorldPosition + Vector3.Up * pivotY;
 		var forward = combatBasis.Forward;
 		var up = combatBasis.Up;
 		var right = combatBasis.Right;
-		tipWorld = origin + forward * (tipLocal.x + forwardPush) + up * (tipLocal.y - pivotY) + right * tipLocal.z;
-		heelWorld = origin + forward * (heelLocal.x + forwardPush) + up * (heelLocal.y - pivotY) + right * heelLocal.z;
+		tipWorld = origin + forward * tipLocal.x + up * (tipLocal.y - pivotY) + right * tipLocal.z;
+		heelWorld = origin + forward * heelLocal.x + up * (heelLocal.y - pivotY) + right * heelLocal.z;
 	}
 }

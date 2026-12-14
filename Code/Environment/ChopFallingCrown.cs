@@ -29,6 +29,15 @@ public sealed class ChopFallingCrown : Component, Component.ICollisionListener
 
 	public Action<ChopFallingCrown> OnLanded { get; set; }
 
+	/// <summary>Host: damage dealt to a creature or player the falling crown hits at <see cref="CrushMinSpeedUnits"/> or faster (it
+	/// also ragdolls it, <see cref="EntityRagdoll.HostHeavyImpact"/>). 0 = the crown hurts nobody.</summary>
+	public float CrushDamage { get; set; }
+
+	public float CrushMinSpeedUnits { get; set; }
+
+	/// <summary>Who felled it (kill credit for a crushed entity).</summary>
+	public Component Feller { get; set; }
+
 	bool _launched;
 	bool _landed;
 	bool _touched;
@@ -63,6 +72,8 @@ public sealed class ChopFallingCrown : Component, Component.ICollisionListener
 			return;
 		}
 
+		HostTickCrush( body );
+
 		// Leaning over and in contact, or leaning over and come to rest, or out of time.
 		if ( (IsLeaning && (_touched || body.Velocity.Length < 2f)) || _deadline )
 			Land();
@@ -71,6 +82,29 @@ public sealed class ChopFallingCrown : Component, Component.ICollisionListener
 	}
 
 	public void OnCollisionStart( Collision collision ) => _touched = true;
+
+	BBox _crushBounds;
+	bool _crushBoundsCached;
+
+	/// <summary>Host only (the crown falls on every peer): an AI entity the falling crown sweeps through fast is crushed
+	/// (T-029, <see cref="EntityRagdoll.SweepCreatures"/>).</summary>
+	void HostTickCrush( Rigidbody body )
+	{
+		if ( CrushDamage <= 0f || (Networking.IsActive && !Networking.IsHost) )
+			return;
+		if ( body.Velocity.Length + body.AngularVelocity.Length * 100f < CrushMinSpeedUnits )
+			return;
+
+		if ( !_crushBoundsCached )
+		{
+			_crushBoundsCached = true;
+			_crushBounds = GameObject.GetLocalBounds();
+		}
+
+		var attacker = Feller is { IsValid: true } ? Feller : this;
+		EntityRagdoll.SweepCreatures( GameObject, _crushBounds, 10f, p => body.GetVelocityAtPoint( p ), CrushMinSpeedUnits,
+			( victim, v, point ) => EntityRagdoll.HostHeavyImpact( victim, attacker, CrushDamage, v, point, "tree_crush" ) );
+	}
 
 	public void OnCollisionUpdate( Collision collision ) => _touched = true;
 

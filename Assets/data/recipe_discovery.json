@@ -1,0 +1,224 @@
+{
+  // Which recipes a player sees (RecipeDiscoveryCatalog + RecipeKnowledge, Mark 2026-11-30).
+  // A recipe id is a crafting recipe id (crafting_recipes.json), a build piece id (build_pieces.json)
+  // or an augment id (augment_definitions.json).
+  //
+  // A recipe is known when ANY of these holds:
+  //   - it is listed in "defaults" (known from the first second),
+  //   - it sits in a group the player has discovered: they have had ANY item of the group's "foundAny"
+  //     in their inventory, hotbar or equipment at least once (ever, on this Steam account),
+  //   - it, or a group holding it, was awarded (quests / achievements / console recipe_award).
+  // A recipe may sit in several groups (the venn diagram): the first group found reveals it.
+  // A group with an empty "foundAny" is award-only. A recipe in no group and not in "defaults" stays
+  // hidden until something awards it. Hidden build pieces ("hidden": true) never list either way.
+  // Settings -> Dev tools -> "Show all recipes" lists everything again.
+  //
+  // Quest rewards (data/quests.json "rewards": [ { "recipe": ... } ], Mark 2026-11-30) must sit in NO foundAny group,
+  // or holding an ingredient would reveal them before the quest pays: build_hammer + workbench (Even the Odds),
+  // the "wood_building" group (Tree Surgeon), bed (Woodchuck), roasting_spit (Living Off the Land).
+  // basic_hook (Home MD's reward) stays in "rope" only while Home MD is disabled (no Improvised Bandage item yet),
+  // so No Roads Needed can still be done; move it out when Home MD goes live.
+
+  "defaults": [ "light_torch", "club_wood", "dagger_wood" ],
+
+  "groups": [
+    {
+      "id": "primitive",
+      "displayName": "Primitive crafting",
+      "foundAny": [ "resource_woodBasic", "resource_hardwood", "resource_stone", "resource_plantFiber" ],
+      "recipes": [
+        "chest", "repair", "furniture_campfire", "hub_portal",
+        "axe_stone", "tool_hoe", "crafted_rope", "arrow_wood", "fishing_rod"
+      ]
+    },
+    {
+      "id": "wood_building",
+      "displayName": "Basic wood building",
+      "foundAny": [],
+      "recipes": [
+        "build_wood_wall", "build_wood_wall_2m1m", "build_wood_wall_1m1m",
+        "build_wood_floor", "build_wood_floor_2m1m", "build_wood_floor_1m1m", "build_wood_triangleFloor",
+        "build_wood_45roof", "build_wood_45roofInsideCorner", "build_wood_45roofOutsideCorner",
+        "build_wood_45wallLeft", "build_wood_45wallRight", "build_wood_door",
+        "build_wood_stairs", "build_wood_stairsSpiralLeft", "build_wood_stairsSpiralRight",
+        "build_wood_horizontalBeam_1m", "build_wood_verticalBeam_1m", "build_wood_45Beam_1m",
+        "build_wood_horizontalBeam_2m", "build_wood_verticalBeam_2m", "build_wood_45Beam_2m"
+      ]
+    },
+    {
+      "id": "farming",
+      "displayName": "Farming",
+      "foundAny": [ "seed_radish", "seed_daisy", "seed_blueberry", "seed_raspberry" ],
+      "recipes": [ "cultivator_scrap", "cultivator_iron" ]
+    },
+    {
+      "id": "rope",
+      "displayName": "Rope work",
+      "foundAny": [ "crafted_rope", "resource_vines", "resource_spiderSilk" ],
+      "recipes": [ "basic_bow", "bola_basic", "basic_hook", "leed", "basic_wingsuit", "greatclub_wood" ]
+    },
+    {
+      "id": "flint",
+      "displayName": "Flint knapping",
+      "foundAny": [ "resource_flint", "resource_obsidian" ],
+      "recipes": [ "spear_flint", "arrow_flint" ]
+    },
+    {
+      "id": "resin",
+      "displayName": "Resin",
+      "foundAny": [ "resource_resin" ],
+      "recipes": [ "arrow_fire" ]
+    },
+    {
+      "id": "bone",
+      "displayName": "Bone work",
+      "foundAny": [ "resource_femur" ],
+      "recipes": [ "crafted_boneGlue", "sword_bone", "drying_rack" ]
+    },
+    {
+      "id": "hide",
+      "displayName": "Hides",
+      "foundAny": [ "resource_hide", "resource_foxPelt", "resource_lynxPelt", "resource_wolfPelt", "resource_otterPelt", "resource_blackBearFur" ],
+      "recipes": [ "drying_rack", "crafted_leather" ]
+    },
+    {
+      "id": "leather",
+      "displayName": "Leatherworking",
+      "foundAny": [ "crafted_leather", "resource_leather" ],
+      "recipes": [ "armor_leather_head", "armor_leather_chest", "armor_leather_legs", "cowl_leather", "headdress", "bandana_leather", "handwraps_leather" ]
+    },
+    {
+      "id": "cooking",
+      "displayName": "Campfire cooking",
+      "foundAny": [ "food_mushroom", "food_blueberry", "food_raspberry", "rawmeat_bird", "rawmeat_fox", "rawmeat_whitetail", "rawmeat_lynx" ],
+      "recipes": [ "food_roasted_mushroom", "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail", "food_roasted_lynx", "food_berry_skewers", "food_hunter_stew" ]
+    },
+    {
+      "id": "beekeeping",
+      "displayName": "Beekeeping",
+      "foundAny": [ "resource_beehive", "resource_honey" ],
+      "recipes": [ "beehive_box" ]
+    },
+    {
+      "id": "scrap",
+      "displayName": "Scrap salvage",
+      "foundAny": [ "resource_scrap" ],
+      "recipes": [
+        "tool_wireStripper", "trap_small", "trap_large", "circuit_light", "circuit_lever",
+        "crafted_scrapWire", "crafted_scrapPipe",
+        "axe_scrap", "pickaxe_scrap", "sword_scrap", "club_scrap", "fist_scrap"
+      ]
+    },
+    {
+      "id": "augmentation",
+      "displayName": "Augmentation",
+      "foundAny": [ "resource_augmentCore", "resource_goldCoins", "resource_scrap" ],
+      "recipes": [
+        "augment_station", "resource_augmentCore",
+        "augment_impact_heels", "augment_swim_fins", "augment_thermal_eye", "augment_sneaky_feet", "augment_spring_legs",
+        "augment_trajectory_guide", "augment_jaw_burst", "augment_air_reserve", "augment_power_draw", "augment_deadshot",
+        "augment_acrobatic_shot", "augment_ledge_grip", "augment_double_jump", "augment_recovery_slide", "augment_lazer_eyes",
+        "augment_gravity_well", "augment_lightning_storm", "augment_medusa_eye", "augment_ram_skull", "augment_kinetic_blast",
+        "augment_hackd", "augment_repair_drone", "augment_downward_strike", "augment_upward_slash", "augment_arc_shield",
+        "augment_bow_sweep", "augment_knee_missiles", "augment_armor_plating", "augment_sonic_burst", "augment_war_cry",
+        "augment_parry_recharge", "augment_venom_dart", "augment_wrist_blade", "augment_climbing_claws", "augment_palm_blaster",
+        "augment_healing_touch", "augment_impact_landing", "augment_grapple_drive", "augment_perch_grip", "augment_shoulder_rockets",
+        "augment_revival_dart", "augment_cover_fire", "augment_death_grip", "augment_healing_fingers", "augment_heat_breaker"
+      ]
+    },
+    {
+      "id": "smelting",
+      "displayName": "Smelting",
+      "foundAny": [ "resource_oreIron", "resource_oreCopper", "resource_oreTin", "resource_oreTitanium", "resource_sand", "resource_clay" ],
+      "recipes": [ "furnace", "crafted_charcoal" ]
+    },
+    {
+      "id": "clay",
+      "displayName": "Clay",
+      "foundAny": [ "resource_clay" ],
+      "recipes": [ "crafted_clayBricks", "cauldron" ]
+    },
+    {
+      "id": "glass",
+      "displayName": "Glass",
+      "foundAny": [ "resource_sand", "resource_silica" ],
+      "recipes": [ "crafted_glass", "crafted_silicaIngot" ]
+    },
+    {
+      "id": "iron",
+      "displayName": "Iron",
+      "foundAny": [ "resource_oreIron", "crafted_ingotIron" ],
+      "recipes": [
+        "anvil", "crafted_ingotIron", "crafted_ingotArcsteel", "crafted_chains", "crafted_nails", "crafted_springs", "crafted_gears", "crafted_pipes",
+        "axe_reforged", "pickaxe_reforged", "sword_reforged", "mace_reforged", "dagger_reforged", "spear_reforged", "bow_quickdraw",
+        "axe_iron", "pickaxe_iron", "sword_iron", "club_iron", "fist_iron", "bow_iron", "spear_iron"
+      ]
+    },
+    {
+      "id": "copper",
+      "displayName": "Copper",
+      "foundAny": [ "resource_oreCopper", "crafted_ingotCopper" ],
+      "recipes": [ "crafted_ingotCopper", "crafted_wiringHarness", "crafted_microchips", "fabricator" ]
+    },
+    {
+      "id": "lightning_bug",
+      "displayName": "Lanterns",
+      "foundAny": [ "resource_lightningBug" ],
+      "recipes": [ "light_lantern" ]
+    },
+    {
+      "id": "oil",
+      "displayName": "Crude oil",
+      "foundAny": [ "resource_crudeOil" ],
+      "recipes": [
+        "refinery", "chemistry_station", "crafted_plastics", "crafted_fuel", "crafted_vinyl", "crafted_syntheticRubber", "crafted_lubricant",
+        "vehicle_dune_buggy"
+      ]
+    },
+    {
+      "id": "salt",
+      "displayName": "Salt",
+      "foundAny": [ "resource_salt" ],
+      "recipes": [ "crafted_chlorine" ]
+    },
+    {
+      "id": "arcsteel",
+      "displayName": "Arcsteel",
+      "foundAny": [ "crafted_ingotArcsteel" ],
+      "recipes": [
+        "crafted_hydraulicParts", "axe_steel", "pickaxe_steel",
+        "sword_arcsteel", "club_arcsteel", "hammer_arcsteel", "mace_arcsteel", "greatsword_arcsteel"
+      ]
+    },
+    {
+      "id": "titanium",
+      "displayName": "Titanium",
+      "foundAny": [ "resource_oreTitanium", "crafted_ingotTitanium" ],
+      "recipes": [ "crafted_ingotTitanium", "crafted_carbonFiber", "axe_titanium", "pickaxe_titanium", "sword_titanium", "bow_long" ]
+    },
+    {
+      "id": "levite",
+      "displayName": "Levite",
+      "foundAny": [ "resource_levite" ],
+      "recipes": [ "vehicle_skiff" ]
+    },
+    {
+      "id": "power",
+      "displayName": "Power cells",
+      "foundAny": [ "resource_lithium", "crafted_power_cell" ],
+      "recipes": [ "crafted_power_cell", "vehicle_hover_platform" ]
+    },
+    {
+      "id": "plasma",
+      "displayName": "Plasma tech",
+      "foundAny": [ "crafted_power_cell", "crafted_microchips" ],
+      "recipes": [ "axe_plasma", "pickaxe_plasma", "sword_pulse" ]
+    },
+    {
+      "id": "cyber_techniques",
+      "displayName": "Cyber techniques",
+      "foundAny": [ "crafted_microchips" ],
+      "recipes": [ "cyber_bladeSwarm", "cyber_arcDischarge", "cyber_fireball", "cyber_acid", "cyber_iceShard" ]
+    }
+  ]
+}

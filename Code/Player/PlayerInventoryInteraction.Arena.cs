@@ -27,7 +27,7 @@ public sealed partial class PlayerInventoryInteraction
 	{
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
 		var pressed = !menuOpen && !IsTimeTrialMenuOpen
-		              && (Input.Pressed( TimeTrialUseAction ) || Input.Pressed( "HandHarvest" ));
+		              && (GameInput.Pressed( TimeTrialUseAction ) || GameInput.Pressed( "HandHarvest" ));
 
 		TickArenaFocusPrompt( menuOpen, force: pressed );
 
@@ -124,8 +124,8 @@ public sealed partial class PlayerInventoryInteraction
 
 		InventoryScreenPointer.ClampMouseToView( GameObject );
 
-		if ( Input.Pressed( "Attack1" ) || Input.Down( "Attack1" ) )
-			Input.SetAction( "Attack1", false );
+		if ( GameInput.Pressed( "Attack1" ) || GameInput.Down( "Attack1" ) )
+			GameInput.Suppress( "Attack1" );
 	}
 
 	void ApplyArenaMenuCapture()

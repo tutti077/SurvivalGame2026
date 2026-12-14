@@ -58,7 +58,7 @@ public partial class PlayerCombat
 			return;
 		}
 
-		if ( Input.Pressed( BlockAction ) && !_bolaCharging )
+		if ( GameInput.Pressed( BlockAction ) && !_bolaCharging )
 		{
 			_bolaCharging = true;
 			_bolaChargeStartedAt = Time.NowDouble;
@@ -67,7 +67,7 @@ public partial class PlayerCombat
 		if ( !_bolaCharging )
 			return;
 
-		if ( Input.Down( BlockAction ) )
+		if ( GameInput.Down( BlockAction ) )
 			return;
 
 		var held = BolaChargeSeconds;

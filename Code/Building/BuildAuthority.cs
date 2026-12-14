@@ -23,9 +23,17 @@ public static class BuildAuthority
 		if ( !BuildPieceCatalog.TryGet( pieceId, out var data ) || string.IsNullOrWhiteSpace( data.Prefab ) )
 			return false;
 
+		// Recipe discovery: only pieces the player knows (or the Show all recipes dev switch).
+		if ( !PlayerCrafting.HostPlayerKnowsRecipe( placer, pieceId ) )
+			return false;
+
 		var scene = placer.Scene.IsValid() ? placer.Scene : Sandbox.Game.ActiveScene;
 		if ( !scene.IsValid() )
 			return false;
+
+		// The hammer never places a finished vehicle: it lays the blueprint down and the parts are built on it.
+		if ( data.Vehicle )
+			blueprint = true;
 
 		if ( !HostPlacePiece( scene, pieceId, transform, blueprint, out spawned ) )
 			return false;
@@ -77,7 +85,10 @@ public static class BuildAuthority
 		{
 			// A vehicle is a physics object the hammer merely drops into the world: no BuildPiece, no
 			// static collider, no nav rebake, no structural solve. Host-owned until a driver sits down.
+			// As a blueprint it stands still until its parts are built (Vehicle.Construction.cs).
 			spawned.Name = pieceId;
+			if ( blueprint )
+				spawned.Components.Get<Vehicle>()?.HostBeginConstruction( pieceId );
 			HostNetworkSpawn.TrySpawn( spawned );
 			return true;
 		}
@@ -188,54 +199,29 @@ public static class BuildAuthority
 		return true;
 	}
 
-	/// <summary>
-	/// What the builder's bag is short of for this piece, as "3 Wood, 1 Stone" — empty when it is
-	/// affordable, costs nothing, or Free build is on. Drives the E prompt; the host charges through
-	/// <see cref="HostChargeMaterials"/> on the same catalog costs.
-	/// </summary>
-	public static string DescribeMissingMaterials( GameObject builder, string pieceId )
-	{
-		if ( BuildSettings.FreeBuild || !BuildPieceCatalog.TryGet( pieceId, out var data ) || data.Costs is null || data.Costs.Count == 0 )
-			return string.Empty;
-
-		var inventory = builder.IsValid() ? builder.Components.Get<PlayerInventory>() : null;
-		if ( inventory is null )
-			return string.Empty;
-
-		System.Text.StringBuilder missing = null;
-		for ( var i = 0; i < data.Costs.Count; i++ )
-		{
-			var cost = data.Costs[i];
-			if ( cost is null || string.IsNullOrWhiteSpace( cost.ResourceId ) || cost.Amount <= 0 )
-				continue;
-
-			var short_ = cost.Amount - inventory.CountResource( cost.ResourceId );
-			if ( short_ <= 0 )
-				continue;
-
-			missing ??= new System.Text.StringBuilder();
-			if ( missing.Length > 0 )
-				missing.Append( ", " );
-			missing.Append( short_ ).Append( ' ' ).Append( ResourceCatalog.Resolve( cost.ResourceId ).DisplayName );
-		}
-
-		return missing?.ToString() ?? string.Empty;
-	}
-
 	/// <summary>Host: take the piece's catalog costs out of the builder's bag + hotbar, all or nothing.</summary>
 	static bool HostChargeMaterials( GameObject builder, string pieceId )
 	{
 		if ( BuildSettings.FreeBuild || !BuildPieceCatalog.TryGet( pieceId, out var data ) || data.Costs is null || data.Costs.Count == 0 )
 			return true;
 
+		return HostChargeCosts( builder, data.Costs );
+	}
+
+	/// <summary>Host: take a cost list out of the builder's bag + hotbar, all or nothing (a build piece, or one part of a vehicle blueprint).</summary>
+	public static bool HostChargeCosts( GameObject builder, System.Collections.Generic.IReadOnlyList<BuildPieceCost> costs )
+	{
+		if ( costs is null || costs.Count == 0 )
+			return true;
+
 		var inventory = builder.IsValid() ? builder.Components.Get<PlayerInventory>() : null;
 		if ( inventory is null )
 			return false;
 
-		var ingredients = new System.Collections.Generic.List<CraftingIngredient>( data.Costs.Count );
-		for ( var i = 0; i < data.Costs.Count; i++ )
+		var ingredients = new System.Collections.Generic.List<CraftingIngredient>( costs.Count );
+		for ( var i = 0; i < costs.Count; i++ )
 		{
-			var cost = data.Costs[i];
+			var cost = costs[i];
 			if ( cost is null || string.IsNullOrWhiteSpace( cost.ResourceId ) || cost.Amount <= 0 )
 				continue;
 

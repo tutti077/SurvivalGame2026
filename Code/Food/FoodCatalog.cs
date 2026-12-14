@@ -26,6 +26,13 @@ public static class FoodCatalog
 		}
 	}
 
+	/// <summary>Re-read <c>data/food_items.json</c> (TuningDataReload: the tuning editor saved it).</summary>
+	public static void Reload()
+	{
+		_loaded = false;
+		EnsureLoaded();
+	}
+
 	public static void EnsureLoaded()
 	{
 		if ( _loaded )

@@ -1,0 +1,10 @@
+// Levite vein patch: 512 px mineral-stained soil with crystal flecks, one texture across the 3.6 m mound - Blender/scripts/create_levite.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.950"
+	PixelFlatShading "1.000"
+	PixelTexCoordScale "[1.000 1.000]"
+	TextureColor "materials/environment/shared/levite_ground.png"
+}

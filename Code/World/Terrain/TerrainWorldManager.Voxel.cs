@@ -217,6 +217,53 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		return TryHeightfieldZMeters( xMeters, yMeters, out var z ) ? z : float.NaN;
 	}
 
+	/// <summary>
+	/// Is a world point (m) inside the ground? The voxel column's field where one stands (under its floor counts as ground),
+	/// else under the loaded chunk's meshed heightfield. False where no chunk is loaded. The scavs' dig route reads this
+	/// (<see cref="DigRoutePlanner"/>).
+	/// </summary>
+	public bool IsGroundSolidMeters( Vector3 m )
+	{
+		if ( _loadSettings is null )
+			return false;
+		if ( _voxelColumns.TryGetValue( VoxelCoordAt( m.x, m.y ), out var column ) )
+		{
+			var field = column.Set.Field;
+			return m.z < field.OriginMeters.z + field.CellMeters || field.IsSolidAt( m );
+		}
+		return TryHeightfieldZMeters( m.x, m.y, out var z ) && m.z < z;
+	}
+
+	/// <summary>The highest ground top (m) at a world xy — open sky above it: the voxel column's top surface, else the meshed heightfield. NaN = not loaded.</summary>
+	public float TopSurfaceZMeters( float xMeters, float yMeters )
+	{
+		if ( _loadSettings is null )
+			return float.NaN;
+		if ( _voxelColumns.TryGetValue( VoxelCoordAt( xMeters, yMeters ), out var column ) )
+		{
+			var field = column.Set.Field;
+			return field.SurfaceZ( xMeters, yMeters, field.OriginMeters.z, field.OriginMeters.z + (field.SamplesZ * field.CellMeters) );
+		}
+		return TryHeightfieldZMeters( xMeters, yMeters, out var z ) ? z : float.NaN;
+	}
+
+	/// <summary>
+	/// The ground a walker with its feet at <paramref name="feetZMeters"/> stands on: on a voxel column the first top surface
+	/// from a step above the feet down (so a scav in a dug tunnel or pit stands on its floor, not on the original ground over
+	/// it), else the meshed heightfield. False = no voxel ground under the feet here (the caller uses the heightfield).
+	/// </summary>
+	public bool TrySampleVoxelWalkGroundMeters( float xMeters, float yMeters, float feetZMeters, out float groundZMeters )
+	{
+		groundZMeters = float.NaN;
+		if ( _loadSettings is null || _voxelColumns.Count == 0 || !_voxelColumns.TryGetValue( VoxelCoordAt( xMeters, yMeters ), out var column ) )
+			return false;
+		var field = column.Set.Field;
+		groundZMeters = field.SurfaceZ( xMeters, yMeters, feetZMeters - 3f, feetZMeters + 1.1f );
+		if ( float.IsNaN( groundZMeters ) )
+			groundZMeters = field.SurfaceZ( xMeters, yMeters, feetZMeters - 40f, feetZMeters + 1.1f );   // a deep pit: fall to its floor
+		return !float.IsNaN( groundZMeters );
+	}
+
 	public bool TryPlanFlatten( Vector3 centerEngine, float radiusMeters, bool slope, out VoxelPlane plane )
 	{
 		plane = default;
@@ -232,6 +279,19 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 
 	public bool RequestBrush( Vector3 centerEngine, float radiusMeters, VoxelBrushMode mode, bool square = false, float depth = 0f )
 		=> Request( VoxelEdit.Brush( TerrainWorldUnits.EngineToMeters( centerEngine ), radiusMeters, mode, square, depth ) );
+
+	/// <summary>
+	/// Host only: a rake stroke whose plane the caller chose instead of the rake's own fit to the ground around it - a scav's
+	/// tunnel floor along its dug route (EntityBrain.Dig.cs). Inside the circle the ground becomes the plane: cut above it
+	/// (up to 2 r + 1 m), air under it filled down to the ground (<see cref="VoxelField.ApplyPlane(Vector3, float, VoxelPlane)"/>).
+	/// Same host rules, edit log, replication and nav rebake as every stroke. The plane is pinned at the circle's centre.
+	/// </summary>
+	public bool HostRequestPlane( Vector3 centerEngine, float radiusMeters, VoxelPlane plane )
+	{
+		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
+			return false;
+		return HostVoxelBrush( VoxelEdit.Rake( TerrainWorldUnits.EngineToMeters( centerEngine ), radiusMeters, VoxelBrushMode.Slope, plane ), planeGiven: true );
+	}
 
 	public float TilledAt( Vector3 pointEngine )
 	{
@@ -251,7 +311,10 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		var m = TerrainWorldUnits.EngineToMeters( pointEngine );
 		if ( _voxelColumns.TryGetValue( VoxelCoordAt( m.x, m.y ), out var column ) )
 			return VoxelMesher.RockAt( column.Set.Field, column.Set.Style, m );
-		// Undug heightfield: the chunk's own splat (mountain rock in A)
+		// Undug heightfield: the chunk's own splat (mountain rock in A) - except in the topsoil band, which is dirt in every
+		// biome (Underground.Topsoil: the Ivory Alps' surface rock is a look, the pickaxe digs dirt there)
+		if ( UndergroundAt( pointEngine ).Look is UndergroundLook.Dirt or UndergroundLook.Sand )
+			return 0f;
 		return _loaded.TryGetValue( VoxelCoordAt( m.x, m.y ), out var entry ) && TryChunkSplat( entry, m.x, m.y, out var weights, out _ ) ? weights.a : 0f;
 	}
 
@@ -275,7 +338,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 	}
 
 	/// <summary>Host rules, once per edit: digging on, a loaded chunk under the brush, a sane radius (and chip depth); a rake stroke is planned here once so every peer lays the same plane. Then everyone applies it. True when the stroke was made.</summary>
-	bool HostVoxelBrush( VoxelEdit request )
+	bool HostVoxelBrush( VoxelEdit request, bool planeGiven = false )
 	{
 		if ( !VoxelReady || !VoxelDigging )
 			return false;
@@ -284,7 +347,9 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		if ( !_loaded.ContainsKey( VoxelCoordAt( centerMeters.x, centerMeters.y ) ) )
 			return false;
 		VoxelEdit edit;
-		if ( request.IsRake )
+		if ( request.IsRake && planeGiven )
+			edit = VoxelEdit.Rake( centerMeters, r, request.BrushMode, request.Plane );
+		else if ( request.IsRake )
 		{
 			var window = VoxelRake.WindowMeters( r );
 			if ( !VoxelRake.Plan( ( x, y ) => WorldSurfaceZMeters( x, y, centerMeters.z - window, centerMeters.z + window ), centerMeters, r, request.BrushMode == VoxelBrushMode.Slope, out var plane ) )
@@ -295,9 +360,10 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 			edit = VoxelEdit.Chip( centerMeters, request.Normal, r, Math.Clamp( request.D, 0.05f, r ) );
 		else
 			edit = VoxelEdit.Brush( centerMeters, r, request.BrushMode, request.Sq, Math.Clamp( request.D, 0.05f, 1f ) );
+		edit.H = (float)GameHoursNow();   // the host's clock stamps when the ground was exposed (grass regrowth)
 		EnsureVoxelEditsLoaded();
 		if ( GameObject.Network is { Active: true } )
-			RpcApplyVoxelEdit( centerMeters, r, edit.Mode, edit.HasPlane, edit.PlaneZ, edit.PlaneGx, edit.PlaneGy, edit.Normal, edit.D, edit.Sq );
+			RpcApplyVoxelEdit( centerMeters, r, edit.Mode, edit.HasPlane, edit.PlaneZ, edit.PlaneGx, edit.PlaneGy, edit.Normal, edit.D, edit.Sq, edit.H );
 		else
 			ApplyVoxelEditLocal( edit );
 		if ( VoxelSaveEdits )
@@ -305,13 +371,21 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 			_voxelEdits.Add( edit );
 			VoxelEditLog.Save( WorldName, _voxelEdits );
 		}
+		// ground taken away under a fallen log turns it into raw wood (Mark 2026-12-02) - once per stroke, the loaded logs only.
+		// The carved size, not ReachMeters (that adds the field's 4 m clamp shell): the brush radius, a chip's radius or depth.
+		if ( edit.BrushMode is VoxelBrushMode.Dig or VoxelBrushMode.Chip or VoxelBrushMode.Flatten or VoxelBrushMode.Slope )
+			FallenLog.HostOnGroundRemoved( TerrainWorldUnits.MetersToEngine( centerMeters ), TerrainWorldUnits.MetersToEngine( edit.IsChip ? Math.Max( edit.R, edit.D ) : edit.R ) );
+		// the nav mesh catches up with the changed ground once digging there pauses (BuildNavMeshSync.DugGroundNavDelaySeconds)
+		var navPad = TerrainWorldUnits.MetersToEngine( edit.ReachMeters + 1.5f );
+		var navCenter = TerrainWorldUnits.MetersToEngine( centerMeters );
+		BuildNavMeshSync.NotifyGroundEdited( Scene, new BBox( navCenter - new Vector3( navPad ), navCenter + new Vector3( navPad ) ) );
 		return true;
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
-	void RpcApplyVoxelEdit( Vector3 centerMeters, float radiusMeters, int mode, bool hasPlane, float planeZ, float planeGx, float planeGy, Vector3 normal, float depth, bool square )
+	void RpcApplyVoxelEdit( Vector3 centerMeters, float radiusMeters, int mode, bool hasPlane, float planeZ, float planeGx, float planeGy, Vector3 normal, float depth, bool square, float hour )
 	{
-		var edit = VoxelEdit.FromWire( centerMeters, radiusMeters, mode, normal, depth, square );
+		var edit = VoxelEdit.FromWire( centerMeters, radiusMeters, mode, normal, depth, square, hour );
 		edit.HasPlane = hasPlane;
 		edit.PlaneZ = planeZ;
 		edit.PlaneGx = planeGx;
@@ -619,6 +693,9 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		var sw = System.Diagnostics.Stopwatch.StartNew();
 		_voxelMaterial ??= Material.Load( "materials/terrain/terrain_ground.vmat" );
 		var field = seed.Field;
+		// The clock before the first meshes: ground dug long enough ago meshes regrown at once (the dirty chunks it reports have no mesh yet)
+		field.RegrowHours = GrassRegrowHours;
+		field.AdvanceClock( GameHoursNow(), out _ );
 		var root = new GameObject( true, $"VoxelColumn {entry.Coord}" );
 		root.Flags |= GameObjectFlags.NotSaved;
 		root.Parent = GameObject;
@@ -693,6 +770,7 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 		TickUndergroundRooms();
 		if ( _voxelColumns.Count == 0 )
 			return;
+		TickGrassRegrowth();
 		foreach ( var column in _voxelColumns.Values )
 		{
 			column.Set.Tick();
@@ -829,6 +907,47 @@ public sealed partial class TerrainWorldManager : IVoxelBrushTarget
 			|| Faces( new TerrainChunkCoord( c.X + 1, c.Y ), TerrainMeshBuilder.BorderMinX );
 
 		bool Faces( TerrainChunkCoord n, int side ) => _loaded.TryGetValue( n, out var e ) && (e.CliffMask & side) != 0;
+	}
+
+	// ---- dug ground grows its grass back (Mark 2026-11-30: "or it grew on dirt after 3 days of game time")
+
+	float _regrowTimer;
+
+	float GrassRegrowHours => Math.Max( 0.25f, VegetationGrassRegrowDays ) * 24f;
+
+	/// <summary>Game-clock hours (<see cref="EnvironmentDayNightCycle.TryGetGameHours"/>); 0 in a scene without a day / night cycle (dug ground there never regrows).</summary>
+	static double GameHoursNow() => EnvironmentDayNightCycle.TryGetGameHours( out var hours ) ? hours : 0.0;
+
+	/// <summary>
+	/// Once a second: every column's clock moves on; where dug ground has been bare for the regrow time its mesh chunks remesh
+	/// (soil → the biome's ground) and the grass tiles over it regenerate. Nearly always a no-op per column (one compare).
+	/// </summary>
+	void TickGrassRegrowth()
+	{
+		_regrowTimer -= Time.Delta;
+		if ( _regrowTimer > 0f )
+			return;
+		_regrowTimer = 1f;
+		var now = GameHoursNow();
+		var regrow = GrassRegrowHours;
+		foreach ( var column in _voxelColumns.Values )
+		{
+			var field = column.Set.Field;
+			field.RegrowHours = regrow;
+			var dirty = field.AdvanceClock( now, out var area );
+			if ( dirty.Count == 0 )
+				continue;
+			column.Set.MarkDirty( dirty );
+			var cx = (area.x + area.z) * 0.5f;
+			var cy = (area.y + area.w) * 0.5f;
+			var r = (MathF.Max( area.z - area.x, area.w - area.y ) * 0.5f) + VoxelCellMeters;
+			if ( column.Swapped )
+				NotifyGrassAreaChanged( cx, cy, r );
+			else
+				column.GrassAreas.Add( new Vector3( cx, cy, r ) );
+			if ( VoxelLogEdits )
+				Log.Info( $"[Voxel] column {column.Coord}: dug ground regrew at hour {now:0.0} ({dirty.Count} mesh chunks)" );
+		}
 	}
 
 	void SwapChunkToVoxel( VoxelColumn column )

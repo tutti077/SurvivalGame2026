@@ -43,6 +43,7 @@ from mathutils import Vector, Quaternion, Matrix
 
 sys.dont_write_bytecode = True    # importing create_deer must not leave a __pycache__ entry
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import create_deer as cd  # noqa: E402
 from create_deer import Builder, euler_q, pulse, smoothstep, section, sym_jitter, mirror_part, value_noise3, X, Y, Z  # noqa: E402
 
@@ -933,7 +934,7 @@ def main(check_only=False, render_dir=None):
 		for o in [rig] + meshes:
 			o.select_set(True)
 		bpy.context.view_layer.objects.active = rig
-		bpy.ops.export_scene.fbx(
+		blend_beside.export_fbx(
 			filepath=os.path.join(MODEL_DIR, NAME + ".fbx"), use_selection=True, object_types={"ARMATURE", "MESH"},
 			add_leaf_bones=False, bake_anim=False, mesh_smooth_type="OFF", path_mode="STRIP", embed_textures=False,
 			apply_unit_scale=True, apply_scale_options="FBX_SCALE_NONE", bake_space_transform=False,

@@ -23,8 +23,8 @@ public partial class PlayerCombat
 		Components.Get<PlayerAnimation>()?.ServerBeginHitReaction( durationSeconds );
 
 	/// <summary>
-	/// Called by <see cref="PlayerAnimation"/> when a reaction starts. A melee stagger already interrupted this pawn's
-	/// swing on the host (<see cref="HostTryStagger"/>, broadcast as a swing cancel); a punch never does. Here only a
+	/// Called by <see cref="PlayerAnimation"/> when a reaction starts. A melee stun already interrupted this pawn's
+	/// swing on the host (<see cref="HostTryStun"/>, broadcast as a swing cancel); a punch never does. Here only a
 	/// leftover recovery pose gives way to the flail.
 	/// </summary>
 	internal void OnHitReactionBegan() => ClearCombatRecoveryPresentation( pushOwnerClear: false );

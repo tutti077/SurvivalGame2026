@@ -96,7 +96,7 @@ public sealed partial class PlayerMovement
 		if ( !HasBedHostAuthority || bed is null || !bed.IsValid() )
 			return false;
 
-		if ( IsInBed || IsSeated || PodLocked || TrapLocked || EventInputLocked || WingsuitDeployed )
+		if ( IsInBed || IsSeated || PodLocked || IsSnared || EventInputLocked || WingsuitDeployed )
 			return false;
 
 		BedLockId = bed.GameObject.Id;
@@ -401,7 +401,7 @@ public sealed partial class PlayerMovement
 
 		// Use, Jump, or a move key pressed after lying down: get up.
 		var wantsUp = RealTime.GlobalNow >= _bedLeaveInputFrom
-			&& ( Input.Pressed( "Use" ) || Input.Pressed( JumpInputAction ) || ( moving && _bedMoveReleased ) );
+			&& ( GameInput.Pressed( "Use" ) || GameInput.Pressed( JumpInputAction ) || ( moving && _bedMoveReleased ) );
 
 		ClearActionIfPressed( JumpInputAction );
 		ClearActionIfPressed( SneakInputAction );

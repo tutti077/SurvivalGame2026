@@ -25,7 +25,7 @@ public sealed partial class PlayerInventoryInteraction
 	void TickLeverAccess()
 	{
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
-		var pressed = !menuOpen && Input.Pressed( LeverUseAction );
+		var pressed = !menuOpen && GameInput.Pressed( LeverUseAction );
 		TickLeverFocusPrompt( menuOpen, force: pressed );
 
 		if ( !pressed )

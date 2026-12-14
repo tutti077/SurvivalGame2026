@@ -63,6 +63,25 @@ public static class EntityAttackSlots
 		return best;
 	}
 
+	/// <summary>
+	/// A circling attacker moves its bearing round the target (<c>EntityBrain.CircleOnRing</c>). False, and nothing
+	/// changes, when another attacker holds a bearing within <see cref="SlotSpacingDegrees"/> of the new one.
+	/// </summary>
+	public static bool TryMoveBearing( GameObject target, EntityBrain brain, float bearing )
+	{
+		if ( target is null || !target.IsValid() || brain is null )
+			return true;
+
+		SwitchTarget( brain, target );
+		var ring = GetRing( target );
+		bearing = Angles.NormalizeAngle( bearing );
+		if ( !IsFree( ring, brain, bearing ) )
+			return false;
+
+		ring.Bearings[brain] = bearing;
+		return true;
+	}
+
 	/// <summary>Take (or keep) one of the target's attack tokens. False while <see cref="MaxActiveAttackers"/> others hold them.</summary>
 	public static bool TryTakeToken( GameObject target, EntityBrain brain )
 	{

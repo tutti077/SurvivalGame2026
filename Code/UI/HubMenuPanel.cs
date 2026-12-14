@@ -395,10 +395,10 @@ public sealed class HubMenuPanel : Panel
 
 	static void ReadArrows( StratagemGame game )
 	{
-		if ( Input.Pressed( "Forward" ) || Input.Pressed( "ArrowUp" ) ) game.Press( 'U' );
-		if ( Input.Pressed( "Backward" ) || Input.Pressed( "ArrowDown" ) ) game.Press( 'D' );
-		if ( Input.Pressed( "Left" ) || Input.Pressed( "ArrowLeft" ) ) game.Press( 'L' );
-		if ( Input.Pressed( "Right" ) || Input.Pressed( "ArrowRight" ) ) game.Press( 'R' );
+		if ( GameInput.Pressed( "Forward" ) || GameInput.Pressed( "ArrowUp" ) ) game.Press( 'U' );
+		if ( GameInput.Pressed( "Backward" ) || GameInput.Pressed( "ArrowDown" ) ) game.Press( 'D' );
+		if ( GameInput.Pressed( "Left" ) || GameInput.Pressed( "ArrowLeft" ) ) game.Press( 'L' );
+		if ( GameInput.Pressed( "Right" ) || GameInput.Pressed( "ArrowRight" ) ) game.Press( 'R' );
 	}
 
 	void SetArrows( string code, int progress, bool wrong )

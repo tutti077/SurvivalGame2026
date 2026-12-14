@@ -18,7 +18,22 @@ namespace Survival;
 /// (<see cref="DirectionEvidenceDecayScale"/>).</para>
 /// <para><b>Show damage information</b> (off by default): a line under the crosshair with the damage of the last hit
 /// and the turn bonus / penalty it carried (<c>PlayerCombat.DamageInfo.cs</c>).</para>
+/// <para><b>Chamber training</b> (Mark 2026-11-25, off by default): the incoming-attack arrow turns blue during the chamber
+/// window, when a mirrored tap chambers the blow (<c>PlayerCombat.ChamberWindow.cs</c>). Paint only: the rule is the same
+/// with it off.</para>
+/// <para><b>Parry training</b> (Mark 2026-11-25, off by default): the arrow turns yellow during the parry press window, when
+/// a block press parries the blow (<c>PlayerCombat.ParryWindow.cs</c>). Paint only, like chamber training.</para>
+/// <para><b>Grapple auto reel-in</b> (Mark 2026-11-28, Scroll by default): what turns the winch on without the reel in key
+/// held - a wheel notch in the first second after the hook is fired, a double tap of reel in, or nothing
+/// (<c>PlayerMovement.PollAutoReelInput</c>).</para>
 /// </summary>
+public enum GrappleAutoReelMode
+{
+	Off = 0,
+	Scroll = 1,
+	DoubleTap = 2,
+}
+
 public static class CombatControlSettings
 {
 	const string FileName = "combat_controls.json";
@@ -34,6 +49,9 @@ public static class CombatControlSettings
 	static bool _fluidBlock = true;
 	static int _sensitivity = MinSensitivity;
 	static bool _showDamageInfo;
+	static bool _chamberTraining;
+	static bool _parryTraining;
+	static GrappleAutoReelMode _grappleAutoReel = GrappleAutoReelMode.Scroll;
 
 	public static bool FluidBlock
 	{
@@ -59,6 +77,33 @@ public static class CombatControlSettings
 		{
 			EnsureLoaded();
 			return _showDamageInfo;
+		}
+	}
+
+	public static bool ChamberTraining
+	{
+		get
+		{
+			EnsureLoaded();
+			return _chamberTraining;
+		}
+	}
+
+	public static bool ParryTraining
+	{
+		get
+		{
+			EnsureLoaded();
+			return _parryTraining;
+		}
+	}
+
+	public static GrappleAutoReelMode GrappleAutoReel
+	{
+		get
+		{
+			EnsureLoaded();
+			return _grappleAutoReel;
 		}
 	}
 
@@ -102,6 +147,36 @@ public static class CombatControlSettings
 		Save();
 	}
 
+	public static void SetChamberTraining( bool on )
+	{
+		EnsureLoaded();
+		if ( _chamberTraining == on )
+			return;
+
+		_chamberTraining = on;
+		Save();
+	}
+
+	public static void SetParryTraining( bool on )
+	{
+		EnsureLoaded();
+		if ( _parryTraining == on )
+			return;
+
+		_parryTraining = on;
+		Save();
+	}
+
+	public static void SetGrappleAutoReel( GrappleAutoReelMode mode )
+	{
+		EnsureLoaded();
+		if ( !Enum.IsDefined( typeof( GrappleAutoReelMode ), mode ) || _grappleAutoReel == mode )
+			return;
+
+		_grappleAutoReel = mode;
+		Save();
+	}
+
 	static void EnsureLoaded()
 	{
 		if ( _loaded )
@@ -120,6 +195,9 @@ public static class CombatControlSettings
 			_fluidBlock = data.FluidBlock;
 			_sensitivity = Math.Clamp( data.Sensitivity, MinSensitivity, MaxSensitivity );
 			_showDamageInfo = data.ShowDamageInfo;
+			_chamberTraining = data.ChamberTraining;
+			_parryTraining = data.ParryTraining;
+			_grappleAutoReel = Enum.IsDefined( typeof( GrappleAutoReelMode ), data.GrappleAutoReel ) ? (GrappleAutoReelMode)data.GrappleAutoReel : GrappleAutoReelMode.Scroll;
 		}
 		catch ( Exception ex )
 		{
@@ -131,7 +209,8 @@ public static class CombatControlSettings
 	{
 		try
 		{
-			var file = new SettingsFile { FluidBlock = _fluidBlock, Sensitivity = _sensitivity, ShowDamageInfo = _showDamageInfo };
+			var file = new SettingsFile { FluidBlock = _fluidBlock, Sensitivity = _sensitivity, ShowDamageInfo = _showDamageInfo, ChamberTraining = _chamberTraining,
+				ParryTraining = _parryTraining, GrappleAutoReel = (int)_grappleAutoReel };
 			FileSystem.Data.WriteAllText( FileName, JsonSerializer.Serialize( file, JsonOptions ) );
 		}
 		catch ( Exception ex )
@@ -147,5 +226,8 @@ public static class CombatControlSettings
 		public bool FluidBlock { get; set; } = true;
 		public int Sensitivity { get; set; } = MinSensitivity;
 		public bool ShowDamageInfo { get; set; }
+		public bool ChamberTraining { get; set; }
+		public bool ParryTraining { get; set; }
+		public int GrappleAutoReel { get; set; } = (int)GrappleAutoReelMode.Scroll;
 	}
 }

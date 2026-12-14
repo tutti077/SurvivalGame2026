@@ -34,14 +34,14 @@ public sealed class VoxelDigger : Component
 			return;
 		if ( TerrainTestPlayerSpawn.PlayableActive )
 			return;   // the pawn's tools own digging while a pawn is driving
-		if ( Input.Pressed( RakeModeAction ) )
+		if ( GameInput.Pressed( RakeModeAction ) )
 		{
 			SlopeMode = !SlopeMode;
 			Log.Info( $"[Voxel] rake: {(SlopeMode ? "slope (follows the surrounding grade, 45° max)" : "flat (horizontal)")}" );
 		}
-		var dig = Input.Pressed( DigAction );
-		var fill = Input.Pressed( FillAction );
-		var rake = Input.Pressed( RakeAction );
+		var dig = GameInput.Pressed( DigAction );
+		var fill = GameInput.Pressed( FillAction );
+		var rake = GameInput.Pressed( RakeAction );
 		if ( !dig && !fill && !rake && !ShowRakeRing )
 			return;
 		_target ??= VoxelBrushTargets.Find( Scene );

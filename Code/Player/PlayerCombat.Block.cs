@@ -8,11 +8,12 @@ public partial class PlayerCombat
 	/// <summary>
 	/// Host: this pawn stopped a blade. A chamber costs nothing (the defender's own swing carries on). A block costs the
 	/// JSON row's stamina (a heavy costs more; a guard that cannot pay drains to empty), and a blocked melee blow
-	/// <b>breaks the guard</b> - it drops and needs a fresh press (Mark 2026-11-16: "When you block a hit the guard
-	/// breaks"). An arrow (<paramref name="breaksGuard"/> false) leaves the guard up. Holding the guard costs nothing - only
+	/// <b>lowers the guard</b> for <see cref="GuardRecoveryAfterBlockSeconds"/> (<see cref="HostLowerGuardAfterBlock"/>): a held guard rises
+	/// again by itself when it ends (Mark 2026-11-25, replacing the 2026-11-16 fresh-press rule). An arrow
+	/// (<paramref name="breaksGuard"/> false) leaves the guard up. Holding the guard costs nothing - only
 	/// a block does (Mark 2026-11-16: "Holding block shouldn't eat stamina btw, that costs nothing unless you actually
 	/// block"; the 5/s long-guard drain is gone). Then
-	/// the exchange windows follow: blocking a light opens the counter window, blocking a heavy staggers the blocker
+	/// the exchange windows follow: blocking a light opens the riposte window, blocking a heavy stuns the blocker
 	/// (<see cref="HostOnBlockedSwing"/>).
 	/// </summary>
 	internal void ServerApplyBlockOutcome( in MeleeBlockOutcome outcome, Component attacker, Vector3 hitWorld, bool breaksGuard = true )
@@ -37,16 +38,26 @@ public partial class PlayerCombat
 			}
 		}
 
-		ServerBroadcastBlockSparks( hitWorld, meetPush );
 		// Through the attacker's combat when it has one: every exchange cue plays on the attacker.
 		var voice = attacker as PlayerCombat;
+		// The spark colour names the exchange (Mark 2026-11-25): the defender's chamber or parry wins over the blow being a riposte.
+		ServerBroadcastBlockSparks( hitWorld, meetPush,
+			outcome.WasChambered ? CombatSparkKind.Chamber
+			: outcome.WasParried ? CombatSparkKind.Parry
+			: voice.IsValid() && voice.IsRiposteSwing ? CombatSparkKind.Riposte
+			: CombatSparkKind.Block );
 		(voice.IsValid() ? voice : this).ServerBroadcastCombatCue( outcome.WasChambered ? CombatAudioCue.Chamber
-			: outcome.OutcomeId == MeleeBlockStaggerCatalog.BlockHeavyId ? CombatAudioCue.BlockedHeavy
+			: outcome.WasParried ? CombatAudioCue.Parry
+			: outcome.OutcomeId == MeleeBlockOutcomeCatalog.BlockHeavyId ? CombatAudioCue.BlockedHeavy
 			: CombatAudioCue.Blocked, hitWorld );
 		PlaytestLog.HostBlocked( this, attacker, in outcome );
+		// No instant escape out of a fight: a block locks the grapple for a moment (PlayerMovement.GrapplePlayer.cs).
+		Components.Get<PlayerMovement>()?.HostApplyCombatGrappleLockout( "blocked" );
 
 		if ( outcome.WasChambered )
 			return;
+
+		LastBlockWasParry = outcome.WasParried;
 
 		var vitals = Components.Get<PlayerVitals>();
 		if ( vitals is not null )
@@ -69,12 +80,24 @@ public partial class PlayerCombat
 			ConsumeAuthoritativeMeleeBlock();
 		}
 
-		if ( breaksGuard )
-			HostBreakGuard();
-
 		var attackerCombat = attacker as PlayerCombat ?? attacker?.Components.Get<PlayerCombat>();
 		var attackerTimings = attackerCombat?.GetMeleeWeaponTimings() ?? GetMeleeWeaponTimings();
-		HostOnBlockedSwing( outcome.OutcomeId == MeleeBlockStaggerCatalog.BlockHeavyId, attackerTimings );
+		var heavyBlock = outcome.OutcomeId == MeleeBlockOutcomeCatalog.BlockHeavyId;
+
+		// The guard drops for Guard recovery after a block (0.5 s) and a held guard rises again by itself (Mark 2026-11-25).
+		if ( breaksGuard )
+			HostLowerGuardAfterBlock( outcome.WasParried ? 0f : GuardRecoveryAfterBlockSecondsOrDefault );
+
+		// A parry (PlayerCombat.ParryWindow.cs) stuns the attacker and opens the counter window at once instead.
+		if ( outcome.WasParried )
+			HostOnParried( attackerCombat );
+		else
+			HostOnBlockedSwing( heavyBlock, attackerTimings );
+
+		// The swinger's own slow windup ends on a blocked or parried swing too (Mark 2026-12-02: "A blocked or parried swing
+		// should remove your 2s stagger as well"; PlayerCombat.Stagger.cs). A melee swing only: an arrow's attacker is not a combat.
+		if ( attacker is PlayerCombat blockedSwinger && blockedSwinger != this && blockedSwinger.GameObject.IsValid() )
+			blockedSwinger.HostClearStagger( outcome.WasParried ? "swing was parried" : "swing was blocked" );
 
 		Log.Info(
 			$"[MeleeBlock] outcome {GameObject.Name}: {outcome.OutcomeId} hp={outcome.HealthDamage:0.#} stam={outcome.StaminaCost:0.#}" );
@@ -84,6 +107,13 @@ public partial class PlayerCombat
 	internal void HostOnChambered( PlayerCombat attacker )
 	{
 		_ = attacker;
+		HostClearStagger( "chambered" );
+		HostPayParryRechargeAugment();
+	}
+
+	/// <summary>Host: the Parry Recharge augment's stamina regen boost (a chamber or a timed parry).</summary>
+	void HostPayParryRechargeAugment()
+	{
 		if ( Components.Get<PlayerVitals>() is { } vitals
 		     && Components.Get<PlayerAugments>() is { } augments
 		     && augments.TryGetActiveDefinition( AugmentAbility.ParryRecharge, out var parryDef ) )
@@ -143,49 +173,31 @@ public partial class PlayerCombat
 	[Property, Group( "Combat — Block" ), Title( "Block minimum hold (s)" ), Range( 0f, 0.5f ), Step( 0.01f ), Description( "A guard stays up at least this long even if the button is let go at once." )]
 	public float BlockMinHoldSeconds { get; set; } = 0.1f;
 
-	// --- The guard bar: where the raised weapon physically is (MeleeGuardGeometry). Meters, turned with the body.
-	// A value of 0 (a prefab / scene saved before the property existed) reads as the default.
+	/// <summary>
+	/// Mark 2026-11-25: after a blocked blow (light or heavy) the guard is lowered this long, then a guard still held
+	/// rises again by itself (<see cref="HostLowerGuardAfterBlock"/>). 0 (a prefab saved before the property existed)
+	/// reads as the 0.5 s default.
+	/// </summary>
+	[Property, Group( "Combat — Block" ), Title( "Guard recovery after a block (s)" ), Range( 0f, 2f ), Step( 0.05f ), Description( "A blocked blow lowers the guard this long; a held guard rises again by itself when it ends. Pressing again does not bring it back sooner." )]
+	public float GuardRecoveryAfterBlockSeconds { get; set; } = 0.5f;
+
+	internal float GuardRecoveryAfterBlockSecondsOrDefault => GuardRecoveryAfterBlockSeconds > 1e-4f ? GuardRecoveryAfterBlockSeconds : 0.5f;
+
+	// --- The guard bar: where the raised weapon physically is (MeleeGuardGeometry: the sword's BLOCK_* poses, turned
+	// with the body). A value of 0 (a prefab / scene saved before the property existed) reads as the default.
 
 	[Property, Group( "Combat — Block (guard bar)" ), Title( "Physical guard" ), Description( "A guard also stops any swing that physically runs into the guarding weapon - raised, still rising, or crossing to another side. Off = only the side the red marker calls blocks, once the guard is up." )]
 	public bool MeleePhysicalGuardEnabled { get; set; } = true;
 
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Overhead bar height (m)" ), Range( 1f, 2.5f ), Step( 0.01f ), Description( "Height of the level blade of the overhead guard (the BLOCK_UP pose holds it at 1.86 m)." )]
-	public float GuardBarOverheadHeightMeters { get; set; } = 1.86f;
-
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Overhead bar forward of the body (m)" ), Range( 0f, 1f ), Step( 0.05f )]
-	public float GuardBarOverheadForwardMeters { get; set; } = 0.2f;
-
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Overhead bar half width (m)" ), Range( 0.1f, 1f ), Step( 0.05f ), Description( "The overhead guard's blade reaches this far left and right of the body's middle." )]
-	public float GuardBarOverheadHalfWidthMeters { get; set; } = 0.45f;
-
 	[Property, Group( "Combat — Block (guard bar)" ), Title( "Guard meet push (m)" ), Range( 0f, 0.8f ), Step( 0.05f ), Description( "On a block the guarding weapon is pushed at most this far toward the point the blades met. 0 = off." )]
 	public float GuardMeetPushMeters { get; set; } = 0.4f;
-
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Bar forward of the body (m)" ), Range( 0f, 1f ), Step( 0.05f )]
-	public float GuardBarForwardMeters { get; set; } = 0.35f;
-
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Side bar offset left / right (m)" ), Range( 0f, 1f ), Step( 0.05f )]
-	public float GuardBarSideMeters { get; set; } = 0.3f;
-
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Side bar bottom height (m)" ), Range( 0f, 2f ), Step( 0.05f )]
-	public float GuardBarBottomMeters { get; set; } = 0.9f;
-
-	[Property, Group( "Combat — Block (guard bar)" ), Title( "Side bar top height (m)" ), Range( 0.5f, 2.5f ), Step( 0.05f ), Description( "Tip height of the side guards." )]
-	public float GuardBarTopMeters { get; set; } = 1.95f;
 
 	[Property, Group( "Combat — Block (guard bar)" ), Title( "Catch radius (m)" ), Range( 0.05f, 0.6f ), Step( 0.01f ), Description( "How close the attacking weapon must pass to the guarding weapon to be stopped - the guard's thickness." )]
 	public float GuardCatchRadiusMeters { get; set; } = 0.28f;
 
 	static float OrDefault( float value, float fallback ) => value > 1e-4f ? value : fallback;
 
-	internal float GuardBarForwardMetersOrDefault => OrDefault( GuardBarForwardMeters, 0.35f );
-	internal float GuardBarSideMetersOrDefault => OrDefault( GuardBarSideMeters, 0.3f );
-	internal float GuardBarBottomMetersOrDefault => OrDefault( GuardBarBottomMeters, 0.9f );
-	internal float GuardBarTopMetersOrDefault => OrDefault( GuardBarTopMeters, 1.95f );
 	internal float GuardCatchRadiusMetersOrDefault => OrDefault( GuardCatchRadiusMeters, 0.28f );
-	internal float GuardBarOverheadHeightMetersOrDefault => OrDefault( GuardBarOverheadHeightMeters, 1.86f );
-	internal float GuardBarOverheadForwardMetersOrDefault => OrDefault( GuardBarOverheadForwardMeters, 0.2f );
-	internal float GuardBarOverheadHalfWidthMetersOrDefault => OrDefault( GuardBarOverheadHalfWidthMeters, 0.45f );
 
 	/// <summary>Host: how far the guard has risen at <paramref name="atSandbox"/> (0 = just pressed, 1 = up; <see cref="BlockActivationSeconds"/>).</summary>
 	internal float GetGuardRise01( double atSandbox )
@@ -302,14 +314,68 @@ public partial class PlayerCombat
 		(int)Math.Clamp( BlockGuardSampleCount, 4f, 48f );
 
 	/// <summary>
-	/// Host: a blocked melee blow or a hit taken breaks a raised guard - it drops and comes back only on a fresh press
-	/// (Mark 2026-11-16: "your character is no longer blocking and need to release block and click again for it to come
-	/// up"). The same path as a guard that ran out of stamina (<see cref="ConsumeAuthoritativeMeleeBlock"/>).
+	/// Host: a hit taken breaks a raised guard - it drops and comes back only on a fresh press (Mark 2026-11-16: "your
+	/// character is no longer blocking and need to release block and click again for it to come up"). The same path as a
+	/// guard that ran out of stamina (<see cref="ConsumeAuthoritativeMeleeBlock"/>). A blocked blow only lowers it for a
+	/// while (<see cref="HostLowerGuardAfterBlock"/>).
 	/// </summary>
 	internal void HostBreakGuard()
 	{
 		if ( _authoritativeMeleeBlockActive )
 			ConsumeAuthoritativeMeleeBlock();
+	}
+
+	/// <summary>Host + owner: the guard is down until then after a blocked blow, held or pressed again (<see cref="HostLowerGuardAfterBlock"/>).</summary>
+	double _guardRecoveryUntilSandbox = double.NegativeInfinity;
+
+	/// <summary>combat_test: when the last guard recovery started on the host.</summary>
+	internal double TestGuardRecoveryStartedAt { get; private set; } = double.NegativeInfinity;
+
+	/// <summary>The guard was lowered by a blocked blow and its recovery has not run out (Mark 2026-11-25).</summary>
+	public bool IsGuardRecovering => Time.NowDouble < _guardRecoveryUntilSandbox;
+
+	/// <summary>combat_test / debug: when the current or last guard recovery ends.</summary>
+	public double GuardRecoveryUntilSandbox => _guardRecoveryUntilSandbox;
+
+	/// <summary>
+	/// Host: this pawn just blocked a melee blow. The guard drops for <paramref name="seconds"/> -
+	/// <see cref="GuardRecoveryAfterBlockSeconds"/> (0.5 s, a light or a heavy alike; 0 for a parry) - and a guard
+	/// still held then rises again by itself, with the usual <see cref="BlockActivationSeconds"/> rise (Mark 2026-11-25:
+	/// "their guard should be lowered and then raised again when the recovery timer finishes. This is so rumple can
+	/// understand wtf is going on"). Pressing again inside the recovery does not bring it back sooner. The pose and the
+	/// debug shell follow the guard state, so they drop and rise with it. A guard the stamina bar already dropped keeps
+	/// the fresh-press rule.
+	/// </summary>
+	internal void HostLowerGuardAfterBlock( float seconds )
+	{
+		if ( !IsServerSideForMeleeAuthority() || !_authoritativeMeleeBlockActive )
+			return;
+
+		seconds = Math.Max( 0f, seconds );
+		TestGuardRecoveryStartedAt = Time.NowDouble;
+		ApplyGuardRecoveryLocal( seconds );
+
+		// A remote player's last report still says "held": wait for its own guard to come back (its next report, credited
+		// with the round trip in HostAcceptBlockState) instead of re-raising from the stale one. Scavs and the host's
+		// pawns keep their report - the host gate below lifts at the end of the recovery.
+		if ( GameObject.Network is { Active: true, Owner: { } owner } && owner != Connection.Local && !IsLocalCombatDriver() )
+			_hostReportedBlockActive = false;
+
+		SetAuthoritativeMeleeBlockState( false, _authoritativeMeleeBlockDirection );
+
+		if ( GameObject.Network is { Active: true } && Networking.IsHost && !IsLocalCombatDriver() )
+			RpcOwnerGuardRecovery( seconds );
+	}
+
+	void ApplyGuardRecoveryLocal( float seconds ) =>
+		_guardRecoveryUntilSandbox = Math.Max( _guardRecoveryUntilSandbox, Time.NowDouble + seconds );
+
+	[Rpc.Owner( NetFlags.Reliable )]
+	void RpcOwnerGuardRecovery( float seconds )
+	{
+		if ( Networking.IsHost )
+			return;
+		ApplyGuardRecoveryLocal( seconds );
 	}
 
 	/// <summary>Host: the guard was broken / used up and the pawn has not let go of block yet (scavs re-press on this).</summary>
@@ -360,11 +426,11 @@ public partial class PlayerCombat
 		if ( IsServerSideForMeleeAuthority() && !IsLocalCombatDriver() )
 		{
 			// Same gates as the owner's own input (CanStartBlock / LocalBlockInputActive): a used-up guard stays down
-			// until released, a lockout (blocked recovery, stagger) or an exhausted bar allows no guard, and a swing in
+			// until released, a lockout (blocked recovery, stun) or an exhausted bar allows no guard, and a swing in
 			// flight keeps the arm until it ends (the owner feinted it already when it was early enough).
 			var reported = _hostReportedBlockActive
 			               || (_authoritativeMeleeBlockActive && Time.NowDouble - _serverBlockStartedAtSandbox < Math.Max( 0f, BlockMinHoldSeconds ));
-			var hostActive = reported && !_hostBlockAwaitingRelease && !IsCombatActionLocked && !IsStaminaExhausted
+			var hostActive = reported && !_hostBlockAwaitingRelease && !IsGuardRecovering && !IsCombatActionLocked && !IsStaminaExhausted
 			                 && _serverMeleeAttack is null;
 			SetAuthoritativeMeleeBlockState( hostActive, _hostReportedBlockDirection, _hostReportedBlockBasisYaw );
 			return;
@@ -373,7 +439,7 @@ public partial class PlayerCombat
 		if ( !IsLocalCombatDriver() )
 			return;
 
-		if ( Input.Released( BlockAction ) )
+		if ( GameInput.Released( BlockAction ) )
 			_meleeBlockConsumedAwaitingRelease = false;
 
 		var active = LocalBlockInputActive();
@@ -381,7 +447,7 @@ public partial class PlayerCombat
 		var prevDir = _authoritativeMeleeBlockDirection;
 
 		// Playtest log: every press / release of the block button as this machine saw it, raised guard or not.
-		var buttonDown = Input.Down( BlockAction );
+		var buttonDown = GameInput.Down( BlockAction );
 		if ( buttonDown != _playtestBlockButtonWasDown && PlaytestLog.ClientReporting )
 			PlaytestReportBlockButton( buttonDown, active, dir );
 		_playtestBlockButtonWasDown = buttonDown;
@@ -498,8 +564,9 @@ public partial class PlayerCombat
 		if ( down && !guardUp )
 		{
 			if ( IsInCombatRecovery ) why += "recovery ";
-			if ( IsHitReactionActive ) why += "stagger ";
+			if ( IsHitReactionActive ) why += "stun ";
 			if ( _meleeBlockConsumedAwaitingRelease ) why += "consumed ";
+			if ( IsGuardRecovering ) why += "guard_recovery ";
 			if ( IsStaminaExhausted ) why += "exhausted ";
 			if ( IsOwnerSwingHoldingGuard() ) why += "swinging ";
 		}
@@ -592,13 +659,10 @@ public partial class PlayerCombat
 			_hostReportedBlockDirection = direction;
 		_hostReportedBlockBasisYaw = basisYaw;
 
-		// The guard button on a swing early in its windup is a feint (the owner already showed it); later the guard waits.
-		if ( active && _serverMeleeAttack is { } runtime )
-			HostTryFeint( runtime.IntentSequence );
-
+		// A player's feint is its own action (RpcHostFeint); a guard reported during its swing just waits for it to end.
 		if ( !IsLocalCombatDriver() )
 		{
-			var guardAllowed = active && !_hostBlockAwaitingRelease && !IsCombatActionLocked && !IsStaminaExhausted
+			var guardAllowed = active && !_hostBlockAwaitingRelease && !IsGuardRecovering && !IsCombatActionLocked && !IsStaminaExhausted
 			                   && _serverMeleeAttack is null;
 			var wasUp = _authoritativeMeleeBlockActive;
 			var switchedAt = _serverBlockLastDirectionChangeAtSandbox;
@@ -635,30 +699,13 @@ public partial class PlayerCombat
 	internal void TestSubmitBlockIntent( bool active, float basisYaw, byte direction = SwingDirs.Up ) =>
 		HostAcceptBlockState( active, direction, basisYaw );
 
-	/// <summary>
-	/// Dodge roll started: the roll's i-frames + reposition replace the guard, so drop it the same
-	/// way a consumed block does — the held Block button stops guarding and re-guarding needs an
-	/// actual re-press. Owner-side input semantics only; the regular block sync tick reports the
-	/// drop to the host, and <see cref="TickCombatStateMachine"/> leaves Blocking on its own.
-	/// </summary>
-	internal void OnDodgeRollStarted()
-	{
-		if ( !IsLocalCombatDriver() )
-			return;
-
-		// Only when the button is actually held — the flag is cleared by Input.Released, so setting
-		// it with the button up would silently eat the player's next block press.
-		if ( _block.Down )
-			_meleeBlockConsumedAwaitingRelease = true;
-	}
-
 	internal void NotifyAuthoritativeMeleeBlockIntercepted()
 	{
 		if ( !IsServerSideForMeleeAuthority() )
 			return;
 	}
 
-	/// <summary>Host: the guard drops and needs a fresh press (empty stamina, dodge roll).</summary>
+	/// <summary>Host: the guard drops and needs a fresh press (empty stamina).</summary>
 	internal void ConsumeAuthoritativeMeleeBlock()
 	{
 		if ( !IsServerSideForMeleeAuthority() )
@@ -692,6 +739,16 @@ public partial class PlayerCombat
 			return NormalizeCardinalBlockDirection( _heldBlockGuardDir );
 
 		return NormalizeCardinalBlockDirection( _authoritativeMeleeBlockDirection );
+	}
+
+	/// <summary>Dev / client tests (console <c>block [hold] [L|R|U]</c>): aim this owner's guard at <paramref name="side"/> as
+	/// a mouse flick would, so the next press rises there - a script driving a joined client has no mouse.</summary>
+	internal void DevAimGuard( byte side )
+	{
+		side = NormalizeCardinalBlockDirection( side );
+		_blockSwingEvidence = default;
+		_blockLiveSwingDir = side;
+		_heldBlockGuardDir = side;
 	}
 
 	internal bool TryServerResolveBlock(

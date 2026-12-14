@@ -11,6 +11,7 @@
     },
     {
       "id": "starting_from_scratch",
+      "disabled": true,
       "displayName": "Starting From Scratch",
       "summary": "Gather basic resources",
       "description": "Description to come...",
@@ -26,7 +27,8 @@
       "summary": "Craft a wooden club",
       "description": "Description to come...",
       "requires": [ "starting_from_scratch" ],
-      "objectives": [ { "event": "item_crafted", "match": "club_wood", "count": 1, "label": "Craft a wooden club" } ]
+      "objectives": [ { "event": "item_crafted", "match": "club_wood", "count": 1, "label": "Craft a wooden club" } ],
+      "rewards": [ { "recipe": "build_hammer" }, { "recipe": "workbench" } ]
     },
     {
       "id": "a_sharper_edge",
@@ -34,7 +36,8 @@
       "summary": "Craft an axe",
       "description": "Description to come...",
       "requires": [ "even_the_odds" ],
-      "objectives": [ { "event": "item_crafted", "match": "axe_stone", "count": 1, "label": "Craft a stone axe" } ]
+      "objectives": [ { "event": "item_crafted", "match": "axe_stone", "count": 1, "label": "Craft a stone axe" } ],
+      "rewards": [ { "item": "resource_woodBasic", "count": 3 }, { "item": "resource_plantFiber", "count": 3 } ]
     },
     {
       "id": "tree_surgeon",
@@ -42,7 +45,8 @@
       "summary": "Chop your first tree down",
       "description": "Description to come...",
       "requires": [ "a_sharper_edge" ],
-      "objectives": [ { "event": "tree_chopped", "count": 1, "label": "Chop a tree into raw resources" } ]
+      "objectives": [ { "event": "log_chopped", "count": 1, "label": "Chop a log into raw resources" } ],
+      "rewards": [ { "recipe": "wood_building" } ]
     },
     {
       "id": "woodchuck",
@@ -50,40 +54,54 @@
       "summary": "Collect 50 pieces of wood",
       "description": "Description to come...",
       "requires": [ "tree_surgeon" ],
-      "objectives": [ { "event": "resource_collected", "match": "resource_woodBasic", "count": 50, "label": "Collect wood" } ]
+      "objectives": [ { "event": "resource_collected", "match": "resource_woodBasic", "count": 50, "label": "Collect wood" } ],
+      "rewards": [ { "recipe": "bed" } ]
+    },
+    {
+      "id": "home_md",
+      "disabled": true,
+      "displayName": "Home MD",
+      "summary": "Craft an Improvised Bandage",
+      "description": "Description to come...",
+      "requires": [ "woodchuck" ],
+      "objectives": [ { "event": "item_crafted", "match": "bandage_improvised", "count": 1, "label": "Craft an Improvised Bandage" } ],
+      "rewards": [ { "recipe": "basic_hook" } ]
     },
     {
       "id": "no_roads_needed",
       "displayName": "No Roads Needed",
       "summary": "Use a Grapple Hook",
       "description": "Description to come...",
-      "requires": [ "woodchuck" ],
-      "objectives": [ { "event": "grapple_attached", "count": 1, "label": "Hook onto something with the grapple" } ]
+      "requires": [ "home_md" ],
+      "objectives": [ { "event": "grapple_attached", "count": 1, "label": "Hook onto something with the grapple" } ],
+      "rewards": [ { "unlock": "map_tab" } ]
+    },
+    {
+      "id": "leave_your_mark",
+      "displayName": "Leave Your Mark",
+      "summary": "Open your map and place a marker",
+      "description": "Description to come...",
+      "requires": [ "no_roads_needed" ],
+      "objectives": [ { "event": "map_marker_placed", "count": 1, "label": "Place a marker on the map" } ],
+      "rewards": [ { "item": "resource_plantFiber", "count": 10 } ]
     },
     {
       "id": "kindling_hope",
       "displayName": "Kindling Hope",
       "summary": "Build a campfire",
       "description": "Description to come...",
-      "requires": [ "no_roads_needed" ],
-      "objectives": [ { "event": "piece_built", "match": "furniture_campfire", "count": 1, "label": "Place a campfire with the build hammer" } ]
-    },
-    {
-      "id": "leave_your_mark",
-      "disabled": true,
-      "displayName": "Leave Your Mark",
-      "summary": "Open your map and place a marker",
-      "description": "Description to come...",
-      "requires": [ "kindling_hope" ],
-      "objectives": [ { "event": "map_marker_placed", "count": 1, "label": "Place a marker on the map" } ]
+      "requires": [ "leave_your_mark" ],
+      "objectives": [ { "event": "piece_built", "match": "furniture_campfire", "count": 1, "label": "Place a campfire with the build hammer" } ],
+      "rewards": [ { "item": "resource_woodBasic", "count": 5 } ]
     },
     {
       "id": "living_off_the_land",
       "displayName": "Living Off the Land",
       "summary": "Find food",
       "description": "Description to come...",
-      "requires": [ "leave_your_mark" ],
-      "objectives": [ { "event": "food_collected", "count": 1, "label": "Pick up any food item" } ]
+      "requires": [ "kindling_hope" ],
+      "objectives": [ { "event": "food_collected", "count": 1, "label": "Pick up any food item" } ],
+      "rewards": [ { "recipe": "roasting_spit" } ]
     },
     {
       "id": "rest_easy",
@@ -91,7 +109,8 @@
       "summary": "Sleep in a bed",
       "description": "Description to come...",
       "requires": [ "living_off_the_land" ],
-      "objectives": [ { "event": "slept_in_bed", "count": 1, "label": "Sleep in a bed" } ]
+      "objectives": [ { "event": "slept_in_bed", "count": 1, "label": "Sleep in a bed" } ],
+      "rewards": [ { "item": "food_roasted_whitetail", "count": 1 } ]
     },
     {
       "id": "stone_and_spark",

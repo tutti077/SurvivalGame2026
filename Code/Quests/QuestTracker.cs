@@ -13,11 +13,23 @@ namespace Survival;
 /// Progress is per <b>player</b>, not per world — it follows you between saves/scenes. Host-side
 /// actions reach here through <see cref="PlayerQuests"/>, which forwards to the owning client.
 /// </para>
+/// <para>
+/// Nothing is polled for quests (Mark 2026-11-30): gameplay tells the tracker when an action happens, and only while a
+/// quest listens for it. <see cref="IsListening"/> is the set of event ids the active quests' unfinished objectives
+/// name; it shrinks as quests complete, and <see cref="PlayerQuests"/> mirrors it to the host so emitters skip the
+/// report (and the RPC) for events nobody waits on.
+/// </para>
 /// </summary>
 public static class QuestTracker
 {
 	/// <summary>Raised after any progress, completion or unlock change (UI refresh hook).</summary>
 	public static event Action Changed;
+
+	/// <summary>A quest just completed on this machine (rewards, the completion banner).</summary>
+	public static event Action<QuestDefinition> QuestCompleted;
+
+	/// <summary>The set of listened event ids changed (a quest completed or unlocked, a reload).</summary>
+	public static event Action ListenedChanged;
 
 	sealed class QuestRuntime
 	{
@@ -25,7 +37,12 @@ public static class QuestTracker
 		public QuestState State;
 		public int[] Progress;
 		public string CompletedUtc;
+		public bool Rewarded;
 	}
+
+	/// <summary>A game-type set, not a bare static HashSet: a hotload hands those back empty (<see cref="RecipeIdSet"/>).</summary>
+	static readonly RecipeIdSet Listened = new();
+	static string _listenedKey = string.Empty;
 
 	static readonly Dictionary<string, QuestRuntime> Runtime = new( StringComparer.OrdinalIgnoreCase );
 	static string _loadedKey;
@@ -36,7 +53,9 @@ public static class QuestTracker
 	public static void EnsureLoaded()
 	{
 		var key = ResolvePlayerKey();
-		if ( _loaded && string.Equals( _loadedKey, key, StringComparison.Ordinal ) )
+		// A hotload can hand the dictionary back empty while the flags beside it survive: reload then.
+		if ( _loaded && string.Equals( _loadedKey, key, StringComparison.Ordinal )
+		     && ( Runtime.Count > 0 || QuestCatalog.All.Count == 0 ) )
 			return;
 
 		LoadFor( key );
@@ -74,6 +93,75 @@ public static class QuestTracker
 		return GetProgress( questId, objectiveIndex ) >= def.Objectives[objectiveIndex].RequiredCount;
 	}
 
+	/// <summary>Does any active quest wait on <paramref name="eventId"/>? Emitters check this before doing any work.</summary>
+	public static bool IsListening( string eventId )
+	{
+		EnsureLoaded();
+		return !string.IsNullOrWhiteSpace( eventId ) && Listened.Contains( eventId );
+	}
+
+	/// <summary>The listened event ids, sorted and comma-joined (what <see cref="PlayerQuests"/> syncs to the host).</summary>
+	public static string ListenedKey
+	{
+		get
+		{
+			EnsureLoaded();
+			return _listenedKey;
+		}
+	}
+
+	/// <summary>
+	/// Has this player unlocked <paramref name="unlockId"/> (<see cref="QuestUnlocks"/>)? True once a quest rewarding it is
+	/// complete, and also when no live quest rewards it (a disabled quest must not strand the feature).
+	/// </summary>
+	public static bool IsUnlocked( string unlockId )
+	{
+		if ( string.IsNullOrWhiteSpace( unlockId ) )
+			return true;
+
+		EnsureLoaded();
+		var gated = false;
+		foreach ( var rt in Runtime.Values )
+		{
+			foreach ( var reward in rt.Definition.Rewards )
+			{
+				if ( !reward.IsUnlock || !string.Equals( reward.Unlock, unlockId, StringComparison.OrdinalIgnoreCase ) )
+					continue;
+
+				if ( rt.State == QuestState.Completed )
+					return true;
+				gated = true;
+			}
+		}
+
+		return !gated;
+	}
+
+	/// <summary>Completed quests whose rewards were not paid yet (a completion with no pawn bound, an older save).</summary>
+	public static List<QuestDefinition> UnpaidCompleted()
+	{
+		EnsureLoaded();
+		var list = new List<QuestDefinition>();
+		foreach ( var quest in QuestCatalog.All )
+		{
+			if ( Runtime.TryGetValue( quest.Id, out var rt ) && rt.State == QuestState.Completed && !rt.Rewarded )
+				list.Add( quest );
+		}
+
+		return list;
+	}
+
+	/// <summary>Record that <paramref name="questId"/>'s rewards were paid (written through).</summary>
+	public static void MarkRewarded( string questId )
+	{
+		EnsureLoaded();
+		if ( !Runtime.TryGetValue( questId ?? string.Empty, out var rt ) || rt.Rewarded )
+			return;
+
+		rt.Rewarded = true;
+		Save();
+	}
+
 	public static int CountByState( QuestState state )
 	{
 		EnsureLoaded();
@@ -97,9 +185,12 @@ public static class QuestTracker
 			return;
 
 		EnsureLoaded();
+		if ( !Listened.Contains( eventId ) )
+			return;
 
 		var changed = false;
-		var completedAny = false;
+		var objectiveDone = false;
+		List<QuestDefinition> completed = null;
 
 		foreach ( var quest in QuestCatalog.All )
 		{
@@ -122,25 +213,57 @@ public static class QuestTracker
 
 				rt.Progress[i] = Math.Min( required, rt.Progress[i] + amount );
 				changed = true;
+				objectiveDone |= rt.Progress[i] >= required;
 			}
 
 			if ( AllObjectivesDone( rt ) )
 			{
 				rt.State = QuestState.Completed;
 				rt.CompletedUtc = DateTime.UtcNow.ToString( "o" );
-				completedAny = true;
+				( completed ??= new List<QuestDefinition>() ).Add( quest );
 				Log.Info( $"[Quests] Completed '{quest.DisplayName}'." );
 			}
 		}
 
-		if ( completedAny )
+		if ( completed is not null )
 			RecomputeLocks();
+		else if ( objectiveDone )
+			RebuildListened();   // a finished objective stops listening even while its quest has others left
 
 		if ( !changed )
 			return;
 
 		Save();
+		RaiseCompleted( completed );
 		Changed?.Invoke();
+	}
+
+	/// <summary>Dev / test: complete <paramref name="questId"/> now, objectives filled, rewards paid as usual.</summary>
+	public static bool ForceComplete( string questId )
+	{
+		EnsureLoaded();
+		if ( !Runtime.TryGetValue( questId ?? string.Empty, out var rt ) || rt.State == QuestState.Completed )
+			return false;
+
+		for ( var i = 0; i < rt.Progress.Length; i++ )
+			rt.Progress[i] = rt.Definition.Objectives[i].RequiredCount;
+
+		rt.State = QuestState.Completed;
+		rt.CompletedUtc = DateTime.UtcNow.ToString( "o" );
+		RecomputeLocks();
+		Save();
+		RaiseCompleted( new List<QuestDefinition> { rt.Definition } );
+		Changed?.Invoke();
+		return true;
+	}
+
+	static void RaiseCompleted( List<QuestDefinition> completed )
+	{
+		if ( completed is null )
+			return;
+
+		foreach ( var quest in completed )
+			QuestCompleted?.Invoke( quest );
 	}
 
 	/// <summary>Wipe this player's progress (console: <c>quests_reset</c>).</summary>
@@ -181,6 +304,7 @@ public static class QuestTracker
 				{
 					rt.State = QuestState.Completed;
 					rt.CompletedUtc = saved.CompletedUtc;
+					rt.Rewarded = saved.Rewarded;
 				}
 			}
 
@@ -209,7 +333,7 @@ public static class QuestTracker
 		return true;
 	}
 
-	/// <summary>Locked ↔ Active from prerequisites; completed quests never move.</summary>
+	/// <summary>Locked ↔ Active from prerequisites; completed quests never move. Rebuilds the listened event set.</summary>
 	static void RecomputeLocks()
 	{
 		foreach ( var rt in Runtime.Values )
@@ -219,6 +343,35 @@ public static class QuestTracker
 
 			rt.State = PrerequisitesMet( rt.Definition ) ? QuestState.Active : QuestState.Locked;
 		}
+
+		RebuildListened();
+	}
+
+	/// <summary>Event ids of unfinished objectives in active quests — everything else goes unreported.</summary>
+	static void RebuildListened()
+	{
+		Listened.Clear();
+		foreach ( var rt in Runtime.Values )
+		{
+			if ( rt.State != QuestState.Active )
+				continue;
+
+			var objectives = rt.Definition.Objectives;
+			for ( var i = 0; i < objectives.Count; i++ )
+			{
+				if ( rt.Progress[i] < objectives[i].RequiredCount && !string.IsNullOrWhiteSpace( objectives[i].Event ) )
+					Listened.Add( objectives[i].Event.Trim() );
+			}
+		}
+
+		var sorted = new List<string>( Listened.Ids );
+		sorted.Sort( StringComparer.OrdinalIgnoreCase );
+		var key = string.Join( ",", sorted );
+		if ( string.Equals( key, _listenedKey, StringComparison.Ordinal ) )
+			return;
+
+		_listenedKey = key;
+		ListenedChanged?.Invoke();
 	}
 
 	static bool PrerequisitesMet( QuestDefinition def )
@@ -267,6 +420,7 @@ public static class QuestTracker
 			{
 				Completed = rt.State == QuestState.Completed,
 				CompletedUtc = rt.CompletedUtc ?? string.Empty,
+				Rewarded = rt.Rewarded,
 				Progress = CopyProgress( rt.Progress ),
 			};
 		}
@@ -293,6 +447,7 @@ public static class QuestTracker
 	public static void ConCmdReset()
 	{
 		ResetAll();
+		PlayerQuests.HostClearPaidClaims();
 		Log.Info( $"[Quests] Progress reset for player '{PlayerKey}'." );
 	}
 
@@ -315,6 +470,15 @@ public static class QuestTracker
 		}
 
 		Log.Info( sb.ToString() );
+	}
+
+	/// <summary>Usage: <c>quests_complete even_the_odds</c> — completes it and pays its rewards (testing the chain).</summary>
+	[ConCmd( "quests_complete" )]
+	public static void ConCmdComplete( string questId )
+	{
+		Log.Info( ForceComplete( questId )
+			? $"[Quests] Completed '{questId}' by hand."
+			: $"[Quests] '{questId}' is no live quest, or already complete." );
 	}
 
 	/// <summary>Usage: <c>quests_report entity_killed fox 5</c> (pass "" for match when unused).</summary>

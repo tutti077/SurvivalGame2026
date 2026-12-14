@@ -22,7 +22,7 @@ public sealed class BossSpawnButton : Component
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
-		if ( string.IsNullOrWhiteSpace( InputAction ) || !Input.Pressed( InputAction ) )
+		if ( string.IsNullOrWhiteSpace( InputAction ) || !GameInput.Pressed( InputAction ) )
 			return;
 
 		var anchor = SpawnPoint is { IsValid: true } ? SpawnPoint : GameObject;

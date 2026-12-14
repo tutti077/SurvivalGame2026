@@ -178,7 +178,7 @@ public sealed class PlayerFishing : Component
 		switch ( _state )
 		{
 			case FishingState.Idle:
-				if ( !menuOpen && Input.Pressed( CastAction ) )
+				if ( !menuOpen && GameInput.Pressed( CastAction ) )
 					StartCast();
 				break;
 
@@ -186,7 +186,7 @@ public sealed class PlayerFishing : Component
 				// Simulated per frame, not per fixed tick: the bobber is a visual-only object placed by
 				// hand, so fixed-rate stepping showed as judder on the fast drop.
 				TickBobberFlight( Math.Clamp( Time.Delta, 0f, 0.1f ) );
-				if ( _state == FishingState.BobberFlying && !menuOpen && Input.Pressed( CastAction ) )
+				if ( _state == FishingState.BobberFlying && !menuOpen && GameInput.Pressed( CastAction ) )
 					CancelFishing();
 				break;
 
@@ -343,7 +343,7 @@ public sealed class PlayerFishing : Component
 			return;
 		}
 
-		if ( Input.Pressed( CastAction ) )
+		if ( GameInput.Pressed( CastAction ) )
 		{
 			CancelFishing();
 			return;
@@ -393,7 +393,7 @@ public sealed class PlayerFishing : Component
 
 		// Bar: hold to thrust up, gravity pulls down, hard bounce off the top.
 		var barSize = MinigameBarSize01;
-		var held = Input.Down( CastAction );
+		var held = GameInput.Down( CastAction );
 		_barVelocity01 += ( held ? BarHoldAccel : -BarGravity ) * dt;
 		_barVelocity01 = Math.Clamp( _barVelocity01, -2.5f, 2.5f );
 		_barPos01 += _barVelocity01 * dt;

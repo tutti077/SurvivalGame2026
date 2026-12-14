@@ -12,7 +12,7 @@ namespace Survival;
 /// copy of a client's body (which the swing arc turns with, <see cref="PlayerCombat"/>) obeys the cap too.
 /// <see cref="PlayerAnimation"/> applies it to the Body renderer child; the stock controller's own body rotation is
 /// switched off (<see cref="TickControllerBodyRotationOff"/>). Seated, in the wingsuit or in the stasis pod those
-/// systems own the body and the tracker just follows the look.
+/// systems own the body and the tracker just follows the look. The Acrobatic Shot holds the body's yaw for its whole window.
 /// </summary>
 public partial class PlayerMovement
 {
@@ -24,6 +24,7 @@ public partial class PlayerMovement
 	/// <summary>The look yaw the body chases, counted on through full turns like the body's own.</summary>
 	float _lookYawUnwrapped;
 	float _bodyTurnRate;
+	PlayerAnimation _bodyTurnAnimation;
 
 	/// <summary>The body tracker drives the Body renderer (not seated, gliding, in the pod or lying in a bed).</summary>
 	public bool OwnsBodyFacing => !IsSeated && !IsWingsuitDeployed && !PodLocked && !IsInBed;
@@ -36,6 +37,16 @@ public partial class PlayerMovement
 			TickBodyYaw();
 			return _bodyYawUnwrapped;
 		}
+	}
+
+	/// <summary>
+	/// Meters a world displacement covers toward the body's left (+ = left, flat): a swing's sideways footwork is measured
+	/// on it. Converted once at the pawn scale (BodyHeight / 1.8).
+	/// </summary>
+	public float MetersTowardBodyLeft( Vector3 worldDelta )
+	{
+		var unitsPerMeter = Math.Max( 1f, _controller.IsValid() ? _controller.BodyHeight : 72f ) / 1.8f;
+		return Vector3.Dot( worldDelta, Rotation.FromYaw( BodyYawUnwrapped ).Left ) / unitsPerMeter;
 	}
 
 	/// <summary>Body yaw (deg, -180..180).</summary>
@@ -86,6 +97,16 @@ public partial class PlayerMovement
 		if ( double.IsNaN( _bodyYawAt ) || !OwnsBodyFacing )
 		{
 			_bodyYawUnwrapped += toLook;
+			_bodyTurnRate = 0f;
+			_bodyYawAt = now;
+			return;
+		}
+
+		// The Acrobatic Shot holds the facing it started with; the look keeps counting, so the body turns the right way
+		// once it lands.
+		_bodyTurnAnimation ??= Components.Get<PlayerAnimation>( FindMode.EverythingInSelf );
+		if ( _bodyTurnAnimation is { IsAcrobaticShotActive: true } )
+		{
 			_bodyTurnRate = 0f;
 			_bodyYawAt = now;
 			return;

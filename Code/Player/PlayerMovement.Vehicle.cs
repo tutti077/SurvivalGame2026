@@ -15,7 +15,7 @@ namespace Survival;
 /// the synced id to agree (<see cref="_seatAwaitingSync"/>) instead of reading the stale id as "the host
 /// cleared my seat". No move / jump / roll / grapple / augment while seated; the driver also
 /// loses Attack1 / Attack2 (passengers keep them — <see cref="PlayerCombat"/> gates the driver too).
-/// Same shape as the bear-trap hold (<see cref="TrapLocked"/>).
+/// Same shape as the snare hold (<see cref="IsSnared"/>).
 /// </summary>
 public sealed partial class PlayerMovement
 {
@@ -39,6 +39,8 @@ public sealed partial class PlayerMovement
 	Guid _seatAppliedVehicleId;
 	/// <summary>Owner: an owner RPC was applied and <see cref="SeatedVehicleId"/> has not caught up with it yet.</summary>
 	bool _seatAwaitingSync;
+	/// <summary>Owner: the vehicle whose seat refused this pawn as a child (warned once).</summary>
+	Guid _seatParentRefusedFor;
 	readonly List<Collider> _seatDisabledColliders = new();
 	GameObject _seatDisabledColliderObject;
 	bool _seatSavedGravity = true;
@@ -112,6 +114,21 @@ public sealed partial class PlayerMovement
 		if ( _seatAppliedLocal )
 			return;
 
+		// Parent first: the engine refuses (silently) to parent a client's pawn under a network object that client
+		// does not control. The seats are Snapshot children of the vehicle so this works; if a seat ever becomes its
+		// own host-owned network object again, stay on foot rather than zeroing LocalPosition against the scene,
+		// which put the pawn at the world origin = spawn (T-025).
+		var rootRotationOnFoot = GameObject.WorldRotation;
+		GameObject.SetParent( seatGo, false );
+		if ( GameObject.Parent != seatGo )
+		{
+			if ( _seatParentRefusedFor != vehicleId )
+				Log.Warning( $"[Vehicle] {GameObject.Name}: could not parent to seat '{seatGo.Name}' (network mode {seatGo.NetworkMode}, own network object {seatGo.IsNetworkRoot}) - staying on foot." );
+			_seatParentRefusedFor = vehicleId;
+			return;
+		}
+
+		_seatParentRefusedFor = Guid.Empty;
 		_seatAppliedLocal = true;
 		_seatAppliedVehicleId = vehicleId;
 		_controller ??= Components.Get<PlayerController>();
@@ -120,7 +137,7 @@ public sealed partial class PlayerMovement
 		if ( GrappleAttached )
 			DetachGrappleForHitReaction();
 
-		_seatSavedRootRotation = GameObject.WorldRotation;
+		_seatSavedRootRotation = rootRotationOnFoot;
 
 		// The stock controller owns the colliders on its ColliderObject and re-enables them every frame,
 		// so disabling the components is not enough: switch the whole object off (the controller leaves
@@ -161,7 +178,6 @@ public sealed partial class PlayerMovement
 			_controller.UseAnimatorControls = false;
 		}
 
-		GameObject.SetParent( seatGo, false );
 		GameObject.LocalPosition = Vector3.Zero;
 		GameObject.LocalRotation = Rotation.Identity;
 		GameObject.Transform.ClearInterpolation();

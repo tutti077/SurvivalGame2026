@@ -62,11 +62,21 @@ hotbar's old gold) and **frost** (steel + ice) as the proof that a swap is a JSO
   `AugmentStationMenuSection.InfoBoxHeight`) and every row inside is `flex-shrink: 0`: content that
   outgrows the block is clipped at the bottom, never squeezed over its neighbour. Adding a stat line,
   an objective or a longer description means re-checking those constants.
-- **Wheel-scrolled lists** (crafting recipes): one notch moves half of the rows the viewport shows
-  (`CraftingRecipeListPanel.EffectiveNotchRows`), so two notches turn one page and no row is jumped
-  over however short the list gets; the scroll range is clamped, with half a row of slack at the end.
-  A camera screenshot at a different size than the live viewport re-lays the rows at another pixel
-  pitch, so judge deep-scroll positions from a screenshot at the live viewport size.
+- **Scrolled lists** go through `UiScrollView` (`Code/UI/UiScrollView.cs`): the build picker grid,
+  the quest list and the augment station list (the crafting list keeps `CraftingRecipeListPanel`, same
+  rules). The owner sizes it (fixed height, or flex-grow in a fixed column) and fills `Content`; the
+  view, range and thumb are measured live each tick, so a resize, fullscreen / borderless switch or
+  another resolution re-clamps by itself. One notch moves half of the rows the view shows (two notches
+  turn one page, nothing is jumped over), and the same notch arriving by two routes in one frame moves
+  it once. Soft-cursor pages forward the wheel (`ApplyWheel`) and Attack1 (`TryHandlePointer`: track
+  press jumps, then drags) and check `ViewContains` before picking a row; OS-cursor pickers set
+  `OsCursor` and the bar takes real mouse events. `RowPitch` makes an equal-row grid scroll in whole
+  rows. The UI rounds sizes up to whole screen pixels, so row picks use laid-out offsets from the
+  content box, never a nominal pitch. A camera screenshot at a different size than the live viewport
+  re-lays the rows at another rounding, so judge deep-scroll positions at the live viewport size.
+- **Build picker**: one size on every tab (Mark 2026-11-30) — an 8 × `BuildMenuHud.VisibleRows` grid
+  window of explicit 8-tile rows with spare width for pixel rounding, the blueprint toggle hidden in
+  place (opacity), and rows outside the window unhittable.
 - **Hover** on soft-cursor menus is polled (`InventoryScreenPointer.PanelBoxContainsScreen`) — map
   the poll result to `SetButtonState` / `SetSlotState`; CSS `:hover` only works where the OS cursor
   is live (main menu, load screen, build picker).

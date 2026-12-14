@@ -36,6 +36,7 @@ Textures (pixel_lit, point-sampled):
 """
 import bpy, bmesh, glob, math, os, random, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blend_beside  # every FBX gets an editable .blend of the same name beside it
 import numpy as np
 from mathutils import Vector
 
@@ -792,7 +793,7 @@ def export(objs, path):
 	for o in objs:
 		o.select_set(True)
 	bpy.context.view_layer.objects.active = objs[0]
-	bpy.ops.export_scene.fbx(filepath=path, use_selection=True, global_scale=1.0, apply_unit_scale=True,
+	blend_beside.export_fbx(filepath=path, use_selection=True, global_scale=1.0, apply_unit_scale=True,
 							 object_types={'MESH'}, mesh_smooth_type='OFF', path_mode='STRIP', embed_textures=False)
 
 
@@ -933,7 +934,8 @@ def build_tree(name, key, seed, P, mats, report):
 					   "StumpModel": f"{ASSET_DIR}/{sname}.vmdl", "StumpTopMeters": STUMP_H,
 					   "FelledLogPrefab": f"{PREFAB_REL}/{log_prefab}.prefab", "StumpHealth": fell.STUMP_HP,
 					   "StumpWoodMin": fell.STUMP_WOOD[0], "StumpWoodMax": fell.STUMP_WOOD[1],
-					   "WoodDropMin": 0, "WoodDropMax": 0}, False)
+					   "WoodDropMin": 0, "WoodDropMax": 0,
+					   "FiberDropMin": fell.TREE_FIBER[0], "FiberDropMax": fell.TREE_FIBER[1]}, False)
 	report.append((name, max(zs), dbh, d40, max(xs) - min(xs), max(ys) - min(ys), wtris, ncards, far_tris, cut[0] * 2))
 	for o in pieces:
 		o.hide_render = True

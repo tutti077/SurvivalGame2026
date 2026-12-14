@@ -1,0 +1,10 @@
+// Levite (bismuth-like hopper crystal): 256 px point-filtered nested-square terraces in oxide colours, faceted - Blender/scripts/create_levite.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.450"
+	PixelFlatShading "1.000"
+	PixelTexCoordScale "[1.000 1.000]"
+	TextureColor "materials/environment/shared/levite.png"
+}

@@ -104,7 +104,7 @@ public static class SkillCatalog
 			Id = "survival_core",
 			DisplayName = "Survival Core",
 			Description = "Foundation of wilderness survival. Unlocks basic gathering instincts.",
-			Icon = "ui/items/resource_stone.jpg",
+			Icon = "ui/items/resource_stone.png",
 			X = 0.5f,
 			Y = 0.5f,
 			Children = new List<string> { "forager", "stone_breaker" }
@@ -125,7 +125,7 @@ public static class SkillCatalog
 			Id = "stone_breaker",
 			DisplayName = "Stone Breaker",
 			Description = "Improved efficiency when harvesting rock nodes.",
-			Icon = "ui/items/resource_stone.jpg",
+			Icon = "ui/items/resource_stone.png",
 			X = 0.68f,
 			Y = 0.28f,
 			Parents = new List<string> { "survival_core" },
