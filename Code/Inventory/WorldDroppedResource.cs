@@ -101,6 +101,9 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 		RefreshDespawnDeadline();
 	}
 
+	/// <summary>Host: seconds until this pile despawns, or null when it never does (world save).</summary>
+	public float? DespawnSecondsLeft => _despawnAt > 0 ? (float)Math.Max( 0.0, _despawnAt - Time.NowDouble ) : null;
+
 	/// <summary>Host: auto-delete after <paramref name="seconds"/> (stuck arrows, etc.).</summary>
 	public void SetDespawnAfterSeconds( float seconds )
 	{

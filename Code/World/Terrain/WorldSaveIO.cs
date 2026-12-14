@@ -446,7 +446,7 @@ public static class WorldSaveIO
 	}
 
 	/// <summary>
-	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, every
+	/// Scratch worlds (terrainTest): drop what play wrote into the save — voxel digs, the pod serial counter, felled trees, mined rocks and picked bushes, the time of day and weather, player-built bases and vehicles, ground piles, corpse bags, tilled soil and crops, every
 	/// player's map markup and saved position for this world — and put the calendar back to day 1. The recipe (world.json settings),
 	/// seed and biome map stay, so the terrain itself is unchanged.
 	/// </summary>
@@ -459,6 +459,7 @@ public static class WorldSaveIO
 		DeleteFileIfExists( $"{folder}/{WorldScatterSave.LegacyRockFileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldClockSave.FileName}" );
 		DeleteFileIfExists( $"{folder}/{WorldBaseSave.FileName}" );
+		DeleteFileIfExists( $"{folder}/{WorldLooseSave.FileName}" );
 		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
 		MapMarkupSaveStore.DeleteForAllPlayers( recipe?.WorldId, MapMarkupSaveStore.LegacyWorldKey( worldName, worldSeed ) );
 		PlayerWorldSave.DeleteForAllPlayers( recipe?.WorldId );

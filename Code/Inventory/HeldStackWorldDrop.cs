@@ -166,6 +166,48 @@ public static class HeldStackWorldDrop
 		return instance;
 	}
 
+	/// <summary>
+	/// World load, host (<see cref="WorldLooseSave"/>): put a saved pile back exactly where it lay, already settled (frozen in
+	/// place, so one far from the player does not fall before its ground streams in), with its look, merge rule and the
+	/// despawn time it had left (null = it never despawns).
+	/// </summary>
+	public static WorldDroppedResource HostRestoreDrop( Scene scene, InventorySlot stack, Transform at, Vector3 scale, string modelPath, bool preventMerge, float? despawnSecondsLeft )
+	{
+		if ( !scene.IsValid() || stack.IsEmpty )
+			return null;
+
+		var instance = BuildPrefabUtility.GetTemplate( DropPrefabPath )?.Clone();
+		if ( instance is null || !instance.IsValid() )
+			instance = CreateFallbackDropObject( scene, stack.ResourceId );
+		if ( instance is null || !instance.IsValid() )
+			return null;
+
+		instance.NetworkMode = NetworkMode.Object;
+		instance.Parent = scene;
+		instance.Name = $"drop_{ResourceCatalog.NormalizeResourceId( stack.ResourceId )}";
+		PrepareSpawnedDrop( instance, stack.ResourceId, stack.Count, inventoryDrop: false, stack.Wear, stack.CrafterName, stack.Tier, modelPath, scale.x, merge: false );
+
+		if ( !string.IsNullOrWhiteSpace( modelPath ) && instance.Components.Get<ModelRenderer>() is { } renderer
+		     && Model.Load( modelPath ) is { IsError: false } model )
+		{
+			renderer.Model = model;
+			renderer.MaterialOverride = null;
+			renderer.Tint = Color.White;
+		}
+
+		instance.WorldPosition = at.Position;
+		instance.WorldRotation = at.Rotation;
+		instance.LocalScale = scale;
+
+		var drop = instance.Components.Get<WorldDroppedResource>();
+		drop.PreventMerge = preventMerge;
+		drop.SetDespawnAfterSeconds( despawnSecondsLeft is float left ? Math.Max( 1f, left ) : 0f );
+		drop.Settled = true;
+		instance.Enabled = true;
+		HostNetworkSpawn.TrySpawn( instance );
+		return drop;
+	}
+
 	static GameObject CreateFallbackDropObject( Scene scene, string resourceId )
 	{
 		var go = new GameObject( true, $"drop_{ResourceCatalog.NormalizeResourceId( resourceId )}" );
@@ -186,7 +228,8 @@ public static class HeldStackWorldDrop
 		string crafterName = null,
 		int tier = 0,
 		string sourceModelPath = null,
-		float sourceScale = 1f )
+		float sourceScale = 1f,
+		bool merge = true )
 	{
 		foreach ( var definition in instance.Components.GetAll<ResourceItemDefinition>( FindMode.EverythingInSelf ) )
 			definition?.Destroy();
@@ -199,7 +242,7 @@ public static class HeldStackWorldDrop
 		var hasItemModel = ApplyResourceVisual( instance, resourceId, sourceModelPath, sourceScale );
 		EnsurePhysics( instance, hasItemModel );
 		instance.Tags.Add( "worlddrop" );
-		if ( !inventoryDrop )
+		if ( !inventoryDrop && merge )
 			WorldDroppedResourceMerge.TryMergeCluster( drop );
 	}
 
