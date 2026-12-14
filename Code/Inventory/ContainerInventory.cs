@@ -662,13 +662,52 @@ public sealed class ContainerInventory : Component
 
 	// ── Client intent: slots acted on with the calling player's host cursor (PlayerInventory.HostCursor.cs) ──
 
-	/// <summary>Host, inside an RPC: the pawn inventory of the client that sent it (its cursor is the item in transit).</summary>
+	/// <summary>
+	/// Host, inside an RPC: the pawn inventory of the client that sent it (its cursor is the item in transit), or null when that
+	/// pawn is not within reach of this container. A client could otherwise move items in and out of any chest or loot bag on
+	/// the map (Mark 2026-12-14: "Yes please change that range"); a refused request re-sends the contents so the client's
+	/// screen drops whatever it showed moving.
+	/// </summary>
 	PlayerInventory ResolveCallerCursor()
 	{
 		if ( !Networking.IsHost || !GameObject.IsValid() )
 			return null;
 
-		return PlayerInventory.FindForConnection( Scene, Rpc.Caller );
+		var cursor = PlayerInventory.FindForConnection( Scene, Rpc.Caller );
+		if ( cursor is null || !cursor.IsValid() )
+			return null;
+
+		if ( GameObject.Network is { Active: true } && !IsWithinHostReach( cursor.GameObject ) )
+		{
+			PushContentsToPeers();
+			return null;
+		}
+
+		return cursor;
+	}
+
+	/// <summary>Slack over the pawn's keep-open range for the host's check (latency: the client closes its own view at that range).</summary>
+	const float HostReachSlackMeters = 1.5f;
+
+	/// <summary>
+	/// Host: is this pawn close enough to act on the container? The same reach that keeps the container open on the pawn
+	/// (<see cref="PlayerInventoryInteraction.ContainerKeepOpenMeters"/>, 4 m) plus <see cref="HostReachSlackMeters"/>,
+	/// measured from the nearest point of the container's bounds (a vehicle's: its storage box).
+	/// </summary>
+	public bool IsWithinHostReach( GameObject pawn )
+	{
+		if ( pawn is null || !pawn.IsValid() )
+			return false;
+
+		var anchor = GameObject;
+		var vehicleBox = Vehicle.FindOnHierarchy( GameObject )?.StorageBox;
+		if ( vehicleBox is { IsValid: true } )
+			anchor = vehicleBox;
+
+		var keepOpen = pawn.Components.Get<PlayerInventoryInteraction>( FindMode.EverythingInSelfAndDescendants )?.ContainerKeepOpenMeters ?? 4f;
+		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, keepOpen ) + HostReachSlackMeters );
+		var closest = anchor.GetBounds().ClosestPoint( pawn.WorldPosition );
+		return Vector3.DistanceBetween( closest, pawn.WorldPosition ) <= reach;
 	}
 
 	public void HostCursorPickupAll( PlayerInventory cursor, int slotIndex )
