@@ -9,7 +9,10 @@ namespace Survival;
 /// Hover tooltip for item slots (bag / hotbar / paperdoll / containers): after
 /// <see cref="TooltipHoverDelaySeconds"/> over a stack, a mouse-following popup shows the item
 /// name, description, weapon/tool stats, food effects, durability, and — for crafted equipment —
-/// who made it. Sized by its content; hidden while dragging or holding a cursor stack.
+/// who made it, and its carry weight. Sized by its content; hidden while dragging or holding a cursor stack.
+/// The only item hover popup (Mark 2026-12-15: "Theres 2 popups when you hover over items... the one with more
+/// info should be used but should be inside the games style of box, with yellow border"): the game's tooltip
+/// surface (UiSurface.Tooltip, the gold BorderStrong edge) and the theme's header font for the name.
 /// </summary>
 public sealed partial class PlayerInventoryInteraction
 {
@@ -111,10 +114,8 @@ public sealed partial class PlayerInventoryInteraction
 		_tooltipRoot.Style.Set( "padding-top", "9px" );
 		_tooltipRoot.Style.Set( "padding-bottom", "9px" );
 		_tooltipRoot.Style.Set( "max-width", $"{TooltipMaxWidth}px" );
-		_tooltipRoot.Style.BackgroundColor = new Color( 0.05f, 0.06f, 0.08f, 0.96f );
-		_tooltipRoot.Style.Set( "border-radius", "6px" );
-		_tooltipRoot.Style.Set( "border-width", "1px" );
-		_tooltipRoot.Style.Set( "border-color", "#4a5160" );
+		UiStyle.Surface( _tooltipRoot, UiSurface.Tooltip );
+		_tooltipRoot.Style.Set( "z-index", "9999" );
 		_tooltipRoot.Style.Set( "pointer-events", "none" );
 		_tooltipRoot.Style.Set( "display", "none" );
 		_tooltipContentKey = null;
@@ -155,7 +156,9 @@ public sealed partial class PlayerInventoryInteraction
 		var name = ResolveTooltipDisplayName( id, recipe, food );
 		if ( slot.Count > 1 )
 			name = $"{name}  ×{slot.Count}";
-		AddTooltipLine( name, TooltipNameColor, 22f );
+		var nameLabel = UiStyle.AddLabel( _tooltipRoot, name, UiText.Header, 22f );
+		nameLabel.Style.Set( "white-space", "normal" );
+		nameLabel.Style.Set( "pointer-events", "none" );
 
 		var type = GetRecipeStat( recipe, "Type" );
 		if ( !string.IsNullOrWhiteSpace( type ) )
@@ -198,6 +201,18 @@ public sealed partial class PlayerInventoryInteraction
 
 		if ( hasProfile && !string.IsNullOrWhiteSpace( slot.CrafterName ) )
 			AddTooltipLine( $"Crafted by {slot.CrafterName}", TooltipCrafterColor, 14f );
+
+		AddCarryWeightLine( slot );
+	}
+
+	/// <summary>Carry weight (moved here from the overlay's own weight popup, 2026-12-15): per item, and the stack total.</summary>
+	void AddCarryWeightLine( in InventorySlot slot )
+	{
+		var unit = InventoryWeight.UnitWeight( slot.ResourceId );
+		var text = slot.Count > 1
+			? $"Weight {unit:0.#} each, {InventoryWeight.StackWeight( slot ):0.#} total"
+			: $"Weight {unit:0.#}";
+		AddTooltipLine( text, TooltipTypeColor, 15f );
 	}
 
 	void AddEquipmentLines( in InventorySlot slot, EquipmentProfileData profile )
@@ -218,7 +233,7 @@ public sealed partial class PlayerInventoryInteraction
 
 		var weight = EquipmentCatalog.ParseArmorWeight( profile.ArmorWeight );
 		if ( weight != ArmorWeightClass.None )
-			lines.Add( ($"Weight: {weight}", TooltipTypeColor) );
+			lines.Add( ($"Armor weight: {weight}", TooltipTypeColor) );
 
 		if ( !string.IsNullOrWhiteSpace( profile.ArmorSet ) )
 		{

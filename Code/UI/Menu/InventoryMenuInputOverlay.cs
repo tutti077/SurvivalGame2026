@@ -33,17 +33,8 @@ public sealed class InventoryMenuInputOverlay : Panel
 	Vector2 _softCursorPos;
 	bool _softCursorReady;
 
-	// Item hover tooltip (Mark 2026-12-15: "the item weights when you hover over it"): name, unit weight and stack total.
-	const float TooltipWidth = 300f;
-	const float TooltipOffset = 18f;
-	Panel _tooltip;
-	Label _tooltipName;
-	Label _tooltipWeight;
-	InventorySlotPanel _tooltipSlot;
-	Vector2 _tooltipProbePos = new( float.NaN, float.NaN );
-	string _tooltipResourceId;
-	int _tooltipCount = -1;
-	bool _tooltipShown;
+	// The item hover popup is PlayerInventoryInteraction.Tooltip.cs (2026-12-15: this overlay had a second, weight-only
+	// popup; Mark asked for one box, so the weight line moved into that one).
 
 	public void BindMenuController( PlayerGameMenuController controller ) => _menuController = controller;
 
@@ -88,7 +79,6 @@ public sealed class InventoryMenuInputOverlay : Panel
 		if ( !open )
 		{
 			InventoryScreenPointer.SetSoftCursor( default, active: false );
-			HideItemTooltip( forgetSlot: true );
 		}
 
 		if ( _softCursor is not null && _softCursor.IsValid() )
@@ -113,123 +103,10 @@ public sealed class InventoryMenuInputOverlay : Panel
 		PollAttack2MenuPointer();
 		PollMiddleMenuPointer();
 		_pageDrag?.Invoke( _softCursorPos, GameInput.KeyDown( GameInput.LeftMouse ) );
-		PollItemTooltip();
 
 		// A text entry on the page (pin naming) owns the keyboard — no E-to-equip while typing.
 		if ( _menuController is not { IsTextCaptureActive: true } )
 			PollEquipAmmoOnUse();
-	}
-
-	/// <summary>
-	/// The slot under the soft cursor: re-hit-tested only when the cursor moved; the stack in it is re-read every frame (a
-	/// drop can change it under a still cursor) and the text is rebuilt only when the item or the count changed.
-	/// Hidden while a stack is being dragged.
-	/// </summary>
-	void PollItemTooltip()
-	{
-		if ( _inventoryInteraction is null || _inventoryInteraction.IsDragging )
-		{
-			HideItemTooltip( forgetSlot: true );
-			return;
-		}
-
-		if ( _softCursorPos != _tooltipProbePos )
-		{
-			_tooltipProbePos = _softCursorPos;
-			_tooltipSlot = _inventoryInteraction.FindPlayerBagSlotAtScreenPosition( _softCursorPos )
-				?? _inventoryInteraction.FindHotbarSlotAtScreenPosition( _softCursorPos );
-		}
-
-		var slot = _tooltipSlot;
-		if ( slot is null || !slot.IsValid() || slot.GridHost is null )
-		{
-			HideItemTooltip();
-			return;
-		}
-
-		var stack = slot.GridHost.GetSlot( slot.SlotIndex );
-		if ( stack.IsEmpty )
-		{
-			HideItemTooltip();
-			return;
-		}
-
-		EnsureItemTooltipPanel();
-		if ( !_tooltipShown || stack.ResourceId != _tooltipResourceId || stack.Count != _tooltipCount )
-		{
-			_tooltipResourceId = stack.ResourceId;
-			_tooltipCount = stack.Count;
-			var unit = InventoryWeight.UnitWeight( stack.ResourceId );
-			_tooltipName.Text = ResourceCatalog.Resolve( stack.ResourceId ).DisplayName ?? stack.ResourceId;
-			_tooltipWeight.Text = stack.Count > 1
-				? $"Weight {unit:0.#} each, {InventoryWeight.StackWeight( stack ):0.#} total"
-				: $"Weight {unit:0.#}";
-		}
-
-		if ( !_tooltipShown )
-		{
-			_tooltipShown = true;
-			_tooltip.Style.Set( "display", "flex" );
-		}
-
-		PlaceItemTooltip();
-	}
-
-	void EnsureItemTooltipPanel()
-	{
-		if ( _tooltip is not null && _tooltip.IsValid() )
-			return;
-
-		_tooltip = new Panel { Parent = this };
-		_tooltip.Style.Set( "position", "absolute" );
-		_tooltip.Style.Set( "flex-direction", "column" );
-		_tooltip.Style.Set( "width", $"{TooltipWidth}px" );
-		_tooltip.Style.Set( "gap", "4px" );
-		_tooltip.Style.Set( "padding", "10px 12px" );
-		_tooltip.Style.Set( "pointer-events", "none" );
-		_tooltip.Style.Set( "z-index", "9999" );
-		_tooltip.Style.Set( "display", "none" );
-		UiStyle.Surface( _tooltip, UiSurface.Tooltip );
-
-		_tooltipName = UiStyle.AddLabel( _tooltip, string.Empty, UiText.Header, 20f );
-		_tooltipName.Style.Set( "white-space", "nowrap" );
-		_tooltipWeight = UiStyle.AddLabel( _tooltip, string.Empty, UiText.Body, 17f );
-		_tooltipWeight.Style.Set( "white-space", "nowrap" );
-		_tooltipShown = false;
-	}
-
-	/// <summary>Beside the soft cursor (down-right), flipped to its left near the right edge of the screen.</summary>
-	void PlaceItemTooltip()
-	{
-		if ( _tooltip is null || !_tooltip.IsValid() )
-			return;
-
-		var origin = PanelPositionToScreenPosition( Vector2.Zero );
-		var scale = ScaleToScreen > 0.001f ? ScaleToScreen : 1f;
-		var local = ( _softCursorPos - origin ) / scale;
-		var screenWidthLocal = Screen.Size.x / scale;
-		var left = local.x + TooltipOffset + TooltipWidth > screenWidthLocal
-			? local.x - TooltipOffset - TooltipWidth
-			: local.x + TooltipOffset;
-		_tooltip.Style.Left = Length.Pixels( Math.Max( 0f, left ) );
-		_tooltip.Style.Top = Length.Pixels( local.y + TooltipOffset );
-	}
-
-	/// <summary>Hide the tooltip; <paramref name="forgetSlot"/> also drops the cached slot so the next poll hit-tests again.</summary>
-	void HideItemTooltip( bool forgetSlot = false )
-	{
-		if ( forgetSlot )
-		{
-			_tooltipSlot = null;
-			_tooltipProbePos = new Vector2( float.NaN, float.NaN );
-		}
-
-		if ( !_tooltipShown )
-			return;
-
-		_tooltipShown = false;
-		if ( _tooltip is not null && _tooltip.IsValid() )
-			_tooltip.Style.Set( "display", "none" );
 	}
 
 	void PollMiddleMenuPointer()
