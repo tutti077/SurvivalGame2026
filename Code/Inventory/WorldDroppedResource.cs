@@ -20,9 +20,10 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	const float InventoryDropPickupDelaySeconds = 5f;
 	const float MergeReadyDelaySeconds = 5f;
 
-	/// <summary>Angular damping from the first touch on: the drop slides to a stop where it lands instead of rolling down
-	/// the slope or tipping over (Mark 2026-12-15 test: wood and resin rolled at up to 22 rad/s, picked mushrooms tipped over
-	/// on a 36° slope). Its rest check (<see cref="OnFixedUpdate"/>) then freezes it within a fifth of a second.</summary>
+	/// <summary>Angular damping from the first touch on, with the spin also cleared every fixed step from then
+	/// (<see cref="OnFixedUpdate"/>): the drop slides to a stop where it lands instead of rolling down the slope or tipping
+	/// over (Mark 2026-12-15 test: wood and resin rolled at up to 22 rad/s, picked mushrooms tipped over on a 36° slope).
+	/// Its rest check then freezes it within a fifth of a second.</summary>
 	const float LandedAngularDamping = 30f;
 
 	[Sync, Property, Group( "Pickup" )]
@@ -239,6 +240,11 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 
 		if ( _body is null || !_body.IsValid() || !_body.MotionEnabled )
 			return;
+
+		// Once it has touched down it slides and never turns: damping alone still let a log or resin lump that hit the
+		// ground moving fast turn over (PC test 2026-12-15, 9 of 22 past 90 degrees), so the spin is cleared every step.
+		if ( _touchedDown )
+			_body.AngularVelocity = Vector3.Zero;
 
 		if ( _body.Sleeping )
 		{
