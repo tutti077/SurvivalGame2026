@@ -19,6 +19,15 @@ public sealed class TerrainWorldLoadScreenHost : Component
 		_screen.SetDisplay( true, title, status, progress01 );
 	}
 
+	/// <summary>The load screen with a password box (a password-protected host world): Join sends what was typed, Back leaves.</summary>
+	public void ShowPasswordPrompt( string title, string status, Action<string> onSubmit, Action onLeave )
+	{
+		if ( !EnsureScreen() )
+			return;
+
+		_screen.SetPasswordPrompt( title, status, onSubmit, onLeave );
+	}
+
 	public void Hide()
 	{
 		if ( _screen is null || !_screen.IsValid() )

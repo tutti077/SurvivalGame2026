@@ -35,7 +35,7 @@ public sealed class GameMainMenuHost : Component
 		_menu.OnCopyWorld = CopyWorld;
 		_menu.OnRenameWorld = RenameWorld;
 		_menu.OnCreateWorld = CreateWorld;
-		_menu.OnWorldSelected = RefreshSlots;
+		_menu.OnWorldSelected = SelectWorld;
 		_menu.OnStepAutosaveMinutes = StepAutosaveMinutes;
 		_menu.OnStepAutosavesKept = StepAutosavesKept;
 		RefreshSaveList();
@@ -50,10 +50,45 @@ public sealed class GameMainMenuHost : Component
 		if ( !string.IsNullOrWhiteSpace( _menu.SelectedWorldName )
 			&& !_menu.SaveEntries.Any( s => string.Equals( s.WorldName, _menu.SelectedWorldName, StringComparison.OrdinalIgnoreCase ) ) )
 		{
+			// The selected save is gone (deleted): the next one's settings, its join password too, replace the old prefill
 			_menu.SelectedWorldName = _menu.SaveEntries.Count > 0 ? _menu.SaveEntries[0].WorldName : "";
+			SelectWorld( _menu.SelectedWorldName );
+			return;
 		}
 
 		RefreshSlots( _menu.SelectedWorldName );
+	}
+
+	/// <summary>A world was picked on the Load page: its save files, autosave settings and join password (prefilled from its world.json).</summary>
+	void SelectWorld( string worldName )
+	{
+		if ( _menu is null || !_menu.IsValid() )
+			return;
+
+		var (protect, password) = string.IsNullOrWhiteSpace( worldName ) ? (false, "") : WorldSaveIO.ReadJoinPassword( worldName );
+		_menu.PasswordProtect = protect;
+		_menu.PasswordText = password;
+		RefreshSlots( worldName );
+	}
+
+	/// <summary>
+	/// Launching a world (Load / Create): its join password as set on the page goes into world.json, where the host reads it
+	/// when the first joiner asks (WorldPlayerSpawn.Password.cs). False (with a status line) when protection is on without a password.
+	/// </summary>
+	bool CheckJoinPassword()
+	{
+		if ( !_menu.PasswordProtect || !string.IsNullOrEmpty( _menu.PasswordText ) )
+			return true;
+
+		_menu.StatusText = "Type a password, or turn Password protect off.";
+		_menu.StateHasChanged();
+		return false;
+	}
+
+	void WriteJoinPassword( string worldName )
+	{
+		if ( !WorldSaveIO.TryWriteJoinPassword( worldName, _menu.PasswordProtect, _menu.PasswordText ?? "" ) )
+			Log.Warning( $"[WorldPassword] '{worldName}' has no world.json: the password setting was not kept (the world is open to joiners)." );
 	}
 
 	/// <summary>The selected world's save files and autosave settings (<see cref="WorldSaveSlots"/>).</summary>
@@ -103,6 +138,9 @@ public sealed class GameMainMenuHost : Component
 	/// <summary><paramref name="slotFile"/>: a save file of the world ("" = Continue: its live save). It is read and checked here, so a damaged file is refused before the scene changes.</summary>
 	void LoadWorld( string worldName, string slotFile )
 	{
+		if ( !CheckJoinPassword() )
+			return;
+
 		Dictionary<string, byte[]> sections = null;
 		string label = null;
 		if ( !string.IsNullOrWhiteSpace( slotFile ) )
@@ -118,6 +156,7 @@ public sealed class GameMainMenuHost : Component
 		}
 
 		WorldSessionState.BeginLoadWorld( worldName, sections, label );
+		WriteJoinPassword( worldName );
 		LoadGameScene();
 	}
 
@@ -149,6 +188,9 @@ public sealed class GameMainMenuHost : Component
 
 	void CreateWorld( string worldName, int worldSeed )
 	{
+		if ( !CheckJoinPassword() )
+			return;
+
 		// The save name names the world folder and every save file in it: a taken name would mix two worlds' files
 		if ( WorldSaveIO.WorldExists( worldName ) )
 		{
@@ -158,6 +200,7 @@ public sealed class GameMainMenuHost : Component
 		}
 
 		WorldSessionState.BeginNewWorld( worldName, worldSeed );
+		WriteJoinPassword( worldName );
 		LoadGameScene();
 	}
 

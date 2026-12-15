@@ -16,10 +16,21 @@
 				<div class="title ui-title">@Title</div>
 				<div class="rule ui-divider"></div>
 				<div class="status ui-secondary">@StatusText</div>
-				<div class="bar-track ui-bar-track">
-					<div class="bar-fill ui-bar-fill" style="width: @FillWidth"></div>
-				</div>
-				<div class="percent ui-muted">@PercentText</div>
+				@if ( PasswordPrompt )
+				{
+					<TextEntry class="password-field ui-field" Value:bind="@PasswordText" Placeholder="Password" />
+					<div class="prompt-actions">
+						<div class="prompt-button ui-button primary" onclick="@SubmitPassword">Join</div>
+						<div class="prompt-button ui-button ghost" onclick="@LeavePrompt">Back to menu</div>
+					</div>
+				}
+				else
+				{
+					<div class="bar-track ui-bar-track">
+						<div class="bar-fill ui-bar-fill" style="width: @FillWidth"></div>
+					</div>
+					<div class="percent ui-muted">@PercentText</div>
+				}
 			</div>
 		</div>
 	}
@@ -31,6 +42,13 @@
 	public string Title { get; set; } = "Loading World";
 	public string StatusText { get; set; } = "Starting…";
 	public float Progress01 { get; set; }
+	/// <summary>A password-protected host world: a password box with Join / Back to menu instead of the bar (WorldPlayerSpawn.Password.cs).</summary>
+	public bool PasswordPrompt { get; set; }
+	/// <summary>What the joiner typed; plain text, sent exactly as typed.</summary>
+	public string PasswordText { get; set; } = "";
+
+	Action<string> _onPasswordSubmit;
+	Action _onPasswordLeave;
 
 	Panel _backdrop;
 	bool _themeHooked;
@@ -112,6 +130,7 @@
 
 	public void SetDisplay( bool visible, string title, string status, float progress01 )
 	{
+		ClearPasswordPrompt();
 		Visible = visible;
 		Title = string.IsNullOrWhiteSpace( title ) ? "Loading World" : title;
 		StatusText = status ?? "";
@@ -121,6 +140,49 @@
 		StateHasChanged();
 	}
 
+	public void SetPasswordPrompt( string title, string status, Action<string> onSubmit, Action onLeave )
+	{
+		Visible = true;
+		Title = string.IsNullOrWhiteSpace( title ) ? "Joining World" : title;
+		StatusText = status ?? "";
+		Progress01 = 0f;
+		PasswordPrompt = true;
+		PasswordText = "";
+		_onPasswordSubmit = onSubmit;
+		_onPasswordLeave = onLeave;
+		SyncFullscreenBounds();
+		StateHasChanged();
+	}
+
+	void ClearPasswordPrompt()
+	{
+		PasswordPrompt = false;
+		PasswordText = "";
+		_onPasswordSubmit = null;
+		_onPasswordLeave = null;
+	}
+
+	void SubmitPassword()
+	{
+		if ( !PasswordPrompt )
+			return;
+		var typed = PasswordText ?? "";
+		var submit = _onPasswordSubmit;
+		ClearPasswordPrompt();   // one click sends once; the manager shows "Connecting…" next
+		StateHasChanged();
+		submit?.Invoke( typed );
+	}
+
+	void LeavePrompt()
+	{
+		if ( !PasswordPrompt )
+			return;
+		var leave = _onPasswordLeave;
+		ClearPasswordPrompt();
+		StateHasChanged();
+		leave?.Invoke();
+	}
+
 	protected override int BuildHash()
-		=> HashCode.Combine( Visible, Title, StatusText, (int)(Progress01 * 10000f), UiTheme.Version );
+		=> HashCode.Combine( Visible, Title, StatusText, (int)(Progress01 * 10000f), PasswordPrompt, PasswordText, UiTheme.Version );
 }

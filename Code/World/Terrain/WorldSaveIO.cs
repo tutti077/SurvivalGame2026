@@ -30,6 +30,13 @@ public sealed class WorldSaveRecipe
 	public float AutosaveMinutes { get; set; } = WorldSaveSlots.DefaultAutosaveMinutes;
 	/// <summary>How many autosave files this save keeps; the oldest goes when one more is written.</summary>
 	public int AutosavesKept { get; set; } = WorldSaveSlots.DefaultAutosavesKept;
+	/// <summary>
+	/// Joiners must type <see cref="JoinPassword"/> before the host sends them anything of this world (WorldPlayerSpawn.Password.cs).
+	/// Set on the main menu each time the world is launched (Load / Create). Host-side only: never sent to a client, never logged.
+	/// </summary>
+	public bool JoinPasswordProtected { get; set; }
+	/// <summary>The join password exactly as the host typed it (plaintext; case, spaces and symbols matter). Kept while protection is off so it is prefilled next launch.</summary>
+	public string JoinPassword { get; set; } = "";
 	public TerrainPreviewSettings PreviewSettings { get; set; } = new();
 
 	[JsonIgnore]
@@ -132,6 +139,34 @@ public static class WorldSaveIO
 	}
 
 	public static string NewWorldId() => Guid.NewGuid().ToString( "N" );
+
+	/// <summary>Main menu, launching a world: its join password setting (<see cref="WorldSaveRecipe.JoinPasswordProtected"/>). False when it has no world.json.</summary>
+	public static bool TryWriteJoinPassword( string worldName, bool protect, string password )
+	{
+		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+		if ( recipe is null )
+			return false;
+
+		recipe.JoinPasswordProtected = protect;
+		recipe.JoinPassword = password ?? "";
+		WriteRecipe( recipe );
+		return true;
+	}
+
+	/// <summary>A world's join password setting, for the main menu's prefill and the host's join check (protect false, "" when it has no world.json).</summary>
+	public static (bool Protect, string Password) ReadJoinPassword( string worldName )
+	{
+		try
+		{
+			var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+			return recipe is null ? (false, "") : (recipe.JoinPasswordProtected, recipe.JoinPassword ?? "");
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[WorldPassword] could not read world.json of '{worldName}': {e.Message} - treated as not password protected." );
+			return (false, "");
+		}
+	}
 
 	/// <summary>The save's game ID, giving an older save one now (written back). Blank when the world has no world.json.</summary>
 	public static string GetOrCreateWorldId( string worldName )

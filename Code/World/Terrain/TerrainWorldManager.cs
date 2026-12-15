@@ -601,6 +601,7 @@ public sealed partial class TerrainWorldManager : Component
 	void TryApplyHostWorld()
 	{
 		WorldPlayerSpawn.ClientTickJoinRequest();
+		ShowJoinPasswordStep();
 		if ( !WorldPlayerSpawn.TryTakeJoinedWorld( out var joined ) )
 			return;
 
@@ -613,6 +614,38 @@ public sealed partial class TerrainWorldManager : Component
 			OverrideWorldScalarsFromComponent = false;   // diameter / height / ocean ring are the host's too
 
 		BeginClientWorldFromHost();
+	}
+
+	JoinPasswordView _joinPasswordViewShown;
+
+	/// <summary>
+	/// Joining client: a password-protected host world puts a password box on the load screen, then "Connecting…" and, when
+	/// refused, "Connection failed" (WorldPlayerSpawn.Password.cs). Shown even with <see cref="ShowWorldLoadScreen"/> off:
+	/// without it the password could not be typed.
+	/// </summary>
+	void ShowJoinPasswordStep()
+	{
+		var view = WorldPlayerSpawn.ClientPasswordView;
+		if ( view == _joinPasswordViewShown || !EnsureLoadScreen() )
+			return;
+
+		_joinPasswordViewShown = view;
+		switch ( view )
+		{
+			case JoinPasswordView.Prompt:
+				_loadScreen.ShowPasswordPrompt( "Joining World", "This world is password protected. Type its password to join.",
+					WorldPlayerSpawn.ClientSubmitPassword, WorldPlayerSpawn.ClientLeaveJoin );
+				break;
+			case JoinPasswordView.Connecting:
+				ShowLoadScreen( "Joining World", "Connecting…", 0f );
+				break;
+			case JoinPasswordView.Failed:
+				ShowLoadScreen( "Joining World", "Connection failed", 0f );
+				break;
+			default:
+				ShowLoadScreen( "Joining World", "Waiting for the host's world…", 0f );
+				break;
+		}
 	}
 
 	void BeginClientWorldFromHost()
@@ -3076,6 +3109,9 @@ public sealed partial class TerrainWorldManager : Component
 			// The save's own autosave settings (main menu Load page) survive the rewrite on every load.
 			AutosaveMinutes = existing?.AutosaveMinutes ?? WorldSaveSlots.DefaultAutosaveMinutes,
 			AutosavesKept = existing?.AutosavesKept ?? WorldSaveSlots.DefaultAutosavesKept,
+			// The join password set on the main menu at launch (WorldPlayerSpawn.Password.cs) survives the rewrite too.
+			JoinPasswordProtected = existing?.JoinPasswordProtected ?? false,
+			JoinPassword = existing?.JoinPassword ?? "",
 			PreviewSettings = BuildGenerationSettings(),
 		};
 	}

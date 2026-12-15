@@ -218,6 +218,7 @@ public sealed partial class WorldPlayerSpawn : Component
 			return;
 		}
 
+		HostTickPasswordKicks();   // refused password: still connected after the refusal (WorldPlayerSpawn.Password.cs)
 		if ( _manager is null || !_manager.IsValid() || !_manager.IsWorldReady )
 			return;
 

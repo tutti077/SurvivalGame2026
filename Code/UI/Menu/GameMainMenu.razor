@@ -78,6 +78,11 @@
 							<div class="setting-value ui-value">@(HasSelection ? AutosavesKept.ToString() : "—")</div>
 							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosavesKept(1))">+</div>
 						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Password protect</div>
+							<div class="menu-button ui-button toggle @(HasSelection ? "" : "disabled")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
+						</div>
+						<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
 					</div>
 				</div>
 
@@ -117,6 +122,11 @@
 				<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My Save" />
 				<div class="field-label ui-header">Seed</div>
 				<TextEntry class="text-field ui-field" Value:bind="@NewWorldSeedText" Placeholder="1337" />
+				<div class="setting-row">
+					<div class="setting-label ui-header">Password protect</div>
+					<div class="menu-button ui-button toggle" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
+				</div>
+				<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
 				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 				{
 					<div class="hint ui-secondary">@StatusText</div>
@@ -161,6 +171,13 @@
 	/// <summary>The selected world's autosave settings (world.json), filled by the host.</summary>
 	public float AutosaveMinutes { get; set; } = WorldSaveSlots.DefaultAutosaveMinutes;
 	public int AutosavesKept { get; set; } = WorldSaveSlots.DefaultAutosavesKept;
+	/// <summary>
+	/// The world's join password, set each time it is launched (Load / Create; WorldPlayerSpawn.Password.cs). The Load page
+	/// prefills it from the selected world's world.json; the host writes it back when Load / Create is pressed.
+	/// </summary>
+	public bool PasswordProtect { get; set; }
+	/// <summary>Plain text, kept exactly as typed (case, spaces and symbols count).</summary>
+	public string PasswordText { get; set; } = "";
 	/// <summary>One line under the lists (a save file that could not be read, a save name already taken).</summary>
 	public string StatusText { get; set; } = "";
 
@@ -302,6 +319,9 @@
 	{
 		Page = MenuPage.Create;
 		StatusText = "";
+		// A new world starts open; the Load page's prefill belongs to the world selected there
+		PasswordProtect = false;
+		PasswordText = "";
 		StateHasChanged();
 	}
 
@@ -346,6 +366,15 @@
 	{
 		if ( HasSelection )
 			OnStepAutosavesKept?.Invoke( SelectedWorldName, direction );
+	}
+
+	void TogglePassword()
+	{
+		if ( Page == MenuPage.Load && !HasSelection )
+			return;
+		PasswordProtect = !PasswordProtect;
+		StatusText = "";
+		StateHasChanged();
 	}
 
 	void TryLoadSelected()
@@ -434,5 +463,6 @@
 	protected override int BuildHash()
 		=> HashCode.Combine(
 			HashCode.Combine( (int)Page, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, NewWorldName, NewWorldSeedText, UiTheme.Version ),
-			HashCode.Combine( SlotEntries.Count, SlotEntries.Count > 0 ? SlotEntries[0].FileName : "", SelectedSlotFile, AutosaveMinutes, AutosavesKept, StatusText ) );
+			HashCode.Combine( SlotEntries.Count, SlotEntries.Count > 0 ? SlotEntries[0].FileName : "", SelectedSlotFile, AutosaveMinutes, AutosavesKept, StatusText ),
+			HashCode.Combine( PasswordProtect, PasswordText ) );
 }

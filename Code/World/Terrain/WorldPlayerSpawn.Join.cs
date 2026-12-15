@@ -56,7 +56,8 @@ public sealed partial class WorldPlayerSpawn
 
 	// ---- client state: one join per world scene load (ClientJoinReset from TerrainWorldManager.OnStart) ----
 
-	enum JoinStage { Asking, Receiving, Received, Taken }
+	/// <summary>Asking for the world; Password: the host wants the world's password (prompt up); PasswordSent: typed, "Connecting..." (WorldPlayerSpawn.Password.cs).</summary>
+	enum JoinStage { Asking, Password, PasswordSent, Receiving, Received, Taken }
 
 	static JoinStage _joinStage;
 	static RealTimeSince _sinceJoinAsk;
@@ -82,12 +83,15 @@ public sealed partial class WorldPlayerSpawn
 		_joinReturning = false;
 		_joinEditsExpected = _joinEditsGot = _joinScatterExpected = _joinScatterGot = 0;
 		ClientCharacterReset();
+		ClientPasswordReset();
 	}
 
-	/// <summary>Client, every frame while its terrain waits: ask the host for its world until the answer starts arriving.</summary>
+	/// <summary>Client, every frame while its terrain waits: ask the host for its world until the answer starts arriving (not while the password prompt is up).</summary>
 	public static void ClientTickJoinRequest()
 	{
-		if ( _joinStage != JoinStage.Asking || _sinceJoinAsk < JoinRetrySeconds )
+		if ( ClientTickPasswordFailed() )
+			return;
+		if ( _joinStage is not (JoinStage.Asking or JoinStage.PasswordSent) || _sinceJoinAsk < JoinRetrySeconds )
 			return;
 		_sinceJoinAsk = 0f;
 		RpcHostJoinRequest();
@@ -198,6 +202,8 @@ public sealed partial class WorldPlayerSpawn
 			return;   // still loading: the client asks again
 		if ( _players.ContainsKey( caller.Id ) )
 			return;   // answered already (a repeat sent before the answer landed)
+		if ( !HostJoinAllowed( caller ) )
+			return;   // a password-protected world: nothing of it goes out before the right password (WorldPlayerSpawn.Password.cs)
 
 		var key = HostKeyFor( caller, out var persist );
 		var saved = persist ? PlayerWorldSave.Load( key, _manager.WorldId ) : null;
@@ -285,7 +291,7 @@ public sealed partial class WorldPlayerSpawn
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
 	static void RpcJoinBegin( string worldName, int worldSeed, string worldId, string settingsJson, Vector3 startEngine, bool returning, int editCount, int scatterCount )
 	{
-		if ( Networking.IsHost || _joinStage is JoinStage.Received or JoinStage.Taken )
+		if ( Networking.IsHost || _joinStage is JoinStage.Received or JoinStage.Taken || _passwordRejected )
 			return;
 
 		_joined = new JoinedWorld { WorldName = worldName ?? "", WorldSeed = worldSeed, WorldId = worldId ?? "" };
