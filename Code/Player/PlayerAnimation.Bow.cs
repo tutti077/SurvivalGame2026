@@ -281,6 +281,55 @@ public sealed partial class PlayerAnimation
 		}
 	}
 
+	/// <summary>
+	/// After <see cref="TickOwnModel"/>: a player is drawn with the player model, which holds its own copy of the bow
+	/// (<c>_ownHeld</c> on <c>grip_l</c>) and has no engine body to see. The string goes onto that bow's tips (same model,
+	/// so the same tip points in its own space) and, while an arrow is nocked, back to the drawn right fist; the arrow
+	/// sits on the string pointing through the bow hand. Ferals and the owner in first person keep the engine placement.
+	/// </summary>
+	void PlaceBowOnDrawnBody()
+	{
+		if ( _bowProp is null || !_bowProp.IsValid() )
+			return;
+
+		var arrowShown = _nockedArrow is { IsValid: true, Enabled: true };
+		if ( TryGetOwnRightGrip( out var gripR ) && _ownHeld.IsValid() && _ownHeldBone == "grip_l" )
+		{
+			var bowTx = _ownHeld.WorldTransform;
+			var top = bowTx.PointToWorld( _bowStringTopLocal );
+			var bottom = bowTx.PointToWorld( _bowStringBottomLocal );
+			var nock = arrowShown ? gripR.Position : (top + bottom) * 0.5f;
+			var thickness = BowStringThicknessMeters * ResolvePawnUnitsPerMeter();
+			_bowStringTop = PlaceStringSegment( _bowStringTop, top, nock, thickness );
+			_bowStringBottom = PlaceStringSegment( _bowStringBottom, bottom, nock, thickness );
+			if ( arrowShown )
+			{
+				var through = bowTx.PointToWorld( _bowGripLocal ) - nock;
+				var dir = through.LengthSquared > 1f ? through.Normal : _ownModel.WorldRotation.Forward;
+				var length = ArrowProjectile.ShaftLengthMeters * ResolvePawnUnitsPerMeter();
+				_nockedArrow.WorldRotation = Rotation.LookAt( dir, Vector3.Up );
+				_nockedArrow.WorldPosition = nock + dir * (length * 0.5f);
+			}
+		}
+
+		MatchOwnViewRenderType( _bowStringTop, ModelRenderer.ShadowRenderType.Off );
+		MatchOwnViewRenderType( _bowStringBottom, ModelRenderer.ShadowRenderType.Off );
+		MatchOwnViewRenderType( _nockedArrow, ModelRenderer.ShadowRenderType.Off );
+	}
+
+	/// <summary>The string's two segments and the nocked arrow: the player model's sweep leaves them drawn.</summary>
+	bool IsBowStringOrArrowObject( GameObject go )
+	{
+		for ( var at = go; at.IsValid(); at = at.Parent )
+		{
+			if ( (_bowStringTop is not null && at == _bowStringTop) || (_bowStringBottom is not null && at == _bowStringBottom)
+			     || (_nockedArrow is not null && at == _nockedArrow) )
+				return true;
+		}
+
+		return false;
+	}
+
 	/// <summary>The string: tip → <paramref name="nock"/> → tip, or straight tip to tip when nothing is drawn.</summary>
 	void PlaceBowString( Vector3? nock )
 	{

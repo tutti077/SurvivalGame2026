@@ -207,6 +207,23 @@ public sealed partial class PlayerAnimation
 		return _ownIsFeral == false && !_ownFirstPerson && _ownModel.IsValid() && _ownGripsValid && _ownElbowLValid;
 	}
 
+	/// <summary>
+	/// A prop the sweep leaves drawn (bola, torch, bow string): in first person it is shadow only like the player model and
+	/// its held model (the owner sees the engine arms), otherwise <paramref name="thirdPerson"/>. Nothing for a feral.
+	/// </summary>
+	void MatchOwnViewRenderType( GameObject root, ModelRenderer.ShadowRenderType thirdPerson )
+	{
+		if ( root is null || !root.IsValid() || _ownIsFeral != false || !_ownModel.IsValid() )
+			return;
+
+		var want = _ownFirstPerson ? ModelRenderer.ShadowRenderType.ShadowsOnly : thirdPerson;
+		foreach ( var renderer in root.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( renderer.IsValid() && renderer.RenderType != want )
+				renderer.RenderType = want;
+		}
+	}
+
 	bool IsUnderOwnModel( GameObject go )
 	{
 		for ( var at = go; at.IsValid(); at = at.Parent )
@@ -230,10 +247,12 @@ public sealed partial class PlayerAnimation
 			_ownHidden.Clear();
 			foreach ( var renderer in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 			{
-				// the grapple gauntlet, hook and rope are drawn on this body (PlayerAnimation.Grapple.cs)
+				// the grapple gauntlet, hook and rope are drawn on this body (PlayerAnimation.Grapple.cs); so are the bola, the
+				// torch / lantern, the bow's string and nocked arrow, and the hoverboard (each placed on this body after it is posed)
 				if ( renderer == _firstPersonArms || renderer == _firstPersonSuit || IsUnderOwnModel( renderer.GameObject )
 				     || IsGrappleGearObject( renderer.GameObject ) || IsBolaPartObject( renderer.GameObject )
-				     || IsHeldLightObject( renderer.GameObject ) )
+				     || IsHeldLightObject( renderer.GameObject ) || IsBowStringOrArrowObject( renderer.GameObject )
+				     || (_wingsuitBoard is not null && renderer.GameObject == _wingsuitBoard) )
 					continue;
 				_ownHidden.Add( renderer );
 			}

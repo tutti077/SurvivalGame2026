@@ -557,6 +557,7 @@ public sealed partial class PlayerAnimation : Component
 		TickOwnModel();   // dev look test: the project's own body drawn in place of the engine human (PlayerAnimation.OwnModel.cs)
 		PlaceGrappleGear();   // gauntlet, hook and rope on the left forearm of the body that is drawn
 		PlaceHeldLightProp();   // the torch / lantern in the drawn right fist (PlayerAnimation.HeldLight.cs)
+		PlaceBowOnDrawnBody();   // the string and the nocked arrow on the drawn bow (PlayerAnimation.Bow.cs)
 		PlaceBolaProp();   // the bola's knot in the drawn right fist, then its stones and cords (PlayerAnimation.Bola.cs)
 	}
 

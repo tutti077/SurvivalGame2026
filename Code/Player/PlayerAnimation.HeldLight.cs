@@ -151,6 +151,7 @@ public sealed partial class PlayerAnimation
 			return;
 
 		var handTx = TryGetOwnRightGrip( out var drawn ) ? drawn : _heldLightEngineHand;
+		MatchOwnViewRenderType( _heldLightProp, ModelRenderer.ShadowRenderType.Off );
 		var anchor = _heldLightAnchorNow;
 		var unitsPerMeter = ResolvePawnUnitsPerMeter();
 

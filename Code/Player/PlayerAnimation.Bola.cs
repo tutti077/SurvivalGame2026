@@ -200,6 +200,12 @@ public sealed partial class PlayerAnimation
 		_bolaKnot.WorldRotation = hand.Rotation;
 		StepBolaStones( hand.Position, forward, right, _bolaUnitsPerMeter, _bolaArmEase );
 		PlaceBolaStonesAndCords( hand.Position, _bolaUnitsPerMeter );
+		MatchOwnViewRenderType( _bolaKnot, ModelRenderer.ShadowRenderType.Off );
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			MatchOwnViewRenderType( _bolaStones[i], ModelRenderer.ShadowRenderType.Off );
+			MatchOwnViewRenderType( _bolaCords[i], ModelRenderer.ShadowRenderType.Off );
+		}
 	}
 
 	/// <summary>The player model's right grip as drawn this frame. False for a feral, before the body exists, and for the
