@@ -64,6 +64,14 @@ public sealed partial class PlayerAnimation
 	bool _bolaIkActive;
 	int _bolaSeenThrowCounter = -1;
 	double _bolaHiddenUntil = -1d;
+	// what TickBolaProp worked out for PlaceBolaProp, which runs once the player model has its pose
+	bool _bolaPlaceReady;
+	Transform _bolaEngineHand;
+	Vector3 _bolaEngineForward;
+	Vector3 _bolaEngineRight;
+	float _bolaUnitsPerMeter = 40f;
+	float _bolaArmEase;
+	bool _ownBolaArmApplied;
 
 	static readonly string[] BolaShoulderBone = { "arm_upper_R" };
 	static readonly string[] BolaHandBone = { "hand_R" };
@@ -153,12 +161,166 @@ public sealed partial class PlayerAnimation
 				return;
 		}
 
-		var knot = handTx.Position;
-		_bolaKnot.WorldPosition = knot;
-		_bolaKnot.WorldRotation = handTx.Rotation;
+		// The knot and the stones are placed after the player model has its pose (PlaceBolaProp): a player is drawn with
+		// that body, not this one, so the hand to hang from is its hand.
+		_bolaEngineHand = handTx;
+		_bolaEngineForward = forward;
+		_bolaEngineRight = right;
+		_bolaUnitsPerMeter = unitsPerMeter;
+		_bolaArmEase = ease;
+		_bolaPlaceReady = true;
+	}
 
-		StepBolaStones( knot, forward, right, unitsPerMeter, ease );
-		PlaceBolaStonesAndCords( knot, unitsPerMeter );
+	/// <summary>
+	/// After <see cref="TickOwnModel"/>: the knot in the right fist of the body that is drawn (the player model's grip,
+	/// its arm already lifted by <see cref="ApplyOwnBolaArm"/>; ferals and the owner in first person keep the engine
+	/// body's hand), then one step of the stones and the cords to them.
+	/// </summary>
+	void PlaceBolaProp()
+	{
+		if ( !_bolaPlaceReady )
+			return;
+
+		_bolaPlaceReady = false;
+		if ( _bolaKnot is null || !_bolaKnot.IsValid() )
+			return;
+
+		var hand = _bolaEngineHand;
+		var forward = _bolaEngineForward;
+		var right = _bolaEngineRight;
+		if ( TryGetOwnRightGrip( out var drawn ) )
+		{
+			hand = drawn;
+			var bodyRot = _ownModel.WorldRotation;
+			forward = bodyRot.Forward;
+			right = bodyRot.Right;
+		}
+
+		_bolaKnot.WorldPosition = hand.Position;
+		_bolaKnot.WorldRotation = hand.Rotation;
+		StepBolaStones( hand.Position, forward, right, _bolaUnitsPerMeter, _bolaArmEase );
+		PlaceBolaStonesAndCords( hand.Position, _bolaUnitsPerMeter );
+	}
+
+	/// <summary>The player model's right grip as drawn this frame. False for a feral, before the body exists, and for the
+	/// owner in first person (they see the engine arms).</summary>
+	bool TryGetOwnRightGrip( out Transform grip )
+	{
+		grip = _ownGripRWorld;
+		return _ownIsFeral == false && !_ownFirstPerson && _ownModel.IsValid() && _ownModelObject.IsValid() && _ownGripsValid;
+	}
+
+	/// <summary>The knot, stones and cords: the player model's sweep leaves them drawn (<see cref="HideEngineBody"/>).</summary>
+	bool IsBolaPartObject( GameObject go )
+	{
+		if ( !go.IsValid() || _bolaKnot is null )
+			return false;
+		if ( go == _bolaKnot )
+			return true;
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			if ( go == _bolaStones[i] || go == _bolaCords[i] )
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// The player model's right arm up over the head while the bola spins. <see cref="SolveTwoBoneArm"/> in
+	/// <see cref="TickBolaProp"/> only poses the engine body, which a player does not show. Same rule as the grapple's
+	/// left arm (<see cref="ApplyOwnGrappleArm"/>): wrist onto the target (above the drawn shoulder, turning the hand
+	/// circle that leads the stones), elbow out to the right, both bones keep their length, blended in by the swing-out.
+	/// Called from <see cref="TickOwnModel"/> after the swing tilt and before the grapple arm, so a release's clear never
+	/// wipes the grapple's left arm.
+	/// </summary>
+	void ApplyOwnBolaArm()
+	{
+		var weight = _bolaKnot is not null && _bolaKnot.IsValid() ? _bolaArmEase : 0f;
+		if ( weight <= 1e-3f || _ownFirstPerson || _ownTiltBones is null
+		     || _ownUpperBones[0] is null || _ownForeBones[0] is null || _ownHandBones[0] is null )
+		{
+			if ( _ownBolaArmApplied )
+			{
+				_ownBolaArmApplied = false;
+				// the swing tilt writes its own bones again next frame if it is on
+				if ( !_ownTilting )
+					_ownModel.SceneModel?.ClearBoneOverrides();
+			}
+
+			return;
+		}
+
+		if ( !_ownModel.TryGetBoneTransformAnimation( _ownUpperBones[0], out var upperTx )
+		     || !_ownModel.TryGetBoneTransformAnimation( _ownForeBones[0], out var foreTx )
+		     || !_ownModel.TryGetBoneTransformAnimation( _ownHandBones[0], out var handTx ) )
+			return;
+
+		var tilting = _ownTilting;
+		var shoulder = (tilting ? OwnTiltDrawn( OwnTiltPart.UpperArm, 0, upperTx ) : upperTx).Position;
+		var elbow = (tilting ? OwnTiltDrawn( OwnTiltPart.Forearm, 0, foreTx ) : foreTx).Position;
+		var wrist = (tilting ? OwnTiltDrawn( OwnTiltPart.Hand, 0, handTx ) : handTx).Position;
+		var l1 = (elbow - shoulder).Length;
+		var l2 = (wrist - elbow).Length;
+		if ( l1 < 0.01f || l2 < 0.01f )
+			return;
+
+		var bodyRot = _ownModel.WorldRotation;
+		var unitsPerMeter = ResolvePawnUnitsPerMeter();
+		var spinRad = MathX.DegreeToRadian( _bolaSpinAngle );
+		var circle = (bodyRot.Forward * MathF.Cos( spinRad ) + bodyRot.Right * MathF.Sin( spinRad )) * (BolaHandCircleMeters * unitsPerMeter);
+		var overhead = shoulder + Vector3.Up * (BolaOverheadMeters * unitsPerMeter) + bodyRot.Forward * (0.08f * unitsPerMeter) + circle;
+		var target = Vector3.Lerp( wrist, overhead, Math.Clamp( weight, 0f, 1f ) );
+		var reach = target - shoulder;
+		var wanted = reach.Length;
+		if ( wanted < 0.01f )
+			return;
+
+		var n = reach / wanted;
+		var dist = Math.Clamp( wanted, MathF.Abs( l1 - l2 ) + 0.01f, l1 + l2 - 0.01f );
+		var along = (l1 * l1 - l2 * l2 + dist * dist) / (2f * dist);
+		var out2 = MathF.Sqrt( MathF.Max( 0f, l1 * l1 - along * along ) );
+		// elbow out to the right and a little forward, eased in from where the clip has it
+		var braced = bodyRot.Right * 0.8f + bodyRot.Forward * 0.2f;
+		braced -= n * Vector3.Dot( braced, n );
+		var posed = elbow - shoulder;
+		posed -= n * Vector3.Dot( posed, n );
+		var pole = posed.Length < 0.05f ? braced : Vector3.Lerp( posed.Normal, braced.Length < 0.05f ? posed.Normal : braced.Normal, weight );
+		if ( pole.Length < 0.05f )
+			pole = Vector3.Cross( bodyRot.Forward, n );
+		var newElbow = shoulder + n * along + pole.Normal * out2;
+		var newWrist = shoulder + n * dist;
+		var upperTurn = OwnTurnBetween( elbow - shoulder, newElbow - shoulder );
+		var foreTurn = OwnTurnBetween( wrist - elbow, newWrist - newElbow );
+
+		var world = _ownModel.WorldTransform;
+		for ( var i = 0; i < _ownTiltBones.Length; i++ )
+		{
+			var entry = _ownTiltBones[i];
+			// shoulderfold_r sits on the clavicle at the shoulder joint and carries half the upper arm's turn (the clips bake it)
+			var fold = entry.Part == OwnTiltPart.Clavicle && entry.Bone.Name == "shoulderfold_r";
+			if ( entry.Side != 0 || (!fold && entry.Part is not (OwnTiltPart.UpperArm or OwnTiltPart.Forearm or OwnTiltPart.Hand))
+			     || !_ownModel.TryGetBoneTransformAnimation( entry.Bone, out var tx ) )
+				continue;
+
+			if ( tilting )
+				tx = OwnTiltDrawn( entry.Part, 0, tx );
+			var drawnTx = entry.Part switch
+			{
+				OwnTiltPart.Clavicle => new Transform( tx.Position, Rotation.Slerp( Rotation.Identity, upperTurn, 0.5f ) * tx.Rotation, tx.Scale ),
+				OwnTiltPart.UpperArm => new Transform( shoulder + upperTurn * (tx.Position - shoulder), upperTurn * tx.Rotation, tx.Scale ),
+				OwnTiltPart.Forearm => new Transform( newElbow + foreTurn * (tx.Position - elbow), foreTurn * tx.Rotation, tx.Scale ),
+				_ => new Transform( newWrist + foreTurn * (tx.Position - wrist), foreTurn * tx.Rotation, tx.Scale ),
+			};
+			_ownModel.SetBoneTransform( entry.Bone, world.ToLocal( drawnTx ) );
+		}
+
+		_ownBolaArmApplied = true;
+		if ( _ownGripsValid )
+		{
+			_ownHandRWorld = new Transform( newWrist + foreTurn * (_ownHandRWorld.Position - wrist), foreTurn * _ownHandRWorld.Rotation, _ownHandRWorld.Scale );
+			_ownGripRWorld = new Transform( newWrist + foreTurn * (_ownGripRWorld.Position - wrist), foreTurn * _ownGripRWorld.Rotation, _ownGripRWorld.Scale );
+		}
 	}
 
 	/// <summary>
@@ -330,6 +492,9 @@ public sealed partial class PlayerAnimation
 	void DestroyBolaProp()
 	{
 		ReleaseBolaArm();
+		_bolaPlaceReady = false;
+		_bolaArmEase = 0f;
+		_bolaSwingOut01 = 0f;
 
 		if ( _bolaKnot is not null && _bolaKnot.IsValid() )
 			_bolaKnot.Destroy();

@@ -146,6 +146,7 @@ public sealed partial class PlayerAnimation
 
 		HideEngineBody();
 		ApplyOwnSwingTilt();          // the swing's aim pitch on the upper body (PlayerAnimation.OwnModelTilt.cs)
+		ApplyOwnBolaArm();            // the right arm up over the head while a bola spins (PlayerAnimation.Bola.cs)
 		ApplyOwnGrappleArm();         // the left arm down the rope (same file)
 		PlaceOwnHeld( _ownHeldWanted, _ownHeldProfile );
 		PlaceOwnHeldOnDrawnGrip();
@@ -231,7 +232,7 @@ public sealed partial class PlayerAnimation
 			{
 				// the grapple gauntlet, hook and rope are drawn on this body (PlayerAnimation.Grapple.cs)
 				if ( renderer == _firstPersonArms || renderer == _firstPersonSuit || IsUnderOwnModel( renderer.GameObject )
-				     || IsGrappleGearObject( renderer.GameObject ) )
+				     || IsGrappleGearObject( renderer.GameObject ) || IsBolaPartObject( renderer.GameObject ) )
 					continue;
 				_ownHidden.Add( renderer );
 			}
@@ -361,6 +362,8 @@ public sealed partial class PlayerAnimation
 		var weapon = 0;
 		if ( bow )
 			weapon = 6;
+		else if ( ResolveBolaProfile() is not null )
+			weapon = 0;   // the bola is drawn from its own parts hanging from the hand (PlayerAnimation.Bola.cs), not its held model
 		else if ( profile is not null && !string.IsNullOrEmpty( profile.HeldModel ) )
 			weapon = PlayerStrikeBlade.WeaponSet( profile.WeaponClass, profile.HeldModel );
 		else if ( swinging || guarding || IsCombatStanceShown )
