@@ -16,7 +16,7 @@
     "resource_beehive": "models/environment/cloverHills/resources/beehive1.vmdl",
     "food_egg": "models/food/egg/egg.vmdl",
     "resource_hardwood": "models/resources/wood_log/wood_log.vmdl",
-    "resource_stone": [ "models/resources/stone/stone_drop1_v2.vmdl", "models/resources/stone/stone_drop2_v2.vmdl", "models/resources/stone/stone_drop3_v2.vmdl", "models/resources/stone/stone_drop4_v2.vmdl" ],
+    "resource_stone": [ "models/resources/stone/stone_drop1_v3.vmdl", "models/resources/stone/stone_drop2_v3.vmdl", "models/resources/stone/stone_drop3_v3.vmdl", "models/resources/stone/stone_drop4_v3.vmdl" ],
     "resource_dirt": "models/resources/dirt/dirt.vmdl",
     "resource_resin": "models/resources/resin/resin.vmdl",
     "resource_plantFiber": "models/resources/plant_fiber/plant_fiber.vmdl",

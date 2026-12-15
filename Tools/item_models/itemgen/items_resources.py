@@ -41,7 +41,7 @@ def wood_log(rng):
 
 
 # resource_stone has no builder here: its drop is one of four grey oval stones from Blender/scripts/create_mineable_rocks.py
-# (models/resources/stone/stone_drop1-4_v2, data/item_world_models.json lists the variants).
+# (models/resources/stone/stone_drop1-4_v3, data/item_world_models.json lists the variants).
 
 
 @item("dirt")

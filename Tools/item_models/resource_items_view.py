@@ -20,7 +20,7 @@ def stones():
 	tex = Image.open(os.path.join(ROOT, "Assets", "materials", "environment", "cloverHills", "rocks", "rock_gunmetal.png")).convert("RGB")
 	out = []
 	for k in (1, 2, 3, 4):
-		meshes = read_fbx(os.path.join(RES, "stone", f"stone_drop{k}_v2.fbx"))
+		meshes = read_fbx(os.path.join(RES, "stone", f"stone_drop{k}_v3.fbx"))
 		tris = np.concatenate([t for t, _ in meshes.values()])             # read_fbx already returns metres
 		uvs = np.concatenate([u for _, u in meshes.values()])
 		m = Mesh(tris, np.zeros(len(tris), int)); m.uv = uvs

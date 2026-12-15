@@ -2756,7 +2756,7 @@ public sealed partial class TerrainWorldManager : Component
 					ClusterSizeMin = 2,
 					ClusterSizeMax = 5,
 					ClusterRadiusMeters = 1.6f,
-					// The stone model is authored well over life size (stone_drop1-4_v2, 0.36 - 0.5 m), like the small plants:
+					// The stone model is 0.31 m long (stone_drop1-4_v3; halved 2026-12-14, Mark: "too large"), still over life size like the small plants:
 					// a life-size pebble is lost under the grass tufts. Kept round 1 so a picked stone and a dropped one match.
 					ScaleMin = 0.8f,
 					ScaleMax = 1.3f,

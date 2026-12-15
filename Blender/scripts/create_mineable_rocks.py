@@ -4,14 +4,14 @@ when we hit it busts into individual chunks, like the stone spires" + "big bould
 spires too, multiple sections"; kind b, the pickup pebbles, already exists).
 
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_mineable_rocks.py
-    (optional after `--`: a family name to build only that one: drop, break, spire, boulder, bit)
+    (optional after `--`: a family name to build only that one: break, spire, boulder, bit)
 
 Families (all at real size, Blender metres -> FBX -> vmdl import_scale 0.4 = the project's 40 u/m; all wear
 materials/environment/cloverHills/rocks/rock_gunmetal.vmat, the 256 px gunmetal texture at tiling 1):
 
 | family        | files (Assets/models/...)                                   | size          | what it is                                  |
 |---------------|-------------------------------------------------------------|---------------|---------------------------------------------|
-| stone_drop    | resources/stone/stone_drop{1-4}_v2                          | 0.36-0.50 m   | (a) the resource_stone pickup and world drop: a plain grey oval, ~3x life size |
+| stone_drop    | resources/stone/stone_drop{1-4}_v3                          | 0.31 m        | (a) the resource_stone pickup and world drop; NOT built here: Tools/item_models/export_approved.py writes it |
 | rock_break    | environment/cloverHills/rocks/rock_break{1-4}_v1 (+ _p0..)  | 0.9-1.5 m     | (c) bursts into raw stone; 7 Voronoi pieces |
 | rock_spire    | environment/cloverHills/rocks/rock_spire{1-7}_v3_s0..s9     | 26-41 m tall  | (d) ~10 triangular wedge chunks (Voronoi); 1-3 the first needles, 4 thin needle, 5 stout tower, 6 flat fin, 7 hooked |
 | rock_spirelet | environment/cloverHills/rocks/rock_spirelet{1-4}_v1_s0..s4  | 8-15 m tall   | the small spires that stand round a big one, 5 wedge chunks |
@@ -29,7 +29,7 @@ graph (which sections touch the ground, which touch each other) and writes it in
 uuid5 of the path, so a re-run rewrites the same prefab instead of breaking scene references.
 
 LODs: whole rocks and sections get lod0-3 switching at 100 / 200 / 300 m (switch_threshold 400 / 800 / 1200). Debris
-(break pieces, bits) and the drop stones are single-mesh: they live a few seconds or are a small pickup.
+(break pieces, bits) is single-mesh: they live a few seconds or are a small pickup.
 
 A sectioned rock (spire, spirelet, boulder) also gets its WHOLE skin as one model, <name>.vmdl (Mark 2026-12-01: "add LOD
 to the rock spires ... same color and shape from a distance but cost way less to render"): the uncut mesh the sections
@@ -39,9 +39,10 @@ draws it and the section renderers are authored switched off: an untouched rock 
 swaps to the sections the moment the first one breaks. <name>_far.vmdl is that skin's lod3 alone (the terrain's far ring
 draws it instanced), without the cut faces inside the rock that the old far model (every section's lod3) carried.
 
-The drop stones (v2, Mark 2026-11-24: "rocks are microscopic ... make it so rocks are just like grey oval things") are the
-one stone model of the game: the hand-harvest stones in the world (environment_cloverhills_pebble1-3 / environment_rockpickup1
-prefabs) draw them, and so does a resource_stone lying on the ground, so what is picked up is what drops.
+The drop stones (`stone_drop1-4_v3`, the approved stone study at real size, 0.31 m; Tools/item_models/export_approved.py,
+STONE_SCALE) are the one stone model of the game: the hand-harvest stones in the world (environment_cloverhills_pebble1-3 /
+environment_rockpickup1 prefabs) draw them, so does a resource_stone lying on the ground, and a mined rock throws them as
+chips (ChipModels below). This script only names them.
 
 Renders of every variant go to RENDER_DIR.
 """
@@ -66,7 +67,8 @@ UV_METERS = 2.0  # one 256 px tile per 2 m = 128 texels / m
 RENDER_DIR = os.environ.get("ROCK_RENDER_DIR", os.path.join(ROOT, "Blender", "renders", "mineable_rocks"))
 PREFAB_DIR = "prefabs/environment/cloverHills/rocks"
 VERSION = "v1"
-DROP_VERSION = "v2"  # the drop stones iterate on their own (v2: grey ovals at ~3x life size)
+DROP_VERSION = "v3"  # the stone models a mined rock throws as chips; written by Tools/item_models/export_approved.py, not here
+DROP_COUNT = 4
 SPIRE_VERSION = "v3"  # v3: ~10 triangular wedge chunks (Voronoi seeds zig-zagging up the needle) instead of 6 stacked slabs
 
 DROP_DIR = ("models/resources/stone", "stone_drop")
@@ -703,7 +705,7 @@ def write_prefab(name, family, section_models, grounded, links, piece_models, wh
 		"StoneResourceId": "resource_stone", "StoneMin": t["StoneMin"], "StoneMax": t["StoneMax"],
 		"CollapseStoneMin": t["CollapseStoneMin"], "CollapseStoneMax": t["CollapseStoneMax"],
 		"PieceModels": piece_models, "BitModels": [] if family == "break" else BITS_MODELS,
-		"ChipModels": [f"{DROP_DIR[0]}/{DROP_DIR[1]}{i}_{DROP_VERSION}.vmdl" for i in range(1, len(DROPS) + 1)],
+		"ChipModels": [f"{DROP_DIR[0]}/{DROP_DIR[1]}{i}_{DROP_VERSION}.vmdl" for i in range(1, DROP_COUNT + 1)],
 		"BitsPerSection": t["BitsPerSection"], "BitScale": t["BitScale"], "DebrisLifetimeSeconds": t["DebrisLifetimeSeconds"],
 		"DebrisScatterMeters": t["DebrisScatterMeters"], "LogMining": False,
 	})
@@ -751,13 +753,6 @@ def make_material():
 	return mat
 
 
-DROPS = [  # (a) the stone pickup / world drop: grey ovals, full extents in metres (~3x life size so they read in the grass)
-	(101, (0.44, 0.33, 0.22)),
-	(102, (0.38, 0.31, 0.24)),
-	(103, (0.50, 0.30, 0.21)),
-	(104, (0.36, 0.33, 0.20)),
-]
-
 BREAKS = [  # (c) breakable rocks
 	(201, (1.3, 1.0, 0.8)),
 	(202, (1.0, 0.85, 0.9)),
@@ -798,24 +793,6 @@ BITS = [  # the bits a section bursts into
 	(504, (0.5, 0.45, 0.35)),
 	(505, (0.75, 0.7, 0.45)),
 ]
-
-
-def build_drops(mat, cam, ground, report):
-	folder, stem = DROP_DIR
-	for i, (seed, size) in enumerate(DROPS, 1):
-		name = f"{stem}{i}_{DROP_VERSION}"
-		# an oval river stone: barely warped, no cleavage planes, a light facet pass so it stays low-poly but reads round
-		obj = blob(name, seed, size, subdiv=2, warp=0.3, rough=0.07, taper=0.06, shear=0.04, faces=64, cleave=0, dissolve=3.0)
-		lo, hi = bounds(obj)
-		c = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2))
-		obj.data.transform(Matrix.Translation(-c))  # centred: the drop's sphere collider sits at its origin
-		finish(obj, mat)
-		fbx = f"{folder}/{name}.fbx"
-		export_fbx([obj], fbx)
-		write_vmdl(f"{folder}/{name}.vmdl", fbx, [name], True, "(a) resource_stone pickup and world drop")
-		lo, hi = bounds(obj)
-		report.append(f"{name}: {tris(obj)} tris, {hi[0]-lo[0]:.2f} x {hi[1]-lo[1]:.2f} x {hi[2]-lo[2]:.2f} m")
-		render([obj], os.path.join(RENDER_DIR, f"{name}.png"), cam, ground, ground_z=lo[2])
 
 
 def build_breaks(mat, cam, ground, report):
@@ -1071,8 +1048,6 @@ def main():
 	def want(k):
 		return not only or k in only
 
-	if want("drop"):
-		build_drops(mat, cam, ground, report)
 	if want("break"):
 		build_breaks(mat, cam, ground, report)
 	if want("spire"):

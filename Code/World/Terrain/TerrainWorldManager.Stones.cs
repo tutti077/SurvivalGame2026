@@ -29,7 +29,7 @@ namespace Survival;
 /// unloads) so a landmark does not pop in at the 192 m prop range. An
 /// untouched sectioned rock draws as ONE whole-skin model with LODs (<see cref="MineableRock.WholeRenderer"/>), not as its
 /// sections. The hand-harvest stones (the pebble1–3 / rockpickup1 prefabs) draw
-/// the four grey ovals <c>stone_drop1–4_v2</c> (0.36–0.5 m, Mark 2026-11-24), the same models a dropped
+/// the four grey ovals <c>stone_drop1–4_v3</c> (0.31 m at scale 1, halved 2026-12-14: Mark "too large, they should be like 1/2 the size"), the same models a dropped
 /// <c>resource_stone</c> draws; they and the mineable set wear <c>rock_gunmetal</c> (256 px, tiling 1) on UVs authored
 /// at 2 m per tile = 128 texels / m (Blender/scripts/create_rock_gunmetal_texture.py).
 /// </summary>
@@ -39,7 +39,7 @@ public sealed partial class TerrainWorldManager
 
 	/// <summary>
 	/// The stone clusters when the scene lists none (a scene saved before the list existed loads it empty): the pebbles and
-	/// rockpickup1 are the hand-harvest stones (stone_drop1–4_v2, 0.36–0.5 m); rock_break1–4 (0.9–1.5 m) among them break with the pickaxe - Mark
+	/// rockpickup1 are the hand-harvest stones (stone_drop1–4_v3, 0.31 m); rock_break1–4 (0.9–1.5 m) among them break with the pickaxe - Mark
 	/// 2026-11-02: "I dont want the big rocks to be hand harvestable anymore".
 	/// </summary>
 	static string[] DefaultCloverRockPrefabs =>

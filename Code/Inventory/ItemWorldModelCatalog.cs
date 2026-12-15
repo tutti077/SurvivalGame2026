@@ -11,7 +11,7 @@ namespace Survival;
 /// claude cloud agent made for all the items instead of just spheres"). The models are Tools/item_models' generated set under
 /// <c>Assets/models/&lt;category&gt;/&lt;name&gt;/</c>, authored at the project's 40 u/m, so a drop with a model is drawn at scale 1.
 /// An id that is not listed keeps the tinted dev rock. A value is one model path, or a list of variants of which each drop
-/// picks one (<c>resource_stone</c>: the four <c>stone_drop*_v2</c> stones, the same models the hand-harvest stones in the
+/// picks one (<c>resource_stone</c>: the four <c>stone_drop*_v3</c> stones, the same models the hand-harvest stones in the
 /// world draw). The file's <c>scales</c> map gives the size an id's drop is drawn at (default 1): forage that stands in the
 /// world over life size drops out of an inventory at that same size (Mark 2026-11-24: "the item that drops should be the same
 /// item that we see sitting in the world"). Loaded once (and again when the file changes) - never per frame.

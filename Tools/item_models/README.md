@@ -50,7 +50,7 @@ brown with riveted grey patch plates, rope grips), iron (dark grey), steel (brig
 display names say Arcsteel), plasma (dark housing with a magenta glowing cell), reforged (blue-grey
 steel, brass rivets, weathered wood - matched to `materials/weapons/axe_reforged.png`).
 
-Not generated: the stone (`resource_stone` drops as one of the four `stone_drop*_v2` grey oval stones from
+Not generated: the stone (`resource_stone` drops as one of the four `stone_drop*_v3` grey oval stones from
 `Blender/scripts/create_mineable_rocks.py`).  `sword_reforged` / `axe_reforged` drop as their existing
 `models/weapons/*_reforged.vmdl` - all wired in `Assets/data/item_world_models.json`.
 

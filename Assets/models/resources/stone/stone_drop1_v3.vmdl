@@ -14,11 +14,11 @@
 						remaps =
 						[
 							{
-								from = "stone_drop1_v2"
+								from = "stone_drop1_v3"
 								to = "models/resources/stone/stone.vmat"
 							},
 							{
-								from = "stone_drop1_v2.vmat"
+								from = "stone_drop1_v3.vmat"
 								to = "models/resources/stone/stone.vmat"
 							},
 						]
@@ -48,8 +48,8 @@
 				[
 					{
 						_class = "RenderMeshFile"
-						name = "stone_drop1_v2_lod0"
-						filename = "models/resources/stone/stone_drop1_v2.obj"
+						name = "stone_drop1_v3_lod0"
+						filename = "models/resources/stone/stone_drop1_v3.obj"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
 						import_scale = 40.0

@@ -7,7 +7,7 @@ the old game model did:
   - the quarter log keeps its length along x and lies on its flat split face; the feather lies flat on its thin side;
   - held items (stone axe, club): handle along +x from the grip end at 0 (as before); the axe's blade toward OBJ +Y, as
     the other one-sided axes in the game.
-Every drop is written at DROP_SCALE (2x) its real size; held items stay real size.
+Every drop is written at DROP_SCALE (2x) its real size, the stone at STONE_SCALE (1x); held items stay real size.
 Rounded items keep their smooth shading (per-corner normals, PixelFlatShading 0); faceted ones stay flat.
 Not touched: bone sword (its game file has newer uncommitted changes), grapple (an FBX holding two meshes), torch's fire (the 3D flame is a viewer prototype: torch_flame_volume.py), plant fiber (unchanged by request).
 Run: python Tools/item_models/export_approved.py   Writes into Assets/models."""
@@ -21,6 +21,7 @@ import quadkit  # noqa: E402
 from itemgen.export import VMDL, VMAT, IMPORT_SCALE  # noqa: E402
 
 DROP_SCALE = 2.0                                         # drops are drawn at twice real size (Mark 2026-12-08: in game they came out half-sized - "double them all")
+STONE_SCALE = 1.0                                        # the stone alone is drawn at real size, 0.31 m long (Mark 2026-12-14: the harvestable stones "are too large, they should be like 1/2 the size"; the stones standing in the world draw this model)
 DROP = np.array([[0, 1, 0], [1, 0, 0], [0, 0, -1.0]])     # obj = (y, x, -z) of the study (+x up -> +Y up)
 HELD = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.0]])     # obj = (x, z, -y): handle along +x, the study's +z to +Y
 LOG = np.eye(3)                                          # the quarter log: length along x, lying on its flat split face (-y)
@@ -101,10 +102,10 @@ def a1off():
 	return a1.headdress_offset()
 
 
-def place(m, R, kind_drop):
+def place(m, R, kind_drop, scale=DROP_SCALE):
 	V = m.tris.reshape(-1, 3) @ R.T
 	if kind_drop:
-		V = V * DROP_SCALE
+		V = V * scale
 		lo, hi = V.min(0), V.max(0)
 		V = V - np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
 	vn = getattr(m, "vertex_normals", None)
@@ -152,7 +153,7 @@ def main():
 	for cat, name, m, tex, R, over in items():
 		if only and name not in only: continue
 		rel = f"models/{cat}/{name}"; d = os.path.join(ROOT, "Assets", rel)
-		V, N, sm = place(m, R, R is DROP or R is LOG or over.pop("lying", False))
+		V, N, sm = place(m, R, R is DROP or R is LOG or over.pop("lying", False), STONE_SCALE if name == "stone" else DROP_SCALE)
 		if over.pop("centre_y", False): V[:, 1] -= (V[:, 1].min() + V[:, 1].max()) / 2
 		uv = m.uv
 		if name == "stone":                                       # one stone, the same every time, in all four drop slots
@@ -160,7 +161,7 @@ def main():
 			vals = {"rough": 0.9, "spec": 1.0}; vals.update(over)
 			write_vmat(os.path.join(d, "stone.vmat"), f"{rel}/stone.png", vals, sm)
 			for i in range(1, 5):
-				nm = f"stone_drop{i}_v2"
+				nm = f"stone_drop{i}_v3"
 				write_obj(os.path.join(d, nm + ".obj"), nm, V, N, uv)
 				with open(os.path.join(d, nm + ".vmdl"), "w", newline="\n") as f:
 					f.write(VMDL.format(name=nm, vmat=f"{rel}/stone.vmat", obj=f"{rel}/{nm}.obj", scale=IMPORT_SCALE, surface="default"))
