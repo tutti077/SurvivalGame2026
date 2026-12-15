@@ -53,7 +53,7 @@
         "HarvestYields": [
           {
             "AmountHigh": 3,
-            "AmountLow": 2,
+            "AmountLow": 3,
             "ChancePercent": 100,
             "ResourceId": "resource_plantFiber"
           }
@@ -62,8 +62,8 @@
         "FallbackColor": "0.3,0.5,0.22,1",
         "HandHarvestRange": 80,
         "Harvestable": true,
-        "HarvestTicksUntilGone": 3,
-        "HideModelWhenDepleted": false,
+        "HarvestTicksUntilGone": 1,
+        "HideModelWhenDepleted": true,
         "Icon": "ui/items/resource_plantFiber.png",
         "LogHarvest": false,
         "MaxStack": 20,
