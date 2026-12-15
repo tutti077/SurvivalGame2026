@@ -21,7 +21,7 @@ public sealed class PartyRaidData
 	public float MinDistanceFromBedMeters { get; set; } = 500f;
 
 	/// <summary>Ferals per pack (placeholder 3 until Mark decides).</summary>
-	public int PackSize { get; set; } = 3;
+	public int PackSize { get; set; } = 5;
 	/// <summary>The pack spawns this far from the player.</summary>
 	public float SpawnMinDistanceMeters { get; set; } = 25f;
 	public float SpawnMaxDistanceMeters { get; set; } = 40f;
