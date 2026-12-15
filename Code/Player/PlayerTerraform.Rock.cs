@@ -75,6 +75,7 @@ public sealed partial class PlayerTerraform
 		}
 		if ( !rock.HostApplyHit( section ) )
 			return;
+		EntityNoiseBus.Emit( GameObject.Scene, hitEngine, EntityNoiseKind.Mine, GameObject );
 		ToolDurability.HostAddWearToActiveTool( GameObject );
 		vitals?.TrySpendStamina( stamina );
 	}

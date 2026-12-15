@@ -226,6 +226,7 @@ public sealed partial class PlayerCrafting : Component
 
 		Components.Get<PlayerQuests>()?.HostReport( QuestEventIds.ItemCrafted, recipe.Id, outputTotal );
 		PlaytestLog.HostCrafted( GameObject, recipe.Id, outputTotal );
+		EntityNoiseBus.Emit( GameObject.Scene, GameObject.WorldPosition, EntityNoiseKind.Craft, GameObject );
 
 		return true;
 	}

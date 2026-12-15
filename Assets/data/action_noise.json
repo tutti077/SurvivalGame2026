@@ -1,0 +1,29 @@
+{
+  // How far each player action is heard, in whole metres, by each hearing group (Mark 2026-12-15).
+  // Animals go by sound only: no sight (ferals and ascended keep their own sight and alert meter, EntityBrain).
+  // Birds hear the most; only birds hear sneaking; fish notice a swimmer only within 3 m; nothing carries past 30 m.
+  // 0 = that group never hears it. Read by ActionNoiseCatalog; the tuning editor's save reloads it.
+  "kinds": {
+    "sneakFootstep": { "bird": 2,  "prey": 0,  "hunter": 0,  "water": 0 },
+    "footstep":      { "bird": 7,  "prey": 6,  "hunter": 5,  "water": 3 },
+    "swim":          { "bird": 7,  "prey": 6,  "hunter": 5,  "water": 3 },
+    "run":           { "bird": 15, "prey": 12, "hunter": 10, "water": 6 },
+    "land":          { "bird": 15, "prey": 12, "hunter": 10, "water": 6 },
+    "swing":         { "bird": 15, "prey": 12, "hunter": 10, "water": 6 },
+    "bow":           { "bird": 15, "prey": 12, "hunter": 10, "water": 6 },
+    "craft":         { "bird": 15, "prey": 12, "hunter": 10, "water": 6 },
+    "chop":          { "bird": 25, "prey": 20, "hunter": 18, "water": 10 },
+    "chopTree":      { "bird": 25, "prey": 20, "hunter": 18, "water": 10 },
+    "mine":          { "bird": 25, "prey": 20, "hunter": 18, "water": 10 },
+    "build":         { "bird": 25, "prey": 20, "hunter": 18, "water": 10 },
+    "vehicleEngine": { "bird": 30, "prey": 24, "hunter": 21, "water": 12 }
+  },
+  // Which group each species listens as (AnimalSpecies ids, as in animal_behaviors.json). Unlisted = prey.
+  "species": {
+    "jay": "bird", "raven": "bird", "vulture": "bird", "eagle": "bird", "seagull": "bird",
+    "whitetail": "prey", "jackrabbit": "prey", "snowHare": "prey", "otter": "prey", "iguana": "prey",
+    "fox": "hunter", "coyote": "hunter", "lynx": "hunter", "wolf": "hunter", "blackBear": "hunter",
+    "dunewyrm": "hunter", "wildBoar": "hunter", "badger": "hunter", "giantSpider": "hunter",
+    "stingray": "water", "crab": "water", "largemouth": "water"
+  }
+}

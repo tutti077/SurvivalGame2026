@@ -164,19 +164,22 @@ public sealed partial class AnimalBrain : Component
 		EnterState( AnimalAiState.Wander );
 	}
 
-	/// <summary>Host: noises from the noise bus. Any audible player action registers the source as a threat.</summary>
+	/// <summary>
+	/// Host: noises from the noise bus. Animals go by sound alone (Mark 2026-12-15: "I think every animal should be on noise"):
+	/// each action is heard out to its whole-metre distance for this species' hearing group in <c>data/action_noise.json</c>
+	/// (<see cref="ActionNoiseCatalog"/>) - birds hear the most and are the only ones that hear sneaking (2 m), fish notice a
+	/// swimmer within 3 m, nothing carries past 30 m. Anything heard registers its source as a threat.
+	/// </summary>
 	public void TryHearNoise( Vector3 noiseWorldPos, EntityNoiseKind kind, GameObject source )
 	{
 		if ( !CanRunHostLogic() || IsDead() )
 			return;
 
-		var range = kind == EntityNoiseKind.SneakFootstep
-			? _behavior.HearRange * _behavior.SneakHearFraction
-			: _behavior.HearRange;
-		if ( range <= 1e-3f )
+		var meters = ActionNoiseCatalog.HearMeters( kind, ActionNoiseCatalog.GroupOf( Species ) );
+		if ( meters <= 1e-3f )
 			return;
 
-		if ( Vector3.DistanceBetween( GameObject.WorldPosition, noiseWorldPos ) > range )
+		if ( Vector3.DistanceBetween( GameObject.WorldPosition, noiseWorldPos ) > TerrainWorldUnits.MetersToEngine( meters ) )
 			return;
 
 		SenseThreat( source, noiseWorldPos );
@@ -222,7 +225,8 @@ public sealed partial class AnimalBrain : Component
 
 		TickNavRecovery();
 		TickTamingOffer();
-		TickPerception();
+		// No sight scan since 2026-12-15: every animal goes by sound alone (TryHearNoise). TickPerception stays for a later
+		// species that needs eyes; ferals and ascended keep theirs in EntityBrain.
 		TickLowHealthFlee();
 		TickStateMachine();
 	}

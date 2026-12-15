@@ -55,6 +55,7 @@ public static class BuildAuthority
 
 		// Build hammer durability: 1 tick per placement that actually stood.
 		ToolDurability.HostAddWearToActiveTool( placer );
+		EntityNoiseBus.Emit( scene, spawned.WorldPosition, EntityNoiseKind.Build, placer );
 
 		if ( !blueprint )
 		{
@@ -173,6 +174,7 @@ public static class BuildAuthority
 
 		if ( !HostFinishBlueprint( placer, target ) )
 			return false;
+		EntityNoiseBus.Emit( placer.Scene, target.IsValid() ? target.WorldPosition : placer.WorldPosition, EntityNoiseKind.Build, placer );
 
 		// Build hammer durability: 1 tick per successful structure repair.
 		ToolDurability.HostAddWearToActiveTool( placer );
@@ -192,7 +194,10 @@ public static class BuildAuthority
 		if ( !IsWithinBlueprintReach( builder, target, reachMeters + 1f ) )
 			return false;
 
-		return HostFinishBlueprint( builder, target );
+		if ( !HostFinishBlueprint( builder, target ) )
+			return false;
+		EntityNoiseBus.Emit( builder.Scene, target.IsValid() ? target.WorldPosition : builder.WorldPosition, EntityNoiseKind.Build, builder );
+		return true;
 	}
 
 	/// <summary>
@@ -285,7 +290,9 @@ public static class BuildAuthority
 		if ( ArenaLayoutStamper.IsArenaPiece( target.GameObject ) )
 			return false;
 
+		var at = target.WorldPosition;
 		HostRemovePiece( target );
+		EntityNoiseBus.Emit( placer.Scene, at, EntityNoiseKind.Build, placer );
 		return true;
 	}
 

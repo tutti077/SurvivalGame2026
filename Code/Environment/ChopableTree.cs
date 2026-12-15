@@ -223,6 +223,11 @@ public sealed class ChopableTree : Component
 			else
 				BreakAndDrop( attacker );
 		}
+		else if ( dealt > 0f && GameObject.IsValid() )
+		{
+			// An axe hit that leaves it standing (the fall / split / break above emits ChopTree).
+			EntityNoiseBus.Emit( GameObject.Scene, GameObject.WorldPosition, EntityNoiseKind.Chop, NoiseIgnore( attacker ) );
+		}
 
 		return dealt;
 	}

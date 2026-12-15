@@ -1066,6 +1066,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		// Fall damage from the controller's impact, before the wingsuit stow zeroes the speed (PlayerMovement.FallDamage.cs).
 		ReportLandingFallImpact( impactVelocity );
+		// Touching down is a Land noise for the animals (data/action_noise.json); seats, beds and water make none.
+		if ( !IsSeated && !IsInBed && !( _controller is { IsValid: true, IsSwimming: true } ) )
+			RpcHostLandNoise();
 		// A Downward Strike dive ends here and lands its slam (PlayerMovement.DownwardStrike.cs).
 		OnDownwardStrikeLanded();
 		// An Acrobatic Shot flip lands in its crouch (PlayerMovement.AcrobaticShot.cs).
@@ -1364,6 +1367,15 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( sprinting )
 			return;
 
+		// No footsteps while carried, lying down or in the air (2026-12-15 noise audit: they fired on WASD intent even seated).
+		// In water a moving player makes the quieter Swim noise (fish notice it within 3 m, data/action_noise.json).
+		_controller ??= Components.Get<PlayerController>();
+		if ( IsSeated || IsInBed || PodLocked || WingsuitDeployed || GrappleAttached || IsSnared )
+			return;
+		var swimming = _controller is { IsValid: true, IsSwimming: true };
+		if ( !swimming && _controller is { IsValid: true, IsOnGround: false } )
+			return;
+
 		// Prefer WASD intent — PlayerController often has near-zero Rigidbody speed while walking.
 		var walking = IsLocalMovementDriver()
 			? HasMovementSprintIntent()
@@ -1379,7 +1391,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		EntityNoiseBus.Emit(
 			Scene,
 			GameObject.WorldPosition,
-			sneak ? EntityNoiseKind.SneakFootstep : EntityNoiseKind.Footstep,
+			swimming ? EntityNoiseKind.Swim : sneak ? EntityNoiseKind.SneakFootstep : EntityNoiseKind.Footstep,
 			GameObject );
 	}
 
@@ -2293,6 +2305,22 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		var reducedUpwardSpeed = upwardSpeed * scale;
 		body.Velocity += up * (reducedUpwardSpeed - upwardSpeed);
 	}
+
+	/// <summary>Owner -> host: this pawn touched down; the host emits the Land noise (the bus runs on the host only).</summary>
+	[Rpc.Host]
+	void RpcHostLandNoise()
+	{
+		if ( !Networking.IsHost || !GameObject.IsValid() )
+			return;
+		if ( GameObject.Network is { Active: true, Owner: { } owner } && Rpc.Caller is { } caller && caller.Id != owner.Id )
+			return;
+		if ( Time.NowDouble < _nextLandNoiseAt )
+			return;
+		_nextLandNoiseAt = Time.NowDouble + 0.3;
+		EntityNoiseBus.Emit( Scene, GameObject.WorldPosition, EntityNoiseKind.Land, GameObject );
+	}
+
+	double _nextLandNoiseAt;
 
 	[Rpc.Host]
 	void RpcSprintHeldForRegen( bool sprintHeld )

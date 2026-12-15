@@ -202,7 +202,10 @@ public sealed partial class Vehicle
 			return;
 
 		if ( HasHostAuthority )
+		{
 			HostTickHoverEngine();
+			HostTickEngineNoise();
+		}
 
 		if ( !IsSimulatingMachine )
 			return;

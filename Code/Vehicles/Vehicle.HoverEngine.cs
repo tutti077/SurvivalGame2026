@@ -316,6 +316,23 @@ public sealed partial class Vehicle : IWorldSaveState
 	/// Host, every physics step (not while a blueprint): the crank, the self-sustaining rotor, the brake and the idle timer.
 	/// Writes the synced rotor speed / crank / brake that every machine animates and the simulating machine lifts by.
 	/// </summary>
+	double _nextEngineNoiseAt;
+
+	/// <summary>
+	/// Host: a running crank-start hover engine (the skiff's) is a VehicleEngine noise every half second - animals hear it out to
+	/// 30 m (birds) and less for the rest (data/action_noise.json, Mark 2026-12-15: "skiff engine is heard from 100 feet away so
+	/// 30m they scatter"). No source object: the animals run from the spot.
+	/// </summary>
+	void HostTickEngineNoise()
+	{
+		if ( !IsHover || !HoverCrankStart || !HoverEngineOn || IsBroken || IsUnderConstruction )
+			return;
+		if ( Time.NowDouble < _nextEngineNoiseAt )
+			return;
+		_nextEngineNoiseAt = Time.NowDouble + 0.5;
+		EntityNoiseBus.Emit( Scene, WorldPosition, EntityNoiseKind.VehicleEngine, null );
+	}
+
 	void HostTickHoverEngine()
 	{
 		if ( !IsHover || !HoverCrankStart )

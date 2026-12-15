@@ -430,6 +430,7 @@ public partial class PlayerCombat
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
 		var arrow = ArrowProjectile.HostSpawn( scene, origin, velocity, damage, GameObject, this, ammoId );
 		PartyRaidDirector.HostNoteAttack( GameObject );
+		EntityNoiseBus.Emit( scene, GameObject.WorldPosition, EntityNoiseKind.Bow, GameObject );
 		// A remote owner let go one trip ago: the host's arrow makes up that flight time first.
 		if ( arrow.IsValid() && HostOwnerLatencySeconds() is var late and > 0f )
 			arrow.Components.Get<ArrowProjectile>()?.HostCatchUp( late );
