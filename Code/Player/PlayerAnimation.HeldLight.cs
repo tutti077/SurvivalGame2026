@@ -126,6 +126,32 @@ public sealed partial class PlayerAnimation
 		     || !TryGetFirstBoneTransform( body, DemoStickRightBoneCandidates, out var handTx ) )
 			return;
 
+		// placed once the player model has its pose (PlaceHeldLightProp): a player is drawn with that body, not this one
+		_heldLightEngineHand = handTx;
+		_heldLightAnchorNow = anchor;
+		_heldLightPlaceReady = true;
+	}
+
+	bool _heldLightPlaceReady;
+	Transform _heldLightEngineHand;
+	HeldLightAnchor _heldLightAnchorNow;
+
+	/// <summary>
+	/// After <see cref="TickOwnModel"/>: the torch or lantern in the right fist of the body that is drawn (the player
+	/// model's grip; ferals and the owner in first person keep the engine body's hand). Its stick, cage and flame are
+	/// left drawn by the player model's sweep (<see cref="IsHeldLightObject"/>).
+	/// </summary>
+	void PlaceHeldLightProp()
+	{
+		if ( !_heldLightPlaceReady )
+			return;
+
+		_heldLightPlaceReady = false;
+		if ( _heldLightProp is null || !_heldLightProp.IsValid() )
+			return;
+
+		var handTx = TryGetOwnRightGrip( out var drawn ) ? drawn : _heldLightEngineHand;
+		var anchor = _heldLightAnchorNow;
 		var unitsPerMeter = ResolvePawnUnitsPerMeter();
 
 		if ( anchor == HeldLightAnchor.LanternHang )
@@ -165,6 +191,20 @@ public sealed partial class PlayerAnimation
 			_heldLight.GameObject.WorldPosition = tip + Vector3.Up * (flame * 0.5f);
 
 		ApplyHeldLightDoused( tip + Vector3.Up * (flame * 0.5f) );
+	}
+
+	/// <summary>The stick, the lantern's cage pieces and the flame: the player model's sweep leaves them drawn.</summary>
+	bool IsHeldLightObject( GameObject go )
+	{
+		if ( _heldLightProp is null || !_heldLightProp.IsValid() )
+			return false;
+		for ( var at = go; at.IsValid(); at = at.Parent )
+		{
+			if ( at == _heldLightProp )
+				return true;
+		}
+
+		return false;
 	}
 
 	/// <summary>

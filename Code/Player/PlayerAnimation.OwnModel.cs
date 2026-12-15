@@ -232,7 +232,8 @@ public sealed partial class PlayerAnimation
 			{
 				// the grapple gauntlet, hook and rope are drawn on this body (PlayerAnimation.Grapple.cs)
 				if ( renderer == _firstPersonArms || renderer == _firstPersonSuit || IsUnderOwnModel( renderer.GameObject )
-				     || IsGrappleGearObject( renderer.GameObject ) || IsBolaPartObject( renderer.GameObject ) )
+				     || IsGrappleGearObject( renderer.GameObject ) || IsBolaPartObject( renderer.GameObject )
+				     || IsHeldLightObject( renderer.GameObject ) )
 					continue;
 				_ownHidden.Add( renderer );
 			}
