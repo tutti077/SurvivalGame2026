@@ -104,6 +104,7 @@ BRAKE_PIVOT = (0.33, 0.0, -0.40)              # the shoe arm's pivot block under
 # the wings
 WING_X = 0.15                                 # hinge station
 WING_SPAN, WING_CHORD, WING_TIP_CHORD, WING_T = 2.3, 0.85, 0.45, 0.06
+WING_CLOTH_T = 0.018                          # Mark 2026-12-15: the wings are cloth on the wooden frame, not planks
 WING_SWEEP_DRIVE = 65.0                       # Mark: 65 degrees from perpendicular toward the stern while driving
 
 
@@ -232,6 +233,7 @@ WOOD = np.array([128.0, 98.0, 68.0])
 WOOD_DARK = np.array([92.0, 70.0, 49.0])
 TAR = np.array([66.0, 56.0, 46.0])
 ROPE = np.array([176.0, 150.0, 98.0])
+CLOTH = np.array([190.0, 176.0, 146.0])        # undyed plant-fibre cloth (hemp / nettle), a shade paler than the rope
 BONE = np.array([216.0, 206.0, 178.0])
 IRON = np.array([84.0, 80.0, 76.0])
 RUST = np.array([142.0, 80.0, 42.0])
@@ -349,6 +351,34 @@ def hull_paint(seed):
 		bcol = TAR[None, :] * ((0.92 + 0.16 * _hash01(bk, seed + 6)) * _grain(x, y, z, seed + 21))[:, None]
 		bcol[bseam] *= 0.7
 		col[bottom] = bcol[bottom]
+		return col
+	return field
+
+
+def cloth_paint(seed, span, chord, tip_chord):
+	"""A wing's cloth in its own frame (x = span, y = chord from the leading edge): a coarse plain weave (warp along the
+	span, weft across it, a thread pair every 2 cm so it reads at the world's texel size), sewn from three widths with a
+	seam across the chord between them, a folded hem round the edge, and weathering - darker blotches and a faded
+	middle. Mark 2026-12-15: "some fibrous material like a primitive cloth instead of wood"."""
+	def field(P):
+		x, y, z = P[:, 0], P[:, 1], P[:, 2]
+		c = chord * (1.0 - (1.0 - tip_chord / chord) * np.clip(x / span, 0.0, 1.0))
+		pitch = 0.02
+		wx = np.floor(x / pitch).astype(int)
+		wy = np.floor(y / pitch).astype(int)
+		over = ((wx + wy) & 1) == 0                       # which thread lies on top in this cell
+		weave = np.where(over, 1.04, 0.93)
+		slub = vn(x * 40, y * 6, z * 6, seed) * 0.5 + vn(x * 6, y * 40, z * 6, seed + 1) * 0.5   # uneven hand-spun thread
+		col = CLOTH[None, :] * (weave * (0.94 + 0.12 * slub))[:, None]
+		stain = smoothstep(0.58, 0.8, vn(x * 3.0, y * 3.0, z * 3.0, seed + 2))
+		col *= (1.0 - 0.16 * stain)[:, None]
+		edge = np.minimum.reduce([y, c - y, x, span - x])
+		hem = edge < 0.035
+		col[hem] *= 0.84
+		col[np.abs(edge - 0.035) < 0.006] *= 0.78         # the hem's stitch line
+		for xs in (span / 3.0, 2.0 * span / 3.0):        # seams between the three widths of cloth
+			col[np.abs(x - xs) < 0.008] *= 0.74
+			col[np.abs(np.abs(x - xs) - 0.016) < 0.004] *= 0.88
 		return col
 	return field
 
@@ -529,9 +559,9 @@ def build_wing(side):
 	the right one is its mirror in z (export flips it)."""
 	pm = PanelModel(PPM)
 	seed = 200
-	# the board: a thin section with rounded edges swept along the span; the chord tapers toward the tip (the leading
-	# edge stays straight, the trailing edge comes in)
-	c, t = WING_CHORD, WING_T
+	# the cloth: a thin sheet with rounded edges swept along the span; the chord tapers toward the tip (the leading edge
+	# stays straight, the trailing edge comes in). It was a planked board (WING_T); Mark 2026-12-15 asked for cloth.
+	c, t = WING_CHORD, WING_CLOTH_T
 	# a thin board, its edges rounded (an octagon's angles at both ends so the ends round off without corners)
 	q = lambda cx, rr, deg: (cx + rr * math.cos(math.radians(deg)), rr * math.sin(math.radians(deg)))
 	sec_at = lambda c: [q(0.5 * t, 0.5 * t, a) for a in (112.5, 157.5, 202.5, 247.5)] + [(0.35 * c, -0.5 * t), (0.7 * c, -0.44 * t)] + \
@@ -542,7 +572,7 @@ def build_wing(side):
 	# middle, so every ring stays a scaled copy of the section and every panel stays flat
 	# the span ends round off by insetting the section (every edge moved in by the same distance keeps its direction,
 	# so every panel stays flat); the taper scales from the leading edge
-	r, d_max = 0.04, 0.022
+	r, d_max = 0.02, 0.004
 	ths = np.radians([82, 60, 38, 16])
 	ring_at = lambda tp, d, z: [(px, py, z) for px, py in inset(_ccw(sec_at(c * tp)), d)]
 	rings = [ring_at(taper(0.0), d_max * (1 - math.cos(th)) / (1 - math.cos(ths[0])), r - r * math.sin(th)) for th in ths] + \
@@ -551,14 +581,14 @@ def build_wing(side):
 	# swept along local z, then turned z -> x (and x -> y, y -> z: section x = chord, y = thickness)
 	R = np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], float)
 	g = np.array([ring + [ring[0]] for ring in rings])
-	field = wing_paint(seed)
+	field = cloth_paint(seed, S, WING_CHORD, WING_TIP_CHORD)
 	board = [pm.skin(g, field), pm.cap(g[0, :-1][::-1], (0, 0, -1), field), pm.cap(g[-1, :-1], (0, 0, 1), field)]
 	PanelModel.move(board, M4(R, (0, 0, 0.012 + t / 2)))
 	# spar along the span on the outward face, ribs across it, rope where they cross, a bone pin at the hinge
 	zt = 0.012 + t + 0.03
 	spar_y = lambda s: 0.36 * c * taper(s)
-	timber(pm, (0.06, spar_y(0.02), zt), (0.92 * S, spar_y(0.92), zt), 0.07, 0.06, wood(seed + 1, 0.9), up=(0, 0, 1))
-	for s in (0.3, 0.62):
+	timber(pm, (0.06, spar_y(0.02), zt), (0.95 * S, spar_y(0.95), zt), 0.07, 0.06, wood(seed + 1, 0.9), up=(0, 0, 1))
+	for s in (0.3, 0.62, 0.93):
 		y1 = 0.92 * c * taper(s)
 		timber(pm, (s * S, 0.06, zt - 0.005), (s * S, y1, zt - 0.005), 0.05, 0.045, wood(seed + 2 + int(s * 10), 0.85), up=(0, 0, 1))
 		lash(pm, (s * S, spar_y(s), zt), (1, 0, 0), 0.07, 0.06, rope(seed + 5 + int(s * 10)), turns=0.07)
