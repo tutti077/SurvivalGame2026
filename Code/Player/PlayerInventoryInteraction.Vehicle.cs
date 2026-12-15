@@ -9,7 +9,8 @@ namespace Survival;
 /// upright (<see cref="Vehicle.HostTryFlip"/>). While seated, E gets out. Looking at the vehicle's storage box
 /// is the chest, not the vehicle (see <see cref="Vehicle.StorageTag"/>). Owner traces and sends intent;
 /// the host re-checks reach once and commits through <see cref="Vehicle.HostTryEnter"/> /
-/// <see cref="Vehicle.HostExit"/>.
+/// <see cref="Vehicle.HostExit"/>. The Skiff's crank and brake lever (<see cref="VehicleHandle"/>) are held, not pressed:
+/// the owner sends one begin and one end, the host runs the hold (<see cref="Vehicle.HostSetHandleHold"/>).
 /// </summary>
 public sealed partial class PlayerInventoryInteraction
 {
@@ -25,13 +26,37 @@ public sealed partial class PlayerInventoryInteraction
 	/// <summary>Part of the focused vehicle blueprint the crosshair would build (index into <see cref="Vehicle.ConstructionParts"/>), or -1.</summary>
 	public int FocusedVehiclePartIndex { get; private set; } = -1;
 
-	/// <summary>The crosshair rests on the focused vehicle's crank.</summary>
-	public bool FocusedVehicleCrank { get; private set; }
+	/// <summary>The handle of the focused vehicle the crosshair rests on (crank, brake lever), or the one E is held on.</summary>
+	public VehicleHandle FocusedVehicleHandle { get; private set; }
+
+	/// <summary>
+	/// Owner: how full the prompt's hold bar is for the focused vehicle (0 = no bar). Crank: the rotor's synced speed (so a
+	/// let-go shows it running back down). Brake: how long E has been held against the lever's hold.
+	/// </summary>
+	public float VehicleHoldProgress01
+	{
+		get
+		{
+			var vehicle = FocusedVehicle;
+			if ( vehicle is null || !vehicle.IsValid() )
+				return 0f;
+			if ( FocusedVehicleHandle == VehicleHandle.Crank && vehicle.NeedsCrank && !vehicle.HoverBrakeOn )
+				return vehicle.HoverRotorSpin01;
+			if ( FocusedVehicleHandle == VehicleHandle.Brake && ReferenceEquals( _vehicleHoldTarget, vehicle ) && _vehicleHoldHandle == VehicleHandle.Brake )
+				return (float)Math.Clamp( (Time.NowDouble - _vehicleHoldStartedAt) / Math.Max( 0.05, vehicle.HoverBrakeHoldSeconds ), 0.0, 1.0 );
+			return 0f;
+		}
+	}
 
 	public event Action FocusedVehicleChanged;
 
 	double _nextVehicleFocusScanAt;
 	PlayerMovement _vehicleMovement;
+
+	// Owner: E held on a vehicle handle.
+	Vehicle _vehicleHoldTarget;
+	VehicleHandle _vehicleHoldHandle;
+	double _vehicleHoldStartedAt;
 
 	/// <summary>The local pawn sits in a vehicle (E exits; chests, beds, doors are not reachable from a seat).</summary>
 	public bool IsSeatedInVehicle
@@ -47,9 +72,11 @@ public sealed partial class PlayerInventoryInteraction
 	{
 		var menuOpen = _menu is not null && _menu.IsMenuOpen;
 		var pressed = !menuOpen && GameInput.Pressed( VehicleUseAction );
+		var down = !menuOpen && GameInput.Down( VehicleUseAction );
 
 		if ( IsSeatedInVehicle )
 		{
+			EndVehicleHandleHold();
 			SetFocusedVehicle( null );
 			SetFocusedPodScooter( null );
 			if ( pressed )
@@ -60,10 +87,11 @@ public sealed partial class PlayerInventoryInteraction
 		TickVehicleFocusPrompt( menuOpen, force: pressed );
 		TickVehicleStowAndDeploy( menuOpen );
 
-		if ( !pressed )
+		var blocked = IsBuildHammerPreviewing() || IsGrappleRetractActive();
+		if ( TickVehicleHandleHold( pressed, down && !blocked ) )
 			return;
 
-		if ( IsBuildHammerPreviewing() || IsGrappleRetractActive() )
+		if ( !pressed || blocked )
 			return;
 
 		if ( FocusedPodScooter is { IsValid: true } pod )
@@ -79,12 +107,6 @@ public sealed partial class PlayerInventoryInteraction
 		{
 			if ( FocusedVehiclePartIndex >= 0 )
 				OwnerBuildVehiclePart( FocusedVehicle, FocusedVehiclePartIndex );
-			return;
-		}
-
-		if ( FocusedVehicleCrank && FocusedVehicle.CanCrank( GameObject ) )
-		{
-			OwnerCrankVehicle( FocusedVehicle );
 			return;
 		}
 
@@ -133,8 +155,11 @@ public sealed partial class PlayerInventoryInteraction
 		if ( found )
 		{
 			var part = vehicle.IsUnderConstruction ? vehicle.FindBuildablePartAt( hitObject, hitPosition ) : -1;
-			var crank = !vehicle.IsUnderConstruction && vehicle.IsCrankHit( hitPosition );
-			SetFocusedVehicle( vehicle, part, crank );
+			// While E is held on a handle the crosshair may wander over the hull: the hold keeps its handle.
+			var handle = vehicle.IsUnderConstruction ? VehicleHandle.None
+				: ReferenceEquals( _vehicleHoldTarget, vehicle ) ? _vehicleHoldHandle
+				: vehicle.HandleAt( hitPosition );
+			SetFocusedVehicle( vehicle, part, handle );
 		}
 		else
 		{
@@ -145,15 +170,70 @@ public sealed partial class PlayerInventoryInteraction
 		SetFocusedPodScooter( FocusedVehicle is null && StasisPod.TryFindFocusedScooter( GameObject, 3f, out var scooterPod ) ? scooterPod : null );
 	}
 
-	void SetFocusedVehicle( Vehicle vehicle, int partIndex = -1, bool crank = false )
+	void SetFocusedVehicle( Vehicle vehicle, int partIndex = -1, VehicleHandle handle = VehicleHandle.None )
 	{
-		if ( ReferenceEquals( FocusedVehicle, vehicle ) && FocusedVehiclePartIndex == partIndex && FocusedVehicleCrank == crank )
+		if ( ReferenceEquals( FocusedVehicle, vehicle ) && FocusedVehiclePartIndex == partIndex && FocusedVehicleHandle == handle )
 			return;
 
 		FocusedVehicle = vehicle;
 		FocusedVehiclePartIndex = partIndex;
-		FocusedVehicleCrank = crank;
+		FocusedVehicleHandle = handle;
 		FocusedVehicleChanged?.Invoke();
+	}
+
+	/// <summary>
+	/// E held on the focused vehicle's crank or brake lever. A fresh press on a handle the pawn may work begins the hold
+	/// (one RPC); letting go, looking off the vehicle, the hold no longer allowed (engine caught, brake on) or the vehicle
+	/// gone ends it (one RPC). True while a hold runs or was just begun, so the press does nothing else (no boarding).
+	/// </summary>
+	bool TickVehicleHandleHold( bool pressed, bool down )
+	{
+		var vehicle = FocusedVehicle is { IsValid: true } focused ? focused : null;
+
+		if ( _vehicleHoldTarget is not null )
+		{
+			var keep = down && _vehicleHoldTarget.IsValid() && ReferenceEquals( vehicle, _vehicleHoldTarget )
+			           && _vehicleHoldTarget.CanHold( GameObject, _vehicleHoldHandle );
+			if ( keep )
+				return true;
+
+			EndVehicleHandleHold();
+			return pressed;
+		}
+
+		if ( !pressed || vehicle is null || vehicle.IsUnderConstruction )
+			return false;
+
+		var handle = FocusedVehicleHandle;
+		if ( handle == VehicleHandle.None || !vehicle.CanHold( GameObject, handle ) )
+			return false;
+
+		_vehicleHoldTarget = vehicle;
+		_vehicleHoldHandle = handle;
+		_vehicleHoldStartedAt = Time.NowDouble;
+		SendVehicleHandleHold( vehicle, handle, true );
+		return true;
+	}
+
+	void EndVehicleHandleHold()
+	{
+		if ( _vehicleHoldTarget is null )
+			return;
+
+		var vehicle = _vehicleHoldTarget;
+		_vehicleHoldTarget = null;
+		_vehicleHoldHandle = VehicleHandle.None;
+		if ( vehicle.IsValid() )
+			SendVehicleHandleHold( vehicle, VehicleHandle.None, false );
+		_nextVehicleFocusScanAt = 0d;
+	}
+
+	void SendVehicleHandleHold( Vehicle vehicle, VehicleHandle handle, bool holding )
+	{
+		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+			vehicle.HostSetHandleHold( GameObject, handle, holding );
+		else
+			RpcHostVehicleHandleHold( vehicle.GameObject.Id, (int)handle, holding );
 	}
 
 	void OwnerBuildVehiclePart( Vehicle vehicle, int partIndex )
@@ -170,21 +250,8 @@ public sealed partial class PlayerInventoryInteraction
 		_nextVehicleFocusScanAt = 0d;
 	}
 
-	void OwnerCrankVehicle( Vehicle vehicle )
-	{
-		if ( vehicle is null || !vehicle.IsValid() )
-			return;
-
-		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
-			vehicle.HostTryCrank( GameObject );
-		else
-			RpcHostCrankVehicle( vehicle.GameObject.Id );
-
-		_nextVehicleFocusScanAt = 0d;
-	}
-
-	/// <summary>Host side of both intents: the caller owns this pawn, the vehicle exists and is within reach.</summary>
-	bool HostResolveVehicleIntent( Guid vehicleRootId, out Vehicle vehicle )
+	/// <summary>Host side of both intents: the caller owns this pawn, the vehicle exists and (unless <paramref name="needsReach"/> is false) is within reach.</summary>
+	bool HostResolveVehicleIntent( Guid vehicleRootId, out Vehicle vehicle, bool needsReach = true )
 	{
 		vehicle = null;
 		if ( !Networking.IsHost )
@@ -195,7 +262,7 @@ public sealed partial class PlayerInventoryInteraction
 			return false;
 
 		vehicle = Scene.Directory.FindByGuid( vehicleRootId )?.Components.Get<Vehicle>();
-		return vehicle is not null && vehicle.IsValid() && vehicle.IsWithinUseReach( GameObject );
+		return vehicle is not null && vehicle.IsValid() && ( !needsReach || vehicle.IsWithinUseReach( GameObject ) );
 	}
 
 	[Rpc.Host]
@@ -205,11 +272,14 @@ public sealed partial class PlayerInventoryInteraction
 			vehicle.HostTryBuildPart( GameObject, partIndex );
 	}
 
-	[Rpc.Host]
-	void RpcHostCrankVehicle( Guid vehicleRootId )
+	/// <summary>Begin (in reach, checked once here) or end (always) a hold on a vehicle handle; the host runs the hold from there.</summary>
+	[Rpc.Host( NetFlags.Reliable )]
+	void RpcHostVehicleHandleHold( Guid vehicleRootId, int handle, bool holding )
 	{
-		if ( HostResolveVehicleIntent( vehicleRootId, out var vehicle ) )
-			vehicle.HostTryCrank( GameObject );
+		if ( handle < (int)VehicleHandle.None || handle > (int)VehicleHandle.Brake )
+			return;
+		if ( HostResolveVehicleIntent( vehicleRootId, out var vehicle, needsReach: holding ) )
+			vehicle.HostSetHandleHold( GameObject, (VehicleHandle)handle, holding );
 	}
 
 	void OwnerEnterVehicle( Vehicle vehicle )

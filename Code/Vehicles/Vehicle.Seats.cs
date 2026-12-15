@@ -93,13 +93,18 @@ public sealed partial class Vehicle
 	public bool HasDriver => GetOccupantId( 0 ) != Guid.Empty;
 
 	/// <summary>HUD prompt for a viewer looking at the vehicle.</summary>
-	public string PromptTextFor( GameObject viewer, bool lookingAtCrank = false )
+	public string PromptTextFor( GameObject viewer, VehicleHandle handle = VehicleHandle.None )
 	{
 		var name = string.IsNullOrWhiteSpace( DisplayName ) ? "Vehicle" : DisplayName;
 		if ( IsBroken )
 			return $"{name} (wrecked)";
+		// The Skiff's Levite Drive (Vehicle.HoverEngine.cs): hold E on the crank to start it, on the brake lever to stop it.
+		if ( handle == VehicleHandle.Brake && CanBrake( viewer ) )
+			return $"Hold to Brake {name}";
+		if ( HoverBrakeOn )
+			return $"{name}  (braking)";
 		if ( NeedsCrank )
-			return lookingAtCrank && CanCrank( viewer ) ? $"Crank {name}" : $"{name}  (turn the crank amidships to start)";
+			return handle == VehicleHandle.Crank && CanCrank( viewer ) ? $"Hold to Crank {name}" : $"{name}  (hold E on the crank amidships to start)";
 		if ( IsFlipped )
 			return IsBike ? ( CanStow( viewer ) ? $"Stand {name} up  (R: fold up)" : $"Stand {name} up" ) : $"Flip {name}";
 		if ( IsFull )

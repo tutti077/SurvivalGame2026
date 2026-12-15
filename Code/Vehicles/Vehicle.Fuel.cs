@@ -27,8 +27,12 @@ public sealed partial class Vehicle
 	[Sync( SyncFlags.FromHost )]
 	public int FuelUnits { get; private set; }
 
-	/// <summary>A vehicle with no <see cref="FuelResourceId"/> needs none (the Skiff: its rotor is cranked, not fed).</summary>
-	public bool UsesFuel => !string.IsNullOrWhiteSpace( FuelResourceId );
+	/// <summary>
+	/// A vehicle with no <see cref="FuelResourceId"/> needs none, and a crank-started Levite Drive never does whatever the
+	/// prefab says (the Skiff, Mark 2026-12-15: "No fuel for it at all. Once the player provides the Levite then it's good
+	/// forever": the levite is paid once in its Drive Module's build cost).
+	/// </summary>
+	public bool UsesFuel => !HoverCrankStart && !string.IsNullOrWhiteSpace( FuelResourceId );
 
 	public bool HasFuel => !UsesFuel || FuelUnits > 0;
 

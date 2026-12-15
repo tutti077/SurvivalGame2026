@@ -1483,7 +1483,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		// Someone else's bed only says whose it is — there is nothing to press.
 		var bedIsInfoOnly = showBed && _inventoryInteraction is { } interaction && !focusedBed.CanUse( interaction.GameObject );
 		var vehicleIsInfoOnly = showVehicle && focusedVehicle is { IsValid: true } && _inventoryInteraction is { } vInteraction
-		                        && !focusedVehicle.CanUse( vInteraction.GameObject, vInteraction.FocusedVehicleCrank );
+		                        && !focusedVehicle.CanUse( vInteraction.GameObject, vInteraction.FocusedVehicleHandle );
 		// A trap's own victim cannot open it: the prompt only says so.
 		var trapIsInfoOnly = showTrap && _inventoryInteraction is { } tInteraction && focusedTrap.IsHolding && !focusedTrap.CanOpen( tInteraction.GameObject );
 		var infoOnly = bedIsInfoOnly || vehicleIsInfoOnly || trapIsInfoOnly;
@@ -1554,7 +1554,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			else if ( showVehicle )
 			{
 				_promptLabel.Text = focusedVehicle is { IsValid: true }
-					? focusedVehicle.PromptTextFor( _inventoryInteraction.GameObject, _inventoryInteraction.FocusedVehicleCrank )
+					? focusedVehicle.PromptTextFor( _inventoryInteraction.GameObject, _inventoryInteraction.FocusedVehicleHandle )
 					: focusedPodScooter.ScooterPromptText;
 			}
 			else if ( showAnimal )
@@ -1575,7 +1575,11 @@ public sealed class PlayerScreenHud : PanelComponent
 			}
 		}
 
-		SetPromptHold( show && showTrap ? _inventoryInteraction?.TrapHoldProgress01 ?? 0f : 0f );
+		// Held prompts fill the bar: setting / opening a trap, cranking or braking the Skiff.
+		SetPromptHold( !show ? 0f
+			: showTrap ? _inventoryInteraction?.TrapHoldProgress01 ?? 0f
+			: showVehicle && focusedVehicle is { IsValid: true } ? _inventoryInteraction?.VehicleHoldProgress01 ?? 0f
+			: 0f );
 
 		if ( show == _promptWasVisible )
 			return;

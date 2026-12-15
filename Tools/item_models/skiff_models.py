@@ -869,6 +869,7 @@ def layout():
 	out["Rotor"] = dict(Position=eng((0, 0, DRIVE_Z)))
 	out["CrankHandle"] = dict(Position=eng((HOUSING[0], HOUSING[1], HOUSING_TOP)))
 	out["BrakeLever"] = dict(Position=eng(BRAKE_LEVER_POS))
+	out["BrakeHandle"] = dict(Position=eng(BRAKE_LEVER_POS))   # the lever's E box (tag vehiclebrake), not animated
 	out["BrakeShoe"] = dict(Position=eng(BRAKE_PIVOT))
 	out["deck_slabs"] = [(x0, x1, max(0.3, min(deck_half(x0 + 0.05), deck_half(x1 - 0.05)))) for x0, x1 in zip(DECK_CUTS, DECK_CUTS[1:])]
 	return out

@@ -92,7 +92,7 @@ public sealed partial class Vehicle
 	}
 
 	public string DebugHover()
-		=> $"{( HoverCrankStart ? $"engine={( HoverEngineOn ? "on" : "off" )} spin={_hoverSpin01:0.00} idleLeft={HoverEngineIdleSecondsLeft:0}s " : string.Empty )}{DebugConstruction()} target={HoverTargetHeightMeters:0.0}m clearance={(float.IsNaN( HoverClearanceMeters ) ? "none" : HoverClearanceMeters.ToString( "0.0" ) + "m")} up.z={WorldRotation.Up.z:0.00} spin={MathX.RadianToDegree( _body?.AngularVelocity.Length ?? 0f ):0}°/s v={TerrainWorldUnits.EngineToMeters( _body?.Velocity.Length ?? 0f ):0.0}m/s";
+		=> $"{( HoverCrankStart ? $"engine={( HoverEngineOn ? "on" : "off" )} rotor={HoverRotorSpin01:0.00}{( HoverCrankTurning ? " cranking" : "" )}{( HoverBrakeOn ? " braking" : "" )}{DebugHandleHolder} idleLeft={HoverEngineIdleSecondsLeft:0}s " : string.Empty )}{DebugConstruction()} target={HoverTargetHeightMeters:0.0}m clearance={(float.IsNaN( HoverClearanceMeters ) ? "none" : HoverClearanceMeters.ToString( "0.0" ) + "m")} up.z={WorldRotation.Up.z:0.00} spin={MathX.RadianToDegree( _body?.AngularVelocity.Length ?? 0f ):0}°/s v={TerrainWorldUnits.EngineToMeters( _body?.Velocity.Length ?? 0f ):0.0}m/s";
 
 	/// <summary>Pad i in hull space: 0/1 front (left / right), 2/3 rear.</summary>
 	Vector3 HoverPadLocal( int i )

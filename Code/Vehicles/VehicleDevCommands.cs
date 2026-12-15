@@ -360,9 +360,13 @@ public static partial class VehicleDevCommands
 		Log.Info( $"[Vehicle] {( vehicle.IsValid() ? vehicle.DebugConstruction() : "gone" )}" );
 	}
 
-	/// <summary>Usage: <c>vehicle_crank [off]</c> — start (or stop) the nearest crank-started hover engine.</summary>
+	/// <summary>
+	/// Usage: <c>vehicle_crank [on|hold|off] [seconds]</c> on the nearest crank-started hover engine (the Skiff): <c>on</c>
+	/// (default) puts the rotor at speed at once, <c>hold</c> turns the crank as if E were held for that long (default 3.5 s;
+	/// under the crank time it runs back down), <c>off</c> pulls the brake. Logs the engine readout.
+	/// </summary>
 	[ConCmd( "vehicle_crank" )]
-	public static void ConCmdCrank( string mode = "on" )
+	public static void ConCmdCrank( string mode = "on", float seconds = 3.5f )
 	{
 		if ( Networking.IsActive && !Networking.IsHost )
 		{
@@ -377,8 +381,17 @@ public static partial class VehicleDevCommands
 			return;
 		}
 
-		vehicle.HostSetHoverEngine( !string.Equals( mode, "off", StringComparison.OrdinalIgnoreCase ) );
-		Log.Info( $"[Vehicle] {vehicle.DisplayName} engine {( vehicle.HoverEngineOn ? "on" : "off" )}; {vehicle.DebugHover()}" );
+		if ( string.Equals( mode, "hold", StringComparison.OrdinalIgnoreCase ) )
+		{
+			if ( !vehicle.HostDevCrank( seconds ) )
+				Log.Warning( $"[Vehicle] vehicle_crank hold: {vehicle.DisplayName} cannot be cranked now (running, braking, wrecked or a blueprint)." );
+		}
+		else
+		{
+			vehicle.HostSetHoverEngine( !string.Equals( mode, "off", StringComparison.OrdinalIgnoreCase ) );
+		}
+
+		Log.Info( $"[Vehicle] {vehicle.DisplayName} {vehicle.DebugHover()}" );
 	}
 
 	[ConCmd( "vehicle_spawn" )]
@@ -552,6 +565,12 @@ public static partial class VehicleDevCommands
 
 		var pawn = FindLocalPawn();
 		var vehicle = FindNearestVehicle( pawn );
+		if ( vehicle is not null && !vehicle.UsesFuel )
+		{
+			Log.Warning( $"[Vehicle] vehicle_fuel: {vehicle.DisplayName} takes no fuel." );
+			return;
+		}
+
 		var storage = vehicle?.Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
 		if ( vehicle is null || storage is null )
 		{
