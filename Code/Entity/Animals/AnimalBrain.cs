@@ -206,7 +206,8 @@ public sealed partial class AnimalBrain : Component
 		Locomotion ??= Components.Get<EntityLocomotion>();
 		Agent ??= Components.Get<NavMeshAgent>();
 
-		if ( Locomotion is not null && Locomotion.IsAirborne )
+		// A bird flying away has its locomotion switched off, so its airborne flag is stale: never let it freeze the flight.
+		if ( !_flyingAway && Locomotion is not null && Locomotion.IsAirborne )
 		{
 			Agent?.Stop();
 			return;
@@ -274,7 +275,9 @@ public sealed partial class AnimalBrain : Component
 			if ( !EntitySight.IsInFov( origin, facing, go.WorldPosition, _behavior.SightFovDegrees ) )
 				continue;
 
-			if ( !EntitySight.HasClearLos( Scene, eye, GameObject, go, _behavior.EyeHeight ) )
+			// Aim at the player's eyes, not at this animal's own eye height (2026-12-15 audit: a 0.3 m jay aimed at the
+			// player's shins, so grass, rocks and small bumps hid the player from every small animal).
+			if ( !EntitySight.HasClearLos( Scene, eye, GameObject, go, PlayerEyeHeight ) )
 				continue;
 
 			SenseThreat( go, go.WorldPosition );

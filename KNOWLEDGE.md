@@ -976,6 +976,8 @@ out we can record it for the future instead of you having to check on it").
 
 ## [ai]
 
+- **Animal sight aims at the player's eyes** (2026-12-15 noise audit): `AnimalBrain.TickPerception` passed the animal's own `EyeHeight` as the *target* height to `EntitySight.HasClearLos`, so a 0.3 m jay traced to the player's shins and a crab to their ankles - grass, rocks or a bump hid the player. It now passes `PlayerEyeHeight` (64 u), like the stare check. Also: a fly-away bird switches its locomotion off, so `IsAirborne` can be stale; `OnUpdate` skips the airborne early-out while `_flyingAway`, or the flight froze mid-air. Still open from the audit (not changed): scavs count walking and sneaking twice (the polled meter in `TickAmbientAlert` plus the bus `Footstep` in `TryHearNoise`, so about 2x the JSON fill); animals treat every noise kind alike (no loudness per kind); no AI noise from mining, the bow, building, landing, vehicles or crafting; footsteps fire on WASD intent, even seated or airborne.
+
 - [ai] - Ragdolls (T-029, 2026-12-02): the engine `ModelPhysics` builds the ragdoll from the model's physics shapes - the human
   and citizen bodies have them, none of the animal vmdls do. Author it disabled on the Body child; `CopyBonesFrom(renderer)`
   then `Enabled = true` starts it from the animated pose (16 bones on the human). Disabling it does not clear the bone
