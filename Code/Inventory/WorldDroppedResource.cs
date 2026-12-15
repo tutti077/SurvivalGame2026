@@ -20,6 +20,11 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	const float InventoryDropPickupDelaySeconds = 5f;
 	const float MergeReadyDelaySeconds = 5f;
 
+	/// <summary>Angular damping from the first touch on: the drop slides to a stop where it lands instead of rolling down
+	/// the slope or tipping over (Mark 2026-12-15 test: wood and resin rolled at up to 22 rad/s, picked mushrooms tipped over
+	/// on a 36° slope). Its rest check (<see cref="OnFixedUpdate"/>) then freezes it within a fifth of a second.</summary>
+	const float LandedAngularDamping = 30f;
+
 	[Sync, Property, Group( "Pickup" )]
 	public string ResourceId { get; set; } = string.Empty;
 
@@ -84,6 +89,7 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 
 	Rigidbody _body;
 	double _settledSince = -1;
+	bool _touchedDown;
 	bool _magnetBaseScaleCached;
 	Vector3 _magnetBaseScale = Vector3.One;
 
@@ -142,7 +148,28 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 		PreventMerge = true;
 	}
 
-	public void OnCollisionStart( Collision collision ) => MarkLanded();
+	public void OnCollisionStart( Collision collision )
+	{
+		MarkLanded();
+		HoldRotationOnFirstTouch();
+	}
+
+	/// <summary>Host, first touch: stop the spin and keep it from building up again, so a round piece (a log, a resin lump)
+	/// can't roll and a tall one (a picked mushroom) can't tip before it settles.</summary>
+	void HoldRotationOnFirstTouch()
+	{
+		if ( _touchedDown || !IsHostAuthority )
+			return;
+
+		_touchedDown = true;
+		if ( _body is null || !_body.IsValid() )
+			_body = Components.Get<Rigidbody>();
+		if ( _body is null || !_body.IsValid() || !_body.MotionEnabled )
+			return;
+
+		_body.AngularVelocity = Vector3.Zero;
+		_body.AngularDamping = LandedAngularDamping;
+	}
 
 	void MarkLanded()
 	{

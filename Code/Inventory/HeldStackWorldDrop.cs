@@ -23,10 +23,6 @@ public static class HeldStackWorldDrop
 	/// <summary>... and looks this far under it; with no surface in that span the drop starts where it was asked for and falls.</summary>
 	const float RestTraceDownMeters = 4f;
 
-	/// <summary>Spin of a scatter-burst single, rad/s, rolling over the way it was tossed (the old per-axis ±40 rad/s whirled it ~10 turns a second).</summary>
-	const float BurstTumbleMin = 1.5f;
-	const float BurstTumbleMax = 5f;
-
 	public static bool TryDrop( GameObject owner, ref InventoryCursorStack held ) =>
 		TryDrop( owner, ref held, Mouse.Position );
 
@@ -665,8 +661,9 @@ public static class HeldStackWorldDrop
 
 	/// <summary>
 	/// Give loot singles a short outward toss so a burst doesn't land as one pile. The toss runs along the surface the drop was
-	/// set on and lifts off it (on level ground: outward and up, as always), so on a slope it never drives into the hillside,
-	/// and the drop rolls over gently the way it was tossed instead of whirling.
+	/// set on and lifts off it (on level ground: outward and up, as always), so on a slope it never drives into the hillside.
+	/// It goes out with no spin, and its first touch holds its rotation (<see cref="WorldDroppedResource"/>), so it lands the
+	/// way it flew (Mark 2026-12-15: the 1.5-5 rad/s roll still left half the drops turned over).
 	/// </summary>
 	public static void ApplyScatterBurst( GameObject instance, Vector3 outward )
 	{
@@ -689,7 +686,7 @@ public static class HeldStackWorldDrop
 		body.MotionEnabled = true;
 		body.Velocity = dir * Sandbox.Game.Random.Float( 25f, 55f )
 		                + normal * Sandbox.Game.Random.Float( 15f, 40f );
-		body.AngularVelocity = Vector3.Cross( normal, dir ).Normal * Sandbox.Game.Random.Float( BurstTumbleMin, BurstTumbleMax );
+		body.AngularVelocity = Vector3.Zero;
 	}
 
 	static bool TryGetPlayerDropSpawnTransform( GameObject owner, out Vector3 spawnPos, out Vector3 forward )
