@@ -89,5 +89,10 @@ for the Clover Hills red field mushrooms, which `field_mushrooms.py` writes stra
 `python Tools/item_models/no_triangles_audit.py mushrooms` checks all five. Run them with `--no-blend` where there is no
 Blender and back-fill the `.blend` files later (`Tools/write_blends.py`).
 
+`skiff_models.py` builds the Skiff the same way (hull, wings, Levite Drive frame and rotor, crank, brake lever and shoe,
+steering post, tiller, trestles: `_v2` models in `Assets/models/vehicles/skiff/`, 128 px/m, `preview/skiff_v2_*.png`)
+and prints the child positions, wing hinge rotations and deck collider widths that `vehicle_skiff.prefab` takes. Its
+hull skin is too large for the default shelf packing; it calls `PanelModel.finish( packer="skyline" )`.
+
 Seeds are fixed per item name, so re-running reproduces the same meshes; change the geometry in the
 builder to iterate, and look at the preview before committing.

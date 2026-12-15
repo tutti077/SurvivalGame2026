@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Sandbox;
 
 namespace Survival;
@@ -19,11 +18,15 @@ namespace Survival;
 /// ground again. Cranking is free and can be done at any time. A vehicle without the flag (the hover
 /// platform) is always on.
 ///
-/// The moving parts are prefab children found by name: <c>Rotor</c> and <c>Core</c> spin,
-/// <c>Petal_*</c> hinge open about their local Y axis, <c>Crank</c> turns while the rotor spins up,
-/// <c>Tiller</c> yaws with the steering and tilts with the throttle, <c>DriveAssembly</c> leans into the
-/// turn and <c>Linkage</c> follows the tiller. Every machine animates them from the synced engine flag
-/// and the driver's synced input.
+/// The moving parts are prefab children found by name: <c>Rotor</c> (the Levite Drive's inner assembly)
+/// spins about its local Z, <c>Crank</c> turns about its local Z while the rotor spins up (then it has
+/// disengaged and stops), <c>Tiller</c> yaws with the steering and tilts with the throttle, and
+/// <c>Wing_L</c> / <c>Wing_R</c> swing about their local Z (the hinge pin, square to the hull's side):
+/// folded toward the bow while nobody drives, swept back <see cref="HoverWingDriveDegrees"/> while
+/// driving, the wing on the inside of a turn coming forward toward <see cref="HoverWingTurnDegrees"/>
+/// (Mark, Skiff redesign). The Skiff's crank now stands amidships on the deck, over the Levite Drive's
+/// axle (the drive hangs under the hull). Every machine animates them from synced state (engine flag, seat occupants, the
+/// driver's synced input), so nothing extra is networked.
 /// </summary>
 public sealed partial class Vehicle
 {
@@ -51,17 +54,23 @@ public sealed partial class Vehicle
 	[Property, Group( "Hover Engine" ), Title( "Rotor Speed (deg/s)" )]
 	public float HoverRotorDegreesPerSecond { get; set; } = 900f;
 
-	[Property, Group( "Hover Engine" ), Title( "Petal Open Angle (deg)" ), Description( "How far each Petal_* child swings out about its local Y axis when the rotor is at speed. The prefab's pose is the closed bud." )]
-	public float HoverPetalOpenDegrees { get; set; } = 70f;
-
 	[Property, Group( "Hover Engine" ), Title( "Tiller Swing (deg)" )]
 	public float HoverTillerSwingDegrees { get; set; } = 22f;
 
 	[Property, Group( "Hover Engine" ), Title( "Tiller Tilt (deg)" )]
 	public float HoverTillerTiltDegrees { get; set; } = 10f;
 
-	[Property, Group( "Hover Engine" ), Title( "Drive Lean (deg)" ), Description( "How far the drive assembly leans into a turn and toward the throttle." )]
-	public float HoverDriveLeanDegrees { get; set; } = 9f;
+	[Property, Group( "Hover Engine" ), Title( "Wing Folded Sweep (deg)" ), Description( "The sweep of the Wing_L / Wing_R pose saved in the prefab, from square to the hull (0) toward the stern; negative = folded toward the bow. Must match the prefab (Tools/item_models/skiff_models.py writes both)." )]
+	public float HoverWingFoldedDegrees { get; set; } = -102f;
+
+	[Property, Group( "Hover Engine" ), Title( "Wing Drive Sweep (deg)" ), Description( "Both wings swept this far back from square while somebody drives." )]
+	public float HoverWingDriveDegrees { get; set; } = 65f;
+
+	[Property, Group( "Hover Engine" ), Title( "Wing Turn Sweep (deg)" ), Description( "The wing on the inside of a full turn comes forward to this sweep (0 = square to the hull)." )]
+	public float HoverWingTurnDegrees { get; set; } = 0f;
+
+	[Property, Group( "Hover Engine" ), Title( "Wing Swing Rate (deg/s)" )]
+	public float HoverWingSwingDegreesPerSecond { get; set; } = 90f;
 
 	/// <summary>The rotor is being driven (host decides). Always true on a vehicle without <see cref="HoverCrankStart"/>.</summary>
 	[Sync( SyncFlags.FromHost )]
@@ -88,10 +97,11 @@ public sealed partial class Vehicle
 	/// <summary>Rotor speed 0..1 for the visuals on this machine.</summary>
 	float _hoverVisualSpin01;
 
-	GameObject _rotorVisual, _coreVisual, _crankVisual, _tillerVisual, _driveAssemblyVisual, _linkageVisual;
-	Rotation _tillerRest, _driveAssemblyRest, _linkageRest;
-	readonly List<(GameObject Object, Rotation Closed)> _petalVisuals = new();
+	GameObject _rotorVisual, _crankVisual, _tillerVisual, _wingLeftVisual, _wingRightVisual;
+	Rotation _tillerRest, _crankRest, _wingLeftRest, _wingRightRest;
 	float _rotorDegrees, _crankDegrees, _visualSteer, _visualThrottle;
+	/// <summary>Current wing sweeps (deg from square, + toward the stern) on this machine; NaN until collected.</summary>
+	float _wingLeftSweep = float.NaN, _wingRightSweep = float.NaN;
 	bool _hoverVisualsCollected;
 
 	public bool IsCrankHit( Vector3 hitPosition )
@@ -192,57 +202,79 @@ public sealed partial class Vehicle
 	void CollectHoverVisuals()
 	{
 		_hoverVisualsCollected = true;
-		_petalVisuals.Clear();
 		foreach ( var child in GameObject.GetAllObjects( true ) )
 		{
 			if ( !child.IsValid() || child == GameObject )
 				continue;
 
 			var name = child.Name ?? string.Empty;
-			if ( name.StartsWith( "Petal_", StringComparison.OrdinalIgnoreCase ) )
-				_petalVisuals.Add( (child, child.LocalRotation) );
-			else if ( name.Equals( "Rotor", StringComparison.OrdinalIgnoreCase ) )
+			if ( name.Equals( "Rotor", StringComparison.OrdinalIgnoreCase ) )
 				_rotorVisual = child;
-			else if ( name.Equals( "Core", StringComparison.OrdinalIgnoreCase ) )
-				_coreVisual = child;
 			else if ( name.Equals( "Crank", StringComparison.OrdinalIgnoreCase ) )
+			{
 				_crankVisual = child;
+				_crankRest = child.LocalRotation;
+			}
 			else if ( name.Equals( "Tiller", StringComparison.OrdinalIgnoreCase ) )
 			{
 				_tillerVisual = child;
 				_tillerRest = child.LocalRotation;
 			}
-			else if ( name.Equals( "DriveAssembly", StringComparison.OrdinalIgnoreCase ) )
+			else if ( name.Equals( "Wing_L", StringComparison.OrdinalIgnoreCase ) )
 			{
-				_driveAssemblyVisual = child;
-				_driveAssemblyRest = child.LocalRotation;
+				_wingLeftVisual = child;
+				_wingLeftRest = child.LocalRotation;
 			}
-			else if ( name.Equals( "Linkage", StringComparison.OrdinalIgnoreCase ) )
+			else if ( name.Equals( "Wing_R", StringComparison.OrdinalIgnoreCase ) )
 			{
-				_linkageVisual = child;
-				_linkageRest = child.LocalRotation;
+				_wingRightVisual = child;
+				_wingRightRest = child.LocalRotation;
 			}
 		}
+		_wingLeftSweep = _wingRightSweep = HoverWingFoldedDegrees;
 	}
 
-	/// <summary>Every machine, every frame: rotor, core, petals, crank, tiller, drive lean.</summary>
+	/// <summary>Are the wings out? While somebody drives a running, finished vehicle (seat occupants and inputs are synced, so every machine agrees).</summary>
+	bool WingsDeployed => !IsUnderConstruction && IsHoverEngineRunning
+		&& ( HasDriver || MathF.Abs( DriveInputThrottle ) > 0.01f || MathF.Abs( DriveInputSteer ) > 0.01f );
+
+	/// <summary>Where a wing aims: folded, swept back, or (inside of the turn) coming forward toward square. turn01 = how hard this wing's side turns.</summary>
+	float WingSweepTarget( float turn01 )
+		=> WingsDeployed
+			? HoverWingDriveDegrees + ( HoverWingTurnDegrees - HoverWingDriveDegrees ) * Math.Clamp( turn01, 0f, 1f )
+			: HoverWingFoldedDegrees;
+
+	/// <summary>A steady swing that eases off over the last 25 degrees and lands exactly on the target.</summary>
+	static float SwingTowards( float from, float to, float maxStep )
+	{
+		var gap = MathF.Abs( to - from );
+		var step = maxStep * Math.Clamp( gap / 25f, 0.25f, 1f );
+		return gap <= step ? to : from + MathF.Sign( to - from ) * step;
+	}
+
+	/// <summary>Every machine, every frame: rotor, crank, tiller, wings.</summary>
 	void UpdateHoverVisuals( float dt )
 	{
 		if ( !IsHover )
 			return;
 		if ( !_hoverVisualsCollected )
 			CollectHoverVisuals();
-		if ( _rotorVisual is null && _petalVisuals.Count == 0 && _tillerVisual is null )
+		if ( _rotorVisual is null && _tillerVisual is null && _wingLeftVisual is null && _wingRightVisual is null )
 			return;
 
 		var spinBefore = _hoverVisualSpin01;
 		_hoverVisualSpin01 = IsUnderConstruction ? 0f : AdvanceSpin( _hoverVisualSpin01, dt );
 		var spin = _hoverVisualSpin01;
 
-		// Parked with the bud closed and nobody steering: nothing moves, nothing to write.
+		// Steer +1 = left: turning left brings the left wing forward, turning right the right one.
 		var steerTarget = IsUnderConstruction ? 0f : DriveInputSteer;
 		var throttleTarget = IsUnderConstruction ? 0f : DriveInputThrottle;
-		if ( spin <= 0f && spinBefore <= 0f && MathF.Abs( steerTarget - _visualSteer ) < 0.001f && MathF.Abs( throttleTarget - _visualThrottle ) < 0.001f )
+		var leftTarget = WingSweepTarget( _visualSteer );
+		var rightTarget = WingSweepTarget( -_visualSteer );
+
+		// Parked, wings folded and nobody steering: nothing moves, nothing to write.
+		if ( spin <= 0f && spinBefore <= 0f && MathF.Abs( steerTarget - _visualSteer ) < 0.001f && MathF.Abs( throttleTarget - _visualThrottle ) < 0.001f
+			 && leftTarget == _wingLeftSweep && rightTarget == _wingRightSweep )
 			return;
 
 		var follow = Math.Min( 1f, dt * 8f );
@@ -252,31 +284,24 @@ public sealed partial class Vehicle
 		_rotorDegrees = ( _rotorDegrees + spin * HoverRotorDegreesPerSecond * dt ) % 360f;
 		if ( _rotorVisual is { IsValid: true } )
 			_rotorVisual.LocalRotation = Rotation.FromYaw( _rotorDegrees );
-		if ( _coreVisual is { IsValid: true } )
-			_coreVisual.LocalRotation = Rotation.FromYaw( -_rotorDegrees * 0.35f );
 
-		// The crank is turned by hand while the rotor comes up to speed, then it is let go.
+		// The crank is turned by hand while the rotor comes up to speed, then it disengages and stops.
 		if ( _crankVisual is { IsValid: true } && IsHoverEngineRunning && spin < 1f )
 		{
 			_crankDegrees = ( _crankDegrees + 360f * dt ) % 360f;
-			_crankVisual.LocalRotation = Rotation.FromPitch( _crankDegrees );
-		}
-
-		// The petals open late in the spin-up and close late in the wind-down.
-		var open = Math.Clamp( ( spin - 0.25f ) / 0.6f, 0f, 1f );
-		open = open * open * ( 3f - 2f * open );
-		for ( var i = 0; i < _petalVisuals.Count; i++ )
-		{
-			var (petal, rest) = _petalVisuals[i];
-			if ( petal.IsValid() )
-				petal.LocalRotation = rest * Rotation.FromPitch( -open * HoverPetalOpenDegrees );
+			_crankVisual.LocalRotation = _crankRest * Rotation.FromYaw( _crankDegrees );
 		}
 
 		if ( _tillerVisual is { IsValid: true } )
 			_tillerVisual.LocalRotation = _tillerRest * Rotation.FromYaw( _visualSteer * HoverTillerSwingDegrees ) * Rotation.FromPitch( _visualThrottle * HoverTillerTiltDegrees );
-		if ( _linkageVisual is { IsValid: true } )
-			_linkageVisual.LocalRotation = _linkageRest * Rotation.FromYaw( _visualSteer * HoverTillerSwingDegrees * 0.3f );
-		if ( _driveAssemblyVisual is { IsValid: true } )
-			_driveAssemblyVisual.LocalRotation = _driveAssemblyRest * Rotation.FromRoll( -_visualSteer * HoverDriveLeanDegrees * spin ) * Rotation.FromPitch( _visualThrottle * HoverDriveLeanDegrees * spin );
+
+		// The wings swing about their hinge pins (local Z), rate-limited; the prefab pose is the folded sweep.
+		var step = Math.Max( 0f, HoverWingSwingDegreesPerSecond ) * dt;
+		_wingLeftSweep = SwingTowards( _wingLeftSweep, leftTarget, step );
+		_wingRightSweep = SwingTowards( _wingRightSweep, rightTarget, step );
+		if ( _wingLeftVisual is { IsValid: true } )
+			_wingLeftVisual.LocalRotation = _wingLeftRest * Rotation.FromYaw( HoverWingFoldedDegrees - _wingLeftSweep );
+		if ( _wingRightVisual is { IsValid: true } )
+			_wingRightVisual.LocalRotation = _wingRightRest * Rotation.FromYaw( HoverWingFoldedDegrees - _wingRightSweep );
 	}
 }

@@ -117,19 +117,32 @@ class PanelModel:
 		P = np.concatenate(pts)
 		return P.min(0), P.max(0)
 
-	def finish(self, gap=1):
+	def finish(self, gap=1, packer="shelf"):
+		"""packer "shelf" (rows, tallest first) or "skyline" (each rectangle dropped where it lands lowest: fills the
+		space beside one big part, e.g. the Skiff's hull skin)."""
 		W, H = self.tex
 		lay = [self._measure(p) for p in self.parts]
-		# shelf packing, tallest first, `gap` px between rectangles
 		order = sorted(range(len(lay)), key=lambda i: -lay[i]["h"])
-		x = y = shelf = 0
-		for i in order:
-			w, h = lay[i]["w"], lay[i]["h"]
-			if x + w > W:
-				x, y, shelf = 0, y + shelf + gap, 0
-			assert w <= W and y + h <= H, f"texture {W}x{H} too small for the panels (at {self.ppm} px/m)"
-			lay[i]["x0"], lay[i]["y0"] = x, y
-			x += w + gap; shelf = max(shelf, h)
+		if packer == "skyline":
+			sky = np.zeros(W, int)
+			for i in order:
+				w, h = lay[i]["w"] + gap, lay[i]["h"] + gap
+				assert w - gap <= W, f"texture {W}x{H} too small for the panels (at {self.ppm} px/m)"
+				tops = np.lib.stride_tricks.sliding_window_view(sky, min(w, W)).max(1)
+				x = int(np.argmin(tops)); y = int(tops[x])
+				assert y + h - gap <= H, f"texture {W}x{H} too small for the panels (at {self.ppm} px/m)"
+				lay[i]["x0"], lay[i]["y0"] = x, y
+				sky[x:x + w] = y + h
+		else:
+			# shelf packing, tallest first, `gap` px between rectangles
+			x = y = shelf = 0
+			for i in order:
+				w, h = lay[i]["w"], lay[i]["h"]
+				if x + w > W:
+					x, y, shelf = 0, y + shelf + gap, 0
+				assert w <= W and y + h <= H, f"texture {W}x{H} too small for the panels (at {self.ppm} px/m)"
+				lay[i]["x0"], lay[i]["y0"] = x, y
+				x += w + gap; shelf = max(shelf, h)
 		img = np.zeros((H, W, 3))
 		painted = np.zeros((H, W), bool)
 		world = []

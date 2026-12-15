@@ -1,0 +1,10 @@
+// skiff_supports_v2 - Tools/item_models/skiff_models.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.850"
+	PixelSpecular "1.000"
+	PixelFlatShading "0.000"
+	TextureColor "models/vehicles/skiff/skiff_supports_v2.png"
+}

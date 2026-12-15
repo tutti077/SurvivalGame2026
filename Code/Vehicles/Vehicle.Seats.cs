@@ -99,7 +99,7 @@ public sealed partial class Vehicle
 		if ( IsBroken )
 			return $"{name} (wrecked)";
 		if ( NeedsCrank )
-			return lookingAtCrank && CanCrank( viewer ) ? $"Crank {name}" : $"{name}  (turn the crank at the stern to start)";
+			return lookingAtCrank && CanCrank( viewer ) ? $"Crank {name}" : $"{name}  (turn the crank amidships to start)";
 		if ( IsFlipped )
 			return IsBike ? ( CanStow( viewer ) ? $"Stand {name} up  (R: fold up)" : $"Stand {name} up" ) : $"Flip {name}";
 		if ( IsFull )
