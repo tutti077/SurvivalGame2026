@@ -594,17 +594,20 @@ def daisy_stem_head( m, root: Vector, top: Vector, mid: Vector, normal: Vector, 
 		m.add_poly( ( base, mid_p - side * w, tip, mid_p + side * w ), "petal" if i % 3 else "petal_shade" )
 
 
+# Head normals tipped further over (Mark 2026-12-15: "tip the daisy down a little so players can see it from a distance? Theyre
+# facing straight up"): daisy2's heads about 41 and 45 degrees off vertical (were 9 and 28), daisy3's about 50 (was 30),
+# daisy (create_ground_plants.py) 40 (was 0).
 def build_daisy2( m ):
 	# One plant, two flower stalks from one crown: a tall head and a shorter one leaning out.
-	daisy_stem_head( m, Vector(), Vector( ( 0.006, 0.0, 0.155 ) ), Vector( ( 0, 0, 0.085 ) ), Vector( ( 0.15, 0.05, 1 ) ), 0.038 )
+	daisy_stem_head( m, Vector(), Vector( ( 0.006, 0.0, 0.155 ) ), Vector( ( 0, 0, 0.085 ) ), Vector( ( 0.82, 0.27, 1 ) ), 0.038 )
 	daisy_stem_head( m, Vector( ( 0.004, 0.003, 0 ) ), Vector( ( -0.03, 0.022, 0.105 ) ), Vector( ( -0.004, 0.006, 0.06 ) ),
-					 Vector( ( -0.45, 0.3, 1 ) ), 0.033 )
+					 Vector( ( -0.83, 0.55, 1 ) ), 0.033 )
 	gp.leaf_rosette( m, Vector(), 3, ( 0.05, 0.07 ), ( 0.018, 0.024 ), ( 15, 30 ), ( "leaf", "leaf_dark" ) )
 
 
 def build_daisy3( m ):
 	# A bent one: the stem bows out and the head tips well over toward the bend.
-	daisy_stem_head( m, Vector(), Vector( ( 0.036, 0.01, 0.14 ) ), Vector( ( 0.002, 0.0, 0.1 ) ), Vector( ( 0.55, 0.15, 1 ) ), 0.037 )
+	daisy_stem_head( m, Vector(), Vector( ( 0.036, 0.01, 0.14 ) ), Vector( ( 0.002, 0.0, 0.1 ) ), Vector( ( 1.15, 0.31, 1 ) ), 0.037 )
 	gp.leaf_rosette( m, Vector(), 2, ( 0.05, 0.07 ), ( 0.018, 0.024 ), ( 15, 30 ), ( "leaf", "leaf_dark" ) )
 
 

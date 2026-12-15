@@ -2,9 +2,8 @@
 texture ... make the texture much darker, like gunmetal grey").
 
 256 x 256, point-filtered on pixel_lit with PixelFlatShading, so the facets carry the shape and the texture only breaks the
-flat colour up: four low-contrast gunmetal tones in soft blotches (two octaves of value noise, quantised) and a sparse,
-connected crack net in a slightly darker tone with varied line weight - the elm-bark recipe Mark accepted. No speckle, no
-hue shifts (both read as creepy).
+flat colour up: four low-contrast gunmetal tones in soft blotches (two octaves of value noise, quantised). The sparse crack
+net (the elm-bark recipe) is off since 2026-12-15, see DRAW_CRACKS. No speckle, no hue shifts (both read as creepy).
 
     python Blender/scripts/create_rock_gunmetal_texture.py        (plain Python + numpy + Pillow; no Blender needed)
 
@@ -29,6 +28,7 @@ TONES = np.array([
     (47, 51, 57),
 ], dtype=np.float32)
 CRACK = np.array((36, 39, 44), dtype=np.float32)
+DRAW_CRACKS = False
 
 # Mark 2026-11-02: "Textures on the rock should be 128 texels per meter so the lighting can do its thing". The rock models'
 # UVs differ wildly (measured in-engine from the mesh: UV area vs surface area at the scale each kind is scattered), so each
@@ -36,7 +36,7 @@ CRACK = np.array((36, 39, 44), dtype=np.float32)
 TEXELS_PER_METER = 128
 VMATS = [
     ("rock_gunmetal", 1.0, "the mineable set from create_mineable_rocks.py (UVs authored at 2 m per tile)"),
-    ("rock_gunmetal_pebble", 0.23, "pebble1-3 + rockpickup1 (~550: the whole texture on one pebble)"),
+    # rock_gunmetal_pebble is gone (the pebbles draw stone_drop1-4_v3), so it is no longer written.
 ]
 
 
@@ -85,8 +85,12 @@ def main():
     tone_index = (blotch * len(TONES)).astype(int)
     rgb = TONES[tone_index]
 
-    cracks = crack_net(rng)
-    rgb = rgb * (1 - cracks[..., None]) + CRACK * cracks[..., None]
+    # No crack net since 2026-12-15 (Mark: "random dark lines that appear to be cracks but dont actually seem as such"): the
+    # rocks' per-facet planar UVs (create_mineable_rocks.py planar_uvs) cut every painted crack off at each facet edge, so they
+    # read as short stray dark lines. Cracks, if wanted again, belong in the geometry, not the texture.
+    if DRAW_CRACKS:
+        cracks = crack_net(rng)
+        rgb = rgb * (1 - cracks[..., None]) + CRACK * cracks[..., None]
 
     os.makedirs(OUT_DIR, exist_ok=True)
     png = os.path.join(OUT_DIR, "rock_gunmetal.png")

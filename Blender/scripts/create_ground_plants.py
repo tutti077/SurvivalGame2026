@@ -328,7 +328,7 @@ def clover( m: PlantMesh, root: Vector, height: float, size: float, swatch: str 
 	clover_leaf( m, top, size, m.rng.uniform( 0, math.tau ), swatch, back_swatch )
 
 
-def daisy( m: PlantMesh, root: Vector, height: float, head_radius: float, lean_amount: float = 0.0 ) -> None:
+def daisy( m: PlantMesh, root: Vector, height: float, head_radius: float, lean_amount: float = 0.0, head_tip_degrees: float = 0.0 ) -> None:
 	lean = Vector( ( m.rng.uniform( -1, 1 ), m.rng.uniform( -1, 1 ), 0 ) ).normalized() * height * lean_amount
 	top = root + Vector( ( 0, 0, height ) ) + lean
 	mid = root + Vector( ( 0, 0, height * 0.55 ) )
@@ -336,6 +336,12 @@ def daisy( m: PlantMesh, root: Vector, height: float, head_radius: float, lean_a
 
 	# Head faces up, tipped a little toward the lean.
 	normal = ( Vector( ( 0, 0, 1 ) ) + lean.normalized() * 0.35 ).normalized() if lean.length > 0 else Vector( ( 0, 0, 1 ) )
+	if head_tip_degrees > 0.0:
+		# Mark 2026-12-15: "tip the daisy down a little so players can see it from a distance? Theyre facing straight up".
+		# The head turns this far off vertical toward the lean (+X with none); the spawner's random yaw spreads the facings.
+		tip_dir = lean.normalized() if lean.length > 0 else Vector( ( 1, 0, 0 ) )
+		t = math.radians( head_tip_degrees )
+		normal = ( Vector( ( 0, 0, 1 ) ) * math.cos( t ) + tip_dir * math.sin( t ) ).normalized()
 	a = _perp( normal )
 	b = normal.cross( a ).normalized()
 	m.new_part()
@@ -483,7 +489,7 @@ def _scatter_points( rng: random.Random, count: int, radius: float, min_gap: flo
 # Daisy and clover are ONE plant each, upright (no baked lean): height, tilt and yaw come from whatever spawns them,
 # so a cluster is three instances side by side, not a model.
 def build_daisy( m ):
-	daisy( m, Vector(), 0.15, 0.038 )
+	daisy( m, Vector(), 0.15, 0.038, head_tip_degrees=40.0 )
 	leaf_rosette( m, Vector(), 2, ( 0.05, 0.07 ), ( 0.018, 0.024 ), ( 15, 30 ), ( "leaf", "leaf_dark" ) )
 
 
