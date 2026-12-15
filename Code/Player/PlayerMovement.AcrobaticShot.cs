@@ -82,7 +82,7 @@ public sealed partial class PlayerMovement
 			return false;
 
 		if ( IsHitReactionActive() || IsSnared || IsSeated || IsInBed || PodLocked || GrappleAttached || IsHeldByPlayerGrapple
-		     || WingsuitDeployed || EventInputLocked || IsLedgePulling || IsDownwardStrikeActive )
+		     || WingsuitDeployed || EventInputLocked || IsLedgePulling || IsDownwardStrikeActive || IsOverweight )
 			return false;
 
 		var combat = Components.Get<PlayerCombat>();

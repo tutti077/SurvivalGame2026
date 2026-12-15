@@ -60,6 +60,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	DevItemsPage _devItemsPage;
 	Label _staminaLabel;
 	Label _dayLockLabel;
+	Label _carryWeightLabel;
 	Label _slowMotionLabel;
 	Label _resyncLabel;
 	/// <summary>The root page's Save button: "Save", then what the last click did until the menu opens again.</summary>
@@ -392,6 +393,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			AddDevToolHint( column, "Everyone on the server (host only):" ).Style.Set( "margin-top", "14px" );
 			_staminaLabel = AddDevToolButton( column, "dev_stamina", out _staminaButton );
 			_dayLockLabel = AddDevToolButton( column, "dev_day_lock", out _dayLockButton );
+			_carryWeightLabel = AddDevToolButton( column, "dev_carry_weight", out _ );
 			_slowMotionLabel = AddDevToolButton( column, "dev_slow_motion", out _ );
 			_characterCreatorLabel = AddDevToolButton( column, "dev_character_creator", out _ );
 			_scavDifficultyLabel = AddDevStepperRow( column, "dev_scav_easier", "dev_scav_harder", out _scavEasierLabel, out _scavHarderLabel );
@@ -984,6 +986,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
 		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{suffix}" );
 		SetLabel( _dayLockLabel, $"Lock daytime: {OnOff( DevToolsSettings.DayLocked )}{suffix}" );
+		SetLabel( _carryWeightLabel, $"Carry weight limit ({PlayerMovement.DefaultMaxCarryWeight:0}): {OnOff( DevToolsSettings.CarryWeightLimit )}{suffix}" );
 		SetLabel( _slowMotionLabel, DevToolsSettings.SlowMotion
 			? $"Slow motion: ON ({DevToolsSettings.SlowMotionScale:0.##}x){suffix}"
 			: $"Slow motion: OFF{suffix}" );
@@ -1003,7 +1006,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_slowMotionLabel.Style.FontColor = tint;
 		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
 			_characterCreatorLabel.Style.FontColor = tint;
-		foreach ( var label in new[] { _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
+		foreach ( var label in new[] { _carryWeightLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
 			_wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel } )
 		{
 			if ( label is not null && label.IsValid() )
@@ -1224,6 +1227,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_slow_motion":
 				DevToolsSettings.HostSetSlowMotion( !DevToolsSettings.SlowMotion );
+				RefreshDevToolLabels();
+				break;
+			case "dev_carry_weight":
+				DevToolsSettings.HostSetCarryWeightLimit( !DevToolsSettings.CarryWeightLimit );
 				RefreshDevToolLabels();
 				break;
 			case "dev_character_creator":

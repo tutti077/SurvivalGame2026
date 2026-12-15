@@ -4,18 +4,19 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Carry weight of items (Mark 2026-11-10). Weights are in tenths: a unit never weighs less than 0.1 and
-/// every total is rounded to 0.1. Per-unit values come from <c>weight</c> on the <c>resources.json</c> row
-/// or the <c>equipment_profiles.json</c> profile; unset rows resolve to <see cref="DefaultGearWeight"/>
-/// for gear (anything with an equipment profile, or a single-stack resource row) and
-/// <see cref="DefaultStackableUnitWeight"/> for stackable goods. Wood 1, stone 2, tools and armor 5.
-/// The total a pawn carries is cached on <see cref="PlayerMovement.CarryWeight"/> and recomputed only
-/// when a grid changes — never per frame.
+/// Carry weight of items (Mark 2026-11-10; values 2026-12-15). Weights are in tenths: a unit never weighs less than 0.1
+/// and every total is rounded to 0.1. Per-unit values come from <c>weight</c> on the <c>equipment_profiles.json</c>
+/// profile (wins) or the <c>resources.json</c> row. Mark 2026-12-15: stone 2, wood 1, cooked food 0.2, raw food 0.1,
+/// every other resource 0.2, weapons 5 (tier 1) up to 10. Unset rows resolve to <see cref="DefaultGearWeight"/> for gear
+/// (anything with an equipment profile, a single-stack resource row or a single-stack crafting output) and
+/// <see cref="DefaultStackableUnitWeight"/> for stackable goods. The total a pawn carries is cached on
+/// <see cref="PlayerMovement.CarryWeight"/> and recomputed only when a grid changes — never per frame.
 /// </summary>
 public static class InventoryWeight
 {
 	public const float Step = 0.1f;
-	public const float DefaultStackableUnitWeight = 0.1f;
+	/// <summary>"All other resources .2 is a good start" (Mark 2026-12-15).</summary>
+	public const float DefaultStackableUnitWeight = 0.2f;
 	public const float DefaultGearWeight = 5f;
 
 	/// <summary>Snap to the 0.1 grid (never below one step for a positive input).</summary>
@@ -43,7 +44,9 @@ public static class InventoryWeight
 			return data.MaxStack <= 1 ? DefaultGearWeight : DefaultStackableUnitWeight;
 		}
 
-		return DefaultStackableUnitWeight;
+		// A crafting output with no resource row or profile yet (the later-tier weapons and tools): one per stack is gear.
+		var recipeStack = CraftingRecipeCatalog.GetOutputMaxStack( resourceId );
+		return recipeStack == 1 ? DefaultGearWeight : DefaultStackableUnitWeight;
 	}
 
 	public static float StackWeight( in InventorySlot slot ) =>

@@ -14,6 +14,7 @@
       "description": "A spadeful of ground, loosened by the pickaxe. The hoe's Raise lays it back down as a thin layer.",
       "icon": "ui/items/resource_dirt.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.42,0.30,0.18,1"
     },
     {
@@ -21,6 +22,7 @@
       "displayName": "Plant Fiber",
       "icon": "ui/items/resource_plantFiber.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.28,0.48,0.22,1"
     },
     {
@@ -47,6 +49,7 @@
       "description": "Opens a socket on a body part at the augment station. Head and torso take 3 to start, arms and legs 2, hands and feet 1; every further socket takes 1 more.",
       "icon": "ui/items/resource_augmentCore.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.35,0.62,0.85,1"
     },
     {
@@ -55,6 +58,7 @@
       "description": "Conductive but unstable — the augment station melts them down to bind augments to the body.",
       "icon": "ui/items/currency_goldCoins.png",
       "maxStack": 10000,
+      "weight": 0.1,
       "fallbackColor": "0.85,0.68,0.2,1"
     },
     {
@@ -63,6 +67,7 @@
       "description": "Small, scrappy panfish. Bites at almost anything.",
       "icon": "ui/items/fish_bluegill.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.25,0.38,0.50,1",
       "fish": true,
       "fishWeight": 100,
@@ -90,6 +95,7 @@
       "description": "Bright little disc of a fish. Common in the shallows.",
       "icon": "ui/items/fish_sunfish.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.31,0.49,0.42,1",
       "fish": true,
       "fishWeight": 95,
@@ -119,6 +125,7 @@
       "description": "Banded gold flanks. Travels in schools.",
       "icon": "ui/items/fish_perch.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.82,0.65,0.22,1",
       "fish": true,
       "fishWeight": 90,
@@ -146,6 +153,7 @@
       "description": "Heavy-bodied ambush hunter. Fights the line hard.",
       "icon": "ui/items/fish_bass.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.37,0.48,0.23,1",
       "fish": true,
       "fishWeight": 70,
@@ -173,6 +181,7 @@
       "description": "Chain-marked and quick. A pike in miniature.",
       "icon": "ui/items/fish_pickerel.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.44,0.52,0.26,1",
       "fish": true,
       "fishWeight": 55,
@@ -200,6 +209,7 @@
       "description": "Speckled red along the flank. Prefers cold, moving water.",
       "icon": "ui/items/fish_trout.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.48,0.39,0.25,1",
       "fish": true,
       "fishWeight": 50,
@@ -227,6 +237,7 @@
       "description": "Whiskered bottom feeder. All muscle and no hurry.",
       "icon": "ui/items/fish_catfish.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.43,0.40,0.36,1",
       "fish": true,
       "fishWeight": 35,
@@ -258,6 +269,7 @@
       "description": "Glassy-eyed night hunter. A prize on the line.",
       "icon": "ui/items/fish_walleye.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.60,0.56,0.29,1",
       "fish": true,
       "fishWeight": 25,
@@ -285,6 +297,7 @@
       "description": "Long, toothy and mean. Runs the moment it feels steel.",
       "icon": "ui/items/fish_pike.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.29,0.42,0.25,1",
       "fish": true,
       "fishWeight": 20,
@@ -312,6 +325,7 @@
       "description": "Rope of dark muscle. Rare, and never comes up quietly.",
       "icon": "ui/items/fish_eel.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.29,0.27,0.20,1",
       "fish": true,
       "fishWeight": 10,
@@ -338,6 +352,7 @@
       "displayName": "Sand",
       "icon": "ui/items/resource_sand.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.85,0.80,0.45,1"
     },
     {
@@ -345,6 +360,7 @@
       "displayName": "Clay",
       "icon": "ui/items/resource_clay.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.80,0.60,0.20,1"
     },
     {
@@ -352,6 +368,7 @@
       "displayName": "Resin",
       "icon": "ui/items/resource_resin.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.83,0.39,0.13,1"
     },
     {
@@ -359,6 +376,7 @@
       "displayName": "Flint",
       "icon": "ui/items/resource_flint.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.74,0.74,0.74,1"
     },
     {
@@ -366,6 +384,7 @@
       "displayName": "Bone",
       "icon": "ui/items/resource_femur.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.9,0.9,0.9,1"
     },
     {
@@ -373,6 +392,7 @@
       "displayName": "Deer Hide",
       "icon": "ui/items/resource_hide.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.5,0.04,0.04,1"
     },
     {
@@ -380,6 +400,7 @@
       "displayName": "Animal Fat",
       "icon": "ui/items/resource_animalFat.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.9,0.9,0.9,1"
     },
     {
@@ -387,6 +408,7 @@
       "displayName": "Leather",
       "icon": "ui/items/resource_leather.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.5,0.04,0.04,1"
     },
     {
@@ -394,6 +416,7 @@
       "displayName": "Feathers",
       "icon": "ui/items/resource_feathers.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -401,6 +424,7 @@
       "displayName": "Raven Feather",
       "icon": "ui/items/resource_ravenFeather.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.13,0.13,0.17,1"
     },
     {
@@ -408,6 +432,7 @@
       "displayName": "Vulture Feather",
       "icon": "ui/items/resource_vultureFeather.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.31,0.24,0.18,1"
     },
     {
@@ -415,6 +440,7 @@
       "displayName": "Eagle Feather",
       "icon": "ui/items/resource_eagleFeather.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.90,0.88,0.84,1"
     },
     {
@@ -422,6 +448,7 @@
       "displayName": "Albatross Feather",
       "icon": "ui/items/resource_albatrossFeather.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.86,0.87,0.88,1"
     },
     {
@@ -429,6 +456,7 @@
       "displayName": "Parrot Feather",
       "icon": "ui/items/resource_parrotFeather.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.80,0.18,0.15,1"
     },
     {
@@ -436,6 +464,7 @@
       "displayName": "Vines",
       "icon": "ui/items/resource_vines.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -443,6 +472,7 @@
       "displayName": "Scrap",
       "icon": "ui/items/resource_scrap.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -450,6 +480,7 @@
       "displayName": "Quartz",
       "icon": "ui/items/resource_silica.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -457,6 +488,7 @@
       "displayName": "Iron Ore",
       "icon": "ui/items/resource_oreIron.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -464,6 +496,7 @@
       "displayName": "Copper Ore",
       "icon": "ui/items/resource_oreCopper.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -471,6 +504,7 @@
       "displayName": "Tin Ore",
       "icon": "ui/items/resource_oreTin.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -478,6 +512,7 @@
       "displayName": "Titanium Ore",
       "icon": "ui/items/resource_oreTitanium.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -485,6 +520,7 @@
       "displayName": "Crude Oil",
       "icon": "ui/items/resource_crudeOil.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -492,6 +528,7 @@
       "displayName": "Levite",
       "icon": "ui/items/resource_levite.png",
       "maxStack": 20,
+      "weight": 0.2,
       "description": "Square, stepped crystals with an oily sheen. Set one spinning and it pushes off the ground.",
       "fallbackColor": "0.55,0.45,0.75,1"
     },
@@ -500,6 +537,7 @@
       "displayName": "Lithium",
       "icon": "ui/items/resource_lithium.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -507,6 +545,7 @@
       "displayName": "Salt",
       "icon": "ui/items/resource_salt.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -514,6 +553,7 @@
       "displayName": "Sulfur",
       "icon": "ui/items/resource_sulfur.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -521,6 +561,7 @@
       "displayName": "Fox Pelt",
       "icon": "ui/items/resource_foxPelt.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -528,6 +569,7 @@
       "displayName": "Obsidian",
       "icon": "ui/items/resource_obsidian.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -535,6 +577,7 @@
       "displayName": "Worms",
       "icon": "ui/items/resource_worms.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -542,6 +585,7 @@
       "displayName": "Lightning Bug",
       "icon": "ui/items/resource_lightningBug.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
@@ -549,6 +593,7 @@
       "displayName": "Blueberry",
       "icon": "ui/items/food_blueberry.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.25,0.35,0.85,1"
     },
     {
@@ -556,6 +601,7 @@
       "displayName": "Raspberry",
       "icon": "ui/items/food_raspberry.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.85,0.2,0.35,1"
     },
     {
@@ -563,6 +609,7 @@
       "displayName": "Fiddlehead",
       "icon": "ui/items/food_fiddlehead.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.45,0.62,0.22,1"
     },
     {
@@ -571,6 +618,7 @@
       "description": "Sow on tilled soil. Quick to mature.",
       "icon": "ui/items/seed_radish.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.85,0.3,0.4,1",
       // Farming: rows with a "seed" block are sowable; the block describes the plant that grows.
       "seed": {
@@ -592,6 +640,7 @@
       "description": "Sow on tilled soil.",
       "icon": "ui/items/seed_daisy.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.95,0.95,0.75,1",
       "seed": {
         "plantName": "Daisy",
@@ -612,6 +661,7 @@
       "description": "Sow on tilled soil.",
       "icon": "ui/items/seed_blueberry.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.25,0.35,0.85,1",
       "seed": {
         "plantName": "Blueberry Bush",
@@ -631,6 +681,7 @@
       "description": "Sow on tilled soil.",
       "icon": "ui/items/seed_raspberry.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.85,0.2,0.35,1",
       "seed": {
         "plantName": "Raspberry Bush",
@@ -650,6 +701,7 @@
       "description": "Crisp and peppery. Pulled from the garden.",
       "icon": "ui/items/food_radish.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.9,0.35,0.45,1"
     },
     {
@@ -658,6 +710,7 @@
       "description": "A cut garden daisy.",
       "icon": "ui/items/resource_daisy.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.97,0.95,0.8,1"
     },
     {
@@ -665,6 +718,7 @@
       "displayName": "Mushroom",
       "icon": "ui/items/food_mushroom.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.55,0.42,0.28,1"
     },
     {
@@ -673,6 +727,7 @@
       "description": "Lifted from a bird nest. Raw.",
       "icon": "ui/items/food_egg.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.92,0.88,0.78,1"
     },
     {
@@ -680,6 +735,7 @@
       "displayName": "Wings",
       "icon": "ui/items/rawmeat_bird.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.72,0.45,0.4,1"
     },
     {
@@ -687,6 +743,7 @@
       "displayName": "Fox Meat",
       "icon": "ui/items/rawmeat_fox.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.7,0.4,0.32,1"
     },
     {
@@ -694,6 +751,7 @@
       "displayName": "Whitetail Meat",
       "icon": "ui/items/rawmeat_whitetail.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.68,0.38,0.3,1"
     },
     {
@@ -701,6 +759,7 @@
       "displayName": "Lynx Meat",
       "icon": "ui/items/rawmeat_lynx.png",
       "maxStack": 20,
+      "weight": 0.1,
       "fallbackColor": "0.65,0.36,0.28,1"
     },
     {
@@ -708,6 +767,7 @@
       "displayName": "Roasted Mushroom",
       "icon": "ui/items/food_roasted_mushroom.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.62,0.48,0.3,1"
     },
     {
@@ -715,6 +775,7 @@
       "displayName": "Roasted Bird",
       "icon": "ui/items/food_roasted_bird.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.78,0.5,0.35,1"
     },
     {
@@ -722,6 +783,7 @@
       "displayName": "Roasted Fox",
       "icon": "ui/items/food_roasted_fox.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.75,0.48,0.32,1"
     },
     {
@@ -729,6 +791,7 @@
       "displayName": "Roasted Whitetail",
       "icon": "ui/items/food_roasted_whitetail.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.72,0.45,0.28,1"
     },
     {
@@ -736,6 +799,7 @@
       "displayName": "Roasted Lynx",
       "icon": "ui/items/food_roasted_lynx.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.7,0.42,0.26,1"
     },
     {
@@ -743,6 +807,7 @@
       "displayName": "Berry Skewers",
       "icon": "ui/items/food_berry_skewers.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.55,0.25,0.65,1"
     },
     {
@@ -750,6 +815,7 @@
       "displayName": "Hunter Stew",
       "icon": "ui/items/food_hunter_stew.png",
       "maxStack": 5,
+      "weight": 0.2,
       "fallbackColor": "0.55,0.35,0.18,1"
     },
     {
@@ -766,6 +832,7 @@
       "displayName": "Peat",
       "icon": "ui/items/resource_peat.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.30,0.21,0.14,1"
     },
     {
@@ -773,6 +840,7 @@
       "displayName": "Mycelium",
       "icon": "ui/items/resource_mycelium.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.80,0.69,0.82,1"
     },
     {
@@ -780,6 +848,7 @@
       "displayName": "Kelp",
       "icon": "ui/items/resource_kelp.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.34,0.51,0.20,1"
     },
     {
@@ -788,6 +857,7 @@
       "displayName": "Spider Silk",
       "icon": "ui/items/resource_spiderSilk.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.91,0.91,0.93,1"
     },
     {
@@ -795,6 +865,7 @@
       "displayName": "Lynx Pelt",
       "icon": "ui/items/resource_lynxPelt.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.80,0.68,0.52,1"
     },
     {
@@ -802,6 +873,7 @@
       "displayName": "Black Bear Meat",
       "icon": "ui/items/rawmeat_blackBear.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.73,0.33,0.34,1"
     },
     {
@@ -809,6 +881,7 @@
       "displayName": "Black Bear Fur",
       "icon": "ui/items/resource_blackBearFur.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.23,0.19,0.17,1"
     },
     {
@@ -816,6 +889,7 @@
       "displayName": "Jackrabbit Meat",
       "icon": "ui/items/rawmeat_jackrabbit.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.86,0.51,0.50,1"
     },
     {
@@ -823,6 +897,7 @@
       "displayName": "Vulture Talons",
       "icon": "ui/items/resource_vultureTalons.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.28,0.22,0.19,1"
     },
     {
@@ -830,6 +905,7 @@
       "displayName": "Badger Claws",
       "icon": "ui/items/resource_badgerClaws.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.84,0.79,0.67,1"
     },
     {
@@ -837,6 +913,7 @@
       "displayName": "Dunewyrm Scales",
       "icon": "ui/items/resource_dunewyrmScales.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.84,0.68,0.40,1"
     },
     {
@@ -844,6 +921,7 @@
       "displayName": "Coyote Meat",
       "icon": "ui/items/rawmeat_coyote.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.79,0.41,0.39,1"
     },
     {
@@ -851,6 +929,7 @@
       "displayName": "Otter Meat",
       "icon": "ui/items/rawmeat_otter.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.83,0.43,0.42,1"
     },
     {
@@ -858,6 +937,7 @@
       "displayName": "Otter Pelt",
       "icon": "ui/items/resource_otterPelt.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.48,0.34,0.23,1"
     },
     {
@@ -865,6 +945,7 @@
       "displayName": "Stingray Filet",
       "icon": "ui/items/rawmeat_stingray.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.94,0.79,0.75,1"
     },
     {
@@ -872,6 +953,7 @@
       "displayName": "Barbs",
       "icon": "ui/items/resource_stingrayBarbs.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.77,0.73,0.65,1"
     },
     {
@@ -879,6 +961,7 @@
       "displayName": "Crab Meat",
       "icon": "ui/items/rawmeat_crab.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.91,0.41,0.30,1"
     },
     {
@@ -886,6 +969,7 @@
       "displayName": "Shark Meat",
       "icon": "ui/items/rawmeat_shark.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.92,0.71,0.69,1"
     },
     {
@@ -893,6 +977,7 @@
       "displayName": "Snow Hare Meat",
       "icon": "ui/items/rawmeat_snowHare.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.87,0.54,0.53,1"
     },
     {
@@ -900,6 +985,7 @@
       "displayName": "Wolf Meat",
       "icon": "ui/items/rawmeat_wolf.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.76,0.36,0.35,1"
     },
     {
@@ -907,6 +993,7 @@
       "displayName": "Wolf Fangs",
       "icon": "ui/items/resource_wolfFangs.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.92,0.89,0.82,1"
     },
     {
@@ -914,6 +1001,7 @@
       "displayName": "Wolf Pelt",
       "icon": "ui/items/resource_wolfPelt.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.60,0.59,0.60,1"
     },
     {
@@ -921,6 +1009,7 @@
       "displayName": "Mountain Goat Meat",
       "icon": "ui/items/rawmeat_goat.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.81,0.41,0.38,1"
     },
     {
@@ -928,6 +1017,7 @@
       "displayName": "Goat Horns",
       "icon": "ui/items/resource_goatHorns.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.75,0.69,0.60,1"
     },
     {
@@ -935,6 +1025,7 @@
       "displayName": "Wild Boar Meat",
       "icon": "ui/items/rawmeat_boar.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.81,0.42,0.42,1"
     },
     {
@@ -942,6 +1033,7 @@
       "displayName": "Iguana Meat",
       "icon": "ui/items/rawmeat_iguana.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.83,0.55,0.48,1"
     },
     {
@@ -949,6 +1041,7 @@
       "displayName": "Turtle Shell",
       "icon": "ui/items/resource_turtleShell.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.39,0.50,0.26,1"
     },
     {
@@ -956,6 +1049,7 @@
       "displayName": "Dragonfly Wings",
       "icon": "ui/items/resource_dragonflyWings.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.50,0.71,0.83,1"
     },
     {
@@ -963,6 +1057,7 @@
       "displayName": "Bull Frog Meat",
       "icon": "ui/items/rawmeat_bullFrog.png",
       "maxStack": 10,
+      "weight": 0.1,
       "fallbackColor": "0.90,0.70,0.66,1"
     },
     {
@@ -970,6 +1065,7 @@
       "displayName": "Alligator Teeth",
       "icon": "ui/items/resource_alligatorTeeth.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.92,0.91,0.85,1"
     },
     {
@@ -978,6 +1074,7 @@
       "displayName": "Hobbit's Leaf",
       "icon": "ui/items/resource_hobbitsLeaf.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.35,0.58,0.23,1"
     },
     {
@@ -985,6 +1082,7 @@
       "displayName": "Honey",
       "icon": "ui/items/resource_honey.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.87,0.64,0.22,1"
     },
     {
@@ -1002,6 +1100,7 @@
       "displayName": "Wheat",
       "icon": "ui/items/resource_wheat.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.85,0.70,0.31,1"
     },
     {
@@ -1009,6 +1108,7 @@
       "displayName": "Elm Seed",
       "icon": "ui/items/seed_elm.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.68,0.60,0.38,1"
     },
     {
@@ -1016,6 +1116,7 @@
       "displayName": "Ash Seed",
       "icon": "ui/items/seed_ash.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.71,0.61,0.39,1"
     },
     {
@@ -1023,6 +1124,7 @@
       "displayName": "Wheat Seed",
       "icon": "ui/items/seed_wheat.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.75,0.62,0.40,1"
     },
     {
@@ -1030,6 +1132,7 @@
       "displayName": "Carrot Seed",
       "icon": "ui/items/seed_carrot.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.75,0.60,0.39,1"
     },
     {
@@ -1037,6 +1140,7 @@
       "displayName": "Potato Seed",
       "icon": "ui/items/seed_potato.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.74,0.60,0.40,1"
     },
     {
@@ -1044,6 +1148,7 @@
       "displayName": "Aloe Seeds",
       "icon": "ui/items/seed_aloe.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.69,0.61,0.42,1"
     },
     {
@@ -1051,6 +1156,7 @@
       "displayName": "Hot Pepper Seeds",
       "icon": "ui/items/seed_pepper.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.75,0.57,0.38,1"
     },
     {
@@ -1058,6 +1164,7 @@
       "displayName": "Watermelon Seeds",
       "icon": "ui/items/seed_watermelon.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.72,0.57,0.39,1"
     },
     {
@@ -1065,6 +1172,7 @@
       "displayName": "Joshua Seeds",
       "icon": "ui/items/seed_joshua.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.69,0.59,0.39,1"
     },
     {
@@ -1072,6 +1180,7 @@
       "displayName": "Cacti Seeds",
       "icon": "ui/items/seed_cacti.png",
       "maxStack": 20,
+      "weight": 0.2,
       "fallbackColor": "0.65,0.60,0.39,1"
     },
     {
@@ -1080,6 +1189,7 @@
       "displayName": "Night Crawlers",
       "icon": "ui/items/bait_nightCrawlers.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.62,0.41,0.36,1"
     },
     {
@@ -1087,6 +1197,7 @@
       "displayName": "Glow Bugs",
       "icon": "ui/items/bait_glowBug.png",
       "maxStack": 50,
+      "weight": 0.2,
       "fallbackColor": "0.36,0.43,0.26,1"
     },
     {
@@ -1095,6 +1206,7 @@
       "displayName": "Scav Head",
       "icon": "ui/items/trophy_scav.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.56,0.42,0.30,1"
     },
     {
@@ -1102,6 +1214,7 @@
       "displayName": "Boneback Head",
       "icon": "ui/items/trophy_boneback.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.53,0.43,0.34,1"
     },
     {
@@ -1109,6 +1222,7 @@
       "displayName": "Fox Head",
       "icon": "ui/items/trophy_fox.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.70,0.44,0.24,1"
     },
     {
@@ -1116,6 +1230,7 @@
       "displayName": "Jay Head",
       "icon": "ui/items/trophy_jay.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.39,0.39,0.46,1"
     },
     {
@@ -1123,6 +1238,7 @@
       "displayName": "Feral Chieftain Head",
       "icon": "ui/items/trophy_feralChieftain.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.60,0.42,0.31,1"
     },
     {
@@ -1130,6 +1246,7 @@
       "displayName": "Lynx Head",
       "icon": "ui/items/trophy_lynx.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.67,0.53,0.36,1"
     },
     {
@@ -1137,6 +1254,7 @@
       "displayName": "Black Bear Head",
       "icon": "ui/items/trophy_blackBear.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.37,0.27,0.19,1"
     },
     {
@@ -1144,6 +1262,7 @@
       "displayName": "Raven Head",
       "icon": "ui/items/trophy_raven.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.37,0.27,0.20,1"
     },
     {
@@ -1151,6 +1270,7 @@
       "displayName": "Surveyor Traitor Head",
       "icon": "ui/items/trophy_traitor.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.60,0.46,0.34,1"
     },
     {
@@ -1158,6 +1278,7 @@
       "displayName": "Howler Head",
       "icon": "ui/items/trophy_howler.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.52,0.43,0.32,1"
     },
     {
@@ -1165,6 +1286,7 @@
       "displayName": "Rager Head",
       "icon": "ui/items/trophy_rager.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.64,0.34,0.25,1"
     },
     {
@@ -1172,6 +1294,7 @@
       "displayName": "Mangler Head",
       "icon": "ui/items/trophy_mangler.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.54,0.41,0.32,1"
     },
     {
@@ -1179,6 +1302,7 @@
       "displayName": "Spitter Head",
       "icon": "ui/items/trophy_spitter.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.50,0.48,0.27,1"
     },
     {
@@ -1186,6 +1310,7 @@
       "displayName": "Patrol Head",
       "icon": "ui/items/trophy_patrol.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.51,0.40,0.28,1"
     },
     {
@@ -1193,6 +1318,7 @@
       "displayName": "Jackrabbit Head",
       "icon": "ui/items/trophy_jackrabbit.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.68,0.54,0.40,1"
     },
     {
@@ -1200,6 +1326,7 @@
       "displayName": "Vulture Head",
       "icon": "ui/items/trophy_vulture.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.55,0.38,0.28,1"
     },
     {
@@ -1207,6 +1334,7 @@
       "displayName": "Dunewyrm Head",
       "icon": "ui/items/trophy_dunewyrm.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.65,0.49,0.32,1"
     },
     {
@@ -1214,6 +1342,7 @@
       "displayName": "Coyote Head",
       "icon": "ui/items/trophy_coyote.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.62,0.48,0.34,1"
     },
     {
@@ -1221,6 +1350,7 @@
       "displayName": "Great Dunewyrm Head",
       "icon": "ui/items/trophy_greatDunewyrm.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.65,0.41,0.29,1"
     },
     {
@@ -1228,6 +1358,7 @@
       "displayName": "Welder Head",
       "icon": "ui/items/trophy_welder.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.41,0.36,0.26,1"
     },
     {
@@ -1235,6 +1366,7 @@
       "displayName": "Hauler Head",
       "icon": "ui/items/trophy_hauler.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.49,0.37,0.25,1"
     },
     {
@@ -1242,6 +1374,7 @@
       "displayName": "Enforcer Head",
       "icon": "ui/items/trophy_enforcer.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.50,0.37,0.26,1"
     },
     {
@@ -1249,6 +1382,7 @@
       "displayName": "Warden Head",
       "icon": "ui/items/trophy_warden.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.58,0.43,0.27,1"
     },
     {
@@ -1256,6 +1390,7 @@
       "displayName": "Hornet Head",
       "icon": "ui/items/trophy_hornet.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.68,0.52,0.19,1"
     },
     {
@@ -1263,6 +1398,7 @@
       "displayName": "Otter Head",
       "icon": "ui/items/trophy_otter.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.50,0.35,0.22,1"
     },
     {
@@ -1270,6 +1406,7 @@
       "displayName": "Stingray Head",
       "icon": "ui/items/trophy_stingray.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.51,0.41,0.31,1"
     },
     {
@@ -1277,6 +1414,7 @@
       "displayName": "Crab Head",
       "icon": "ui/items/trophy_crab.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.72,0.31,0.20,1"
     },
     {
@@ -1284,6 +1422,7 @@
       "displayName": "Shark Head",
       "icon": "ui/items/trophy_shark.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.54,0.47,0.44,1"
     },
     {
@@ -1291,6 +1430,7 @@
       "displayName": "Snow Hare Head",
       "icon": "ui/items/trophy_snowHare.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.78,0.69,0.64,1"
     },
     {
@@ -1298,6 +1438,7 @@
       "displayName": "Wolf Head",
       "icon": "ui/items/trophy_wolf.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.54,0.47,0.41,1"
     },
     {
@@ -1305,6 +1446,7 @@
       "displayName": "Mountain Goat Head",
       "icon": "ui/items/trophy_goat.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.78,0.71,0.62,1"
     },
     {
@@ -1312,6 +1454,7 @@
       "displayName": "Adversary Head",
       "icon": "ui/items/trophy_adversary.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.49,0.37,0.33,1"
     },
     {
@@ -1319,6 +1462,7 @@
       "displayName": "Volt Head",
       "icon": "ui/items/trophy_volt.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.47,0.40,0.33,1"
     },
     {
@@ -1326,6 +1470,7 @@
       "displayName": "Leech Head",
       "icon": "ui/items/trophy_leech.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.47,0.32,0.29,1"
     },
     {
@@ -1333,6 +1478,7 @@
       "displayName": "Raptor Head",
       "icon": "ui/items/trophy_raptor.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.50,0.47,0.29,1"
     },
     {
@@ -1340,6 +1486,7 @@
       "displayName": "Shatter Head",
       "icon": "ui/items/trophy_shatter.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.51,0.48,0.44,1"
     },
     {
@@ -1347,6 +1494,7 @@
       "displayName": "Stalker Head",
       "icon": "ui/items/trophy_stalker.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.27,0.23,0.22,1"
     },
     {
@@ -1354,6 +1502,7 @@
       "displayName": "Barrage Head",
       "icon": "ui/items/trophy_barrage.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.48,0.36,0.28,1"
     },
     {
@@ -1361,6 +1510,7 @@
       "displayName": "Adversary General Head",
       "icon": "ui/items/trophy_adversaryGeneral.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.48,0.38,0.36,1"
     },
     {
@@ -1368,6 +1518,7 @@
       "displayName": "Wild Boar Head",
       "icon": "ui/items/trophy_boar.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.50,0.36,0.25,1"
     },
     {
@@ -1375,6 +1526,7 @@
       "displayName": "Iguana Head",
       "icon": "ui/items/trophy_iguana.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.45,0.50,0.27,1"
     },
     {
@@ -1382,6 +1534,7 @@
       "displayName": "Kamikaze Head",
       "icon": "ui/items/trophy_kamikaze.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.55,0.40,0.28,1"
     },
     {
@@ -1389,6 +1542,7 @@
       "displayName": "Turtle Head",
       "icon": "ui/items/trophy_turtle.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.49,0.46,0.24,1"
     },
     {
@@ -1396,6 +1550,7 @@
       "displayName": "Dragonfly Head",
       "icon": "ui/items/trophy_dragonfly.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.38,0.50,0.42,1"
     },
     {
@@ -1403,6 +1558,7 @@
       "displayName": "Alligator Head",
       "icon": "ui/items/trophy_alligator.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.45,0.40,0.24,1"
     },
     {
@@ -1410,6 +1566,7 @@
       "displayName": "Bull Frog Head",
       "icon": "ui/items/trophy_bullfrog.png",
       "maxStack": 10,
+      "weight": 0.2,
       "fallbackColor": "0.42,0.47,0.21,1"
     },
     {
@@ -1418,6 +1575,7 @@
       "displayName": "Fire Arrow",
       "icon": "ui/items/arrow_fire.png",
       "maxStack": 50,
+      "weight": 0.1,
       "fallbackColor": "0.83,0.56,0.29,1"
     },
     {
@@ -1425,6 +1583,7 @@
       "displayName": "Flint Arrow",
       "icon": "ui/items/arrow_flint.png",
       "maxStack": 50,
+      "weight": 0.1,
       "fallbackColor": "0.67,0.47,0.36,1"
     },
     {
@@ -1432,6 +1591,7 @@
       "displayName": "Bandana",
       "icon": "ui/items/bandana_leather.png",
       "maxStack": 1,
+      "weight": 0.5,
       "fallbackColor": "0.64,0.19,0.17,1"
     },
     {
@@ -1439,6 +1599,7 @@
       "displayName": "Hand Wraps",
       "icon": "ui/items/handwraps_leather.png",
       "maxStack": 1,
+      "weight": 5,
       "fallbackColor": "0.87,0.82,0.71,1"
     },
     {
@@ -1446,6 +1607,7 @@
       "displayName": "Cowl",
       "icon": "ui/items/cowl_leather.png",
       "maxStack": 1,
+      "weight": 1,
       "fallbackColor": "0.52,0.34,0.20,1"
     },
     {
@@ -1453,6 +1615,7 @@
       "displayName": "Headdress",
       "icon": "ui/items/headdress.png",
       "maxStack": 1,
+      "weight": 1,
       "fallbackColor": "0.69,0.55,0.45,1"
     },
     {
@@ -1460,6 +1623,7 @@
       "displayName": "Scrap Greatsword",
       "icon": "ui/items/greatsword_scrap.png",
       "maxStack": 1,
+      "weight": 6,
       "fallbackColor": "0.53,0.47,0.41,1"
     },
     {
@@ -1467,6 +1631,7 @@
       "displayName": "Scrap Helmet",
       "icon": "ui/items/helmet_scrap.png",
       "maxStack": 1,
+      "weight": 3,
       "fallbackColor": "0.56,0.52,0.48,1"
     },
     {
@@ -1474,6 +1639,7 @@
       "displayName": "Scrap Chest Plate",
       "icon": "ui/items/chestplate_scrap.png",
       "maxStack": 1,
+      "weight": 6,
       "fallbackColor": "0.56,0.52,0.48,1"
     },
     {
@@ -1481,6 +1647,7 @@
       "displayName": "Scrap Pants",
       "icon": "ui/items/pants_scrap.png",
       "maxStack": 1,
+      "weight": 4,
       "fallbackColor": "0.54,0.50,0.46,1"
     },
     {
@@ -1488,6 +1655,7 @@
       "displayName": "Reforged Greatsword",
       "icon": "ui/items/greatsword_reforged.png",
       "maxStack": 1,
+      "weight": 7,
       "fallbackColor": "0.38,0.36,0.36,1"
     },
     {
@@ -1495,6 +1663,7 @@
       "displayName": "Sand Goggles",
       "icon": "ui/items/goggles_sand.png",
       "maxStack": 1,
+      "weight": 0.5,
       "fallbackColor": "0.65,0.50,0.26,1"
     },
     {
@@ -1502,6 +1671,7 @@
       "displayName": "Reforged Helmet",
       "icon": "ui/items/helmet_reforged.png",
       "maxStack": 1,
+      "weight": 4,
       "fallbackColor": "0.39,0.40,0.43,1"
     },
     {
@@ -1509,6 +1679,7 @@
       "displayName": "Reforged Chest Plate",
       "icon": "ui/items/chestplate_reforged.png",
       "maxStack": 1,
+      "weight": 7,
       "fallbackColor": "0.39,0.40,0.43,1"
     },
     {
@@ -1516,6 +1687,7 @@
       "displayName": "Reforged Arms",
       "icon": "ui/items/arms_reforged.png",
       "maxStack": 1,
+      "weight": 3,
       "fallbackColor": "0.38,0.40,0.43,1"
     },
     {
@@ -1523,6 +1695,7 @@
       "displayName": "Reforged Gloves",
       "icon": "ui/items/gloves_reforged.png",
       "maxStack": 1,
+      "weight": 2,
       "fallbackColor": "0.36,0.37,0.41,1"
     },
     {
@@ -1530,6 +1703,7 @@
       "displayName": "Reforged Boots",
       "icon": "ui/items/boots_reforged.png",
       "maxStack": 1,
+      "weight": 3,
       "fallbackColor": "0.36,0.37,0.41,1"
     },
     {
@@ -1537,6 +1711,7 @@
       "displayName": "Reforged Pants",
       "icon": "ui/items/pants_reforged.png",
       "maxStack": 1,
+      "weight": 5,
       "fallbackColor": "0.37,0.38,0.42,1"
     },
     {
@@ -1544,6 +1719,7 @@
       "displayName": "Iron Greatsword",
       "icon": "ui/items/greatsword_iron.png",
       "maxStack": 1,
+      "weight": 8,
       "fallbackColor": "0.59,0.58,0.57,1"
     },
     {
@@ -1551,6 +1727,7 @@
       "displayName": "Arc Fists",
       "icon": "ui/items/fist_arcsteel.png",
       "maxStack": 1,
+      "weight": 9,
       "fallbackColor": "0.44,0.56,0.67,1"
     },
     {
@@ -1558,6 +1735,7 @@
       "displayName": "Lucky Rabbit's Foot",
       "icon": "ui/items/trinket_luckyRabbitsFoot.png",
       "maxStack": 1,
+      "weight": 0.2,
       "fallbackColor": "0.90,0.86,0.75,1"
     }
   ]

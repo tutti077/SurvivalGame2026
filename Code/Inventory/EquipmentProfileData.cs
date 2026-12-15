@@ -105,7 +105,7 @@ public sealed class EquipmentProfileData
 
 	public EquipmentStatModifiersData StatModifiers { get; set; } = new();
 
-	/// <summary>Carry weight of the item (0.1 steps). Unset (negative) = <see cref="InventoryWeight.DefaultGearWeight"/> (5 for every tool, weapon and armor piece).</summary>
+	/// <summary>Carry weight of the item (0.1 steps); wins over the resources.json row. Unset (negative) = <see cref="InventoryWeight.DefaultGearWeight"/> (5).</summary>
 	[JsonPropertyName( "weight" )]
 	public float Weight { get; set; } = -1f;
 

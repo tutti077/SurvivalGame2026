@@ -21,7 +21,7 @@ public sealed class ResourceDefinitionData
 
 	/// <summary>
 	/// Carry weight of ONE unit, in tenths (0.1 steps). Unset (negative) resolves through
-	/// <see cref="InventoryWeight.UnitWeight"/>: single-stack rows (gear) 5, stackable goods 0.1.
+	/// <see cref="InventoryWeight.UnitWeight"/>: single-stack rows (gear) 5, stackable goods 0.2.
 	/// </summary>
 	[JsonPropertyName( "weight" )]
 	public float Weight { get; set; } = -1f;

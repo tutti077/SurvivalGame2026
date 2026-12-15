@@ -114,7 +114,8 @@ public sealed partial class PlayerMovement
 		if ( _controller is null || !_controller.IsValid() || !_controller.IsOnGround )
 			return false;
 
-		if ( IsHitReactionActive() || IsSnared || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked )
+		// Overweight: no jump of any kind (PlayerMovement.CarryWeight.cs).
+		if ( IsHitReactionActive() || IsSnared || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked || IsOverweight )
 			return false;
 
 		var jumpSpeed = Math.Max( 1f, _controller.JumpSpeed ) * Math.Max( 1f, multiplier );

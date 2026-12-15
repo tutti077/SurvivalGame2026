@@ -1218,8 +1218,8 @@ partial class PlayerMovement
 
 	bool WasGrapplePressed()
 	{
-		// No roping out of a bear trap.
-		if ( IsSnared || IsSeated )
+		// No roping out of a bear trap, and none while overweight (PlayerMovement.CarryWeight.cs).
+		if ( IsSnared || IsSeated || IsOverweight )
 			return false;
 
 		return !string.IsNullOrWhiteSpace( GrappleAction ) && GameInput.Pressed( GrappleAction );

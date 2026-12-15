@@ -521,14 +521,15 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// <summary>Pulls accumulated sprint/sneak preview debt and clears it. Merged into negative stamina on <see cref="PlayerVitals.RequestVitalsDelta"/> / <see cref="VitalsAuthority.TryApplyDeltas"/>.</summary>
 	public float TakePendingSprintStaminaDebt()
 	{
-		var d = _sprintDebtPending + _sneakDebtPending;
+		var d = _sprintDebtPending + _sneakDebtPending + _overweightDebtPending;
 		_sprintDebtPending = 0f;
 		_sneakDebtPending = 0f;
+		_overweightDebtPending = 0f;
 		return d;
 	}
 
 	/// <summary>Unsynced sprint/sneak preview total (authority pool estimate ≈ <see cref="PlayerVitals.CurrentStamina"/> + this).</summary>
-	public float PeekPendingSprintStaminaDebt() => _sprintDebtPending + _sneakDebtPending;
+	public float PeekPendingSprintStaminaDebt() => _sprintDebtPending + _sneakDebtPending + _overweightDebtPending;
 
 	/// <summary>Stamina regen on the host must not run while this pawn is sprinting or sneaking here — authority stamina can lag behind preview until flush / merged spends.</summary>
 	public bool ShouldBlockStaminaRegenForAuthority()
@@ -548,7 +549,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 				return true;
 		}
 
-		return false;
+		// Walking overweight: no regen while moving (Mark 2026-12-15, PlayerMovement.CarryWeight.cs).
+		return IsOverweightDrainActiveForAuthority();
 	}
 
 	/// <summary>True while Duck/sneak is held and the pawn is trying to move (local or host-reported).</summary>
@@ -630,10 +632,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	}
 
 	/// <summary>
-	/// Clear held Run for the bola walk-lock and the bow-aim walk cap. Airborne wish still
+	/// Clear held Run for the bola walk-lock, the bow-aim walk cap and an overweight pawn. Airborne wish still
 	/// won't invent sprint accel (controller air control); takeoff speed is kept until land.
 	/// </summary>
-	bool ShouldSuppressSprintInput() => IsMeleeAttackWalkOnlyOnGround() || IsCombatWalkCapActive();
+	bool ShouldSuppressSprintInput() => IsMeleeAttackWalkOnlyOnGround() || IsCombatWalkCapActive() || IsOverweight;
 
 	bool IsMeleeAttackWalkOnlyOnGround()
 	{
@@ -695,9 +697,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		// Rope or wingsuit owns your speed up here. Walk/Run stay at 0 so held Shift cannot raise
 		// the air-control target and add swing speed — sprint is a walking thing, not a swinging one.
-		// A snare mutes the same way: zero wish so WASD cannot creep the pawn off the spot. A hook on a player or a
+		// A snare mutes the same way: zero wish so WASD cannot creep the pawn off the spot - and so does an overweight pawn
+		// whose bar ran empty (IsOverweightStuck, PlayerMovement.CarryWeight.cs). A hook on a player or a
 		// tow log mutes nothing: the shooter keeps normal ground locomotion (PlayerMovement.GrapplePlayer.cs).
-		if ( WingsuitDeployed || IsSnared || IsSeated || PodLocked || IsPunchRooted() || IsAcrobaticShotActive
+		if ( WingsuitDeployed || IsSnared || IsSeated || PodLocked || IsPunchRooted() || IsAcrobaticShotActive || IsOverweightStuck
 		     || (GrappleAttached && !IsMovingTargetAttach && !_controller.IsOnGround) )
 		{
 			if ( !_walkSpeedMuteActive )
@@ -743,16 +746,17 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		var tow = ComputeTowSpeedScale();   // dragging a log on a taut rope slows the holder
-		// W / A / D / S direction and the combat footwork share. Carried weight slows nothing (Mark 2026-11-16).
-		// On someone's grapple hook: HookedSpeedScale (PlayerMovement.GrapplePlayer.cs).
-		var scale = ComputeBowAimSpeedScale() * tow * HookedSpeedScale() * GetDirectionalSpeedScale() * GetCombatFootworkScale();
+		// W / A / D / S direction and the combat footwork share. Overweight halves it (only with the carry weight limit on,
+		// PlayerMovement.CarryWeight.cs). On someone's grapple hook: HookedSpeedScale (PlayerMovement.GrapplePlayer.cs).
+		var scale = ComputeBowAimSpeedScale() * tow * HookedSpeedScale() * GetDirectionalSpeedScale() * GetCombatFootworkScale()
+		            * ComputeCarryWeightSpeedScale();
 		// Walk toggle: the default move drops from the jog to the slow walk (0 / unset falls back to the jog).
 		var baseWalk = IsWalkToggled && WalkToggleMetersPerSecond > 0f
 			? WalkToggleMetersPerSecond * Math.Max( 1f, _controller.BodyHeight ) / 1.8f
 			: _designWalkSpeed;
 		_controller.WalkSpeed = baseWalk * scale;
-		// An aimed bow: Shift adds nothing — run is pulled down to walk.
-		_controller.RunSpeed = IsCombatWalkCapActive() ? _controller.WalkSpeed : _designRunSpeed * scale * SprintRampMultiplier;
+		// An aimed bow or an overweight pawn: Shift adds nothing — run is pulled down to walk.
+		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight ? _controller.WalkSpeed : _designRunSpeed * scale * SprintRampMultiplier;
 	}
 
 	/// <summary>
@@ -904,6 +908,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			if ( _controller is not null && _controller.IsOnGround && rootedBody is not null && rootedBody.IsValid() )
 				rootedBody.Velocity = new Vector3( 0f, 0f, rootedBody.Velocity.z );
 		}
+
+		// Overweight: no jump; out of stamina while overweight: stuck in place (PlayerMovement.CarryWeight.cs).
+		ApplyOverweightInputGates();
 
 		if ( GrappleControlSchemeStore.NeedsChoice && HasGrappleEquipped() )
 		{
@@ -1169,6 +1176,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		{
 			UpdateSprintStaminaHoldAndFlushOnRelease();
 			UpdateSneakStaminaHoldAndFlushOnRelease();
+			UpdateOverweightStaminaHoldAndFlushOnRelease();
 			DetectGrappleAttachEdge();
 		}
 
@@ -2373,6 +2381,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			FlushSprintStaminaDebt( "destroyed" );
 		if ( _vitals is not null && ( _sneakWasDown || _sneakDebtPending > 1e-6f ) )
 			FlushSneakStaminaDebt( "destroyed" );
+		if ( _vitals is not null && ( _overweightWasMoving || _overweightDebtPending > 1e-6f ) )
+			FlushOverweightStaminaDebt( "destroyed" );
 		RestoreBlockedSprintRunSpeed();
 		ShutdownCarryWeight();
 		base.OnDestroy();

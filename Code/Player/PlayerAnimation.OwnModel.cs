@@ -294,8 +294,11 @@ public sealed partial class PlayerAnimation
 		// in a seat the pawn is carried: the vehicle's speed must not play a walk cycle (a standing seat shows the idle)
 		var velocity = controller.IsValid() && !( movement.IsValid() && movement.IsSeated ) ? controller.Velocity : Vector3.Zero;
 		var facing = body.WorldRotation;
-		model.Set( "move_x", Vector3.Dot( velocity, facing.Right ) / OwnModelUnitsPerMeter );
-		model.Set( "move_y", Vector3.Dot( velocity, facing.Forward ) / OwnModelUnitsPerMeter );
+		// Overweight (carry weight limit on): the blend is held on the walk clips, so the body shuffles at the walk cadence
+		// instead of mixing in the jog (Mark 2026-12-15: "kinda shuffle their feet a bit instead of jogging").
+		var moveScale = movement.IsValid() ? movement.OverweightAnimMoveScale : 1f;
+		model.Set( "move_x", Vector3.Dot( velocity, facing.Right ) * moveScale / OwnModelUnitsPerMeter );
+		model.Set( "move_y", Vector3.Dot( velocity, facing.Forward ) * moveScale / OwnModelUnitsPerMeter );
 		var grounded = !controller.IsValid() || controller.IsOnGround;
 		// the only ease on the crouch (the graph's blend has no spring of its own): down or up in OwnDuckSeconds
 		_ownDuck = MathX.Approach( _ownDuck, controller.IsValid() && controller.IsDucking ? 1f : 0f, frameDelta / OwnDuckSeconds );

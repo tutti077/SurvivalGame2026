@@ -155,6 +155,10 @@ public sealed class PlayerHandHarvest : Component
 		if ( inventory is null )
 			return;
 
+		// Overweight (carry weight limit on, Mark 2026-12-15): no walk-over pickup; E on a drop still takes it.
+		if ( Components.Get<PlayerMovement>() is { IsOverweight: true } )
+			return;
+
 		var attractRadius = TerrainWorldUnits.MetersToEngine( Math.Max( 0.25f, MagnetAttractRadiusMeters ) );
 		var contactRadius = TerrainWorldUnits.MetersToEngine( Math.Max( 0.05f, MagnetContactRadiusMeters ) );
 		contactRadius = Math.Min( contactRadius, attractRadius );

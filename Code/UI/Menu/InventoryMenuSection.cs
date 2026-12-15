@@ -24,7 +24,9 @@ public sealed class InventoryMenuSection : IPlayerMenuSection
 	Panel _sectionRoot;
 	Panel _grid;
 	Label _weightLabel;
-	string _weightText = string.Empty;
+	float _weightShown = float.NaN;
+	float _weightMaxShown = float.NaN;
+	bool _weightOverShown;
 	bool _menuOpen;
 
 	public InventoryMenuSection( PlayerInventory inventory, PlayerInventoryInteraction interaction )
@@ -128,22 +130,37 @@ public sealed class InventoryMenuSection : IPlayerMenuSection
 		RefreshWeight();
 	}
 
-	/// <summary>Reads the cached <see cref="PlayerMovement.CarryWeight"/> — no per-frame summing.</summary>
+	/// <summary>
+	/// "Weight 37.5 / 100" from the cached <see cref="PlayerMovement.CarryWeight"/> — no per-frame summing, and the text is
+	/// rebuilt only when a number changes. Shown whether or not the carry weight limit is on (Mark 2026-12-15: "No keep
+	/// them"); while the pawn is overweight (limit on and over the max) it reads in the theme's negative colour.
+	/// </summary>
 	void RefreshWeight()
 	{
 		if ( _weightLabel is null )
 			return;
 
 		var movement = _inventory.Components.Get<PlayerMovement>();
-		var text = movement is null
-			? string.Empty
-			: $"Weight {movement.CarryWeight:0.#}";
-		if ( text == _weightText )
+		if ( movement is null )
+		{
+			_weightLabel.Text = string.Empty;
+			_weightShown = float.NaN;
+			return;
+		}
+
+		var weight = movement.CarryWeight;
+		var max = movement.MaxCarryWeight;
+		var over = movement.IsOverweight;
+		if ( weight == _weightShown && max == _weightMaxShown && over == _weightOverShown )
 			return;
 
-		_weightText = text;
-		_weightLabel.Text = text;
+		_weightShown = weight;
+		_weightMaxShown = max;
+		_weightOverShown = over;
+		_weightLabel.Text = $"Weight {weight:0.#} / {max:0.#}";
 		UiStyle.Text( _weightLabel, UiText.Secondary, CountFontSize );
+		if ( over )
+			_weightLabel.Style.FontColor = UiTheme.Colors.NegativeColor;
 	}
 
 	public void SetMenuOpen( bool isOpen )

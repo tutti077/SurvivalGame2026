@@ -9,7 +9,7 @@ namespace Survival;
 /// <para>
 /// <b>Every</b> dev setting is host-wide (Mark 2026-12-04: "Rumple couldn't use the powered Wingsuit ... If I enable something
 /// I want the clients to see it as well. Goes for all settings"): only the host (or an offline player) changes them and every
-/// client runs on the host's values — the stamina / clock / scav / character-creator flags, the wingsuit level, the combat debug
+/// client runs on the host's values — the stamina / clock / scav / character-creator / carry-weight flags, the wingsuit level, the combat debug
 /// volumes, show-all-recipes, the <see cref="GameHacks"/> flags and the slow-motion time scale. The host's values travel as one
 /// snapshot (<see cref="HostState"/>) by static RPC: a client asks the host once it is connected, the host answers that client,
 /// and every host change is broadcast. Until the answer lands a client uses its own saved values.
@@ -50,6 +50,7 @@ public static class DevToolsSettings
 		public bool DevSupply { get; set; }
 		public bool PodArrivals { get; set; }
 		public bool SwingPathWatch { get; set; }
+		public bool CarryWeightLimit { get; set; }
 		public float TimeScale { get; set; } = 1f;
 	}
 
@@ -153,6 +154,7 @@ public static class DevToolsSettings
 			DevSupply = GameHacks.LocalDevSupply,
 			PodArrivals = GameHacks.LocalPodArrivals,
 			SwingPathWatch = GameHacks.LocalSwingPathWatch,
+			CarryWeightLimit = _cached.CarryWeightLimit,
 			TimeScale = SlowMotionScale,
 		};
 	}
@@ -232,6 +234,14 @@ public static class DevToolsSettings
 	/// </summary>
 	public static bool ShowAllRecipes => Remote?.ShowAllRecipes ?? SavedShowAllRecipes;
 
+	/// <summary>
+	/// Carry weight limit (Mark 2026-12-15: "Make weight disabled by default but toggle able in dev menu"): on, a pawn carrying
+	/// more than <see cref="PlayerMovement.MaxCarryWeight"/> is overweight (<see cref="PlayerMovement.IsOverweight"/>: no loot
+	/// magnet, half speed, a stamina drain while moving, stuck when the bar runs out). Off (the default), weight is a readout only
+	/// and nothing is slowed. The host decides (<see cref="PlayerMovement"/> computes the flag on the host).
+	/// </summary>
+	public static bool CarryWeightLimit => Remote?.CarryWeightLimit ?? Saved.CarryWeightLimit;
+
 	/// <summary>This machine's saved choice: the live value on the host / offline, the fallback on a client.</summary>
 	internal static bool SavedInfiniteStamina => Saved.InfiniteStamina;
 
@@ -255,6 +265,8 @@ public static class DevToolsSettings
 	public static bool HostSetInfiniteStamina( bool value ) => HostChange( s => Swap( ref s.InfiniteStamina, value ) );
 
 	public static bool HostSetDayLocked( bool value ) => HostChange( s => Swap( ref s.DayLocked, value ) );
+
+	public static bool HostSetCarryWeightLimit( bool value ) => HostChange( s => Swap( ref s.CarryWeightLimit, value ) );
 
 	public static bool HostSetCharacterCreatorOnJoin( bool value ) => HostChange( s => Swap( ref s.CharacterCreatorOnJoin, value ) );
 
@@ -478,6 +490,14 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] slow motion (everyone): {(SlowMotion ? $"on, {SlowMotionScale:0.##}x" : "off")}" );
 	}
 
+	[ConCmd( "carry_weight" )]
+	public static void ConCmdCarryWeight( string value = null )
+	{
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetCarryWeightLimit( IsOn( value ) ) )
+			WarnHostOnly( "carry_weight" );
+		Log.Info( $"[DevTools] carry weight limit (everyone): {(CarryWeightLimit ? "on" : "off - weight is a readout only")}" );
+	}
+
 	[ConCmd( "day_lock" )]
 	public static void ConCmdDayLock( string value = null )
 	{
@@ -540,5 +560,7 @@ public static class DevToolsSettings
 		public bool ShowHitboxes;
 		/// <summary>Menus list every recipe, known or not.</summary>
 		public bool ShowAllRecipes;
+		/// <summary>Over the max carry weight a pawn is overweight (slowed, no loot magnet). Off by default (Mark 2026-12-15).</summary>
+		public bool CarryWeightLimit;
 	}
 }
