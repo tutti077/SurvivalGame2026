@@ -860,11 +860,83 @@ def goggles_sand(rng):
 	return ground(m), cells
 
 
+# Mark 2026-12-15: "Can you change the wingsuit item model? Should look like a wingsuit! Not some folded pile of clothes."
+# The suit laid out flat on its front, spread as it flies: orange body, arms out and a little up, legs apart, the grey wing
+# (the in-game membrane's colour) from each wrist down to the hip and between the legs, a dark hood, gloves and booties,
+# a harness with buckles across the back. Head toward +Y; WINGSUIT_ITEM_SCALE sizes the whole suit (1 = a person, 1.8 m).
+WINGSUIT_ITEM_SCALE = 0.5  # Mark 2026-12-15: half size, about 0.85 m across
+
+
 @item("basic_wingsuit", "armor", surface="default", roughness=0.8)
 def basic_wingsuit(rng):
 	cells = [C2((206, 104, 40)), C2((70, 72, 78)), C2((40, 40, 44)), P.metal(), C2((230, 220, 196))]
-	# the wingsuit folded and strapped: an orange fabric bundle with the grey wing membrane folds showing
-	# along one edge, a harness strap with buckles across it
+	m = Mesh()
+	flat = 0.38          # limbs and body are flattened tubes: an empty suit lying on the ground
+	z = 0.03
+	# the wing membranes first (thin, at the bottom), the suit on top of them
+	for s in (-1, 1):
+		arm_wing = [(s * 0.16, 0.36), (s * 0.5, 0.47), (s * 0.78, 0.53), (s * 0.74, 0.44), (s * 0.5, 0.22),
+					(s * 0.3, 0.02), (s * 0.17, -0.2), (s * 0.12, -0.22)]
+		m.add(prism(arm_wing, 0.008, z0=0.012, mat=1, rng=rng, jitter=0.01))
+	tail = [(-0.1, -0.18), (0.1, -0.18), (0.24, -0.82), (0.12, -0.74), (0.0, -0.7), (-0.12, -0.74), (-0.24, -0.82)]
+	m.add(prism(tail, 0.008, z0=0.012, mat=1, rng=rng, jitter=0.01))
+	# a trailing-edge hem and a few stretched folds across each wing
+	for s in (-1, 1):
+		m.add(path_tube(rng, np.array([(s * 0.76, 0.46, 0.022), (s * 0.5, 0.24, 0.022), (s * 0.3, 0.04, 0.022), (s * 0.15, -0.2, 0.022)]),
+						radius=0.008, segs=4, jitter=0.05, mat=2))
+		hem = [(0.15, -0.2), (0.3, 0.04), (0.5, 0.24), (0.76, 0.46)]
+		for t in (0.3, 0.55, 0.8):
+			a = np.array((s * (0.16 + 0.56 * t), 0.36 + 0.14 * t, 0.023))
+			f = t * (len(hem) - 1)
+			i = min(int(f), len(hem) - 2)
+			hx = hem[i][0] + (hem[i + 1][0] - hem[i][0]) * (f - i)
+			hy = hem[i][1] + (hem[i + 1][1] - hem[i][1]) * (f - i)
+			b = np.array((s * hx, hy, 0.023)) + (a - np.array((s * hx, hy, 0.023))) * 0.12
+			m.add(path_tube(rng, np.array([a, (a + b) / 2 + (0, 0, 0.003), b]), radius=0.004, segs=3, jitter=0.1, mat=1))
+	m.add(path_tube(rng, np.array([(-0.22, -0.8, 0.022), (0.0, -0.69, 0.022), (0.22, -0.8, 0.022)]), radius=0.008, segs=4,
+					jitter=0.05, mat=2))
+
+	def limb(points, r0, r1, mat=0):
+		pts = np.array([(x, y, z + r0 * flat) for x, y in points], float)
+		return path_tube(rng, pts, radius=r0, segs=8, jitter=0.06, radius_fn=lambda t: 1.0 + (r1 / r0 - 1.0) * t, mat=mat)
+
+	# torso, shoulders to hips
+	torso = limb([(0, 0.4), (0, 0.22), (0, 0.02), (0, -0.16)], 0.13, 0.12)
+	m.add(squash_z(torso, flat, z))
+	for s in (-1, 1):
+		m.add(squash_z(limb([(s * 0.13, 0.36), (s * 0.42, 0.44), (s * 0.7, 0.5)], 0.055, 0.042), flat, z))   # arm
+		m.add(squash_z(limb([(s * 0.07, -0.14), (s * 0.15, -0.46), (s * 0.21, -0.76)], 0.075, 0.05), flat, z))   # leg
+		m.add(squash_z(blob(rng, radius=0.045, subdiv=1, jitter=0.1, noise=0.1, scale=(1.3, 0.9, 0.5), mat=2)
+					   .translate(s * 0.77, 0.52, z), 1.0, z))   # glove
+		m.add(squash_z(blob(rng, radius=0.05, subdiv=1, jitter=0.1, noise=0.1, scale=(0.9, 1.6, 0.6), mat=2)
+					   .translate(s * 0.22, -0.83, z), 1.0, z))   # bootie
+		# harness straps over the shoulders and the buckles
+		m.add(box(size=(0.035, 0.42, 0.01), center=(s * 0.065, 0.2, z + 0.13 * flat + 0.012), mat=2))
+		m.add(box(size=(0.045, 0.035, 0.012), center=(s * 0.065, 0.08, z + 0.13 * flat + 0.02), mat=3))
+	m.add(box(size=(0.24, 0.035, 0.01), center=(0, 0.04, z + 0.13 * flat + 0.014), mat=2))     # chest strap
+	m.add(box(size=(0.05, 0.04, 0.012), center=(0, 0.04, z + 0.13 * flat + 0.022), mat=3))     # its buckle
+	m.add(box(size=(0.012, 0.5, 0.006), center=(0.0, 0.16, z + 0.13 * flat + 0.004), mat=4))  # zip down the back
+	# the hood, flat on the ground, with its dark face opening underneath
+	m.add(squash_z(blob(rng, radius=0.1, subdiv=2, jitter=0.08, noise=0.12, scale=(0.95, 1.1, 0.55), mat=0)
+				   .translate(0, 0.53, z + 0.02), 1.0, z))
+	m.add(box(size=(0.14, 0.018, 0.012), center=(0, 0.46, z + 0.05), mat=2))   # collar seam
+	m.scale(WINGSUIT_ITEM_SCALE)
+	return ground(m), cells
+
+
+def squash_z(m, k, z0):
+	"""Flatten a part toward the ground plane z0 by k (1 = unchanged)."""
+	m.translate(0, 0, -z0)
+	m.scale(1.0, 1.0, k)
+	m.translate(0, 0, z0)
+	return m
+
+
+@item("wingsuit_board", "armor", surface="default", roughness=0.8)
+def wingsuit_board(rng):
+	# The hoverboard's stand-in (PlayerAnimation.Wingsuit.cs, stretched under the feet): the old wingsuit item, folded and
+	# strapped, kept for the board when the item became the spread suit (2026-12-15).
+	cells = [C2((206, 104, 40)), C2((70, 72, 78)), C2((40, 40, 44)), P.metal(), C2((230, 220, 196))]
 	m = folded_garment(rng, 0.42, 0.3, 0.1, mat=0, side_mat=1, flap_mat=1, flap=0.45)
 	for k in range(3):
 		m.add(box(size=(0.42, 0.012, 0.01), center=(0, 0.12 - 0.005 * k, 0.012 + 0.025 * k), mat=1, jitter=0.05, rng=rng))

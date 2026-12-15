@@ -87,7 +87,7 @@ public sealed partial class PlayerAnimation
 	}
 
 	/// <summary>The suit's item model, stretched into a board under the feet (placeholder until a hoverboard model exists).</summary>
-	const string WingsuitBoardModelPath = "models/armor/basic_wingsuit/basic_wingsuit.vmdl";
+	const string WingsuitBoardModelPath = "models/armor/wingsuit_board/wingsuit_board.vmdl";
 
 	/// <summary>Board size (m): length along the body's facing, width, thickness.</summary>
 	static readonly Vector3 WingsuitBoardSizeMeters = new( 1.1f, 0.5f, 0.08f );

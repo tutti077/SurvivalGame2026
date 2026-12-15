@@ -36,6 +36,8 @@ ICONS = {
 	# Mark 2026-12-15: "Wire stripper item ui image is from a bad angle, retake it?" - the Blender "held" view saw it
 	# edge-on, the handles one behind the other. From well above, jaws up to the right, the handles splay in a V.
 	"wire_stripper": ("ui/items/tool_wireStripper.png", -45.0, 75.0),
+	# Mark 2026-12-15: the wingsuit item is the suit laid out flat (spread-eagle), at half size; seen from well above
+	"basic_wingsuit": ("ui/items/basic_wingsuit.png", 35.0, 60.0),
 }
 
 MODULES = [items_resources, items_held, items_wearables, items_nature, items_fish, items_metal, items_materials, items_heads,
