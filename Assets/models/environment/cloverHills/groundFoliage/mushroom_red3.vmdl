@@ -11,9 +11,19 @@
 				[
 					{
 						_class = "DefaultMaterialGroup"
-						remaps = [  ]
-						use_global_default = true
-						global_default_material = "materials/environment/shared/forage.vmat"
+						remaps =
+						[
+							{
+								from = "mushroom_red3"
+								to = "models/environment/cloverHills/groundFoliage/mushroom_red3.vmat"
+							},
+							{
+								from = "mushroom_red3.vmat"
+								to = "models/environment/cloverHills/groundFoliage/mushroom_red3.vmat"
+							},
+						]
+						use_global_default = false
+						global_default_material = "models/environment/cloverHills/groundFoliage/mushroom_red3.vmat"
 					},
 				]
 			},
@@ -23,10 +33,11 @@
 				[
 					{
 						_class = "RenderMeshFile"
-						filename = "models/environment/cloverHills/groundFoliage/mushroom_red3.fbx"
+						name = "mushroom_red3_lod0"
+						filename = "models/environment/cloverHills/groundFoliage/mushroom_red3.obj"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
-						import_scale = 0.4
+						import_scale = 40.0
 						align_origin_x_type = "None"
 						align_origin_y_type = "None"
 						align_origin_z_type = "None"

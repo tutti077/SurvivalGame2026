@@ -112,6 +112,9 @@ class Mesh:
 		keep = self.areas() > eps
 		self.tris = self.tris[keep]
 		self.mat = self.mat[keep]
+		for k in ("uv", "face_normals"):                 # set by panel models (quadkit) before export
+			if getattr(self, k, None) is not None:
+				setattr(self, k, np.asarray(getattr(self, k))[keep])
 		return self
 
 	def recenter_xy(self, ground=True):

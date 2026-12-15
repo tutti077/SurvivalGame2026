@@ -40,3 +40,9 @@ stick out."
 `quadkit.py` checks all of this: `quadkit.panelize(mesh)` pairs the triangles into panels, gives each panel one normal
 (the viewer and the exporter use it) and returns a report - panels, twisted panels, standalone triangles, and how many
 panels sit on whole pixels. A model is not finished while it reports standalone triangles.
+
+**Shading a panel model.** `pixel_lit`'s flat mode (`PixelFlatShading 1`) lights each triangle by its own plane, so a
+panel that is not perfectly flat shows its diagonal however the OBJ's normals are written. A model built of panels
+writes `panelize`'s one normal per panel into the OBJ and sets `PixelFlatShading 0` (`itemgen/export.py` does both when
+the mesh carries `face_normals`). Ring sweeps stay flat by giving every ring the same angles and the same bulge per
+column (`itemgen/quad_mushroom.py`).

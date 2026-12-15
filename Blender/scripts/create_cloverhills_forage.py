@@ -24,7 +24,11 @@ What it builds (in-world size — oversized on purpose so they read at distance)
                            item's own model (models/food/blueberry, a 19 cm bunch of 7 cm berries) as children at the
                            cluster points, under one "berries" object that ResourceItemDefinition switches off while
                            the bush is picked (Fruit Object).
-  mushroom_red1 / 2 / 3    single all-red field mushroom (cap + stem), caps of different size + tilt ~0.22-0.29 m
+
+The red field mushrooms mushroom_red1 / 2 / 3 are NOT built here any more (2026-12-15): Mark wanted them without visible
+triangles, tan-to-white stems and white gills, so they are built from four-sided panels in plain Python by
+Tools/item_models/field_mushrooms.py (OBJ + own png / vmat, same .vmdl paths). Their old Blender builder, palette
+swatches and FBX were removed; do not add them back here.
 
 Texture: ONE 256 x 256 sheet, materials/environment/shared/forage_palette.png (+ its cutout mask
 forage_palette_mask.png, the TextureTranslucency channel of the same sheet), on forage.vmat (pixel_lit,
@@ -114,15 +118,7 @@ PALETTE = {
 	"berry":        ( 74, 90, 146 ),
 	"berry_bloom":  ( 104, 122, 166 ),
 	"berry_unripe": ( 116, 72, 104 ),
-	# red field mushroom — totally red, cap AND stem, a few red tones for shading, no spots (Mark 2026-11-02)
-	"cap_dark":     ( 150, 24, 20 ),
-	"cap_red":      ( 178, 30, 24 ),
-	"cap_mid":      ( 198, 40, 30 ),
-	"cap_light":    ( 216, 52, 38 ),
-	"gill":         ( 140, 28, 26 ),
-	"gill_dark":    ( 116, 22, 22 ),
-	"stem":         ( 190, 38, 30 ),
-	"stem_shade":   ( 162, 30, 26 ),
+	# (the red field mushroom's swatches were the last eight; they went with its builder - field_mushrooms.py paints its own)
 }
 PALETTE_KEYS = list( PALETTE.keys() )
 TEX = 256
@@ -323,16 +319,6 @@ def frame( normal: Vector ):
 	a = _perp( normal )
 	b = normal.cross( a ).normalized()
 	return a, b
-
-
-def lumpy_ring( m, centre: Vector, a: Vector, b: Vector, radius: float, count: int, jitter: float, phase: float = 0.0 ):
-	"""Ring of verts with jittered angle + radius (varied face sizes, no primitive silhouette)."""
-	out = []
-	for i in range( count ):
-		ang = phase + ( i + m.rng.uniform( -jitter, jitter ) * 0.5 ) / count * math.tau
-		r = radius * ( 1.0 + m.rng.uniform( -jitter, jitter ) * 0.35 )
-		out.append( centre + ( a * math.cos( ang ) + b * math.sin( ang ) ) * r )
-	return out
 
 
 def blob( m, centre: Vector, radius: Vector, swatches, sides: int = 6, flat_bottom: bool = False ) -> None:
@@ -812,97 +798,6 @@ def build_blueberry_bush2( m ):
 	blueberry_bush( m, 7, 0.66, 0.54, 10 )
 
 
-# --- Red field mushroom -------------------------------------------------------------------------
-
-def field_mushroom( m, height: float, cap_r: float, tilt_deg: float, tilt_yaw: float, flatness: float ) -> None:
-	"""Red stem with a thin ring, a domed-to-flat red cap (darker crown), radial gill pleats under the rim."""
-	tilt = math.radians( tilt_deg )
-	axis = Vector( ( math.cos( tilt_yaw ) * math.sin( tilt ), math.sin( tilt_yaw ) * math.sin( tilt ), math.cos( tilt ) ) )
-	stem_top_h = height - cap_r * ( 0.55 - 0.3 * flatness )
-	top = axis * stem_top_h * 0.25 + Vector( ( 0, 0, stem_top_h ) ) * 0.75
-	mid = Vector( ( 0, 0, stem_top_h * 0.5 ) ) + axis * stem_top_h * 0.05
-	sr = cap_r * 0.27
-	tube( m, curve_points( Vector( ( 0, 0, -ROOT_SINK ) ), mid, top, 3 ), [ sr * 1.18, sr * 1.0, sr * 0.88, sr * 0.8 ], "stem", sides=6, cap=False )
-	# a dirty base collar where it leaves the soil
-	tube( m, [ Vector( ( 0, 0, -ROOT_SINK ) ), Vector( ( 0, 0, sr * 0.55 ) ) ], [ sr * 1.24, sr * 1.19 ], "stem_shade", sides=6, cap=False )
-	cap_axis = ( ( top - mid ).normalized() + axis ).normalized()
-	a, b = frame( cap_axis )
-	# Ring (annulus): a short downward skirt two thirds up the stem.
-	m.new_part()
-	rc = _bezier( Vector( ( 0, 0, -ROOT_SINK ) ), mid, top, 0.86 )
-	upper = lumpy_ring( m, rc, a, b, sr * 1.0, 6, 0.3 )
-	lower = lumpy_ring( m, rc - cap_axis * cap_r * 0.1, a, b, sr * 1.4, 6, 0.3 )
-	ui = [ m.add_vert( p ) for p in upper ]
-	li = [ m.add_vert( p ) for p in lower ]
-	for i in range( 6 ):
-		n = ( i + 1 ) % 6
-		m.add_face( ( ui[i], li[i], li[n], ui[n] ), "stem_shade" if i % 2 else "stem" )
-
-	# Cap: rim (curled under) → shoulder → crown, jittered rings of different counts (varied face sizes).
-	m.new_part()
-	sides = 9
-	phase = m.rng.uniform( 0, math.tau )
-	h = cap_r * ( 0.62 - 0.35 * flatness )          # dome height above the rim
-	rim_in = lumpy_ring( m, top - cap_axis * cap_r * 0.02, a, b, cap_r * 0.86, sides, 0.35, phase )
-	rim = []
-	shoulder = []
-	for i in range( sides ):
-		ang = phase + ( i + m.rng.uniform( -0.2, 0.2 ) ) / sides * math.tau
-		k = 1.0 + m.rng.uniform( -0.07, 0.07 )
-		dir_ = a * math.cos( ang ) + b * math.sin( ang )
-		rim.append( top + dir_ * cap_r * k + cap_axis * h * 0.12 )
-		shoulder.append( top + dir_ * cap_r * k * 0.78 + cap_axis * h * ( 0.72 + 0.12 * flatness ) )
-	crown_ring = lumpy_ring( m, top + cap_axis * h * 0.98, a, b, cap_r * 0.38, 5, 0.3, phase + 0.3 )
-	peak = top + cap_axis * h * 1.06
-	ri = [ m.add_vert( p ) for p in rim ]
-	rii = [ m.add_vert( p ) for p in rim_in ]
-	si = [ m.add_vert( p ) for p in shoulder ]
-	ci = [ m.add_vert( p ) for p in crown_ring ]
-	pk = m.add_vert( peak )
-	tones = ( "cap_mid", "cap_light", "cap_mid", "cap_red" )
-	for i in range( sides ):
-		n = ( i + 1 ) % sides
-		m.add_face( ( rii[i], rii[n], ri[n], ri[i] ), "cap_mid" )                       # curled-under lip
-		m.add_face( ( ri[i], ri[n], si[n], si[i] ), tones[i % len( tones )] )
-	# shoulder (9) → crown ring (5): fan each shoulder edge to its nearest crown vertex
-	def nearest_crown( p ):
-		return min( range( 5 ), key=lambda j: ( crown_ring[j] - p ).length )
-	for i in range( sides ):
-		n = ( i + 1 ) % sides
-		j0, j1 = nearest_crown( shoulder[i] ), nearest_crown( shoulder[n] )
-		m.add_face( ( si[i], si[n], ci[j1] ), "cap_red" if i % 3 else "cap_mid" )
-		if j0 != j1:
-			m.add_face( ( si[i], ci[j1], ci[j0] ), "cap_red" )
-	for j in range( 5 ):
-		m.add_face( ( ci[j], ci[( j + 1 ) % 5], pk ), "cap_dark" if j % 2 else "cap_red" )
-
-	# Gills: a pleated underside from the stem top out to the inner rim, alternating dark / light pleats.
-	m.new_part()
-	gill_c = [ m.add_vert( p ) for p in lumpy_ring( m, top + cap_axis * h * 0.05, a, b, sr * 1.0, sides, 0.2, phase ) ]
-	pleats = []
-	for i in range( sides ):
-		n = ( i + 1 ) % sides
-		mid_rim = ( rim_in[i] + rim_in[n] ) * 0.5 + cap_axis * cap_r * 0.06
-		pleats.append( m.add_vert( mid_rim ) )
-	for i in range( sides ):
-		n = ( i + 1 ) % sides
-		m.add_face( ( gill_c[i], pleats[i], rii[i] ), "gill" )
-		m.add_face( ( gill_c[i], rii[n], pleats[i] ), "gill_dark" )
-		m.add_face( ( gill_c[i], gill_c[n], rii[n] ), "gill" )
-
-
-def build_mushroom_red1( m ):
-	field_mushroom( m, 0.25, 0.115, 8, 0.5, 0.3 )
-
-
-def build_mushroom_red2( m ):
-	field_mushroom( m, 0.29, 0.155, 12, 2.2, 0.8 )
-
-
-def build_mushroom_red3( m ):
-	field_mushroom( m, 0.21, 0.10, 22, 4.1, 0.0 )
-
-
 # ( name, seed, builder ). Built at in-world size (already oversized) — no extra scale factor.
 MODELS = [
 	( "wheat_wild1_v2", 401, build_wheat_wild1_v2 ),
@@ -916,16 +811,12 @@ MODELS = [
 	( "hobbits_leaf2", 432, build_hobbits_leaf2 ),
 	( "blueberry_bush1_v2", 441, build_blueberry_bush1 ),
 	( "blueberry_bush2_v2", 442, build_blueberry_bush2 ),
-	( "mushroom_red1", 451, build_mushroom_red1 ),
-	( "mushroom_red2", 452, build_mushroom_red2 ),
-	( "mushroom_red3", 453, build_mushroom_red3 ),
 ]
 # Target bounding sizes (metres): the builder output is uniformly rescaled so the HEIGHT hits this exactly.
 TARGET_HEIGHT = {
 	"daisy2": 0.40, "daisy3": 0.36,
 	"hobbits_leaf1": 0.45, "hobbits_leaf2": 0.43,
 	"blueberry_bush1_v2": 1.00, "blueberry_bush2_v2": 0.975,
-	"mushroom_red1": 0.25, "mushroom_red2": 0.28, "mushroom_red3": 0.22,
 }
 
 # The bushes' widest footprint is pulled in to this (x / y only, after the height fit).

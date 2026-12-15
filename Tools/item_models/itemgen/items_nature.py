@@ -9,6 +9,9 @@ from .texture import Cell
 from .mesh import Mesh, blob, tube, path_tube, box, prism, lathe, leaf, fan, from_quads_grid, weld_displace
 from .kit import registry, ground, butt_at_origin, paint, squash, loft, broad_leaf, torus
 from .items_wearables import _pouch
+from .mesh import rot_matrix
+from . import quad_mushroom as Q
+import quadkit
 
 ITEMS, item = registry()
 
@@ -62,38 +65,74 @@ def hobbits_leaf(rng):
 	return ground(m), cells
 
 
-def _mushroom(rng, cap_mat, gill_mat, stem_mat, h=0.15, cap_r=0.08, lean=0.0):
-	stem = lathe([(0.03, 0.0), (0.034, 0.02), (0.028, h * 0.5), (0.022, h * 0.9), (0.02, h)], segs=8, mat=stem_mat, rng=rng, jitter=0.15)
-	cap = lathe([(cap_r * 0.25, h * 0.92), (cap_r * 0.9, h * 0.95), (cap_r * 1.02, h * 1.02), (cap_r * 0.95, h * 1.12), (cap_r * 0.7, h * 1.26),
-				 (cap_r * 0.35, h * 1.33), (0.0, h * 1.35)], segs=10, mat=cap_mat, rng=rng, jitter=0.18)
-	paint(cap, gill_mat, lambda c, n: n[:, 2] < -0.3)
-	stem.add(cap)
-	weld_displace(stem, rng, cap_r * 0.05, cells=4.0)
-	return stem.rotate("y", lean)
+# ---------------------------------------------------------------- mushrooms: four-sided panels only (quad_mushroom.py)
+# Mark 2026-12-15: no visible triangles ("square pixels in the mesh"), the stem tan at the foot fading to white by half its
+# height, the whole underside white, the cap keeping its own colour. The roasted mushroom keeps its roasted colours.
+MUSHROOM_PPM = 256.0                       # item texel density (MODEL_RULES.md)
+BROWN_CAP = [(128, 86, 48), (140, 98, 60), (152, 110, 72), (140, 98, 60)]
+
+
+def _mushroom(pm, rng, cap_field, gill_field, stem_field, h=0.15, cap_r=0.08):
+	"""One bolete round +z standing on z = 0: a closed stem (grids at both ends) reaching up inside a closed cap (gills
+	out to the rim, then over the top to a grid at the crown). The shape of the old lathe version. Returns its parts."""
+	stem = [(0.026, 0.0), (0.032, 0.005), (0.034, 0.02), (0.031, h * 0.25), (0.028, h * 0.5), (0.025, h * 0.7), (0.022, h * 0.9), (0.02, h)]
+	parts = Q.add_stem(pm, rng, stem, stem_field(0.0, h * 0.92), cols=12)
+	# the rim is rounded over two rings so no corner of it stands out on its own (MODEL_RULES.md rule 5); the gills end
+	# on the lower one, the cap's colour starts there
+	under = Q.fill_profile([(cap_r * 0.25, h * 0.92), (cap_r * 0.9, h * 0.95), (cap_r * 1.0, h * 0.985)], cap_r * 0.22)
+	top = Q.fill_profile([(cap_r * 1.0, h * 0.985), (cap_r * 1.03, h * 1.045), (cap_r * 0.95, h * 1.12), (cap_r * 0.7, h * 1.26),
+						  (cap_r * 0.35, h * 1.33)], cap_r * 0.22)
+	parts += Q.add_cap(pm, rng, under, top, h * 0.03, cap_field, gill_field(cap_r), cols=12, bulge=0.05)
+	return parts
+
+
+def _finish(pm, name=""):
+	m, img = pm.finish()
+	ground(m)
+	quadkit.settle_peaks(m, 40.0)                # a guard: the shapes above leave no corner over 40 deg, so this moves nothing
+	quadkit.panelize(m, img.size, name=name)
+	return m, img
 
 
 @item("mushroom", "food")
 def mushroom(rng):
-	cells = [C((140, 98, 60)), C((206, 186, 150)), C((222, 210, 186)), P.dirt()]
 	# a pair of brown-capped boletes pulled up together (~1.5x life size), a clod of soil on the base
-	m = _mushroom(rng, 0, 1, 2, h=0.14, cap_r=0.075, lean=-8)
-	m.add(_mushroom(rng, 0, 1, 2, h=0.09, cap_r=0.05, lean=24).rotate("z", 30).translate(0.06, 0.02, 0))
-	m.add(blob(rng, 0.04, subdiv=1, jitter=0.4, noise=0.3, scale=(1.6, 1.2, 0.5), mat=3).translate(0.025, 0.01, 0.005))
-	return ground(m), cells
+	pm = Q.PanelModel(MUSHROOM_PPM)
+	cap = Q.cap_paint(BROWN_CAP, 3, cap_r=0.075)
+	gill = lambda r: Q.gill_paint(4, r_scale=r, ppm=MUSHROOM_PPM)
+	stem = lambda z0, z1: Q.stem_paint(z0, z1, 5)
+	big = _mushroom(pm, rng, cap, gill, stem, h=0.14, cap_r=0.075)
+	Q.PanelModel.move(big, Q.M4(rot_matrix("y", -8)))
+	small = _mushroom(pm, rng, cap, gill, stem, h=0.09, cap_r=0.05)
+	Q.PanelModel.move(small, Q.M4(rot_matrix("z", 30) @ rot_matrix("y", 24), (0.06, 0.02, 0)))
+	d = P.dirt()
+	clod = Q.add_lump(pm, rng, 0.04, (1.6, 1.2, 0.5), Q.flat_paint(d.tones, 6, scale=60, amt=0.08, speckle=d.speckle, density=0.05))
+	Q.PanelModel.move(clod, Q.M4(t=(0.025, 0.01, 0.005)))
+	return _finish(pm, name="mushroom")
 
 
 @item("roasted_mushroom", "food")
 def roasted_mushroom(rng):
-	cells = [C((104, 64, 36)), C((150, 110, 70)), C((176, 150, 110)), P.wood_pale(), P.ember()]
-	# three mushrooms browned on a green-wood skewer, lying on the ground
-	m = tube(rng, length=0.34, radius=0.006, segs=5, rings=3, jitter=0.08, profile=lambda t: 1.0 - 0.6 * max(0, t - 0.85) / 0.15, mat=3, axis="x")
+	# three mushrooms browned on a green-wood skewer, lying on the ground; a charred stripe across each crown
+	pm = Q.PanelModel(MUSHROOM_PPM)
+	ember = P.ember()
+	def char(P_):
+		w = Q.smoothstep(0.016, 0.008, np.abs(P_[:, 0])) * Q.smoothstep(0.055, 0.062, P_[:, 2])
+		hot = Q.vn(P_[:, 0] * 700, P_[:, 1] * 700, P_[:, 2] * 700, 8) > 0.86
+		col = np.where(hot[:, None], ember.speckle, Q.tones(P_, ember.tones, 300, 9))
+		return w, col
+	wood = P.wood_pale()
+	Q.add_rod(pm, rng, 0.34, 0.006, Q.flat_paint(wood.tones, 7, scale=90, amt=0.07, streak=(0.15, 1, 1)),
+			  sides=8, taper=lambda t: 1.0 - 0.6 * max(0, t - 0.85) / 0.15)
 	for k, x in enumerate((0.13, 0.2, 0.27)):
-		mu = _mushroom(rng, 0, 1, 2, h=0.05, cap_r=0.034 + 0.004 * (k % 2), lean=0)
-		paint(mu, 4, lambda c, n: (n[:, 2] > 0.6) & (np.abs(c[:, 0] - 0.0) < 0.012))
-		mu.translate(0, 0, -0.04).rotate("y", -90).rotate("x", rng.random() * 360).translate(x, 0, 0)
-		m.add(mu)
-	m.rotate("z", 15)
-	return ground(m), cells
+		cr = 0.034 + 0.004 * (k % 2)
+		mu = _mushroom(pm, rng, Q.cap_paint([(96, 58, 32), (104, 64, 36), (114, 72, 42)], 10 + k, cap_r=cr, char=char),
+					   lambda r: Q.gill_paint(13 + k, base=(150, 110, 70), r_scale=r, ppm=MUSHROOM_PPM),
+					   lambda z0, z1: Q.stem_paint(z0, z1, 16 + k, base=(176, 150, 110), top=(176, 150, 110)), h=0.05, cap_r=cr)
+		R = rot_matrix("x", rng.random() * 360) @ rot_matrix("y", -90)
+		Q.PanelModel.move(mu, Q.M4(R, R @ np.array([0, 0, -0.04]) + np.array([x, 0, 0])))
+	Q.PanelModel.move(pm.parts, Q.M4(rot_matrix("z", 15)))
+	return _finish(pm, name="roasted_mushroom")
 
 
 @item("mycelium", "resources")

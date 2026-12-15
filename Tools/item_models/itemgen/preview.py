@@ -28,7 +28,7 @@ def render(mesh, tex_img, size=256, azimuth=35.0, elevation=28.0, bg=(58, 58, 62
 	img = np.zeros((size, size, 3), float)
 	img[...] = bg
 	zbuf = np.full((size, size), np.inf)
-	n = mesh.normals()
+	n = mesh.normals() if getattr(mesh, "face_normals", None) is None else np.asarray(mesh.face_normals)   # panel models: one normal per panel
 	sunv = np.array(sun, float)
 	sunv /= np.linalg.norm(sunv)
 	light = ambient + (1 - ambient) * np.clip(n @ sunv, 0, 1)

@@ -77,5 +77,17 @@ Not generated: the stone (`resource_stone` drops as one of the four `stone_drop*
   Markings (fish bars, spots, scute lines) are painted per triangle with `paint`, never into the
   texture: `assign_uvs` gives every facet a random patch of its cell.
 
+## Panel models (no visible triangles, MODEL_RULES.md)
+
+A builder may lay out its own UVs and paint its own texture instead of using cells: it returns `(mesh, PIL image)` with
+`mesh.uv` set and `quadkit.panelize` run on it (`mesh.face_normals`). `export_item` then writes those UVs and that
+picture as they are, the OBJ carries one normal per panel (`s 1`) and the vmat gets `PixelFlatShading 0`; the preview
+shades by panel too. `itemgen/quad_mushroom.py` builds this way (`PanelModel`: ring sweeps and `quadkit.grid_cap` ends,
+each panel a whole-pixel rectangle at the model's px/m, painted by position) for `mushroom` and `roasted_mushroom`, and
+for the Clover Hills red field mushrooms, which `field_mushrooms.py` writes straight into
+`Assets/models/environment/cloverHills/groundFoliage/` (128 px/m, no collision, `preview/sheet_field_mushrooms.png`).
+`python Tools/item_models/no_triangles_audit.py mushrooms` checks all five. Run them with `--no-blend` where there is no
+Blender and back-fill the `.blend` files later (`Tools/write_blends.py`).
+
 Seeds are fixed per item name, so re-running reproduces the same meshes; change the geometry in the
 builder to iterate, and look at the preview before committing.

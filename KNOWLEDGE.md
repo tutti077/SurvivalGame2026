@@ -190,6 +190,9 @@ out we can record it for the future instead of you having to check on it").
   fully protecting the face at LOD3 (150 of 322 vertices) wrecked the skull and neck instead. The group is removed before
   `vertex_group_limit_total`, which would count it as a bone. Also: `player_body_v3.blend` holds all four LODs on one
   spot, so opened in Blender they z-fight into polygon-shaped patches; `player_rig_v1.blend` has LOD0 only. (2026-12-07)
+- [model] - Panel normals only reach the screen with `PixelFlatShading 0`: the shader's flat mode takes each TRIANGLE's own plane from screen derivatives (`cross( ddy, ddx )` in `pixel_lit.shader`), so a twisted four-sided panel shows its diagonal again whatever normals the OBJ carries. The panel-built mushrooms write `quadkit.panelize`'s one-normal-per-panel into the OBJ (`s 1`) and set `PixelFlatShading 0` (`itemgen/export.py` `panel_shaded`); the faceted look then comes from the panels, not the shader. Not yet seen in the engine. (2026-12-15)
+- [model] - A ring sweep whose rings all share the same angles and the same per-column bulge gives flat panels (each panel is a trapezoid: its two ring edges are parallel), also with every ring shifted sideways (a bent stem with level rings) or the whole part turned; per-vertex jitter is what twists them. A squashed ball (the clod under the item mushroom) or a thin flange (the skirt on the red mushroom's stem) puts all its curvature into one ring of corners and fails rule 5 (corners of 75-107 deg); spreading the rounded edge over three or more rings brought every corner under 40 without `settle_peaks`, which here twisted panels by up to 37 deg. `Tools/item_models/itemgen/quad_mushroom.py`. (2026-12-15)
+- [model] - Radial lines painted by position (mushroom gills) break into blotches once they are closer than about 3 px at the texel density: the gill count is set from the cap's size and px/m (`gill_paint`). (2026-12-15)
 
 ## [networking]
 
@@ -636,7 +639,8 @@ out we can record it for the future instead of you having to check on it").
   (engine = (-y, x, z) of the reimported OBJ) a held item's handle runs along engine Y, not X as the item README says for the
   generator frame, so the script takes the longer level axis as the handle and the end away from the origin as the head. Models
   without a `.blend` (29, the approved studies) render fine this way because it reads the vmdl's mesh file, not the .blend.
-  The red field mushroom really is one flat red (forage palette), not a missing texture. (2026-12-10)
+  The red field mushroom was one flat red (forage palette) then, not a missing texture; since 2026-12-15 it has its own texture
+  (`Tools/item_models/field_mushrooms.py`) and its icon wants re-rendering. (2026-12-10)
 - [items] - An item model the generator must not move: a builder that returns its mesh without `ground()` keeps its own
   origin (`generate_item_models.py` never re-centres), which is how the headdress feathers are authored in the band's frame
   and drawn with no transform. A helper two items share needs its own fixed-seed rng, not the per-item one. (2026-11-29)
