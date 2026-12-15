@@ -33,7 +33,15 @@ ICON_SOURCES = ("resources.json", "augment_definitions.json", "crafting_recipes.
 SIZE = 256
 FILL = 0.9
 HELD_FOLDERS = ("tools", "weapons")
-VIEW_OVERRIDES = {}       # item id -> (case, yaw, pitch) where the automatic view reads badly
+VIEW_OVERRIDES = {       # item id -> (case, yaw, pitch) where the automatic view reads badly
+	# Fish lie on one flank; the automatic flat view from above (yaw -135, pitch 58) drew them belly-up with the
+	# head up to the right (Mark 2026-12-15: "All the fish ui images are upside down"). Seen from below on the
+	# other diagonal, the head still runs up to the right and the dorsal fin is on top. Worked out from the old
+	# icons, not yet rendered: check the first Blender re-run. The committed PNGs were mirrored across each
+	# fish's own long axis as a stand-in until then.
+	**{f"fish_{n}": ("flat", -45.0, -58.0) for n in (
+		"bass", "bluegill", "catfish", "eel", "perch", "pickerel", "pike", "sunfish", "trout", "walleye")},
+}
 
 
 def load_jsonc(path):
