@@ -97,6 +97,8 @@ public partial class PlayerAnimation
 	bool _ownGripsValid;
 	Vector3 _ownElbowLWorld;
 	bool _ownElbowLValid;
+	Vector3 _ownElbowRWorld;
+	bool _ownElbowRValid;
 	Vector3 _ownHeldLocalPosition;
 	Rotation _ownHeldLocalRotation = Rotation.Identity;
 
@@ -451,6 +453,14 @@ public partial class PlayerAnimation
 		{
 			_ownElbowLWorld = (tilting ? OwnTiltDrawn( OwnTiltPart.Forearm, 1, foreL ) : foreL).Position;
 			_ownElbowLValid = true;
+		}
+
+		// the right elbow as drawn: the right wrist blade sits on this forearm (PlayerAnimation.WristBlade.cs)
+		_ownElbowRValid = false;
+		if ( _ownForeBones[0] is not null && _ownModel.TryGetBoneTransformAnimation( _ownForeBones[0], out var foreR ) )
+		{
+			_ownElbowRWorld = (tilting ? OwnTiltDrawn( OwnTiltPart.Forearm, 0, foreR ) : foreR).Position;
+			_ownElbowRValid = true;
 		}
 	}
 

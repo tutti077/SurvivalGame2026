@@ -257,4 +257,81 @@ public sealed partial class PlayerAnimation
 		_offHandHeld.WorldRotation = rot;
 		_offHandHeld.WorldPosition = hold.Position - rot * gripLocal;
 	}
+
+	/// <summary>The Hand Wraps drawn on the player model's fists: [0] right (grip_r), [1] left (grip_l).</summary>
+	readonly GameObject[] _ownWraps = new GameObject[2];
+	string _ownWrapsModelPath;
+	HeldModelFit _ownWrapsFit;
+
+	/// <summary>
+	/// Hand Wraps on the player model (Mark 2026-12-15, a wrap on each fist as before). The fist set draws nothing in the
+	/// player model's grip (<see cref="PlaceOwnHeld"/>: weapon set 5 is a bare fist, and the blade, glint and swing tilt
+	/// all read that grip as empty), and the two wraps sat on the hidden engine body's hands, so a player wearing them
+	/// showed bare fists. Here they are drawn as dress on the drawn grips only - never as the held weapon, so nothing the
+	/// hit path or the trail reads changes. Shown exactly while the engine body shows its off-hand wrap
+	/// (<see cref="TickOffHandHeldModel"/>), the main-hand profile's held model on the right fist, the off-hand model on
+	/// the left; held like any weapon in the grip, butt down, <see cref="PlayerStrikeBlade.GripUpUnits"/> of the fist set
+	/// below the fist, studs on the edge side (the knuckles). Children of the player model, so its sweep leaves them drawn
+	/// and they draw as it does (shadow only in first person). OnPreRender from <see cref="TickOwnModel"/>, after the grips
+	/// are final.
+	/// </summary>
+	void PlaceOwnHandWraps()
+	{
+		var profile = ResolvePresentationMainHandProfile();
+		var show = _offHandHeld is { IsValid: true, Enabled: true } && _ownHeldWanted == 5 && profile is not null
+		           && !string.IsNullOrWhiteSpace( profile.HeldModel ) && !string.IsNullOrWhiteSpace( profile.OffHandHeldModel )
+		           && _ownGripsValid && _ownModelObject.IsValid();
+		if ( !show )
+		{
+			DestroyOwnHandWraps();
+			return;
+		}
+
+		var paths = new[] { profile.HeldModel.Trim(), profile.OffHandHeldModel.Trim() };
+		var key = paths[0] + "|" + paths[1];
+		if ( !string.Equals( key, _ownWrapsModelPath, StringComparison.OrdinalIgnoreCase ) || _ownWraps[0] is not { IsValid: true } || _ownWraps[1] is not { IsValid: true } )
+		{
+			DestroyOwnHandWraps();
+			_ownWrapsModelPath = key;
+			for ( var side = 0; side < 2; side++ )
+			{
+				var wrap = new GameObject( true, side == 0 ? "OwnModelWrapR" : "OwnModelWrapL" );
+				wrap.Flags |= GameObjectFlags.NotSaved;
+				wrap.NetworkMode = NetworkMode.Never;
+				wrap.SetParent( _ownModelObject );
+				wrap.Tags.Add( "ignore" );
+				var renderer = wrap.Components.Create<ModelRenderer>();
+				renderer.Model = Model.Load( paths[side] );
+				if ( side == 0 )
+					_ownWrapsFit = HeldModelFit.FromModel( renderer.Model );
+				_ownWraps[side] = wrap;
+			}
+		}
+
+		var localRot = _ownWrapsFit.Valid
+			? Rotation.LookAt( OwnGripUp, OwnGripEdge ) * Rotation.LookAt( _ownWrapsFit.HeadDir, _ownWrapsFit.EdgeDir ).Inverse
+			: Rotation.Identity;
+		var localPos = OwnGripUp * -PlayerStrikeBlade.GripUpUnits( 5 ) - localRot * (_ownWrapsFit.Valid ? _ownWrapsFit.ButtPoint : Vector3.Zero);
+		for ( var side = 0; side < 2; side++ )
+		{
+			var wrap = _ownWraps[side];
+			var grip = side == 0 ? _ownGripRWorld : _ownGripLWorld;
+			wrap.WorldRotation = grip.Rotation * localRot;
+			wrap.WorldPosition = grip.Position + grip.Rotation * localPos;
+			if ( wrap.Components.Get<ModelRenderer>() is { IsValid: true } renderer && renderer.RenderType != _ownModel.RenderType )
+				renderer.RenderType = _ownModel.RenderType;
+		}
+	}
+
+	void DestroyOwnHandWraps()
+	{
+		for ( var side = 0; side < 2; side++ )
+		{
+			if ( _ownWraps[side] is { IsValid: true } wrap )
+				wrap.Destroy();
+			_ownWraps[side] = null;
+		}
+
+		_ownWrapsModelPath = null;
+	}
 }

@@ -559,6 +559,7 @@ public sealed partial class PlayerAnimation : Component
 		PlaceHeldLightProp();   // the torch / lantern in the drawn right fist (PlayerAnimation.HeldLight.cs)
 		PlaceBowOnDrawnBody();   // the string and the nocked arrow on the drawn bow (PlayerAnimation.Bow.cs)
 		PlaceBolaProp();   // the bola's knot in the drawn right fist, then its stones and cords (PlayerAnimation.Bola.cs)
+		PlaceWristBladesOnDrawnBody();   // the forearm blades on the drawn forearms (PlayerAnimation.WristBlade.cs)
 	}
 
 	protected override void OnDestroy()

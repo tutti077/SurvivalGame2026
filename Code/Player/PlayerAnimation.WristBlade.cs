@@ -68,11 +68,49 @@ public sealed partial class PlayerAnimation
 		// First person: the arms renderer is what the owner sees; it carries the same bones, solved for the view.
 		var arms = _firstPersonShown && _firstPersonArms is { IsValid: true } ? _firstPersonArms : body;
 		var bodyRot = body.GameObject.WorldRotation;
+		_wristBladeBodyRot = bodyRot;
+		_wristBladeOnFirstPersonArms = arms == _firstPersonArms;
 		EnsureWristBlade( ref _wristBladeRight, "wrist_blade_R", arms );
 		EnsureWristBlade( ref _wristBladeLeft, "wrist_blade_L", arms );
+		var renderType = _wristBladeOnFirstPersonArms ? ModelRenderer.ShadowRenderType.Off : ModelRenderer.ShadowRenderType.On;
+		SetWristBladeRenderType( _wristBladeRight, renderType );
+		SetWristBladeRenderType( _wristBladeLeft, renderType );
 		PlaceWristBlade( _wristBladeRight, arms, DemoStickRightBoneCandidates, RightForearmBoneCandidates, bodyRot.Right, bodyRot );
 		PlaceWristBlade( _wristBladeLeft, arms, DemoStickLeftBoneCandidates, LeftForearmBoneCandidates, bodyRot.Left, bodyRot );
 	}
+
+	Rotation _wristBladeBodyRot = Rotation.Identity;
+	bool _wristBladeOnFirstPersonArms;
+
+	static void SetWristBladeRenderType( GameObject blade, ModelRenderer.ShadowRenderType type )
+	{
+		if ( blade is null || !blade.IsValid() || blade.Components.Get<ModelRenderer>() is not { IsValid: true } renderer )
+			return;
+		if ( renderer.RenderType != type )
+			renderer.RenderType = type;
+	}
+
+	/// <summary>
+	/// A player is drawn with the project's own body (<see cref="TickOwnModel"/>) and the engine human under it is hidden:
+	/// the blades placed on its forearms floated off the drawn arms and were swept hidden with it. OnPreRender after
+	/// <see cref="TickOwnModel"/>: the same placement on the drawn wrists and elbows. The owner in first person keeps them on
+	/// the view arms (nothing here); a feral keeps the engine body.
+	/// </summary>
+	void PlaceWristBladesOnDrawnBody()
+	{
+		if ( _wristBladeOnFirstPersonArms || (_wristBladeRight is null && _wristBladeLeft is null) )
+			return;
+
+		var bodyRot = _wristBladeBodyRot;
+		if ( TryGetOwnRightForearm( out var wristR, out var elbowR ) )
+			PlaceWristBladeAt( _wristBladeRight, wristR, elbowR, bodyRot.Right, bodyRot );
+		if ( TryGetOwnLeftForearm( out var wristL, out var elbowL ) )
+			PlaceWristBladeAt( _wristBladeLeft, wristL, elbowL, bodyRot.Left, bodyRot );
+	}
+
+	/// <summary>The two forearm blades: the player model's sweep leaves them drawn (<see cref="HideEngineBody"/>).</summary>
+	bool IsWristBladeObject( GameObject go ) =>
+		go.IsValid() && ((_wristBladeRight is not null && go == _wristBladeRight) || (_wristBladeLeft is not null && go == _wristBladeLeft));
 
 	void EnsureWristBlade( ref GameObject blade, string name, SkinnedModelRenderer arms )
 	{
@@ -107,6 +145,16 @@ public sealed partial class PlayerAnimation
 
 		var hand = handTx.Position;
 		var elbow = TryGetFirstBoneTransform( arms, forearmBones, out var elbowTx ) ? elbowTx.Position : hand + bodyRot.Up * (0.26f * u);
+		PlaceWristBladeAt( blade, hand, elbow, outward, bodyRot );
+	}
+
+	/// <summary>The placement itself, from a wrist and an elbow (world).</summary>
+	void PlaceWristBladeAt( GameObject blade, Vector3 hand, Vector3 elbow, Vector3 outward, Rotation bodyRot )
+	{
+		if ( blade is null || !blade.IsValid() )
+			return;
+
+		var u = ResolvePawnUnitsPerMeter();
 		var along = hand - elbow;
 		along = along.LengthSquared < 1e-4f ? bodyRot.Forward : along.Normal;
 

@@ -150,6 +150,7 @@ public sealed partial class PlayerAnimation
 		ApplyOwnGrappleArm();         // the left arm down the rope (same file)
 		PlaceOwnHeld( _ownHeldWanted, _ownHeldProfile );
 		PlaceOwnHeldOnDrawnGrip();
+		PlaceOwnHandWraps();          // Hand Wraps on both drawn fists (PlayerAnimation.WeaponMoves.cs)
 		FeedOwnHeavyGlint();
 		// the hand changed this frame: hide the engine body's new prop before it is drawn once
 		if ( !_ownSweepEveryFrame )
@@ -207,6 +208,14 @@ public sealed partial class PlayerAnimation
 		return _ownIsFeral == false && !_ownFirstPerson && _ownModel.IsValid() && _ownGripsValid && _ownElbowLValid;
 	}
 
+	/// <summary>The player model's right wrist and elbow as drawn this frame; same rules as <see cref="TryGetOwnLeftForearm"/>.</summary>
+	bool TryGetOwnRightForearm( out Vector3 wrist, out Vector3 elbow )
+	{
+		wrist = _ownHandRWorld.Position;
+		elbow = _ownElbowRWorld;
+		return _ownIsFeral == false && !_ownFirstPerson && _ownModel.IsValid() && _ownGripsValid && _ownElbowRValid;
+	}
+
 	/// <summary>
 	/// A prop the sweep leaves drawn (bola, torch, bow string): in first person it is shadow only like the player model and
 	/// its held model (the owner sees the engine arms), otherwise <paramref name="thirdPerson"/>. Nothing for a feral.
@@ -248,10 +257,11 @@ public sealed partial class PlayerAnimation
 			foreach ( var renderer in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 			{
 				// the grapple gauntlet, hook and rope are drawn on this body (PlayerAnimation.Grapple.cs); so are the bola, the
-				// torch / lantern, the bow's string and nocked arrow, and the hoverboard (each placed on this body after it is posed)
+				// torch / lantern, the bow's string and nocked arrow, the wrist blades and the hoverboard (each placed on this body after it is posed)
 				if ( renderer == _firstPersonArms || renderer == _firstPersonSuit || IsUnderOwnModel( renderer.GameObject )
 				     || IsGrappleGearObject( renderer.GameObject ) || IsBolaPartObject( renderer.GameObject )
 				     || IsHeldLightObject( renderer.GameObject ) || IsBowStringOrArrowObject( renderer.GameObject )
+				     || IsWristBladeObject( renderer.GameObject )
 				     || (_wingsuitBoard is not null && renderer.GameObject == _wingsuitBoard) )
 					continue;
 				_ownHidden.Add( renderer );
