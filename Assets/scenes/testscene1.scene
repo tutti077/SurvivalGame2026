@@ -342,6 +342,8 @@
           "__guid": "79f66ca2-c396-4152-bdd3-4daf4d426c05",
           "__enabled": true,
           "Flags": 0,
+          "CreatureStaminaRegenDelayAfterAttackSeconds": 0.75,
+          "CreatureStaminaRegenDelayAfterBlockSeconds": 0.4,
           "HealthRegenDelayAfterDamageSeconds": 10,
           "HealthRegenEnabled": true,
           "HealthRegenPerSecond": 1,
@@ -354,6 +356,7 @@
           "OnComponentUpdate": null,
           "StaminaRegenDelayAfterAttackSeconds": 0,
           "StaminaRegenDelayAfterBlockSeconds": 0,
+          "StaminaRegenDelayAfterStaggerSeconds": 1,
           "StaminaRegenDelaySeconds": 0,
           "StaminaRegenIdlePerSecond": 20,
           "StaminaRegenMovingPerSecond": 15
@@ -407,14 +410,6 @@
           {
             "Target": {
               "Type": "Component",
-              "IdValue": "25dd5bed-58eb-4648-bd3b-0de6ea746503"
-            },
-            "Property": "MeleeNeutralLookDegrees",
-            "Value": 20
-          },
-          {
-            "Target": {
-              "Type": "Component",
               "IdValue": "970732c0-a058-4701-8a40-c9b9df0da80b"
             },
             "Property": "GrappleRopeThicknessMeters",
@@ -443,6 +438,46 @@
             },
             "Property": "WingsuitMembraneBellyMeters",
             "Value": 0.16
+          },
+          {
+            "Target": {
+              "Type": "Component",
+              "IdValue": "a334750f-a7f9-4e36-9c2d-563b96bda182"
+            },
+            "Property": "FallRescueBuriedHeadroomMeters",
+            "Value": 4
+          },
+          {
+            "Target": {
+              "Type": "Component",
+              "IdValue": "a334750f-a7f9-4e36-9c2d-563b96bda182"
+            },
+            "Property": "FallRescueCheckSeconds",
+            "Value": 1
+          },
+          {
+            "Target": {
+              "Type": "Component",
+              "IdValue": "a334750f-a7f9-4e36-9c2d-563b96bda182"
+            },
+            "Property": "FallRescueEnabled",
+            "Value": true
+          },
+          {
+            "Target": {
+              "Type": "Component",
+              "IdValue": "a334750f-a7f9-4e36-9c2d-563b96bda182"
+            },
+            "Property": "FallRescueLostBelowMeters",
+            "Value": 1000
+          },
+          {
+            "Target": {
+              "Type": "Component",
+              "IdValue": "a334750f-a7f9-4e36-9c2d-563b96bda182"
+            },
+            "Property": "FallRescueRepeatSeconds",
+            "Value": 15
           }
         ],
         "MovedObjects": []
@@ -488,13 +523,6 @@
         "13b5a6bf-7962-8375-99b1-4790290e5448": "dd5a2d30-69e9-4921-bc78-d134de33dbe5",
         "18ee3cca-7999-85c9-8512-f7d092d15954": "d4386acc-12ea-483d-89dd-8ee5e7ee75c2",
         "22adeaa4-3eff-455e-b0ad-8186e47120c5": "1cc7cf11-08d3-4569-98cf-52316ffbbb1b",
-        "5d1c7a3e-2b84-4f09-9e6a-c3d81f7b2a65": "aa5981a7-6b23-8ce6-955c-920d4cf3034f",
-        "a7b8c9d0-e1f2-3456-7890-abcdef012345": "04eb0936-39d7-87ec-94d5-738ae9f56baf",
-        "4b8d2e7a-9c31-4f65-a2d8-6e1f3b5c7a90": "55dbefe3-a545-834e-98f9-b10c41533bce",
-        "7c9e4f21-8a3b-4d56-b1e0-2f6a9c8d3e14": "df8817e4-630e-8ff2-826f-53994214f1fc",
-        "3b7f2a91-6c44-4e0d-9a12-58f0cbd7e2a1": "c9fb65d7-f664-80fe-a29c-bd062722f5b3",
-        "48bb4076-d3c6-455e-99c1-98e9ff82c2c4": "34c148af-c70d-474d-bdc9-21eef62ba70f",
-        "7d3a9c51-2e84-4b6f-9a10-5c8e2f4d6b93": "96fd8caf-8ad6-87b7-8ec9-c8a737c84dbc",
         "b3f1c7e2-9a44-4d18-8c60-71e5a2d4f083": "68beb219-af4d-8849-8020-8a969ccb5c0d",
         "889301a1-d209-8049-af16-4c5fc30470a9": "12c04bd3-e3c0-401d-8148-57311f0eaf70",
         "6e2f8b31-4c7d-4a9f-8b52-1d3e7f9a2b42": "0fb50314-c4cd-8df6-81e1-3c3c18ff44a1",
@@ -527,7 +555,14 @@
         "e7a1b2c3-4d5e-6f70-8192-a3b4c5d6e7f8": "cc048a47-8fd1-442d-b23b-7dfdfbea95f5",
         "9e57a1c0-4b2d-4f8e-9a31-7c0d5e2f6b14": "f2e74d11-4371-8a94-a1fd-3a06ac9e0641",
         "f8b2c3d4-e5f6-7890-abcd-ef012345678a": "309489ce-b65c-4572-8b65-52ab3bbd8edd",
-        "c2d3e4f5-a6b7-8901-cdef-123456789def": "ee5b907e-9991-4b67-8b49-5150bd7fe77c"
+        "c2d3e4f5-a6b7-8901-cdef-123456789def": "ee5b907e-9991-4b67-8b49-5150bd7fe77c",
+        "a7b8c9d0-e1f2-3456-7890-abcdef012345": "04eb0936-39d7-87ec-94d5-738ae9f56baf",
+        "4b8d2e7a-9c31-4f65-a2d8-6e1f3b5c7a90": "55dbefe3-a545-834e-98f9-b10c41533bce",
+        "7c9e4f21-8a3b-4d56-b1e0-2f6a9c8d3e14": "df8817e4-630e-8ff2-826f-53994214f1fc",
+        "3b7f2a91-6c44-4e0d-9a12-58f0cbd7e2a1": "c9fb65d7-f664-80fe-a29c-bd062722f5b3",
+        "5d1c7a3e-2b84-4f09-9e6a-c3d81f7b2a65": "aa5981a7-6b23-8ce6-955c-920d4cf3034f",
+        "48bb4076-d3c6-455e-99c1-98e9ff82c2c4": "34c148af-c70d-474d-bdc9-21eef62ba70f",
+        "7d3a9c51-2e84-4b6f-9a10-5c8e2f4d6b93": "96fd8caf-8ad6-87b7-8ec9-c8a737c84dbc"
       }
     },
     {
@@ -2595,14 +2630,6 @@
             },
             "Property": "Position",
             "Value": "-544,-511.999939,8.79685116"
-          },
-          {
-            "Target": {
-              "Type": "Component",
-              "IdValue": "8e1059a4-a59e-4304-b444-d636b4ff6301"
-            },
-            "Property": "Static",
-            "Value": true
           }
         ],
         "MovedObjects": []
@@ -162091,6 +162118,8 @@
               "CameramanSpawn": null,
               "CountdownBeatSeconds": 1,
               "FinishedHoldSeconds": 4,
+              "LayoutFloorOffsetMeters": 0,
+              "LayoutPiecesPerFrame": 12,
               "LogArena": true,
               "OnComponentDestroy": null,
               "OnComponentDisabled": null,
@@ -162111,7 +162140,8 @@
                   "_type": "gameobject",
                   "go": "a3744feb-9f6f-4bd6-8fae-f874846d4d58"
                 }
-              ]
+              ],
+              "UseLayouts": false
             }
           ],
           "Children": []
