@@ -9,8 +9,13 @@ namespace Survival;
 /// </summary>
 public sealed partial class WorldPlayerSpawn : Component.INetworkListener
 {
-	/// <summary>How long the host's pawn has been out in the world before the lobby opens.</summary>
+	/// <summary>How long the host's pawn has been free in the world (spawned, and out of its pod on a first visit) before the
+	/// lobby opens.</summary>
 	const float LobbyOpenAfterPawnSeconds = 1.5f;
+
+	/// <summary>Whether the host's pawn was free last frame; <see cref="_hostFreeSince"/> counts from the frame it became free.</summary>
+	bool _hostFreeLastFrame;
+	TimeSince _hostFreeSince;
 
 	void HostTickOpenLobby()
 	{
@@ -26,11 +31,25 @@ public sealed partial class WorldPlayerSpawn : Component.INetworkListener
 			}
 		}
 
-		if ( local?.Pawn is not { IsValid: true } pawn || local.SinceSpawn < LobbyOpenAfterPawnSeconds )
+		// Free = spawned and out of its pod (a first visit rides a pod in). The delay counts from the moment it became free, so a
+		// pod ride longer than the delay still gets the full delay after the pod lets go (PC test 2026-12-15 found it opening at once).
+		var free = local?.Pawn is { IsValid: true } pawn && pawn.Components.Get<PlayerMovement>() is not { PodLocked: true };
+		if ( !free )
+		{
+			_hostFreeLastFrame = false;
 			return;
-		if ( pawn.Components.Get<PlayerMovement>() is { PodLocked: true } )
-			return;   // still riding its pod in (a first visit): open once it has climbed out
+		}
 
+		if ( !_hostFreeLastFrame )
+		{
+			_hostFreeLastFrame = true;
+			_hostFreeSince = 0;
+		}
+
+		if ( _hostFreeSince < LobbyOpenAfterPawnSeconds )
+			return;
+
+		_hostFreeLastFrame = false;
 		MultiplayerLobby.TryOpenNow();
 	}
 
