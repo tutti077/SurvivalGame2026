@@ -47,6 +47,39 @@ public sealed class BaseRaidEnemyData
 	public float Health { get; set; }
 	public float Weight { get; set; } = 1f;
 
+	/// <summary>One row of <paramref name="rows"/> picked by <see cref="Weight"/> (rows at 0 or below never come); null when none can.
+	/// Shared by <see cref="BaseRaidSession"/> and <see cref="PartyRaidDirector"/>.</summary>
+	public static BaseRaidEnemyData PickByWeight( IReadOnlyList<BaseRaidEnemyData> rows )
+	{
+		if ( rows is null )
+			return null;
+
+		var total = 0f;
+		foreach ( var entry in rows )
+		{
+			if ( entry is not null && entry.Weight > 0f )
+				total += entry.Weight;
+		}
+
+		if ( total <= 0f )
+			return null;
+
+		BaseRaidEnemyData picked = null;
+		var roll = Sandbox.Game.Random.Float( 0f, total );
+		foreach ( var entry in rows )
+		{
+			if ( entry is null || entry.Weight <= 0f )
+				continue;
+
+			picked = entry;
+			roll -= entry.Weight;
+			if ( roll <= 0f )
+				break;
+		}
+
+		return picked;
+	}
+
 	public EnemyType ResolveEnemyType() =>
 		!string.IsNullOrWhiteSpace( Archetype ) && Enum.TryParse( Archetype.Trim(), ignoreCase: true, out EnemyType parsed )
 			? parsed

@@ -35,6 +35,8 @@ public static class ConsoleHelp
 		new( "World", "cycle_pause", "", "Freeze / resume the day-night cycle where it is (sun and sky stay lit).", "cycle_pause" ),
 		new( "World", "cycle_night", "", "Jump the cycle to midnight.", "cycle_night" ),
 		new( "World", "bed_use", "", "The local pawn uses the nearest standing bed as if E were pressed on it (claims it if it can, lies down; the host refuses past the bed's use reach), or gets up when it is in bed. Works on a client too.", "bed_use" ),
+		new( "World", "party_raid_status", "[reload]", "Host: every player's party raid rules (data/party_raids.json) one line each, ok / NO - world age, days since their last party raid, last death, weapon in bag / hotbar, metres from their bed (no bed: pod landing / spawn), seconds since their last attack started - and whether a pack is on them now. reload re-reads the JSON first.", "party_raid_status" ),
+		new( "World", "party_raid_now", "[name]", "Host: a feral pack (packSize from data/party_raids.json) spawns behind your pawn now - or behind the first player whose pawn name holds <name> - and hunts it, whatever the rules say. A forced raid does not count as that player's raid of the day.", "party_raid_now" ),
 		new( "World", "bed_info", "", "Every pawn's bed state (claimed bed, in bed, seconds lain, asleep) and the day clock's sleep state (fast-forward, hour, day).", "bed_info" ),
 		new( "World", "pawn_toggle", "", "terrainTest: the same as L — fly camera → playable pawn, pawn → fly camera.", "pawn_toggle" ),
 		new( "World", "nameplates_reload", "", "Re-read data/nameplates.json (overhead nameplate sizes, scale curve, fades, targeting range).", "nameplates_reload" ),

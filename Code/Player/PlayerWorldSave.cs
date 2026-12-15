@@ -41,6 +41,10 @@ public sealed class PlayerWorldSave
 
 	public Vector3 LandingPosition => new( LandX, LandY, LandZ );
 
+	/// <summary>When this player's last party raid came, in in-game days since this world's day 1 dawn
+	/// (<see cref="PartyRaidDirector"/>); below 0 = never. Older files have no field and read as never.</summary>
+	public double LastPartyRaidDays { get; set; } = -1d;
+
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
 	public static string GetFilePath( string playerKey, string worldId )
@@ -69,7 +73,8 @@ public sealed class PlayerWorldSave
 		}
 	}
 
-	public static bool Save( string playerKey, string worldId, string worldName, Vector3 position, float yaw, Vector3? landing = null, float landingYaw = 0f )
+	public static bool Save( string playerKey, string worldId, string worldName, Vector3 position, float yaw, Vector3? landing = null, float landingYaw = 0f,
+		double lastPartyRaidDays = -1d )
 	{
 		if ( string.IsNullOrWhiteSpace( worldId ) )
 			return false;
@@ -93,6 +98,7 @@ public sealed class PlayerWorldSave
 				LandY = landing?.y ?? 0f,
 				LandZ = landing?.z ?? 0f,
 				LandYaw = landingYaw,
+				LastPartyRaidDays = lastPartyRaidDays,
 			};
 			FileSystem.Data.WriteAllText( path, JsonSerializer.Serialize( file, JsonOptions ) );
 			return true;

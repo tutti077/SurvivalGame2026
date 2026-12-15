@@ -1,0 +1,33 @@
+{
+  // Party raids (Mark 2026-12-15): a pack of ferals jumps a player who has gone quiet - out in the world, far from
+  // their bed, weapon in the bag, nothing attacked for a while. PartyRaidDirector (host, every scene) judges every
+  // player on their own once a second; a raid fires when ALL of these hold:
+  //   the world is at least minWorldAgeDays in-game days old (game hours since day 1 dawn / 24),
+  //   at least daysBetweenRaids in-game days since this player's last party raid (kept in their per-world save),
+  //   the player has not died in the last noDeathSeconds,
+  //   a weapon is in their bag or hotbar (a blocking melee weapon, a bow or a bola),
+  //   they stand at least minDistanceFromBedMeters from their claimed bed (no bed: their pod landing, else the scene spawn),
+  //   they have started no attack (swing, shot, throw, shove) for noAttackSeconds.
+  // The pack (packSize ferals, each row picked by weight) spawns together spawnMin..spawnMaxDistanceMeters away,
+  // behind the player (outside +-viewConeHalfDegrees of where they look), packSpreadMeters apart, and hunts that player.
+  // The raid ends when the pack is dead, the player dies, every feral is more than giveUpMeters from them, or after
+  // maxRaidSeconds; survivors then wander and vanish once nobody can see them (the base raid's straggler rule).
+  // Distances are world meters, times real seconds, ages in-game days. packSize 3 is a placeholder (Mark to decide).
+  "partyRaid": {
+    "minWorldAgeDays": 5,
+    "daysBetweenRaids": 1,
+    "noDeathSeconds": 600,
+    "noAttackSeconds": 300,
+    "minDistanceFromBedMeters": 500,
+    "packSize": 3,
+    "spawnMinDistanceMeters": 25,
+    "spawnMaxDistanceMeters": 40,
+    "packSpreadMeters": 3,
+    "viewConeHalfDegrees": 60,
+    "giveUpMeters": 120,
+    "maxRaidSeconds": 180,
+    "enemies": [
+      { "archetype": "Scav", "tier": 1, "prefab": "prefabs/entity/scavT1.prefab", "health": 0, "weight": 1 }
+    ]
+  }
+}

@@ -147,6 +147,7 @@ public partial class PlayerCombat
 		var speed = ComputeBolaSpeedForRange( rangeMeters );
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
 		BolaProjectile.HostSpawn( scene, origin, lifted * speed, GameObject, BolaRootSeconds );
+		PartyRaidDirector.HostNoteAttack( GameObject );
 	}
 
 	/// <summary>Level-shot range → launch speed (same ballistic solve as the bow, hand height ≈ 55 % of the body).</summary>

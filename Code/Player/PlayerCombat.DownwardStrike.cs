@@ -144,6 +144,7 @@ public partial class PlayerCombat
 		var timeout = def.EffectSeconds > 0f ? def.EffectSeconds : 3f;
 		_hostDownwardStrikeUntil = Time.NowDouble + timeout + DownwardStrikeHostSlackSeconds;
 		_hostDownwardStrikeRadiusMeters = def.EffectRadiusMeters > 0f ? def.EffectRadiusMeters : DownwardStrikeDefaultRadiusMeters;
+		PartyRaidDirector.HostNoteAttack( GameObject );
 
 		Components.Get<PlayerAnimation>()?.PlayMeleeSwingAttack( MeleeAttackTypes.Forward, broadcastFromHost: true,
 			PlayerAnimation.StrikeOnCueAfter( DownwardStrikeCockSeconds ), applyLocally: !IsLocalCombatDriver() );

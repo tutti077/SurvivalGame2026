@@ -72,6 +72,8 @@ public sealed partial class WorldPlayerSpawn : Component
 		public bool HasLanding;
 		public Vector3 LandingPos;
 		public float LandingYaw;
+		/// <summary>Their last party raid in this world, in-game days since day 1 dawn (below 0 = never); kept in their file (WorldPlayerSpawn.PartyRaid.cs).</summary>
+		public double LastPartyRaidDays = -1d;
 		/// <summary>Their saved character, read when they arrived (null = none yet: a fresh character); put on the pawn once (WorldPlayerSpawn.Character.cs).</summary>
 		public PlayerCharacterState Character;
 		/// <summary>Their character file is there but unreadable: never written over this session.</summary>
@@ -304,7 +306,7 @@ public sealed partial class WorldPlayerSpawn : Component
 			return;
 
 		if ( PlayerWorldSave.Save( player.Key, _manager.WorldId, _manager.WorldName, player.LivePos, player.LiveYaw,
-			player.HasLanding ? player.LandingPos : null, player.LandingYaw ) )
+			player.HasLanding ? player.LandingPos : null, player.LandingYaw, player.LastPartyRaidDays ) )
 			player.LastSavedPos = player.LivePos;
 	}
 
@@ -357,6 +359,7 @@ public sealed partial class WorldPlayerSpawn : Component
 		};
 		_players[local?.Id ?? Guid.Empty] = player;
 		ReadLanding( player );
+		ReadPartyRaid( player );
 		LoadCharacter( player );
 		SpawnPawn( manager, player );
 		manager.InvalidateMinimapHostCache();

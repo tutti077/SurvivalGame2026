@@ -66,9 +66,9 @@ public sealed class BaseRaidSession : Component
 	/// <summary>Half-angle of a player's view cone for "is looking at it" (wider than the screen, so the screen edge counts).</summary>
 	const float StragglerViewConeHalfDegrees = 60f;
 	/// <summary>Per Mark: stragglers stay in the world at least this long before they may vanish (and only while nobody is looking).</summary>
-	const float StragglerMinSeconds = 30f;
+	internal const float StragglerMinSeconds = 30f;
 	/// <summary>Stragglers someone keeps watching are removed after this long anyway.</summary>
-	const float StragglerMaxSeconds = 120f;
+	internal const float StragglerMaxSeconds = 120f;
 	const float PlayerEyeHeight = 64f;
 	const int SpawnPointAttempts = 10;
 	const int RingSegments = 64;
@@ -331,32 +331,9 @@ public sealed class BaseRaidSession : Component
 
 	bool TryPickRaider( out BaseRaidEnemyData enemy )
 	{
-		enemy = null;
-		var total = 0f;
-		foreach ( var entry in _data.Enemies )
-		{
-			if ( entry is not null && entry.Weight > 0f )
-				total += entry.Weight;
-		}
-
-		if ( total <= 0f )
-		{
+		enemy = BaseRaidEnemyData.PickByWeight( _data.Enemies );
+		if ( enemy is null )
 			Log.Warning( $"[BaseRaid] Raid '{_data.Id}' has no enemies with weight > 0." );
-			return false;
-		}
-
-		var roll = Sandbox.Game.Random.Float( 0f, total );
-		foreach ( var entry in _data.Enemies )
-		{
-			if ( entry is null || entry.Weight <= 0f )
-				continue;
-
-			enemy = entry;
-			roll -= entry.Weight;
-			if ( roll <= 0f )
-				break;
-		}
-
 		return enemy is not null;
 	}
 
@@ -433,7 +410,7 @@ public sealed class BaseRaidSession : Component
 			if ( running < StragglerMinSeconds )
 				continue;
 
-			if ( running < StragglerMaxSeconds && IsSeenByAnyPlayer( raider ) )
+			if ( running < StragglerMaxSeconds && IsSeenByAnyPlayer( Scene, raider ) )
 				continue;
 
 			raider.Destroy();
@@ -443,13 +420,16 @@ public sealed class BaseRaidSession : Component
 
 	/// <summary>
 	/// Is <paramref name="raider"/> in any live player's view cone, within sight range, with a clear
-	/// line? Host-side eye-aim test (the host has no camera for remote players), like the animals' stare check.
+	/// line? Host-side eye-aim test (the host has no camera for remote players), like the animals' stare check. Shared
+	/// with <see cref="PartyRaidDirector"/>, whose pack survivors vanish by the same rule.
 	/// </summary>
-	bool IsSeenByAnyPlayer( GameObject raider )
+	internal static bool IsSeenByAnyPlayer( Scene scene, GameObject raider )
 	{
+		if ( scene is null || !scene.IsValid() || raider is null || !raider.IsValid() )
+			return false;
 		var target = raider.WorldPosition + Vector3.Up * 40f;
 		var coneCos = MathF.Cos( StragglerViewConeHalfDegrees * (MathF.PI / 180f) );
-		foreach ( var vitals in Scene.GetAllComponents<PlayerVitals>() )
+		foreach ( var vitals in scene.GetAllComponents<PlayerVitals>() )
 		{
 			var pawn = vitals?.GameObject;
 			if ( pawn is null || !pawn.IsValid() || vitals.CurrentHealth <= 0.001f
@@ -469,7 +449,7 @@ public sealed class BaseRaidSession : Component
 			if ( dist > 1f && Vector3.Dot( controller.EyeAngles.ToRotation().Forward, toRaider / dist ) < coneCos )
 				continue;
 
-			if ( EntitySight.HasClearLos( Scene, target, raider, pawn, PlayerEyeHeight ) )
+			if ( EntitySight.HasClearLos( scene, target, raider, pawn, PlayerEyeHeight ) )
 				return true;
 		}
 

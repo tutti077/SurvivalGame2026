@@ -210,6 +210,7 @@ public sealed partial class WorldPlayerSpawn
 		var player = new PlayerRecord { Connection = caller, Key = key, Persist = persist, Saved = saved };
 		_players[caller.Id] = player;
 		ReadLanding( player );
+		ReadPartyRaid( player );
 		LoadCharacter( player );
 		var start = saved?.Position ?? PodCentre();
 

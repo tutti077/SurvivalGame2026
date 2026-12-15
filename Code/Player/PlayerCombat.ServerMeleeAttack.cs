@@ -295,6 +295,7 @@ public partial class PlayerCombat
 			$"remaining={_serverMeleeAttack.WindupRemainingSeconds:0.###}s (class windup {GetMeleeWindupSeconds():0.###}s)" );
 
 		EmitSwingNoiseIfPlayer();
+		PartyRaidDirector.HostNoteAttack( GameObject );
 		// The pawn this machine drives strikes on its own (predicted) clock; everyone else holds the cocked pose until
 		// the host's strike cue (ServerOnStrikeStarted), which is what makes a light that turns heavy read correctly.
 		animation?.PlayMeleeSwingAttack( attackType, broadcastFromHost: true,

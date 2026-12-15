@@ -48,6 +48,7 @@ public static class TuningDataReload
 		["data/weapon_moves.json"] = WeaponMoveCatalog.ForceReload,
 		["data/melee_block_outcomes.json"] = MeleeBlockOutcomeCatalog.ForceReload,
 		["data/nameplates.json"] = NameplateTuning.ForceReload,
+		["data/party_raids.json"] = PartyRaidCatalog.Reload,
 		["data/pipe_systems.json"] = PipeSystemCatalog.Reload,
 		["data/player_strike_blade.json"] = PlayerStrikeBlade.ForceReload,
 		["data/pois.json"] = PoiCatalog.Reload,

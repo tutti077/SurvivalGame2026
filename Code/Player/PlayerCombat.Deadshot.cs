@@ -102,6 +102,7 @@ public partial class PlayerCombat
 				break;
 
 			var damage = AmmoCatalog.GetAmmoDamage( ammoId ) + weaponDamage;
+			PartyRaidDirector.HostNoteAttack( GameObject );
 			using ( PlaytestLog.Kind( "deadshot" ) )
 				dmg.TakeDamage( damage, this );
 			if ( AmmoCatalog.GetAmmoStatusEffect( ammoId ) is { Length: > 0 } ammoStatus )

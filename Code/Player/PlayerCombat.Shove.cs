@@ -185,6 +185,7 @@ public partial class PlayerCombat
 		_pendingPunchAt = Time.NowDouble + Math.Max( 0f, PunchWindupSeconds );
 		_pendingPunch = true;
 		_hostLastPunchAt = Time.NowDouble;
+		PartyRaidDirector.HostNoteAttack( GameObject );
 		ServerBeginShoveAttackerRecovery();
 		ServerTickPendingPunch();
 		return true;
