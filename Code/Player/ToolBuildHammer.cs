@@ -91,6 +91,10 @@ public sealed class ToolBuildHammer : Component
 	/// <summary>Last Q/E variant per piece id — kept across places of the same type.</summary>
 	readonly Dictionary<string, int> _snapVariantByPieceId = new( StringComparer.OrdinalIgnoreCase );
 	bool _previewValid;
+	/// <summary>The selected piece needs a workbench in range (<see cref="BuildPieceData.RequiresWorkbench"/>) and there is
+	/// none: the ghost shows red. Re-checked a few times a second, not per frame.</summary>
+	bool _workbenchMissing;
+	double _nextWorkbenchCheckAt;
 	BuildPlacementResult _lastPlacement;
 	BuildSnapCandidate? _activeSnapCandidate;
 	readonly List<BuildSnapPoint> _placingSnaps = new();
@@ -543,7 +547,7 @@ public sealed class ToolBuildHammer : Component
 				LogScrollSnapAnomaly( previousSnapCandidate, _activeSnapCandidate );
 		}
 
-		_previewValid = _lastPlacement.IsValid;
+		_previewValid = _lastPlacement.IsValid && !IsWorkbenchMissing();
 		EnsurePreviewObject( scene );
 		BuildPrefabUtility.ApplyStandardPieceTransform(
 			_previewRoot,
@@ -606,6 +610,22 @@ public sealed class ToolBuildHammer : Component
 
 		var previewPiece = _previewRoot.Components.Get<BuildPiece>() ?? _previewRoot.Components.Create<BuildPiece>();
 		previewPiece.Configure( _selectedPieceId, BlueprintModeEnabled, previewGhost: true );
+	}
+
+	/// <summary>True while the selected piece needs a workbench in range and none is (the host makes the same check once, on
+	/// placement: <see cref="BuildAuthority.TryPlacePiece"/>).</summary>
+	bool IsWorkbenchMissing()
+	{
+		if ( _selectedData is not { RequiresWorkbench: true } || BuildSettings.FreeBuild )
+			return false;
+
+		if ( Time.NowDouble >= _nextWorkbenchCheckAt )
+		{
+			_nextWorkbenchCheckAt = Time.NowDouble + 0.25;
+			_workbenchMissing = !Workbench.IsPlayerNearUsableWorkbench( Pawn );
+		}
+
+		return _workbenchMissing;
 	}
 
 	void UpdatePreviewVisual()

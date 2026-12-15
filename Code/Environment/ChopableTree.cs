@@ -49,6 +49,29 @@ public sealed class ChopableTree : Component
 	[Property, Group( "Loot" ), Title( "Fiber Drop Max" ), Range( 0, 50 )]
 	public int FiberDropMax { get; set; }
 
+	/// <summary>Resin (Mark 2026-12-15: "Make trees drop resin as well ... 2-3 per half. 50% chance for 1 with small tree"),
+	/// rolled where this object's own wood drops: a log half or a sapling when it breaks, a crown tree's crown where it
+	/// lands. <see cref="ResinRolls"/> rolls, each one coming up with <see cref="ResinChancePercent"/> and then giving
+	/// <see cref="ResinDropMin"/>..<see cref="ResinDropMax"/>. Elm / redwood / fir halves 2-3 (so 4-6 a tree), the clover
+	/// crown two rolls of 2-3 (it has no halves), saplings one 50 % roll of 1; 0 on trees, logs, stumps and fallen logs
+	/// (set on the prefabs by their generators; <see cref="BecomeStump"/> clears it).</summary>
+	[Property, Group( "Loot" ), Title( "Resin Resource Id" )]
+	public string ResinResourceId { get; set; } = "resource_resin";
+
+	[Property, Group( "Loot" ), Title( "Resin Drop Min" ), Range( 0, 20 )]
+	public int ResinDropMin { get; set; }
+
+	[Property, Group( "Loot" ), Title( "Resin Drop Max" ), Range( 0, 20 )]
+	public int ResinDropMax { get; set; }
+
+	/// <summary>Chance (0-100) that one roll drops any resin at all.</summary>
+	[Property, Group( "Loot" ), Title( "Resin Chance (%)" ), Range( 0f, 100f )]
+	public float ResinChancePercent { get; set; } = 100f;
+
+	/// <summary>How many times the resin is rolled (the clover crown: 2, the same as an elm's two halves).</summary>
+	[Property, Group( "Loot" ), Title( "Resin Rolls" ), Range( 0, 4 )]
+	public int ResinRolls { get; set; } = 1;
+
 	[Property, Group( "Chop" ), Title( "Require Axe" )]
 	public bool RequireAxe { get; set; } = true;
 
@@ -127,6 +150,7 @@ public sealed class ChopableTree : Component
 	Component _crownFellerComponent;
 	int _crownWood;
 	int _crownFiber;
+	int _crownResin;
 	/// <summary>Host: who felled the crown — the quest report waits for the crown to land and become wood.</summary>
 	PlayerQuests _crownFeller;
 	GameObject _crown;
@@ -338,6 +362,7 @@ public sealed class ChopableTree : Component
 	void FellToStump( Component attacker )
 	{
 		BirdNest.HostNotifyTreeDown( GameObject );   // nests in this tree spill their eggs (prompt 28)
+		WildBeehive.HostNotifyTreeDown( GameObject );   // a hive in this tree comes down: honey, queen bee, swarm
 		var standingBounds = GameObject.GetBounds();
 		var fiber = RollCount( FiberDropMin, FiberDropMax );   // the leaves come down round the trunk; the log carries the wood
 		BecomeStump();
@@ -383,8 +408,10 @@ public sealed class ChopableTree : Component
 	void FellCrown( Component attacker )
 	{
 		BirdNest.HostNotifyTreeDown( GameObject );   // nests in this tree spill their eggs (prompt 28)
+		WildBeehive.HostNotifyTreeDown( GameObject );   // a hive in this tree comes down: honey, queen bee, swarm
 		_crownWood = RollCount( WoodDropMin, WoodDropMax );
 		_crownFiber = RollCount( FiberDropMin, FiberDropMax );
+		_crownResin = RollResin();
 		_crownFeller = PlayerQuests.FindOnAttacker( attacker );
 		_crownFellerComponent = attacker;
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
@@ -403,7 +430,7 @@ public sealed class ChopableTree : Component
 		}
 
 		if ( LogChop )
-			Log.Info( $"[ChopableTree] {GameObject.Name}: crown released, {_crownWood}x wood + {_crownFiber}x fiber on landing." );
+			Log.Info( $"[ChopableTree] {GameObject.Name}: crown released, {_crownWood}x wood + {_crownFiber}x fiber + {_crownResin}x resin on landing." );
 
 		BroadcastStage( StumpModel is not null ? StageStump : StageGone );
 		EntityNoiseBus.Emit( scene, GameObject.WorldPosition, EntityNoiseKind.ChopTree, NoiseIgnore( attacker ) );
@@ -486,8 +513,10 @@ public sealed class ChopableTree : Component
 		{
 			DropLootAt( landing, WoodResourceId, _crownWood, null );
 			DropLootAt( landing, FiberResourceId, _crownFiber, null );
+			DropLootAt( landing, ResinResourceId, _crownResin, null );
 			_crownWood = 0;
 			_crownFiber = 0;
+			_crownResin = 0;
 
 			// The clover crown splits into raw wood on landing: that is its log chopped (quests, Mark 2026-11-30).
 			if ( _crownFeller is { IsValid: true } )
@@ -500,6 +529,7 @@ public sealed class ChopableTree : Component
 	void SplitIntoPieces( Component attacker )
 	{
 		BirdNest.HostNotifyTreeDown( GameObject );   // nests in this tree spill their eggs (prompt 28)
+		WildBeehive.HostNotifyTreeDown( GameObject );   // a hive in this tree comes down: honey, queen bee, swarm
 		_broken = true;
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
 		var logScale = WorldScale.z;   // a scaled log (from a scaled tree) splits into halves of its scale
@@ -555,6 +585,8 @@ public sealed class ChopableTree : Component
 		WoodDropMax = StumpWoodMax;
 		FiberDropMin = 0;
 		FiberDropMax = 0;
+		ResinDropMin = 0;
+		ResinDropMax = 0;
 	}
 
 	void BroadcastStage( int stage )
@@ -569,6 +601,7 @@ public sealed class ChopableTree : Component
 	void BreakAndDrop( Component attacker )
 	{
 		BirdNest.HostNotifyTreeDown( GameObject );   // nests in this tree spill their eggs (prompt 28)
+		WildBeehive.HostNotifyTreeDown( GameObject );   // a hive in this tree comes down: honey, queen bee, swarm
 		if ( _broken )
 			return;
 
@@ -579,14 +612,16 @@ public sealed class ChopableTree : Component
 
 		var count = RollCount( WoodDropMin, WoodDropMax );
 		var fiber = RollCount( FiberDropMin, FiberDropMax );
+		var resin = RollResin();
 		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
 		BuildStructuralIntegrity.HostOnWorldAnchorChanged( scene, anchorBounds );   // the tree / stump no longer anchors builds
 		var ignore = NoiseIgnore( attacker );
 		DropLootAt( GameObject.WorldPosition, WoodResourceId, count, attacker );
 		DropLootAt( GameObject.WorldPosition, FiberResourceId, fiber, attacker );
+		DropLootAt( GameObject.WorldPosition, ResinResourceId, resin, attacker );
 
 		if ( LogChop )
-			Log.Info( $"[ChopableTree] {GameObject.Name}: broken — dropped {count}x wood, {fiber}x fiber." );
+			Log.Info( $"[ChopableTree] {GameObject.Name}: broken — dropped {count}x wood, {fiber}x fiber, {resin}x resin." );
 
 		// A log (or a tree too small to fell) chopped into raw wood; a stump breaking out is not a log.
 		if ( !_isStump )
@@ -604,6 +639,24 @@ public sealed class ChopableTree : Component
 		if ( max <= min )
 			return min;
 		return min + (int)MathF.Floor( Sandbox.Game.Random.Float( 0f, max - min + 0.999f ) );
+	}
+
+	/// <summary>Host: the resin this object drops now: <see cref="ResinRolls"/> rolls of <see cref="ResinChancePercent"/>, each
+	/// <see cref="ResinDropMin"/>..<see cref="ResinDropMax"/> when it comes up.</summary>
+	int RollResin()
+	{
+		if ( ResinDropMax <= 0 || ResinChancePercent <= 0f || string.IsNullOrWhiteSpace( ResinResourceId ) )
+			return 0;
+
+		var total = 0;
+		for ( var i = 0; i < Math.Clamp( ResinRolls, 0, 4 ); i++ )
+		{
+			if ( ResinChancePercent < 100f && Sandbox.Game.Random.Float( 0f, 100f ) >= ResinChancePercent )
+				continue;
+			total += RollCount( ResinDropMin, ResinDropMax );
+		}
+
+		return total;
 	}
 
 	/// <summary>Host: scatter <paramref name="count"/> single pickups of <paramref name="resourceId"/> around <paramref name="origin"/>.</summary>

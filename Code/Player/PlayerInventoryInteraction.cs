@@ -270,6 +270,7 @@ public sealed partial class PlayerInventoryInteraction : Component
 		TickWorkbenchAccess();
 		TickCampfireAccess();
 		TickDryingRackAccess();
+		TickBeehiveBoxAccess();
 		TickDoorAccess();
 		TickTrapAccess();
 		TickLeverAccess();

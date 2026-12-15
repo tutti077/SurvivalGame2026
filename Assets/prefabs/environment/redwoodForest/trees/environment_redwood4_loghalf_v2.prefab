@@ -93,6 +93,8 @@
         "MaxHealth": 12,
         "CurrentHealth": 12,
         "WoodDropMin": 8,
+        "ResinDropMin": 2,
+        "ResinDropMax": 3,
         "WoodDropMax": 10
       }
     ],

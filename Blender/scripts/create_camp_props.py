@@ -607,7 +607,12 @@ def write_hive_prefab(hive):
 	"""Prefab box = the centred mesh bounds in the mesh frame (40 u/m). BuildModuleDimensions.SizesMeters["beehive_box"] is the
 	same size in the table frame (engine Y, engine X, Z) - the numbers this prints."""
 	s = mesh_size(hive)
-	write_build_prefab("beehive_box", f"{BUILD_MODEL_DIR}/beehive_box.vmdl", ("box", f"{s.x * 40:.1f},{s.y * 40:.1f},{s.z * 40:.1f}", "0,0,0"))
+	rel = f"{PREFAB_DIR}/beehive_box.prefab"
+	# honey production (Mark 2026-12-15: 2 honey a day, stacks to 10; Code/Building/BeehiveBox.cs)
+	hive_box = {"__type": "Survival.BeehiveBox", "__guid": guid(rel, "beehivebox"), "__enabled": True, "Flags": 0,
+				"HoneyResourceId": "resource_honey", "HoneyPerDay": 2, "MaxHoney": 10, "UseRangeMeters": 3}
+	write_build_prefab("beehive_box", f"{BUILD_MODEL_DIR}/beehive_box.vmdl", ("box", f"{s.x * 40:.1f},{s.y * 40:.1f},{s.z * 40:.1f}", "0,0,0"),
+					   extra=(hive_box,))
 	print(f"[camp] beehive_box SizesMeters row (table frame Y, X, Z): new( {s.y:.3f}f, {s.x:.3f}f, {s.z:.3f}f )")
 
 
@@ -767,8 +772,9 @@ def guid(*parts):
 	return str(uuid.uuid5(uuid.NAMESPACE_URL, "survivalgame2026/" + "/".join(parts)))
 
 
-def write_build_prefab(name, model, collider, tags="buildpiece"):
-	"""A hammer / camp piece: root [collider, BuildPiece], child Visual [ModelRenderer]. collider = ("model", vmdl) or ("box", "sx,sy,sz", "cx,cy,cz")."""
+def write_build_prefab(name, model, collider, tags="buildpiece", extra=()):
+	"""A hammer / camp piece: root [collider, BuildPiece, *extra], child Visual [ModelRenderer]. collider = ("model", vmdl) or
+	("box", "sx,sy,sz", "cx,cy,cz"); extra = more root components (the hive box's BeehiveBox)."""
 	rel = f"{PREFAB_DIR}/{name}.prefab"
 	if collider[0] == "model":
 		col = {"__type": "Sandbox.ModelCollider", "__guid": guid(rel, "collider"), "__enabled": True, "Flags": 0,
@@ -789,7 +795,7 @@ def write_build_prefab(name, model, collider, tags="buildpiece"):
 			  "NetworkOrphaned": 0, "NetworkTransmit": True, "OwnerTransfer": 1, "Components": [renderer], "Children": []}
 	root = {"__guid": guid(rel), "__version": 2, "Flags": 0, "Name": name, "Position": "0,0,0", "Rotation": "0,0,0,1",
 			"Scale": "1,1,1", "Tags": tags, "Enabled": True, "NetworkMode": 1, "NetworkFlags": 0, "NetworkOrphaned": 0,
-			"NetworkTransmit": True, "OwnerTransfer": 1, "Components": [col, piece], "Children": [visual],
+			"NetworkTransmit": True, "OwnerTransfer": 1, "Components": [col, piece, *extra], "Children": [visual],
 			"__properties": {"NetworkInterpolation": True, "TimeScale": 1, "WantsSystemScene": True, "Metadata": {},
 							 "NavMesh": {"Enabled": False, "IncludeStaticBodies": True, "IncludeKeyframedBodies": True,
 										 "EditorAutoUpdate": False, "AgentHeight": 64, "AgentRadius": 16, "AgentStepSize": 18,

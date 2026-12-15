@@ -71,6 +71,9 @@
         "FiberDropMin": 2,
         "FiberDropMax": 4,
         "WoodDropMin": 1,
+        "ResinDropMin": 1,
+        "ResinDropMax": 1,
+        "ResinChancePercent": 50,
         "WoodDropMax": 2
       }
     ],

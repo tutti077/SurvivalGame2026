@@ -96,7 +96,7 @@
     {
       "id": "beekeeping",
       "displayName": "Beekeeping",
-      "foundAny": [ "resource_beehive", "resource_honey" ],
+      "foundAny": [ "resource_queenBee", "resource_honey" ],
       "recipes": [ "beehive_box" ]
     },
     {

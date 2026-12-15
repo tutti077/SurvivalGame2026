@@ -314,7 +314,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		     || _inventoryInteraction?.FocusedPodScooter is not null
 		     || _inventoryInteraction?.FocusedTimeTrialStand is not null
 		     || _inventoryInteraction?.FocusedArenaMenuButton is not null
-		     || _inventoryInteraction?.FocusedHubKiosk is not null )
+		     || _inventoryInteraction?.FocusedHubKiosk is not null
+		     || _inventoryInteraction?.FocusedBeehiveBox is not null )
 			using ( Prof( "interactionPrompt" ) ) OnInteractionPromptChanged();
 
 		if ( _timeTrialMenu is not null && _inventoryInteraction is { IsTimeTrialMenuOpen: true } )
@@ -387,6 +388,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			_inventoryInteraction.AugmentStationChanged -= OnAugmentStationChanged;
 			_inventoryInteraction.FocusedWorkbenchChanged -= OnInteractionPromptChanged;
 			_inventoryInteraction.FocusedDryingRackChanged -= OnInteractionPromptChanged;
+			_inventoryInteraction.FocusedBeehiveBoxChanged -= OnInteractionPromptChanged;
 			_inventoryInteraction.WorkbenchChanged -= OnWorkbenchChanged;
 		}
 		if ( _handHarvest is not null )
@@ -1303,6 +1305,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			_inventoryInteraction.AugmentStationChanged += OnAugmentStationChanged;
 			_inventoryInteraction.FocusedWorkbenchChanged += OnInteractionPromptChanged;
 			_inventoryInteraction.FocusedDryingRackChanged += OnInteractionPromptChanged;
+			_inventoryInteraction.FocusedBeehiveBoxChanged += OnInteractionPromptChanged;
 			_inventoryInteraction.WorkbenchChanged += OnWorkbenchChanged;
 		}
 
@@ -1443,7 +1446,11 @@ public sealed class PlayerScreenHud : PanelComponent
 		                && focusedArenaButton is not null && focusedArenaButton.IsValid();
 		var showCampfire = !showOpen && !showTrial && !showArena && focusedCampfire is not null && focusedCampfire.IsValid();
 		var focusedRack = _inventoryInteraction?.FocusedDryingRack;
-		var showRack = !showOpen && !showTrial && !showArena && !showCampfire && focusedRack is not null && focusedRack.IsValid();
+		var focusedHiveBox = _inventoryInteraction?.FocusedBeehiveBox;
+		// the drying rack and the beehive box share one line (one E, one text from the station)
+		var rackPrompt = focusedRack is not null && focusedRack.IsValid() ? focusedRack.PromptText
+			: focusedHiveBox is not null && focusedHiveBox.IsValid() ? focusedHiveBox.PromptText : null;
+		var showRack = !showOpen && !showTrial && !showArena && !showCampfire && rackPrompt is not null;
 		var focusedDoor = _inventoryInteraction?.FocusedDoor;
 		var showDoor = !showOpen && !showTrial && !showArena && !showCampfire && !showRack && focusedDoor is not null && focusedDoor.IsValid();
 		var focusedTrap = _inventoryInteraction?.FocusedTrap;
@@ -1533,7 +1540,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			}
 			else if ( showRack )
 			{
-				_promptLabel.Text = focusedRack.PromptText;
+				_promptLabel.Text = rackPrompt;
 			}
 			else if ( showDoor )
 			{

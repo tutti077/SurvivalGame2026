@@ -262,6 +262,9 @@ public sealed class ResourceItemDefinition : Component
 			WorldScatterIdentity.HostBroadcastHarvestDepleted( identity.StableKey );
 		else if ( GameObject.Network is { Active: true } )
 			RpcSyncHarvestState( true, 0 );
+
+		// a wild hive that is gone drops its queen and lets its swarm loose (WildBeehive)
+		Components.Get<WildBeehive>()?.HostOnDestroyed();
 	}
 
 	/// <summary>Peer presentation after host depletes a deterministic harvest node.</summary>

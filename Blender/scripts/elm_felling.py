@@ -35,6 +35,7 @@ TREE_HP, LOG_HP, HALF_HP, STUMP_HP = 40, 16, 12, 12
 LOG_FRICTION, LOG_ELASTICITY = 0.9, 0.35
 LOG_MASS, HALF_MASS = 3000.0, 1500.0  # kg; the tow scales by mass so this only sets how hard a body shove moves it (Mark: pushing was easier than towing)
 HALF_WOOD = (8, 10)
+HALF_RESIN = (2, 3)  # resin from each half when it is chopped (Mark 2026-12-15: "2-3 per half"); the tree, log and stump drop none
 STUMP_WOOD = (3, 4)
 TREE_FIBER = (8, 12)  # plant fiber from the leaves when the standing tree is felled (Mark 2026-11-19; doubled 2026-12-02 "more plant fiber")
 

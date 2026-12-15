@@ -38,6 +38,16 @@
         "Flags": 0,
         "IsBlueprint": false,
         "PieceId": "beehive_box"
+      },
+      {
+        "__type": "Survival.BeehiveBox",
+        "__guid": "f56f0043-de42-5b7b-b86e-74990303b3a6",
+        "__enabled": true,
+        "Flags": 0,
+        "HoneyResourceId": "resource_honey",
+        "HoneyPerDay": 2,
+        "MaxHoney": 10,
+        "UseRangeMeters": 3
       }
     ],
     "Children": [

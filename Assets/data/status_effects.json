@@ -48,6 +48,16 @@
       "isBuff": false,
       "defaultSeconds": 5,
       "applySound": "sounds/traps/snare.sound"
+    },
+    {
+      "id": "stung",
+      "displayName": "Stung",
+      "description": "Bees! 3 damage a second for 5 seconds, and every second you stay in the swarm starts the 5 seconds again. Outrun it.",
+      "icon": "ui/status/stung.png",
+      "fallbackColor": "0.94,0.75,0.2,1",
+      "isBuff": false,
+      "defaultSeconds": 5,
+      "damagePerSecond": 3
     }
   ]
 }

@@ -135,6 +135,92 @@ def roasted_mushroom(rng):
 	return _finish(pm, name="roasted_mushroom")
 
 
+# ---------------------------------------------------------------- queen bee: four-sided panels only (quad_mushroom.py kit)
+# Mark 2026-12-15: dropped by a wild hive when it is destroyed (or its tree is felled), crafts the hive box. "Should be
+# relatively tiny but still resemble a bee. Not too much smaller than the mushroom." About 0.2 m nose to tail (the item
+# mushroom stands 0.14 m, a dropped field mushroom ~0.3 m): a long striped queen's abdomen, a fuzzy thorax, a black head
+# with two feelers, four pale wings folded back over the body and six short legs it stands on.
+BEE_YELLOW = [(214, 160, 40), (228, 178, 52), (240, 194, 70), (228, 178, 52)]
+BEE_BLACK = [(30, 26, 22), (40, 34, 28), (52, 44, 34)]
+BEE_FUZZ = [(120, 84, 34), (140, 100, 44), (160, 118, 56), (140, 100, 44)]
+BEE_WING = [(214, 220, 222), (226, 232, 232), (200, 208, 212)]
+
+
+def _x_sweep(pm, rng, prof, field, cols=10, jitter=0.2, bulge=0.05):
+	"""A closed body along +x: prof [(r, x)] from one end to the other, both ends closed by grids (Q.add_rod's frame)."""
+	ang, f = Q.columns(rng, cols, jitter, bulge)
+	g = Q.revolve(prof, ang, f)
+	g = g[..., [2, 1, 0]] * np.array([1, 1, -1.0])                           # +z to +x, as Q.add_rod
+	return [pm.skin(g, field), pm.cap(g[0, :-1][::-1], (-1, 0, 0), field), pm.cap(g[-1, :-1], (1, 0, 0), field)]
+
+
+def _abdomen_paint(length, seed):
+	"""Yellow with black bands and a black tip; low-contrast grain like hair. x runs 0 (waist) to length (tip)."""
+	def field(P_):
+		t = np.clip(P_[:, 0] / length, 0.0, 1.0)
+		band = (((t * 4.6) % 1.0) > 0.58) | (t > 0.88)
+		col = np.where(band[:, None], Q.tones(P_, BEE_BLACK, 220, seed), Q.tones(P_, BEE_YELLOW, 180, seed + 1))
+		return col * Q.grain(P_, 600, seed + 2, 0.08)[:, None]
+	return field
+
+
+def _wing_paint(seed):
+	"""Pale grey-white with a few darker veins running along the wing."""
+	def field(P_):
+		col = Q.tones(P_, BEE_WING, 120, seed)
+		vein = np.abs(((P_[:, 1] * 160.0) % 1.0) - 0.5) < 0.07
+		return np.where(vein[:, None], col * 0.72, col)
+	return field
+
+
+def _wing_profile(length, width):
+	"""[(r, x)] of a wing from root to tip, the root and tip each closed over three shrinking rings."""
+	k = [(0.12, -0.035), (0.3, -0.012), (0.5, 0.02), (0.75, 0.1), (0.92, 0.28), (1.0, 0.52), (0.9, 0.76), (0.66, 0.9),
+		 (0.4, 0.98), (0.15, 1.02)]
+	return [(width * a, length * b) for a, b in k]
+
+
+def _place_along(parts, yaw_deg, pitch_deg, root, length):
+	"""Move a part built centred on the origin along +x so its -x end sits at `root`, pointing along yaw / pitch."""
+	R = rot_matrix("z", yaw_deg) @ rot_matrix("y", -pitch_deg)
+	d = R @ np.array([1.0, 0.0, 0.0])
+	Q.PanelModel.move(parts, Q.M4(R, np.asarray(root, float) + d * length / 2))
+
+
+@item("queen_bee", "resources", roughness=0.7)
+def queen_bee(rng):
+	pm = Q.PanelModel(MUSHROOM_PPM)
+	# abdomen: from the waist back along -x, long and tapering, a rounded tip (no point: MODEL_RULES.md rule 4)
+	L = 0.105
+	abd = [(0.006, -0.004), (0.016, 0.0), (0.026, 0.012), (0.031, 0.03), (0.032, 0.05), (0.029, 0.07), (0.022, 0.088),
+		   (0.013, 0.1), (0.006, L)]
+	abdomen = _x_sweep(pm, rng, abd, _abdomen_paint(L, 41), cols=12, bulge=0.04)
+	Q.PanelModel.move(abdomen, Q.M4(rot_matrix("z", 180) @ rot_matrix("y", 8), (-0.002, 0, 0.03)))
+	# thorax: a fuzzy brown ball, a little wider than tall
+	thorax = Q.add_lump(pm, rng, 0.024, (1.15, 1.0, 0.95), Q.flat_paint(BEE_FUZZ, 42, scale=260, amt=0.12))
+	Q.PanelModel.move(thorax, Q.M4(t=(0.022, 0, 0.032)))
+	# head: black, rounder, a hair lower than the thorax
+	head = Q.add_lump(pm, rng, 0.017, (0.8, 1.05, 0.95), Q.flat_paint(BEE_BLACK, 43, scale=260, amt=0.08))
+	Q.PanelModel.move(head, Q.M4(t=(0.054, 0, 0.03)))
+	black = Q.flat_paint(BEE_BLACK, 44, scale=300, amt=0.06)
+	# feelers: two thin rods up and forward from the head
+	for side in (-1, 1):
+		_place_along(Q.add_rod(pm, rng, 0.034, 0.0022, black, sides=8), 26 * side, 40, (0.062, 0.006 * side, 0.04), 0.0)
+	# wings: thin flat sweeps folded back over the abdomen from the top of the thorax, the fore pair longer; both ends
+	# rounded over a few rings so no corner stands out (rule 5)
+	for side in (-1, 1):
+		for length, width, yaw, rise in ((0.075, 0.014, 14, 4), (0.052, 0.011, 28, 2)):
+			wing = _x_sweep(pm, rng, _wing_profile(length, width), _wing_paint(45 + (side > 0)), cols=12, bulge=0.03)
+			Q.PanelModel.move(wing, Q.M4(np.diag([1.0, 1.0, 0.2]), (-length / 2, 0.0, 0.0)))
+			_place_along(wing, 180 - yaw * side, rise, (0.016, 0.006 * side, 0.054), length)
+	# legs: three a side, from under the thorax down and out to the ground
+	for side in (-1, 1):
+		for k, x in enumerate((0.032, 0.022, 0.012)):
+			leg = Q.add_rod(pm, rng, 0.038, 0.0024, black, sides=8)
+			_place_along(leg, side * (60 + 32 * (k - 1)) + (0 if side > 0 else 0), -55, (x, 0.01 * side, 0.024), 0.0)
+	return _finish(pm, name="queen_bee")
+
+
 @item("mycelium", "resources")
 def mycelium(rng):
 	cells = [C((206, 180, 210)), C((228, 214, 230)), C((176, 150, 180)), P.dirt()]

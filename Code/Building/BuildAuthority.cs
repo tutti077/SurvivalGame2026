@@ -27,6 +27,10 @@ public static class BuildAuthority
 		if ( !PlayerCrafting.HostPlayerKnowsRecipe( placer, pieceId ) )
 			return false;
 
+		// A piece crafted at the bench (the hive box) is placed only in range of a built, roofed workbench; free build waives it.
+		if ( data.RequiresWorkbench && !BuildSettings.FreeBuild && !Workbench.IsPlayerNearUsableWorkbench( placer ) )
+			return false;
+
 		var scene = placer.Scene.IsValid() ? placer.Scene : Sandbox.Game.ActiveScene;
 		if ( !scene.IsValid() )
 			return false;

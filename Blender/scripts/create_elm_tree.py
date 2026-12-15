@@ -2202,7 +2202,8 @@ def main():
 	export([half], HALF, fell.single_vmdl(HALF, ASSET_DIR, [BARK, GRAIN], "hull"))
 	fell.write_prefab(os.path.join(PREFAB_DIR, HALF + ".prefab"), HALF, f"{ASSET_DIR}/{HALF}.vmdl",
 					  {"MaxHealth": fell.HALF_HP, "CurrentHealth": fell.HALF_HP,
-					   "WoodDropMin": fell.HALF_WOOD[0], "WoodDropMax": fell.HALF_WOOD[1]}, True, fell.HALF_MASS)
+					   "WoodDropMin": fell.HALF_WOOD[0], "WoodDropMax": fell.HALF_WOOD[1],
+					   "ResinDropMin": fell.HALF_RESIN[0], "ResinDropMax": fell.HALF_RESIN[1]}, True, fell.HALF_MASS)
 	fell.write_prefab(os.path.join(PREFAB_DIR, LOG + ".prefab"), LOG, f"{ASSET_DIR}/{LOG}.vmdl",
 					  {"MaxHealth": fell.LOG_HP, "CurrentHealth": fell.LOG_HP, "WoodDropMin": 0, "WoodDropMax": 0,
 					   "SplitPiecePrefab": f"{PREFAB_REL}/{HALF}.prefab",

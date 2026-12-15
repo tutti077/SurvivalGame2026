@@ -61,6 +61,10 @@ public sealed class BuildPieceData
 	public string Tab { get; set; } = BuildMenuTabs.Building;
 	/// <summary>Not offered in the build menu (<c>"hidden": true</c>): camp dressing the world stamps, never a hammer piece.</summary>
 	public bool Hidden { get; set; }
+	/// <summary>Placed only while in range of a built, roofed workbench (<c>"requiresWorkbench": true</c>; the hive box, Mark
+	/// 2026-12-15: "craft the bee box while in range of the crafting bench"). <see cref="Workbench.IsPlayerNearUsableWorkbench"/>:
+	/// the hammer's ghost goes red away from one, and the host refuses the placement.</summary>
+	public bool RequiresWorkbench { get; set; }
 	public BuildSnapRole AnchorSnapRole { get; set; } = BuildSnapRole.CornerNorthEast;
 	public float HalfWidth { get; set; } = 30f;
 	public float HalfHeight { get; set; } = 4f;

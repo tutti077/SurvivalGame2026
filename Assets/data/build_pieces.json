@@ -531,24 +531,26 @@
       "costs": []
     },
     {
-      // Prompt 29: a wild beehive plus wood makes a hive box (Crafting tab).
+      // Prompt 29: a hive box (Crafting tab). Mark 2026-12-15: a queen bee (dropped by a destroyed wild hive) + 12 wood,
+      // placed while in range of a crafting bench ("requiresWorkbench"); makes 2 honey a day, holds 10 (BeehiveBox).
       "id": "beehive_box",
       "displayName": "Beehive",
       "icon": "ui/build/beehive_box.png",
       "prefab": "prefabs/build/beehive_box.prefab",
       "fallbackColor": "0.6,0.56,0.48,1",
       "tab": "crafting",
+      "requiresWorkbench": true,
       "halfWidth": 9.78,
       "halfHeight": 14.66,
       "halfDepth": 18.58,
       "costs": [
         {
-          "resourceId": "resource_beehive",
+          "resourceId": "resource_queenBee",
           "amount": 1
         },
         {
           "resourceId": "resource_woodBasic",
-          "amount": 6
+          "amount": 12
         }
       ]
     },

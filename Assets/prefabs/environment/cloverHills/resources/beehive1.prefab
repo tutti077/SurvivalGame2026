@@ -67,12 +67,6 @@
         "BaseYieldPerTickLow": 1,
         "HarvestYields": [
           {
-            "AmountHigh": 1,
-            "AmountLow": 1,
-            "ChancePercent": 100,
-            "ResourceId": "resource_beehive"
-          },
-          {
             "AmountHigh": 3,
             "AmountLow": 1,
             "ChancePercent": 100,
@@ -98,6 +92,20 @@
         "ResourceId": "world_beehive",
         "RegrowAfterDays": 1,
         "ToolTypeRequired": "Hand"
+      },
+      {
+        "__type": "Survival.WildBeehive",
+        "__guid": "f74d2b0e-b320-5ccb-b8d1-c60b3bc1fe2b",
+        "__enabled": true,
+        "Flags": 0,
+        "BuzzHearMeters": 4.6,
+        "BuzzVolume": 0.8,
+        "GlowColor": "0.85,0.66,0.22,1",
+        "GlowDrawMeters": 60,
+        "GlowRadiusMeters": 2.5,
+        "QueenResourceId": "resource_queenBee",
+        "ReleaseSwarm": true,
+        "TreeReachMeters": 4
       }
     ],
     "Children": [],

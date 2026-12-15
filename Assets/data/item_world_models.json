@@ -13,7 +13,7 @@
   "models": {
     "resource_woodBasic": "models/resources/wood_log/wood_log.vmdl",
     "vehicle_pod_scooter_folded": "models/vehicles/pod_scooter/pod_scooter_folded.vmdl",
-    "resource_beehive": "models/environment/cloverHills/resources/beehive1.vmdl",
+    "resource_queenBee": "models/resources/queen_bee/queen_bee.vmdl",
     "food_egg": "models/food/egg/egg.vmdl",
     "resource_hardwood": "models/resources/wood_log/wood_log.vmdl",
     "resource_stone": [ "models/resources/stone/stone_drop1_v3.vmdl", "models/resources/stone/stone_drop2_v3.vmdl", "models/resources/stone/stone_drop3_v3.vmdl", "models/resources/stone/stone_drop4_v3.vmdl" ],

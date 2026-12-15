@@ -862,7 +862,8 @@ def write_log_pieces(sp, log_name, half_name, L, R, point, bark, grain):
 		write(os.path.join(MODEL_DIR, o.name + ".vmdl"), piece_vmdl(o.name, sp, "hull"))
 	fell.write_prefab(os.path.join(PREFAB_DIR, half_name + ".prefab"), half_name, f"{ASSET_DIR}/{half_name}.vmdl",
 					  {"MaxHealth": fell.HALF_HP, "CurrentHealth": fell.HALF_HP,
-					   "WoodDropMin": fell.HALF_WOOD[0], "WoodDropMax": fell.HALF_WOOD[1]}, True, fell.HALF_MASS)
+					   "WoodDropMin": fell.HALF_WOOD[0], "WoodDropMax": fell.HALF_WOOD[1],
+					   "ResinDropMin": fell.HALF_RESIN[0], "ResinDropMax": fell.HALF_RESIN[1]}, True, fell.HALF_MASS)
 	fell.write_prefab(os.path.join(PREFAB_DIR, log_name + ".prefab"), log_name, f"{ASSET_DIR}/{log_name}.vmdl",
 					  {"MaxHealth": fell.LOG_HP, "CurrentHealth": fell.LOG_HP, "WoodDropMin": 0, "WoodDropMax": 0,
 					   "SplitPiecePrefab": f"{PREFAB_REL}/{half_name}.prefab",

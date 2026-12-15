@@ -51,6 +51,7 @@ CARD_LEN = 0.55
 STICK_R = 0.02       # every branch and the trunk above its base: one thickness (before height scaling)
 BASE_R = 0.032       # slightly thicker at the very bottom of the trunk
 HP, WOOD, FIBER = 12, (1, 2), (2, 4)   # wood + plant fiber (Mark 2026-11-19; fiber doubled 2026-12-02)
+RESIN, RESIN_CHANCE = (1, 1), 50       # a small tree: 50 % for 1 resin (Mark 2026-12-15)
 # LOD chain, same format as create_elm_tree.TREE_LODS: (switch_threshold, wood tris, cards kept, card scale)
 SAPLING_LODS = [
 	(0.0, None, 1.0, 1.0),
@@ -463,7 +464,8 @@ def main():
 			o.hide_set(True)
 		fell.write_prefab(os.path.join(PREFAB_DIR, name + ".prefab"), name, f"{ASSET_DIR}/{name}.vmdl",
 						  {"MaxHealth": HP, "CurrentHealth": HP, "WoodDropMin": WOOD[0], "WoodDropMax": WOOD[1],
-						   "FiberDropMin": FIBER[0], "FiberDropMax": FIBER[1]},
+						   "FiberDropMin": FIBER[0], "FiberDropMax": FIBER[1],
+						   "ResinDropMin": RESIN[0], "ResinDropMax": RESIN[1], "ResinChancePercent": RESIN_CHANCE},
 						  False)
 	for i, (w, l) in enumerate(made.values()):
 		w.location.x = l.location.x = (i - 2) * 2.5

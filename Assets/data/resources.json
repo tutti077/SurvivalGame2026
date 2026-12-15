@@ -988,13 +988,14 @@
       "fallbackColor": "0.87,0.64,0.22,1"
     },
     {
-      "id": "resource_beehive",
-      "displayName": "Wild Beehive",
-      "description": "A whole hive cut from a clover tree limb, bees and all. With some wood it becomes a hive box at the build hammer.",
-      "icon": "ui/items/resource_beehive.png",
-      "maxStack": 5,
-      "weight": 2,
-      "fallbackColor": "0.78,0.62,0.3,1"
+      // Mark 2026-12-15: dropped when a wild hive is destroyed (picked out, or its tree felled); replaces the old "Wild Beehive" item.
+      "id": "resource_queenBee",
+      "displayName": "Queen Bee",
+      "description": "The queen of a wild hive. Her swarm is not far behind. With some wood at a crafting bench she starts a hive box of your own.",
+      "icon": "ui/items/resource_queenBee.png",
+      "maxStack": 10,
+      "weight": 0.1,
+      "fallbackColor": "0.86,0.66,0.2,1"
     },
     {
       "id": "resource_wheat",

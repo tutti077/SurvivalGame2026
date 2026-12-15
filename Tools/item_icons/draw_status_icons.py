@@ -106,6 +106,48 @@ def draw_snared():
     print("wrote", path)
 
 
+def draw_stung():
+    """Stung (bee swarm, 2026-12-15): a bee's striped abdomen in the upper right driving its black stinger down to the
+    lower left into a red welt - yellow / black reads as bee at 64 px, the welt says it hurt."""
+    s = SIZE * SS
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    black = (34, 28, 24, 255)
+    yellow = (240, 190, 50, 255)
+    welt = (206, 62, 52, 255)
+    welt_light = (236, 120, 104, 255)
+    # the welt, lower left
+    wx, wy, wr = s * 0.27, s * 0.75, s * 0.17
+    d.ellipse([wx - wr, wy - wr * 0.62, wx + wr, wy + wr * 0.62], fill=welt)
+    d.ellipse([wx - wr * 0.55, wy - wr * 0.42, wx + wr * 0.35, wy + wr * 0.12], fill=welt_light)
+    # the abdomen: an ellipse along the diagonal, drawn upright on its own layer and turned
+    layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    cx, cy, rx, ry = s * 0.5, s * 0.42, s * 0.2, s * 0.3
+    ld.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=black)
+    ld.ellipse([cx - rx + s * 0.025, cy - ry + s * 0.025, cx + rx - s * 0.025, cy + ry - s * 0.025], fill=yellow)
+    for k in range(3):
+        y = cy - ry * 0.55 + k * ry * 0.5
+        ld.rectangle([cx - rx, y, cx + rx, y + ry * 0.2], fill=black)
+    # the stinger out of the abdomen's lower end: a narrow black spike
+    tip_y = cy + ry + s * 0.2
+    ld.polygon([(cx - s * 0.045, cy + ry - s * 0.04), (cx + s * 0.045, cy + ry - s * 0.04), (cx, tip_y)], fill=black)
+    # keep only the abdomen's outline round the stripes
+    mask = Image.new("L", (s, s), 0)
+    md = ImageDraw.Draw(mask)
+    md.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=255)
+    md.polygon([(cx - s * 0.045, cy + ry - s * 0.04), (cx + s * 0.045, cy + ry - s * 0.04), (cx, tip_y)], fill=255)
+    clipped = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    clipped.paste(layer, (0, 0), mask)
+    clipped = clipped.rotate(-40, resample=Image.BICUBIC, center=(s * 0.5, s * 0.5), translate=(s * 0.1, -s * 0.08))
+    im.alpha_composite(clipped)
+    im = im.resize((SIZE, SIZE), Image.LANCZOS)
+    path = os.path.join(OUT, "stung.png")
+    im.save(path)
+    print("wrote", path)
+
+
 if __name__ == "__main__":
     draw_on_fire()
     draw_snared()
+    draw_stung()
