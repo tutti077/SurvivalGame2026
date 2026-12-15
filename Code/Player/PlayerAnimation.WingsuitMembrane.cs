@@ -10,7 +10,9 @@ namespace Survival;
 /// little bit, not just be a flat thing").
 /// <list type="bullet">
 /// <item><b>The band</b> is painted on the pawn's stasis suit (material group <c>wingsuit_band</c>, authored on the
-/// prefab; <c>Blender/scripts/create_stasis_suit.py</c>), so it is worn all the time and bends with the body.</item>
+/// prefab; <c>Blender/scripts/create_stasis_suit.py</c>), so it is worn all the time and bends with the body. Players are
+/// drawn with the player model (<c>player_body_v3</c>), which has no such suit: there the stowed wing is the band, the
+/// same sheet rolled up to <see cref="WingsuitBandWidthMeters"/> along the band's line (2026-12-15).</item>
 /// <item><b>The membrane</b> is one small sheet rebuilt every frame from the body's bones while
 /// <see cref="PlayerMovement.IsWingsuitDeployed"/>: its top edge runs along the band (elbow, shoulder, under the neck,
 /// shoulder, elbow), its trailing edge is at the ankles, and it bellies up over the back with a light flutter. Opening
@@ -67,6 +69,32 @@ public sealed partial class PlayerAnimation
 
 	GameObject _wingsuitMembrane;
 	Mesh _wingsuitMembraneMesh;
+	ModelRenderer _wingsuitMembraneRenderer;
+	bool _ownWingsuitTwistSet;
+	/// <summary>The player model's bones the twist turns, by what turns them (built once per body).</summary>
+	(BoneCollection.Bone Bone, int Kind)[] _ownWingsuitBones;
+	SkinnedModelRenderer _ownWingsuitBonesFor;
+
+	[Property, Group( "Wingsuit Wing" ), Title( "Band: width when stowed (m)" ), Range( 0.01f, 0.12f ), Step( 0.005f ), Description( "The rolled-up wing worn across the back from elbow to elbow on the player model." )]
+	public float WingsuitBandWidthMeters { get; set; } = 0.045f;
+
+	/// <summary>The bones the wing is built from, per body: the engine human's and the player model's (player_body_v3).</summary>
+	sealed class WingsuitRig
+	{
+		public string Spine, UpperL, UpperR, LowerL, LowerR, AnkleL, AnkleR, LegL, LegR;
+	}
+
+	static readonly WingsuitRig WingsuitEngineRig = new()
+	{
+		Spine = "spine_1", UpperL = "arm_upper_L", UpperR = "arm_upper_R", LowerL = "arm_lower_L", LowerR = "arm_lower_R",
+		AnkleL = "ankle_L", AnkleR = "ankle_R", LegL = "leg_upper_L", LegR = "leg_upper_R",
+	};
+
+	static readonly WingsuitRig WingsuitOwnRig = new()
+	{
+		Spine = "spine_02", UpperL = "upperarm_l", UpperR = "upperarm_r", LowerL = "forearm_l", LowerR = "forearm_r",
+		AnkleL = "foot_l", AnkleR = "foot_r", LegL = "thigh_l", LegR = "thigh_r",
+	};
 	float _wingsuitMembraneOpen01;
 	/// <summary>The turn as degrees of bank, smoothed.</summary>
 	float _wingsuitTwistDegrees;
@@ -93,6 +121,10 @@ public sealed partial class PlayerAnimation
 		if ( body is null || !body.IsValid() )
 			return;
 
+		// A player is drawn with the player model, not this body (PlayerAnimation.OwnModel.cs): the wing is built on it, and
+		// worn there as a band across the back while stowed (the engine suit's painted band is not drawn any more).
+		var own = _ownIsFeral == false && _ownModelObject.IsValid() && _ownModel.IsValid() ? _ownModel : null;
+
 		UpdateWingsuitTwistSignal( open && posed );
 		var shoulders = Rotation.Identity;
 		var arms = Rotation.Identity;
@@ -110,16 +142,115 @@ public sealed partial class PlayerAnimation
 			}
 		}
 
-		if ( _wingsuitMembraneOpen01 <= 0f )
+		if ( own is not null )
 		{
-			if ( _wingsuitMembrane is not null && _wingsuitMembrane.IsValid() )
-				_wingsuitMembrane.Destroy();
-			_wingsuitMembrane = null;
-			_wingsuitMembraneMesh = null;
+			if ( posed )
+				ApplyOwnWingsuitTwist( own, shoulders, arms, legs );
+			else
+				ReleaseOwnWingsuitTwist();
+			UpdateWingsuitMembrane( own, WingsuitOwnRig, shoulders, arms, legs, band: true );
 			return;
 		}
 
-		UpdateWingsuitMembrane( body, shoulders, arms, legs );
+		ReleaseOwnWingsuitTwist();
+		if ( _wingsuitMembraneOpen01 <= 0f )
+		{
+			DestroyWingsuitMembrane();
+			return;
+		}
+
+		UpdateWingsuitMembrane( body, WingsuitEngineRig, shoulders, arms, legs, band: false );
+	}
+
+	void DestroyWingsuitMembrane()
+	{
+		if ( _wingsuitMembrane is not null && _wingsuitMembrane.IsValid() )
+			_wingsuitMembrane.Destroy();
+		_wingsuitMembrane = null;
+		_wingsuitMembraneMesh = null;
+		_wingsuitMembraneRenderer = null;
+	}
+
+	/// <summary>
+	/// The turn's twist on the player model: everything from <c>spine_02</c> up rolls and yaws by
+	/// <paramref name="shoulders"/> about it, each arm rolls further by <paramref name="arms"/> about its shoulder, each leg
+	/// swings by <paramref name="legs"/> about its hip. Every bone of each part is written (on this body the children of
+	/// an overridden bone do not follow).
+	/// </summary>
+	void ApplyOwnWingsuitTwist( SkinnedModelRenderer own, Rotation shoulders, Rotation arms, Rotation legs )
+	{
+		var rig = WingsuitOwnRig;
+		var bones = own.Model?.Bones;
+		if ( bones is null || bones.GetBone( rig.Spine ) is not { } spineBone || !TryGetWingsuitPose( own, spineBone, out var spineTx ) )
+			return;
+
+		if ( _ownWingsuitBones is null || _ownWingsuitBonesFor != own )
+		{
+			_ownWingsuitBonesFor = own;
+			var named = new[] { rig.Spine, rig.UpperL, rig.UpperR, rig.LegL, rig.LegR };
+			var list = new System.Collections.Generic.List<(BoneCollection.Bone, int)>();
+			foreach ( var bone in bones.AllBones )
+			{
+				for ( var up = bone; up is not null; up = up.Parent )
+				{
+					var kind = Array.IndexOf( named, up.Name );
+					if ( kind < 0 )
+						continue;
+					list.Add( (bone, kind) );
+					break;
+				}
+			}
+
+			_ownWingsuitBones = list.ToArray();
+		}
+
+		var spine = spineTx.Position;
+		var pivots = new Vector3[5];
+		var names = new[] { rig.Spine, rig.UpperL, rig.UpperR, rig.LegL, rig.LegR };
+		for ( var k = 1; k < 5; k++ )
+		{
+			if ( bones.GetBone( names[k] ) is not { } b || !TryGetWingsuitPose( own, b, out var t ) )
+				return;
+			// a shoulder moves with the chest's turn first; a hip stays where it is
+			pivots[k] = k <= 2 ? spine + shoulders * (t.Position - spine) : t.Position;
+		}
+
+		var world = own.WorldTransform;
+		foreach ( var (bone, kind) in _ownWingsuitBones )
+		{
+			if ( !TryGetWingsuitPose( own, bone, out var tx ) )
+				continue;
+
+			Transform drawn;
+			if ( kind == 0 )
+			{
+				drawn = new Transform( spine + shoulders * (tx.Position - spine), shoulders * tx.Rotation, tx.Scale );
+			}
+			else if ( kind <= 2 )
+			{
+				var onChest = spine + shoulders * (tx.Position - spine);
+				drawn = new Transform( pivots[kind] + arms * (onChest - pivots[kind]), arms * shoulders * tx.Rotation, tx.Scale );
+			}
+			else
+			{
+				drawn = new Transform( pivots[kind] + legs * (tx.Position - pivots[kind]), legs * tx.Rotation, tx.Scale );
+			}
+
+			own.SetBoneTransform( bone, world.ToLocal( drawn ) );
+		}
+
+		_ownWingsuitTwistSet = true;
+	}
+
+	/// <summary>The player model's twist comes off; the arm and tilt solves of this frame run after this and write their bones again.</summary>
+	void ReleaseOwnWingsuitTwist()
+	{
+		if ( !_ownWingsuitTwistSet )
+			return;
+
+		_ownWingsuitTwistSet = false;
+		if ( _ownModel.IsValid() )
+			_ownModel.SceneModel?.ClearBoneOverrides();
 	}
 
 	/// <summary>The turn, as degrees of bank: the root's own roll plus a share of its yaw rate, eased.</summary>
@@ -245,19 +376,23 @@ public sealed partial class PlayerAnimation
 		return true;
 	}
 
-	void UpdateWingsuitMembrane( SkinnedModelRenderer body, Rotation shoulders, Rotation arms, Rotation legs )
+	/// <summary>
+	/// The wing's sheet on <paramref name="body"/>. With <paramref name="band"/> (the player model) a stowed wing is still
+	/// drawn, rolled up into a strip along the band's line; without it the sheet only exists while it is out.
+	/// </summary>
+	void UpdateWingsuitMembrane( SkinnedModelRenderer body, WingsuitRig rig, Rotation shoulders, Rotation arms, Rotation legs, bool band )
 	{
 		var bones = body.Model?.Bones;
-		if ( bones?.GetBone( "spine_1" ) is not { } spineBone || !TryGetWingsuitPose( body, spineBone, out var spineTx )
-		     || !TryGetWingsuitAnkle( body, "ankle_L", "leg_upper_L", legs, out var anklePosL )
-		     || !TryGetWingsuitAnkle( body, "ankle_R", "leg_upper_R", legs, out var anklePosR ) )
+		if ( bones?.GetBone( rig.Spine ) is not { } spineBone || !TryGetWingsuitPose( body, spineBone, out var spineTx )
+		     || !TryGetWingsuitAnkle( body, rig.AnkleL, rig.LegL, legs, out var anklePosL )
+		     || !TryGetWingsuitAnkle( body, rig.AnkleR, rig.LegR, legs, out var anklePosR ) )
 			return;
 
 		var spine = spineTx.Position;
-		if ( !TryGetWingsuitBone( body, "arm_lower_L", spine, shoulders, arms, "arm_upper_L", out var elbowL )
-		     || !TryGetWingsuitBone( body, "arm_lower_R", spine, shoulders, arms, "arm_upper_R", out var elbowR )
-		     || !TryGetWingsuitBone( body, "arm_upper_L", spine, shoulders, arms, null, out var shoulderL )
-		     || !TryGetWingsuitBone( body, "arm_upper_R", spine, shoulders, arms, null, out var shoulderR ) )
+		if ( !TryGetWingsuitBone( body, rig.LowerL, spine, shoulders, arms, rig.UpperL, out var elbowL )
+		     || !TryGetWingsuitBone( body, rig.LowerR, spine, shoulders, arms, rig.UpperR, out var elbowR )
+		     || !TryGetWingsuitBone( body, rig.UpperL, spine, shoulders, arms, null, out var shoulderL )
+		     || !TryGetWingsuitBone( body, rig.UpperR, spine, shoulders, arms, null, out var shoulderR ) )
 			return;
 
 		var u = ResolvePawnUnitsPerMeter();
@@ -269,12 +404,12 @@ public sealed partial class PlayerAnimation
 		var headward = shoulders * bodyRot.Up;
 
 		// The band's line: where it is painted on the suit (create_stasis_suit.py), a little off the surface.
-		var band = _wingsuitBandLine;
-		band[0] = elbowL + armBack * (0.055f * u);
-		band[1] = shoulderL + chestBack * (0.075f * u);
-		band[2] = (shoulderL + shoulderR) * 0.5f + chestBack * (0.105f * u) + headward * (0.025f * u);
-		band[3] = shoulderR + chestBack * (0.075f * u);
-		band[4] = elbowR + armBack * (0.055f * u);
+		var bandLine = _wingsuitBandLine;
+		bandLine[0] = elbowL + armBack * (0.055f * u);
+		bandLine[1] = shoulderL + chestBack * (0.075f * u);
+		bandLine[2] = (shoulderL + shoulderR) * 0.5f + chestBack * (0.105f * u) + headward * (0.025f * u);
+		bandLine[3] = shoulderR + chestBack * (0.075f * u);
+		bandLine[4] = elbowR + armBack * (0.055f * u);
 
 		// The trailing edge: outside each ankle, the ankles, and a scallop between them.
 		var ankleL = anklePosL + back * (0.05f * u);
@@ -283,7 +418,7 @@ public sealed partial class PlayerAnimation
 		var trail = _wingsuitTrailLine;
 		trail[0] = ankleL + outward * (0.07f * u);
 		trail[1] = ankleL;
-		trail[2] = Vector3.Lerp( (ankleL + ankleR) * 0.5f, band[2], 0.14f );
+		trail[2] = Vector3.Lerp( (ankleL + ankleR) * 0.5f, bandLine[2], 0.14f );
 		trail[3] = ankleR;
 		trail[4] = ankleR - outward * (0.07f * u);
 
@@ -291,11 +426,16 @@ public sealed partial class PlayerAnimation
 		if ( _wingsuitMembraneMesh is null || _wingsuitMembrane is null || !_wingsuitMembrane.IsValid() )
 			return;
 
+		// the player model's own view: shadows only for the owner in first person, like the body
+		if ( _wingsuitMembraneRenderer.IsValid() )
+			_wingsuitMembraneRenderer.RenderType = band ? body.RenderType : ModelRenderer.ShadowRenderType.On;
+
 		var open = _wingsuitMembraneOpen01;
 		open = open * open * (3f - 2f * open);
 		var belly = WingsuitMembraneBellyMeters * u * open;
-		// Half open it snaps about more than it does full.
-		var flutter = WingsuitMembraneFlutterMeters * u * (0.6f + 1.4f * (1f - open));
+		// Half open it snaps about more than it does full; a rolled-up band lies still.
+		var flutter = WingsuitMembraneFlutterMeters * u * (0.6f + 1.4f * (1f - open)) * (band ? Math.Min( 1f, open * 5f ) : 1f);
+		var bandWidth = band ? WingsuitBandWidthMeters * u : 0f;
 		var time = Time.Now;
 		var toLocal = _wingsuitMembrane.WorldTransform;
 
@@ -308,13 +448,15 @@ public sealed partial class PlayerAnimation
 				for ( var column = 0; column <= WingsuitMembraneColumns; column++ )
 				{
 					var across = column / (float)WingsuitMembraneColumns;
-					var top = WingsuitPolyline( band, across );
+					var top = WingsuitPolyline( bandLine, across );
 					var bottom = WingsuitPolyline( trail, across );
+					var span = (bottom - top).Length;
+					var spread = span > 1f ? MathF.Max( open, Math.Min( 1f, bandWidth / span ) ) : open;
 					// The lift direction turns from the chest's back at the band to the hips' back at the trailing edge.
 					var lift = Vector3.Lerp( chestBack, back, v ).Normal;
 					var swell = MathF.Sin( MathF.PI * v ) * (0.35f + 0.65f * MathF.Sin( MathF.PI * across ));
 					var wave = MathF.Sin( time * 9f + v * 7f + across * 11f ) * v;
-					var position = Vector3.Lerp( top, bottom, v * open ) + lift * (belly * swell + flutter * wave);
+					var position = Vector3.Lerp( top, bottom, v * spread ) + lift * (belly * swell + flutter * wave);
 					vertices[i++] = new Vertex
 					{
 						Position = toLocal.PointToLocal( position ),
@@ -340,7 +482,12 @@ public sealed partial class PlayerAnimation
 	void EnsureWingsuitMembrane( SkinnedModelRenderer body )
 	{
 		if ( _wingsuitMembrane is not null && _wingsuitMembrane.IsValid() && _wingsuitMembraneMesh is not null )
-			return;
+		{
+			// first person and back, or the player model rebuilt: the sheet goes with the body that is drawn
+			if ( _wingsuitMembrane.Parent == body.GameObject )
+				return;
+			DestroyWingsuitMembrane();
+		}
 
 		var material = Material.Load( WingsuitMembraneMaterialPath );
 		if ( material is null )
@@ -379,6 +526,7 @@ public sealed partial class PlayerAnimation
 		var renderer = _wingsuitMembrane.Components.Create<ModelRenderer>();
 		renderer.Model = new ModelBuilder().AddMesh( mesh ).Create();
 		renderer.RenderType = ModelRenderer.ShadowRenderType.On;
+		_wingsuitMembraneRenderer = renderer;
 		_wingsuitMembraneMesh = mesh;
 	}
 }
