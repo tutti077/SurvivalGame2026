@@ -459,6 +459,9 @@ public sealed class ChopableTree : Component
 			piece.Parent = scene;
 			piece.WorldTransform = transform;
 			piece.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			// Local debris like the rock's: the crown's wood drops spawn right here, and a falling drop passes through debris
+			// (Collision.config) - pieces flying apart used to bat the fresh drops about on the host only.
+			piece.Tags.Add( "debris" );
 			foreach ( var renderer in piece.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelf ) )
 				renderer.Enabled = true;
 

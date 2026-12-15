@@ -9,6 +9,24 @@ public static class HeldStackWorldDrop
 	const string DropPrefabPath = "prefabs/environment/cloverHills/rocks/rock.prefab";
 	const float DefaultColliderRadius = 8f;
 
+	/// <summary>
+	/// What a falling drop passes through, so the trace that sets it down skips it too: the tags ProjectSettings/Collision.config
+	/// sets to Ignore against <c>worlddrop</c> (other drops, pawns, creatures, vehicles, the local rock / crown debris) and triggers.
+	/// Keep it in step with those pairs.
+	/// </summary>
+	static readonly string[] PassThroughTags = { "worlddrop", "player", "enemy", "animal", "vehicle", "debris", "trigger" };
+
+	/// <summary>Gap left under the collider's lowest point, so float error never starts a drop a hair inside the ground.</summary>
+	const float RestClearanceMeters = 0.0125f;
+	/// <summary>The rest trace starts this far over the asked-for spot (a spot sunk into a slope still finds the top) ...</summary>
+	const float RestTraceUpMeters = 2f;
+	/// <summary>... and looks this far under it; with no surface in that span the drop starts where it was asked for and falls.</summary>
+	const float RestTraceDownMeters = 4f;
+
+	/// <summary>Spin of a scatter-burst single, rad/s, rolling over the way it was tossed (the old per-axis ±40 rad/s whirled it ~10 turns a second).</summary>
+	const float BurstTumbleMin = 1.5f;
+	const float BurstTumbleMax = 5f;
+
 	public static bool TryDrop( GameObject owner, ref InventoryCursorStack held ) =>
 		TryDrop( owner, ref held, Mouse.Position );
 
@@ -28,8 +46,6 @@ public static class HeldStackWorldDrop
 
 		if ( !TryGetPlayerDropSpawnTransform( owner, out var spawnPos, out var forward ) )
 			return false;
-
-		spawnPos = SnapSpawnAboveGround( scene, owner, spawnPos );
 
 		var spawned = SpawnInventorySingles( scene, owner, held.ResourceId, dropCount, spawnPos, forward, toss: false, held.Wear, held.CrafterName, held.Tier );
 		if ( spawned <= 0 )
@@ -58,8 +74,6 @@ public static class HeldStackWorldDrop
 		var spawnPos = trace.Hit
 			? trace.HitPosition + trace.Normal * 6f
 			: owner.WorldPosition + direction * 56f + Vector3.Up * 24f;
-
-		spawnPos = SnapSpawnAboveGround( scene, owner, spawnPos );
 
 		var spawned = SpawnInventorySingles( scene, owner, held.ResourceId, held.Count, spawnPos, direction, toss: true, held.Wear, held.CrafterName, held.Tier );
 		if ( spawned <= 0 )
@@ -102,7 +116,9 @@ public static class HeldStackWorldDrop
 	}
 
 	/// <summary>
-	/// Spawn a physics world pickup pile (magnet pickup once it has lain on the ground 1 s).
+	/// Spawn a physics world pickup pile (magnet pickup once it has lain on the ground 1 s). It starts resting on the surface
+	/// under <paramref name="worldPosition"/> (<see cref="RestOnSurface"/>; <paramref name="ignoreHierarchy"/> is skipped by
+	/// that trace), or at <paramref name="worldPosition"/> when no surface is within reach below it.
 	/// Pass <paramref name="inventoryDrop"/> only for a stack dropped out of an inventory (with the dropping pawn as
 	/// <paramref name="ignoreHierarchy"/>): that pawn's magnet waits 5 s on the ground so a toss is not scooped straight
 	/// back up, everyone else's takes it on landing; loot / harvest leave it false.
@@ -123,8 +139,6 @@ public static class HeldStackWorldDrop
 	{
 		if ( !scene.IsValid() || string.IsNullOrWhiteSpace( resourceId ) || count <= 0 )
 			return null;
-
-		worldPosition = SnapSpawnAboveGround( scene, ignoreHierarchy, worldPosition );
 
 		var instance = SpawnDropPrefab( scene, resourceId, count, worldPosition, ignoreHierarchy, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale, sourceRotation );
 		return instance is not null && instance.IsValid() ? instance : null;
@@ -165,7 +179,16 @@ public static class HeldStackWorldDrop
 		var scale = 0.24f + Sandbox.Game.Random.Float( 0f, 0.1f );
 		instance.LocalScale = new Vector3( scale, scale, scale );
 
-		PrepareSpawnedDrop( instance, resourceId, count, inventoryDrop ? ignoreHierarchy : null, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale );
+		var solid = PrepareSpawnedDrop( instance, resourceId, count, inventoryDrop ? ignoreHierarchy : null, inventoryDrop, wear, crafterName, tier, sourceModelPath, sourceScale );
+
+		// Set down once the model, turn, scale and collider are final: the collider's lowest point rests on the surface.
+		// Before 2026-12-15 only the origin was snapped (3 u over the ground under the middle), so on a slope, or with a
+		// turned / tilted / sunk-pivot model, part of the collider started inside the terrain and the first physics step
+		// kicked it out spinning (Mark: "they kinda spin around and flip about").
+		instance.WorldPosition = RestOnSurface( scene, instance, solid, worldPosition, ignoreHierarchy, out var surfaceNormal );
+		if ( instance.Components.Get<WorldDroppedResource>() is { } placed )
+			placed.SpawnSurfaceNormal = surfaceNormal;
+
 		instance.Enabled = true;
 		HostNetworkSpawn.TrySpawn( instance );
 		return instance;
@@ -224,7 +247,8 @@ public static class HeldStackWorldDrop
 		return go;
 	}
 
-	static void PrepareSpawnedDrop(
+	/// <summary>Make the object a drop of the stack; returns the solid it falls on (null when it has none).</summary>
+	static Collider PrepareSpawnedDrop(
 		GameObject instance,
 		string resourceId,
 		int count,
@@ -246,10 +270,11 @@ public static class HeldStackWorldDrop
 			drop.MarkInventoryDrop( dropperPawn );
 
 		var hasItemModel = ApplyResourceVisual( instance, resourceId, sourceModelPath, sourceScale );
-		EnsurePhysics( instance, hasItemModel );
+		var solid = EnsurePhysics( instance, hasItemModel );
 		instance.Tags.Add( "worlddrop" );
 		if ( !inventoryDrop && merge )
 			WorldDroppedResourceMerge.TryMergeCluster( drop );
+		return solid;
 	}
 
 	/// <summary>True when the drop draws an item / plant model; false when it stays the tinted fallback rock.</summary>
@@ -298,7 +323,7 @@ public static class HeldStackWorldDrop
 		return new Vector3( Axis( scale.x ), Axis( scale.y ), Axis( scale.z ) );
 	}
 
-	static void EnsurePhysics( GameObject root, bool hasItemModel )
+	static Collider EnsurePhysics( GameObject root, bool hasItemModel )
 	{
 		foreach ( var collider in root.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
 		{
@@ -359,6 +384,7 @@ public static class HeldStackWorldDrop
 		body.SleepThreshold = 12f;
 		body.StartAsleep = false;
 		body.ResetInertiaTensor();
+		return solid;
 	}
 
 	static float EstimateColliderRadius( GameObject root )
@@ -380,19 +406,160 @@ public static class HeldStackWorldDrop
 		return DefaultColliderRadius;
 	}
 
-	static Vector3 SnapSpawnAboveGround( Scene scene, GameObject ignore, Vector3 desiredPos )
+	/// <summary>
+	/// Host, at spawn: where the drop's origin goes so the lowest point of <paramref name="solid"/>, at the drop's current
+	/// rotation and scale, rests on the surface under <paramref name="desired"/>. Rays go down at the collider's bottom points
+	/// (<see cref="CollectBottomPoints"/>: the corners, edge middles and face middles of its downward faces, or the bottom of a
+	/// sphere); each ray says how high the origin must sit for that point to clear the ground there, and the highest wins, so
+	/// nothing starts inside the ground on a slope, a bump or a ledge. The rays skip <paramref name="ignore"/> and whatever a
+	/// falling drop passes through (<see cref="PassThroughTags"/>). <paramref name="surfaceNormal"/> is the ground's normal
+	/// under the middle (up when nothing was hit). With no surface within reach the drop starts at <paramref name="desired"/>.
+	/// </summary>
+	static Vector3 RestOnSurface( Scene scene, GameObject drop, Collider solid, Vector3 desired, GameObject ignore, out Vector3 surfaceNormal )
 	{
-		if ( !scene.IsValid() )
-			return desiredPos;
+		surfaceNormal = Vector3.Up;
+		if ( !scene.IsValid() || drop is null || !drop.IsValid() )
+			return desired;
 
-		var start = desiredPos + Vector3.Up * TerrainWorldUnits.MetersToEngine( 2f );
-		var end = desiredPos - Vector3.Up * TerrainWorldUnits.MetersToEngine( 4f );
-		var trace = scene.Trace.Ray( start, end ).IgnoreGameObjectHierarchy( ignore ).Run();
-		if ( !trace.Hit )
-			return desiredPos;
+		var points = _bottomPoints;
+		points.Clear();
+		CollectBottomPoints( points, solid, drop.WorldRotation, drop.WorldScale );
 
-		return trace.HitPosition + trace.Normal * TerrainWorldUnits.MetersToEngine( 0.08f );
+		var top = desired.z + TerrainWorldUnits.MetersToEngine( RestTraceUpMeters );
+		var bottom = desired.z - TerrainWorldUnits.MetersToEngine( RestTraceDownMeters );
+		var restZ = float.NegativeInfinity;
+		for ( var i = 0; i < points.Count; i++ )
+		{
+			var point = points[i];
+			var x = desired.x + point.x;
+			var y = desired.y + point.y;
+			// Start above the point itself too: a model whose bottom hangs far under its origin still begins over the ground.
+			var from = new Vector3( x, y, Math.Max( top, top + point.z ) );
+			var to = new Vector3( x, y, Math.Min( bottom, bottom + point.z ) );
+			var trace = scene.Trace.Ray( from, to ).WithoutTags( PassThroughTags );
+			if ( ignore is not null && ignore.IsValid() )
+				trace = trace.IgnoreGameObjectHierarchy( ignore );
+			var hit = trace.Run();
+			if ( !hit.Hit )
+				continue;
+
+			if ( i == 0 )
+				surfaceNormal = hit.Normal;
+			restZ = Math.Max( restZ, hit.HitPosition.z - point.z );
+		}
+
+		if ( float.IsNegativeInfinity( restZ ) )
+			return desired;
+
+		return desired.WithZ( restZ + TerrainWorldUnits.MetersToEngine( RestClearanceMeters ) );
 	}
+
+	/// <summary>Host only, reused by every spawn (drops are spawned on the main thread).</summary>
+	static readonly System.Collections.Generic.List<Vector3> _bottomPoints = new();
+	static readonly float[] _faceDown = new float[6];
+
+	/// <summary>
+	/// The collider's bottom points as offsets from the drop's origin in world space. The first is the one under the middle.
+	/// A box (a <see cref="BoxCollider"/>, or a hull's model bounds) gives the 3 x 3 x 3 points of its surface that lie on a face
+	/// turned down (a level box: its 9 bottom points), one per spot seen from above, keeping the lowest. A sphere gives its
+	/// bottom and four points round it. No collider: the origin alone.
+	/// </summary>
+	static void CollectBottomPoints( System.Collections.Generic.List<Vector3> into, Collider solid, Rotation rotation, Vector3 scale )
+	{
+		scale = new Vector3( MathF.Abs( scale.x ), MathF.Abs( scale.y ), MathF.Abs( scale.z ) );
+
+		if ( solid is SphereCollider sphere )
+		{
+			var centre = rotation * Mul( sphere.Center, scale );
+			var radius = sphere.Radius * MathF.Max( scale.x, MathF.Max( scale.y, scale.z ) );
+			into.Add( centre - Vector3.Up * radius );
+			var ring = radius * 0.7f;
+			var drop = MathF.Sqrt( radius * radius - ring * ring );
+			for ( var i = 0; i < 4; i++ )
+			{
+				var side = Rotation.FromYaw( i * 90f ).Forward * ring;
+				into.Add( new Vector3( centre.x + side.x, centre.y + side.y, centre.z - drop ) );
+			}
+
+			return;
+		}
+
+		BBox local;
+		if ( solid is BoxCollider box )
+			local = new BBox( box.Center - box.Scale * 0.5f, box.Center + box.Scale * 0.5f );
+		else if ( solid is ModelCollider hull && hull.Model is { IsError: false } model )
+			local = model.Bounds;   // the hull is built from the render mesh (PhysicsHullFromRender), so it lies inside these bounds
+		else
+		{
+			into.Add( Vector3.Zero );
+			return;
+		}
+
+		// How far each face (axis a, side s) turns down: only points on a face whose world normal points down can touch first.
+		var faceDown = _faceDown;
+		for ( var a = 0; a < 3; a++ )
+		{
+			var normal = rotation * Axis( a );
+			faceDown[a * 2] = -normal.z;       // the face at the axis minimum points along -axis
+			faceDown[a * 2 + 1] = normal.z;    // the face at the axis maximum points along +axis
+		}
+
+		const float downward = -1e-4f;
+		var mins = local.Mins;
+		var maxs = local.Maxs;
+		// the middle of the lowest face first: its ray reads the ground's slope under the drop
+		var lowestFace = 0;
+		for ( var f = 1; f < 6; f++ )
+		{
+			if ( faceDown[f] < faceDown[lowestFace] )
+				lowestFace = f;
+		}
+
+		var middle = new Vector3( (mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, (mins.z + maxs.z) * 0.5f );
+		into.Add( rotation * Mul( WithAxis( middle, lowestFace / 2, lowestFace % 2 == 0 ? Pick( mins, lowestFace / 2 ) : Pick( maxs, lowestFace / 2 ) ), scale ) );
+
+		for ( var i = 0; i < 3; i++ )
+		for ( var j = 0; j < 3; j++ )
+		for ( var k = 0; k < 3; k++ )
+		{
+			if ( i == 1 && j == 1 && k == 1 )
+				continue;   // the middle of the box
+
+			var onDownFace = (i == 0 && faceDown[0] < downward) || (i == 2 && faceDown[1] < downward)
+			                 || (j == 0 && faceDown[2] < downward) || (j == 2 && faceDown[3] < downward)
+			                 || (k == 0 && faceDown[4] < downward) || (k == 2 && faceDown[5] < downward);
+			if ( !onDownFace )
+				continue;
+
+			var p = new Vector3( Lerp3( mins.x, maxs.x, i ), Lerp3( mins.y, maxs.y, j ), Lerp3( mins.z, maxs.z, k ) );
+			AddLowest( into, rotation * Mul( p, scale ) );
+		}
+	}
+
+	/// <summary>Keep one point per spot seen from above (within half a unit): the lowest, which is the one that touches first.</summary>
+	static void AddLowest( System.Collections.Generic.List<Vector3> into, Vector3 point )
+	{
+		for ( var i = 0; i < into.Count; i++ )
+		{
+			var dx = into[i].x - point.x;
+			var dy = into[i].y - point.y;
+			if ( dx * dx + dy * dy > 0.25f )
+				continue;
+
+			if ( point.z < into[i].z )
+				into[i] = point;
+			return;
+		}
+
+		into.Add( point );
+	}
+
+	static Vector3 Mul( Vector3 a, Vector3 b ) => new( a.x * b.x, a.y * b.y, a.z * b.z );
+	static float Lerp3( float min, float max, int step ) => step == 0 ? min : step == 2 ? max : (min + max) * 0.5f;
+	static Vector3 Axis( int a ) => a == 0 ? Vector3.Forward : a == 1 ? Vector3.Left : Vector3.Up;
+	static float Pick( Vector3 v, int a ) => a == 0 ? v.x : a == 1 ? v.y : v.z;
+	static Vector3 WithAxis( Vector3 v, int a, float value ) =>
+		a == 0 ? new Vector3( value, v.y, v.z ) : a == 1 ? new Vector3( v.x, value, v.z ) : new Vector3( v.x, v.y, value );
 
 	static void ApplyPlayerRelease( GameObject instance, Vector3 forward )
 	{
@@ -446,9 +613,10 @@ public static class HeldStackWorldDrop
 		if ( !scene.IsValid() || loot is null || plant is null || !plant.IsValid() )
 			return false;
 
-		// A hand's width up, so the drop's box does not start inside a slope the plant was sunk into.
-		var standAt = plant.WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.1f );
-		var burstOrigin = standAt + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.4f );
+		// The drop is set down with its collider resting on the ground under the plant (RestOnSurface), however deep the plant
+		// was sunk into the slope; the old hand's-width lift was not enough for a big or tilted plant.
+		var standAt = plant.WorldPosition;
+		var burstOrigin = standAt + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.5f );
 		var plantScale = plant.WorldScale;
 		var plantRotation = plant.WorldRotation;
 		var matched = false;
@@ -495,26 +663,33 @@ public static class HeldStackWorldDrop
 		body.AngularVelocity = Vector3.Zero;
 	}
 
-	/// <summary>Give loot singles a short outward toss so a burst doesn’t land as one pile.</summary>
+	/// <summary>
+	/// Give loot singles a short outward toss so a burst doesn't land as one pile. The toss runs along the surface the drop was
+	/// set on and lifts off it (on level ground: outward and up, as always), so on a slope it never drives into the hillside,
+	/// and the drop rolls over gently the way it was tossed instead of whirling.
+	/// </summary>
 	public static void ApplyScatterBurst( GameObject instance, Vector3 outward )
 	{
 		var body = instance.Components.Get<Rigidbody>();
 		if ( body is null || !body.IsValid() )
 			return;
 
-		var dir = outward.WithZ( 0 );
-		if ( dir.LengthSquared < 1e-8f )
-			dir = Vector3.Forward;
+		var normal = instance.Components.Get<WorldDroppedResource>()?.SpawnSurfaceNormal ?? Vector3.Up;
+		if ( normal.z < 0.1f )
+			normal = Vector3.Up;   // nothing under it, or a wall: toss as on level ground
 		else
-			dir = dir.Normal;
+			normal = normal.Normal;
+
+		var flat = outward.WithZ( 0 );
+		if ( flat.LengthSquared < 1e-8f )
+			flat = Vector3.Forward;
+		var dir = flat - normal * Vector3.Dot( flat, normal );   // outward, laid along the surface
+		dir = dir.LengthSquared < 1e-8f ? Vector3.Forward : dir.Normal;
 
 		body.MotionEnabled = true;
 		body.Velocity = dir * Sandbox.Game.Random.Float( 25f, 55f )
-		                + Vector3.Up * Sandbox.Game.Random.Float( 15f, 40f );
-		body.AngularVelocity = new Vector3(
-			Sandbox.Game.Random.Float( -40f, 40f ),
-			Sandbox.Game.Random.Float( -40f, 40f ),
-			Sandbox.Game.Random.Float( -40f, 40f ) );
+		                + normal * Sandbox.Game.Random.Float( 15f, 40f );
+		body.AngularVelocity = Vector3.Cross( normal, dir ).Normal * Sandbox.Game.Random.Float( BurstTumbleMin, BurstTumbleMax );
 	}
 
 	static bool TryGetPlayerDropSpawnTransform( GameObject owner, out Vector3 spawnPos, out Vector3 forward )

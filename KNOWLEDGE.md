@@ -658,6 +658,7 @@ out we can record it for the future instead of you having to check on it").
   Connection - inventory_test's scripted pawns (and local split players) share the host connection, so a connection id
   could not tell them apart. Look + E pickup focuses drops from `WorldDroppedResourceRegistry` by view-ray angle, since
   settled drops have no collider (`PlayerHandHarvest.FindFocusedDrop`, `HostTryPickupDrop`).
+- [items][harvest] - Harvest drops spinning and flipping on spawn (2026-12-15) had three causes, found by reading the code (not yet measured in the editor). (1) `ApplyScatterBurst` set `AngularVelocity` to ±40 per axis, and that is rad/s (as `FallingCrush` notes), so every burst single whirled at up to ~70 rad/s (~11 turns a second) - the main "spin around and flip about"; now a 1.5-5 rad/s roll over the toss. (2) Mark's guess, partly underground: only the origin was snapped, 3 u over the ground under the middle, so a turned or tilted model, a 2 m wood log on a slope, or a hand-picked plant with its pivot sunk (the old 0.1 m lift) started with part of its collider in the terrain; `HeldStackWorldDrop.RestOnSurface` now rests the collider's lowest point on the ground. (3) Drops collided with each other and with the local debris: a tree's burst of 80-u logs within 55 u spawned overlapping, and the clover crown's pieces flew apart through the wood dropped at the landing; `worlddrop` now ignores `worlddrop` and `debris` in Collision.config. The burst toss also no longer drives into an uphill slope (it runs along the surface normal).
 
 ## [combat]
 

@@ -73,7 +73,7 @@ public sealed partial class PlayerTerraform
 				Log.Info( "[PlayerTerraform] mine rejected: too tired" );
 			return;
 		}
-		if ( !rock.HostApplyHit( section, GameObject ) )
+		if ( !rock.HostApplyHit( section ) )
 			return;
 		ToolDurability.HostAddWearToActiveTool( GameObject );
 		vitals?.TrySpendStamina( stamina );

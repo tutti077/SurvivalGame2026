@@ -205,7 +205,7 @@ public sealed class MineableRock : Component
 	}
 
 	/// <summary>Host: one pickaxe hit on a section. True when it landed (the swing is paid for).</summary>
-	public bool HostApplyHit( int index, GameObject miner )
+	public bool HostApplyHit( int index )
 	{
 		if ( !IsHostAuthority || index < 0 || index >= Sections.Count || IsSectionBroken( index ) )
 			return false;
@@ -233,7 +233,7 @@ public sealed class MineableRock : Component
 			any = true;
 		}
 
-		ApplyBroken( mask, true, s => s == index ? Roll( StoneMin, StoneMax ) : Roll( CollapseStoneMin, CollapseStoneMax ), miner );
+		ApplyBroken( mask, true, s => s == index ? Roll( StoneMin, StoneMax ) : Roll( CollapseStoneMin, CollapseStoneMax ) );
 		Broadcast( mask );
 		if ( any )
 			BuildStructuralIntegrity.HostOnWorldAnchorChanged( Scene, goneBounds );
@@ -242,9 +242,9 @@ public sealed class MineableRock : Component
 
 	/// <summary>Every peer (and the host's own echo): sections in <paramref name="mask"/> are gone. Idempotent.
 	/// <paramref name="animate"/> = play the burst (a live break); false = a re-planted rock that was already broken.</summary>
-	public void ApplyBrokenMask( int mask, bool animate ) => ApplyBroken( mask, animate, null, null );
+	public void ApplyBrokenMask( int mask, bool animate ) => ApplyBroken( mask, animate, null );
 
-	void ApplyBroken( int mask, bool animate, Func<int, int> stoneFor, GameObject miner )
+	void ApplyBroken( int mask, bool animate, Func<int, int> stoneFor )
 	{
 		var fresh = mask & ~BrokenMask;
 		if ( fresh == 0 )
@@ -257,7 +257,7 @@ public sealed class MineableRock : Component
 			if ( (fresh & (1 << i)) == 0 || !sections[i].IsValid() )
 				continue;
 			if ( animate )
-				SpawnDebris( sections[i], stoneFor?.Invoke( i ) ?? 0, miner );
+				SpawnDebris( sections[i], stoneFor?.Invoke( i ) ?? 0 );
 			sections[i].Enabled = false;
 		}
 	}
@@ -336,7 +336,7 @@ public sealed class MineableRock : Component
 	// ------------------------------------------------------------------------------------------------------ debris
 
 	/// <summary>Every peer: the section bursts. Host: <paramref name="stones"/> of the debris turn into stone drops where they end up.</summary>
-	void SpawnDebris( GameObject section, int stones, GameObject miner )
+	void SpawnDebris( GameObject section, int stones )
 	{
 		var renderer = SectionRenderer( section );
 		if ( renderer?.Model is null || !TryGetSectionBounds( section, out var sectionBounds ) )
@@ -386,7 +386,7 @@ public sealed class MineableRock : Component
 		var resourceId = StoneResourceId;
 		if ( debris.Count == 0 )
 		{
-			DropStones( scene, StoneResourceId, centre, stones, miner );
+			DropStones( scene, StoneResourceId, centre, stones, section );   // the section goes off right after this: the stones rest on the ground under it
 			return;
 		}
 		// the first few pieces carry the stone: it drops where each of them ends up
@@ -398,7 +398,7 @@ public sealed class MineableRock : Component
 			var count = perCarrier[i];
 			var chop = debris[i].Components.Get<ChopDebris>();
 			if ( chop is not null )
-				chop.OnExpired = at => DropStones( scene, resourceId, at, count, miner );
+				chop.OnExpired = at => DropStones( scene, resourceId, at, count, null );   // the carrier is debris: the rest trace skips it
 		}
 	}
 
@@ -474,16 +474,20 @@ public sealed class MineableRock : Component
 		return picked;
 	}
 
-	/// <summary>Host: <paramref name="count"/> single stones at a point (the scene is captured at the break: the rock may have unloaded since).</summary>
-	static void DropStones( Scene scene, string resourceId, Vector3 at, int count, GameObject miner )
+	/// <summary>
+	/// Host: <paramref name="count"/> single stones at a point, each set down resting on the ground under it (the scene is captured
+	/// at the break: the rock may have unloaded since). <paramref name="ignore"/>: a section still standing at this moment that is
+	/// about to go, so the stones are not set down on it.
+	/// </summary>
+	static void DropStones( Scene scene, string resourceId, Vector3 at, int count, GameObject ignore )
 	{
 		if ( scene is null || !scene.IsValid() )
 			return;
-		if ( miner is not null && !miner.IsValid() )
-			miner = null;
+		if ( ignore is not null && !ignore.IsValid() )
+			ignore = null;
 		for ( var i = 0; i < count; i++ )
 		{
-			var drop = HeldStackWorldDrop.TrySpawnWorldDrop( scene, resourceId, 1, at + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.3f ), miner );
+			var drop = HeldStackWorldDrop.TrySpawnWorldDrop( scene, resourceId, 1, at + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.3f ), ignore );
 			if ( drop is not null && count > 1 )
 				HeldStackWorldDrop.ApplyScatterBurst( drop, Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) ).Forward );
 		}

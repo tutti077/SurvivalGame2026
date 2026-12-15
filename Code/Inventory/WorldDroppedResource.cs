@@ -56,6 +56,10 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 
 	public bool IsAvailable => Count > 0 && Active && GameObject.IsValid() && GameObject.Enabled;
 
+	/// <summary>Host, at spawn: the normal of the ground the drop was set down on (up when it started in the air); a scatter
+	/// burst tosses it along and off that surface (<see cref="HeldStackWorldDrop.ApplyScatterBurst"/>).</summary>
+	internal Vector3 SpawnSurfaceNormal { get; set; } = Vector3.Up;
+
 	double _despawnAt = -1;
 
 	internal bool IsHostAuthority =>
