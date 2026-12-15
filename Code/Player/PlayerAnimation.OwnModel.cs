@@ -257,11 +257,12 @@ public sealed partial class PlayerAnimation
 			foreach ( var renderer in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 			{
 				// the grapple gauntlet, hook and rope are drawn on this body (PlayerAnimation.Grapple.cs); so are the bola, the
-				// torch / lantern, the bow's string and nocked arrow, the wrist blades and the hoverboard (each placed on this body after it is posed)
+				// torch / lantern, the bow's string and nocked arrow, the wrist blades and the hoverboard (each placed on this
+				// body after it is posed); a Deadshot dot that rides this player stays drawn too
 				if ( renderer == _firstPersonArms || renderer == _firstPersonSuit || IsUnderOwnModel( renderer.GameObject )
 				     || IsGrappleGearObject( renderer.GameObject ) || IsBolaPartObject( renderer.GameObject )
 				     || IsHeldLightObject( renderer.GameObject ) || IsBowStringOrArrowObject( renderer.GameObject )
-				     || IsWristBladeObject( renderer.GameObject )
+				     || IsWristBladeObject( renderer.GameObject ) || renderer.GameObject.Name == PlayerAugments.DeadshotTagObjectName
 				     || (_wingsuitBoard is not null && renderer.GameObject == _wingsuitBoard) )
 					continue;
 				_ownHidden.Add( renderer );

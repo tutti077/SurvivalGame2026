@@ -16,6 +16,8 @@ public sealed partial class PlayerAugments
 {
 	const string DeadshotDotModel = "models/dev/sphere.vmdl";
 	const float DeadshotDotScale = 0.12f;
+	/// <summary>The dot's object name: a player model's hidden-body sweep leaves it drawn on a player it rides (PlayerAnimation.OwnModel.cs).</summary>
+	internal const string DeadshotTagObjectName = "deadshot_tag";
 	const float DeadshotDefaultRangeMeters = 40f;
 	const int DeadshotDefaultMaxTags = 5;
 
@@ -132,7 +134,7 @@ public sealed partial class PlayerAugments
 
 	void PlaceDeadshotTag( GameObject victim, GameObject hitObject, Vector3 worldPoint )
 	{
-		var marker = new GameObject( true, "deadshot_tag" );
+		var marker = new GameObject( true, DeadshotTagObjectName );
 		marker.Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		marker.NetworkMode = NetworkMode.Never;
 		marker.WorldPosition = worldPoint;
