@@ -1,0 +1,34 @@
+      6 	[Generic] Client (Bart) requested missing file: shaders/environment/jungle_gym_depth.shader_c	
+      3 	[Generic] Client (Nelson) requested missing file: shaders/environment/jungle_gym_depth.shader_c	
+      3 	[Generic] Client (Homer) requested missing file: shaders/environment/jungle_gym_depth.shader_c	
+      3 	[Generic] Client (Barney) requested missing file: shaders/environment/jungle_gym_depth.shader_c	
+      1 	[engine/ResourceSystem] Error loading resource file "models/vehicles/skiff/skiff_wood.vmat_c" (Error: ERROR_FILEOPEN: File not found)	
+      1 	[engine/ResourceSystem] Error loading resource file "models/vehicles/skiff/skiff_rope.vmat_c" (Error: ERROR_FILEOPEN: File not found)	
+      1 	[engine/ResourceSystem] Error loading resource file "models/vehicles/skiff/skiff_cloth.vmat_c" (Error: ERROR_FILEOPEN: File not found)	
+      1 	[engine/ResourceSystem] Error loading resource file "models/vehicles/skiff/skiff_bone.vmat_c" (Error: ERROR_FILEOPEN: File not found)	
+      1 	[Generic] Warning | 'Mesh.CreateVertexBuffer<T>(int, VertexAttribute[], Span<T>)' is obsolete: 'Use CreateVertexBuffer without layout, use VertexLayout attributes on your vertex struct instead' - M:\s&box\Projects\SurvivalGame2026\Code\World\Voxel\VoxelChunkSet.cs:504,2	
+      1 	[Generic] Warning | 'CommandList.GlobalAttributes' is obsolete: 'Global/frame attributes are deprecated. Use a local Attributes set or pipeline texture slots instead.' - M:\s&box\Projects\SurvivalGame2026\Code\World\Terrain\TerrainWorldManager.SeaWater.cs:170,2	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\pixel_lit.shader(1178): warning: DoAtmospherics has been deprecated: DoAtmospherics is obsolete, use Fog::Apply, or Fog::Transmittance for additive blending	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\pixel_lit.shader(1060): warning: DoAtmospherics has been deprecated: DoAtmospherics is obsolete, use Fog::Apply, or Fog::Transmittance for additive blending	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(48): warning: "common/pixel.hlsl" is a legacy shim for old .shader code: include "sbox/pixel.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(46): warning: "common/pixel.hlsl" is a legacy shim for old .shader code: include "sbox/pixel.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(45): warning: "common/pixel.hlsl" is a legacy shim for old .shader code: include "sbox/pixel.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(37): warning: "common/vertex.hlsl" is a legacy shim for old .shader code: include "sbox/vertex.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(35): warning: "common/vertex.hlsl" is a legacy shim for old .shader code: include "sbox/vertex.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(34): warning: "common/vertex.hlsl" is a legacy shim for old .shader code: include "sbox/vertex.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(33): warning: "common/pixelinput.hlsl" is a legacy shim for old .shader code: include "sbox/common_pixel_input.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(31): warning: "common/pixelinput.hlsl" is a legacy shim for old .shader code: include "sbox/common_pixel_input.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(30): warning: "common/pixelinput.hlsl" is a legacy shim for old .shader code: include "sbox/common_pixel_input.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(28): warning: "common/vertexinput.hlsl" is a legacy shim for old .shader code: include "sbox/common_vertex_input.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(26): warning: "common/vertexinput.hlsl" is a legacy shim for old .shader code: include "sbox/common_vertex_input.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(25): warning: "common/vertexinput.hlsl" is a legacy shim for old .shader code: include "sbox/common_vertex_input.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(24): warning: "common/shared.hlsl" is a legacy shim for old .shader code: include "sbox/shared.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(22): warning: "common/shared.hlsl" is a legacy shim for old .shader code: include "sbox/shared.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(22): warning: "common/features.hlsl" is a legacy shim for old .shader code: include "sbox/common_features.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(21): warning: "common/shared.hlsl" is a legacy shim for old .shader code: include "sbox/shared.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(20): warning: "common/features.hlsl" is a legacy shim for old .shader code: include "sbox/common_features.slangh" instead	
+      1 	[Generic] M:\s&box\Projects\SurvivalGame2026\Assets\shaders\blueprint_ghost.shader(19): warning: "common/features.hlsl" is a legacy shim for old .shader code: include "sbox/common_features.slangh" instead	
+      1 	[Generic] Borealis.Vulkan: M:\s&box\Projects\SurvivalGame2026\Assets\shaders\underwater.shader(65): warning: "common/classes/Depth.hlsl" is a legacy shim for old .shader code: include "sbox/classes/depth.slangh" instead	
+      1 	[Generic] Borealis.Vulkan: M:\s&box\Projects\SurvivalGame2026\Assets\shaders\underwater.shader(64): warning: "postprocess/common.hlsl" is a legacy shim for old .shader code: include "sbox/post/common.slangh" instead	
+      1 	[Generic] Borealis.Vulkan: M:\s&box\Projects\SurvivalGame2026\Assets\shaders\underwater.shader(31): warning: "postprocess/shared.hlsl" is a legacy shim for old .shader code: include "sbox/post/shared.slangh" instead	
+      1 	[Generic] Borealis.Vulkan: M:\s&box\Projects\SurvivalGame2026\Assets\shaders\sea_foam_memory.shader(27): warning: "postprocess/shared.hlsl" is a legacy shim for old .shader code: include "sbox/post/shared.slangh" instead	
