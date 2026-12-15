@@ -191,6 +191,28 @@ def bola(rng):
 	return butt_at_origin(m), cells
 
 
+# The bola in the hand is built from parts so its cords can hang and swing (PlayerAnimation.Bola.cs; Mark 2026-12-15:
+# "They should also hang down when not being spun, not a stiff rope"): the knot and one stone, each centred on its own
+# origin, and 1 m of cord along +X from the origin that the hand stretches to length. Same cells and sizes as "bola".
+@item("bola_knot", "weapons", surface="rock")
+def bola_knot(rng):
+	cells = [P.rope(), P.stone(), P.leather_dark()]
+	return blob(rng, 0.03, subdiv=1, jitter=0.3, noise=0.2, mat=2), cells
+
+
+@item("bola_stone", "weapons", surface="rock")
+def bola_stone(rng):
+	cells = [P.rope(), P.stone(), P.leather_dark()]
+	return blob(rng, 0.055, subdiv=1, jitter=0.3, noise=0.18, mat=1), cells
+
+
+@item("bola_cord", "weapons", surface="default")
+def bola_cord(rng):
+	cells = [P.rope(), P.stone(), P.leather_dark()]
+	path = [(t, 0.0, 0.0) for t in np.linspace(0, 1, 5)]
+	return path_tube(rng, np.array(path), radius=0.009, segs=5, jitter=0.0, mat=0), cells
+
+
 @item("simple_bow", "weapons", surface="wood")
 def simple_bow(rng, with_string=True):
 	cells = [P.wood_handle(), P.leather(), P.rope()]

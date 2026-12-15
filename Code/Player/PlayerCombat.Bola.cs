@@ -4,9 +4,10 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Bola throw (Mark 2026-11-02, prompt 15). With a bola in the main hand, holding the block button
-/// (right mouse) winds it up: the pawn is held to the block-walk speed and the stones spin faster and
-/// faster in the hand (<c>PlayerAnimation.Bola.cs</c>). Release before <see cref="BolaMinChargeSeconds"/>
+/// Bola throw (Mark 2026-11-02, prompt 15). With a bola in the main hand, holding left click (Mark 2026-12-15: "click
+/// and hold left click and itll lift it over the players head and start spinning them. Theyll be thrown when i let go";
+/// it was the block button until then) lifts it overhead and spins the stones faster and faster
+/// (<c>PlayerAnimation.Bola.cs</c>; other players see the spin through <see cref="BolaSpinSynced"/>). Release before <see cref="BolaMinChargeSeconds"/>
 /// just stops the spin; a longer hold throws it on a forward-and-down arc whose range grows with the
 /// hold up to <see cref="BolaFullChargeSeconds"/>. Host validates the item, takes one bola from the
 /// slot and spawns the <see cref="BolaProjectile"/>, which roots small creatures at the feet.
@@ -34,6 +35,24 @@ public partial class PlayerCombat
 	bool _bolaCharging;
 	double _bolaChargeStartedAt;
 
+	/// <summary>Owner → every peer: the spin (0 = not spinning, else the charge, quantised) so all peers pose it.</summary>
+	[Sync] public float BolaSpinSynced { get; private set; }
+
+	/// <summary>Owner → every peer: +1 per bola let go with a throw, so every peer empties the hand for the release.</summary>
+	[Sync] public int BolaThrowCounter { get; private set; }
+
+	/// <summary>Spin 0..1 as this peer should present it (0 = not spinning; a just-started spin reads 0.001).</summary>
+	public float PresentationBolaSpin01 => IsLocalCombatDriver()
+		? (_bolaCharging ? MathF.Max( 0.001f, BolaCharge01 ) : 0f)
+		: BolaSpinSynced;
+
+	void PublishBolaSpin()
+	{
+		var spin = _bolaCharging ? MathF.Max( 0.05f, MathF.Round( BolaCharge01 * 20f ) / 20f ) : 0f;
+		if ( MathF.Abs( spin - BolaSpinSynced ) > 1e-3f )
+			BolaSpinSynced = spin;
+	}
+
 	public bool IsBolaCharging => _bolaCharging;
 
 	/// <summary>Seconds the wind-up has run (0 when not charging).</summary>
@@ -52,13 +71,19 @@ public partial class PlayerCombat
 
 	void TickOwnerBolaInput()
 	{
+		TickOwnerBolaInputCore();
+		PublishBolaSpin();
+	}
+
+	void TickOwnerBolaInputCore()
+	{
 		if ( !HasBolaEquipped() || IsCombatActionLocked || IsActiveMainHandBroken() )
 		{
 			_bolaCharging = false;
 			return;
 		}
 
-		if ( GameInput.Pressed( BlockAction ) && !_bolaCharging )
+		if ( GameInput.Pressed( PrimaryAttackAction ) && !_bolaCharging )
 		{
 			_bolaCharging = true;
 			_bolaChargeStartedAt = Time.NowDouble;
@@ -67,7 +92,7 @@ public partial class PlayerCombat
 		if ( !_bolaCharging )
 			return;
 
-		if ( GameInput.Down( BlockAction ) )
+		if ( GameInput.Down( PrimaryAttackAction ) )
 			return;
 
 		var held = BolaChargeSeconds;
@@ -75,6 +100,7 @@ public partial class PlayerCombat
 		if ( held < Math.Max( 0.1f, BolaMinChargeSeconds ) )
 			return; // let go too soon: the stones just stop spinning
 
+		BolaThrowCounter++;
 		OwnerRequestThrowBola( held );
 	}
 

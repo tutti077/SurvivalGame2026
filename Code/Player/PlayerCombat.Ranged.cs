@@ -206,6 +206,12 @@ public partial class PlayerCombat
 	void CancelBowCharge()
 	{
 		_bowCharging = false;
+		// Every early-out of the combat tick that drops a draw (menu open, hands off, a lockout) drops a bola spin too.
+		if ( _bolaCharging )
+		{
+			_bolaCharging = false;
+			PublishBolaSpin();
+		}
 	}
 
 	void TickBowAdsState( bool hasBow )

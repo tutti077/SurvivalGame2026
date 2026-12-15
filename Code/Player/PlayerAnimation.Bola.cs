@@ -4,28 +4,69 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// The bola in the hand: at rest three stones hang limp from the right hand on their cords; while the
-/// owner winds up (<see cref="PlayerCombat.IsBolaCharging"/>) the whole thing swings out flat and spins
-/// round the hand, faster the longer the hold. Local presentation on the right hand bone like the torch
-/// (<see cref="NetworkMode.Never"/>), built from the profile's <c>heldModel</c> whose origin is the knot.
+/// The bola in the hand, built from parts (Mark 2026-12-15: "click and hold left click and itll lift it over the players
+/// head and start spinning them ... They should also hang down when not being spun, not a stiff rope right?"): the knot
+/// in the right hand, three stones, and a cord from the knot to each stone. At rest each stone is a pendulum on its cord
+/// (Verlet, rigid cord length, gravity, a little drag), so the stones hang and swing with the body. While the bola spins
+/// (<see cref="PlayerCombat.PresentationBolaSpin01"/>, synced, so every peer sees it) the right arm is solved up over the
+/// head, the hand turns a small circle and the stones swing out into a flat ring that turns faster with the charge, up to
+/// the full-charge speed (Mark: "reward the longer spin, it should top out at a certain speed which dictates its
+/// distance"; the range follows the same charge in PlayerCombat.Bola.cs). When the spin stops the stones keep their speed
+/// and fall back into hanging. A throw (<see cref="PlayerCombat.BolaThrowCounter"/>) empties the hand for a moment.
+/// Local presentation (<see cref="NetworkMode.Never"/>); the models are itemgen's bola_knot / bola_stone / bola_cord
+/// (Tools/item_models/itemgen/items_held.py), the same look as the world bola.
 /// </summary>
 public sealed partial class PlayerAnimation
 {
-	const string BolaPropObjectName = "held_bola_prop";
+	const string BolaKnotModelPath = "models/weapons/bola_knot/bola_knot.vmdl";
+	const string BolaStoneModelPath = "models/weapons/bola_stone/bola_stone.vmdl";
+	const string BolaCordModelPath = "models/weapons/bola_cord/bola_cord.vmdl";
+	const int BolaStoneCount = 3;
+	/// <summary>bola_stone's radius (itemgen 0.055 m): the cord ends at the stone's surface.</summary>
+	const float BolaStoneRadiusMeters = 0.055f;
 
 	[Property, Group( "Bola" ), Title( "Spin at the start of the wind-up (°/s)" ), Range( 60f, 720f ), Step( 10f )]
-	public float BolaSpinStartDegreesPerSecond { get; set; } = 180f;
+	public float BolaSpinStartDegreesPerSecond { get; set; } = 360f;
 
-	[Property, Group( "Bola" ), Title( "Spin at full charge (°/s)" ), Range( 360f, 2400f ), Step( 10f )]
+	[Property, Group( "Bola" ), Title( "Spin at full charge (°/s)" ), Description( "The top speed, reached at the full charge that throws farthest." ), Range( 360f, 2400f ), Step( 10f )]
 	public float BolaSpinFullDegreesPerSecond { get; set; } = 1260f;
 
-	[Property, Group( "Bola" ), Title( "Swing-out time (s)" ), Range( 0.05f, 1f ), Step( 0.05f )]
+	[Property, Group( "Bola" ), Title( "Lift and swing-out time (s)" ), Range( 0.05f, 1f ), Step( 0.05f )]
 	public float BolaSwingOutSeconds { get; set; } = 0.35f;
 
-	GameObject _bolaProp;
-	string _bolaPropModelPath;
+	[Property, Group( "Bola" ), Title( "Cord length (m)" ), Description( "Knot centre to stone centre; the world model's is 0.37 m." ), Range( 0.15f, 1.2f ), Step( 0.01f )]
+	public float BolaCordLengthMeters { get; set; } = 0.37f;
+
+	[Property, Group( "Bola" ), Title( "Hand above the shoulder while spinning (m)" ), Range( 0.1f, 0.8f ), Step( 0.01f )]
+	public float BolaOverheadMeters { get; set; } = 0.55f;
+
+	[Property, Group( "Bola" ), Title( "Hand circle while spinning (m)" ), Description( "Radius of the small circle the hand turns to drive the spin." ), Range( 0f, 0.2f ), Step( 0.01f )]
+	public float BolaHandCircleMeters { get; set; } = 0.05f;
+
+	[Property, Group( "Bola" ), Title( "Ring droop at full swing-out (°)" ), Description( "How far below level the spinning stones ride once swung out." ), Range( 0f, 45f ), Step( 1f )]
+	public float BolaRingDroopDegrees { get; set; } = 8f;
+
+	[Property, Group( "Bola" ), Title( "Hanging swing damping (per s)" ), Description( "Fraction of the stones' swing speed lost each second while they hang." ), Range( 0f, 0.99f ), Step( 0.01f )]
+	public float BolaHangDampingPerSecond { get; set; } = 0.6f;
+
+	[Property, Group( "Bola" ), Title( "Hand empty after a throw (s)" ), Range( 0f, 2f ), Step( 0.05f )]
+	public float BolaThrowHiddenSeconds { get; set; } = 0.5f;
+
+	GameObject _bolaKnot;
+	readonly GameObject[] _bolaStones = new GameObject[BolaStoneCount];
+	readonly GameObject[] _bolaCords = new GameObject[BolaStoneCount];
+	readonly Vector3[] _bolaStonePos = new Vector3[BolaStoneCount];
+	readonly Vector3[] _bolaStonePrev = new Vector3[BolaStoneCount];
+	bool _bolaSimReady;
+	Vector3 _bolaLastKnot;
 	float _bolaSpinAngle;
 	float _bolaSwingOut01;
+	bool _bolaIkActive;
+	int _bolaSeenThrowCounter = -1;
+	double _bolaHiddenUntil = -1d;
+
+	static readonly string[] BolaShoulderBone = { "arm_upper_R" };
+	static readonly string[] BolaHandBone = { "hand_R" };
 
 	EquipmentProfileData ResolveBolaProfile()
 	{
@@ -33,49 +74,189 @@ public sealed partial class PlayerAnimation
 		if ( string.IsNullOrWhiteSpace( id ) || !EquipmentCatalog.TryGet( id, out var profile ) )
 			return null;
 
-		return EquipmentCatalog.HasAction( id, EquippedItemActions.Bola ) && !string.IsNullOrWhiteSpace( profile.HeldModel ) ? profile : null;
+		return EquipmentCatalog.HasAction( id, EquippedItemActions.Bola ) ? profile : null;
 	}
 
-	/// <summary>OnPreRender, after the torch: place and spin the bola on the right hand.</summary>
+	/// <summary>OnPreRender, after the torch: lift the arm while spinning, then place the knot, the cords and the stones.</summary>
 	void TickBolaProp()
 	{
 		var profile = ResolveBolaProfile();
-		if ( profile is null || _hitReactionPoseActive || _ledgeMantlePoseActive )
+		_seatMovement ??= Components.Get<PlayerMovement>();
+		if ( profile is null || _hitReactionPoseActive || _ledgeMantlePoseActive
+		     || _seatMovement is { IsSeated: true } || _seatMovement is { IsWingsuitDeployed: true } )
 		{
 			DestroyBolaProp();
 			return;
 		}
 
-		EnsureBolaProp( profile.HeldModel.Trim() );
-		if ( _bolaProp is null || !_bolaProp.IsValid() )
+		if ( !EnsureBolaParts() )
 			return;
 
 		var body = ResolveBody();
-		if ( body is null || !body.IsValid()
-		     || !TryGetFirstBoneTransform( body, DemoStickRightBoneCandidates, out var handTx ) )
+		if ( body is null || !body.IsValid() )
 			return;
 
 		var combat = ResolveCombat();
-		var charging = combat is { IsValid: true } && combat.IsBolaCharging && IsLocalOwnerForPresentation();
-		var charge01 = charging ? combat.BolaCharge01 : 0f;
+		var spin01 = combat is { IsValid: true } ? combat.PresentationBolaSpin01 : 0f;
+		var spinning = spin01 > 0f;
 
-		var step = Time.Delta / MathF.Max( 0.02f, BolaSwingOutSeconds );
-		_bolaSwingOut01 = charging ? MathF.Min( 1f, _bolaSwingOut01 + step ) : MathF.Max( 0f, _bolaSwingOut01 - step * 1.5f );
-
-		if ( charging || _bolaSwingOut01 > 0.001f )
+		// A throw: the bola leaves the hand; the next one (if the stack has more) hangs fresh after a moment.
+		if ( combat is { IsValid: true } )
 		{
-			var spin = MathX.Lerp( BolaSpinStartDegreesPerSecond, BolaSpinFullDegreesPerSecond, charge01 ) * _bolaSwingOut01;
-			_bolaSpinAngle = (_bolaSpinAngle + spin * Time.Delta) % 360f;
+			if ( _bolaSeenThrowCounter < 0 )
+				_bolaSeenThrowCounter = combat.BolaThrowCounter;
+			else if ( combat.BolaThrowCounter != _bolaSeenThrowCounter )
+			{
+				_bolaSeenThrowCounter = combat.BolaThrowCounter;
+				_bolaHiddenUntil = Time.NowDouble + BolaThrowHiddenSeconds;
+				_bolaSwingOut01 = 0f;
+				_bolaSimReady = false;
+			}
 		}
 
-		// Rest: knot in the hand, cords hanging straight down (model -Z). Wind-up: the cords swing out level
-		// and the whole set turns round the hand's vertical axis.
-		var hang = Rotation.Identity;
-		var swing = Rotation.FromYaw( _bolaSpinAngle ) * Rotation.FromPitch( -90f + 20f );
-		var t = _bolaSwingOut01 * _bolaSwingOut01 * (3f - 2f * _bolaSwingOut01);
-		_bolaProp.WorldRotation = Rotation.Slerp( hang, swing, t );
-		_bolaProp.WorldPosition = handTx.Position;
-		_bolaProp.LocalScale = Vector3.One;
+		var hidden = Time.NowDouble < _bolaHiddenUntil;
+		SetBolaPartsShown( !hidden );
+
+		var step = Time.Delta / MathF.Max( 0.02f, BolaSwingOutSeconds );
+		_bolaSwingOut01 = spinning && !hidden ? MathF.Min( 1f, _bolaSwingOut01 + step ) : MathF.Max( 0f, _bolaSwingOut01 - step * 1.5f );
+		var ease = _bolaSwingOut01 * _bolaSwingOut01 * (3f - 2f * _bolaSwingOut01);
+
+		var unitsPerMeter = ResolvePawnUnitsPerMeter();
+		var bodyRot = body.GameObject.WorldRotation;
+		var forward = bodyRot.Forward;
+		var right = bodyRot.Right;
+
+		if ( spinning )
+		{
+			var degreesPerSecond = MathX.Lerp( BolaSpinStartDegreesPerSecond, BolaSpinFullDegreesPerSecond, Math.Clamp( spin01, 0f, 1f ) );
+			_bolaSpinAngle = (_bolaSpinAngle + degreesPerSecond * _bolaSwingOut01 * Time.Delta) % 360f;
+		}
+
+		// The arm: up over the head while spinning, the hand turning a small circle that leads the stones.
+		Transform handTx;
+		if ( _bolaSwingOut01 > 0.001f
+		     && TryGetFirstAnimationBoneTransform( body, BolaShoulderBone, out var shoulderR )
+		     && TryGetFirstAnimationBoneTransform( body, BolaHandBone, out var handAnim ) )
+		{
+			var spinRad = MathX.DegreeToRadian( _bolaSpinAngle );
+			var circle = (forward * MathF.Cos( spinRad ) + right * MathF.Sin( spinRad )) * (BolaHandCircleMeters * unitsPerMeter);
+			var overhead = shoulderR.Position + Vector3.Up * (BolaOverheadMeters * unitsPerMeter) + forward * (0.08f * unitsPerMeter) + circle;
+			var target = Vector3.Lerp( handAnim.Position, overhead, ease );
+			var solved = SolveTwoBoneArm( body, "arm_upper_R", "arm_lower_R", "hand_R", target, right * 0.8f + forward * 0.2f, null );
+			_bolaIkActive = true;
+			handTx = solved ?? handAnim;
+		}
+		else
+		{
+			ReleaseBolaArm();
+			if ( !TryGetFirstBoneTransform( body, DemoStickRightBoneCandidates, out handTx ) )
+				return;
+		}
+
+		var knot = handTx.Position;
+		_bolaKnot.WorldPosition = knot;
+		_bolaKnot.WorldRotation = handTx.Rotation;
+
+		StepBolaStones( knot, forward, right, unitsPerMeter, ease );
+		PlaceBolaStonesAndCords( knot, unitsPerMeter );
+	}
+
+	/// <summary>
+	/// Each stone: a Verlet pendulum on a rigid cord from the knot (gravity, drag), pulled toward its slot on the spinning
+	/// ring by the swing-out. The previous position always trails the drawn one, so letting go keeps the stones' speed.
+	/// </summary>
+	void StepBolaStones( Vector3 knot, Vector3 forward, Vector3 right, float unitsPerMeter, float ease )
+	{
+		var length = MathF.Max( 1f, BolaCordLengthMeters * unitsPerMeter );
+		var dt = Math.Clamp( Time.Delta, 0f, 0.05f );
+
+		// Fresh (first frame, after a throw, or teleported): hang the stones still, a little apart.
+		if ( !_bolaSimReady || (knot - _bolaLastKnot).Length > 100f )
+		{
+			for ( var i = 0; i < BolaStoneCount; i++ )
+			{
+				var a = MathX.DegreeToRadian( 90f + 120f * i );
+				var dir = (Vector3.Down + (forward * MathF.Cos( a ) + right * MathF.Sin( a )) * 0.18f).Normal;
+				_bolaStonePos[i] = knot + dir * length;
+				_bolaStonePrev[i] = _bolaStonePos[i];
+			}
+
+			_bolaSimReady = true;
+		}
+
+		_bolaLastKnot = knot;
+		var gravity = GameObject.Scene?.PhysicsWorld?.Gravity ?? new Vector3( 0f, 0f, -800f );
+		if ( gravity.LengthSquared < 1f )
+			gravity = new Vector3( 0f, 0f, -800f );
+
+		var keep = MathF.Pow( 1f - Math.Clamp( BolaHangDampingPerSecond, 0f, 0.99f ), dt );
+		var droopRad = MathX.DegreeToRadian( MathX.Lerp( 80f, BolaRingDroopDegrees, ease ) );
+		var minGap = 2f * BolaStoneRadiusMeters * unitsPerMeter;
+
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			var pos = _bolaStonePos[i];
+			var velocity = (pos - _bolaStonePrev[i]) * keep;
+			var next = pos + velocity + gravity * (dt * dt);
+
+			// The cord stays taut under the stone's weight: back onto the sphere round the knot.
+			var fromKnot = next - knot;
+			next = fromKnot.LengthSquared > 1e-4f ? knot + fromKnot.Normal * length : knot + Vector3.Down * length;
+
+			if ( ease > 0.001f )
+			{
+				var a = MathX.DegreeToRadian( _bolaSpinAngle + 120f * i );
+				var radial = forward * MathF.Cos( a ) + right * MathF.Sin( a );
+				var slot = knot + (radial * MathF.Cos( droopRad ) + Vector3.Down * MathF.Sin( droopRad )) * length;
+				next = Vector3.Lerp( next, slot, ease );
+			}
+
+			_bolaStonePrev[i] = pos;
+			_bolaStonePos[i] = next;
+		}
+
+		// The stones knock apart rather than sit inside each other.
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		for ( var j = i + 1; j < BolaStoneCount; j++ )
+		{
+			var d = _bolaStonePos[j] - _bolaStonePos[i];
+			var dist = d.Length;
+			if ( dist >= minGap || dist < 1e-4f )
+				continue;
+
+			var push = d / dist * ((minGap - dist) * 0.5f);
+			_bolaStonePos[i] -= push;
+			_bolaStonePos[j] += push;
+		}
+	}
+
+	void PlaceBolaStonesAndCords( Vector3 knot, float unitsPerMeter )
+	{
+		var stoneRadius = BolaStoneRadiusMeters * unitsPerMeter;
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			var stone = _bolaStonePos[i];
+			var dir = stone - knot;
+			var length = dir.Length;
+			var n = length > 1e-3f ? dir / length : Vector3.Down;
+			var up = MathF.Abs( n.z ) > 0.99f ? Vector3.Forward : Vector3.Up;
+			var rot = Rotation.LookAt( n, up );
+
+			if ( _bolaStones[i] is { IsValid: true } s )
+			{
+				s.WorldPosition = stone;
+				s.WorldRotation = rot;
+			}
+
+			if ( _bolaCords[i] is { IsValid: true } c )
+			{
+				// bola_cord is 1 m along +X from its origin: stretch it from the knot to the stone's surface.
+				var cordLength = MathF.Max( 0.5f, length - stoneRadius );
+				c.WorldPosition = knot;
+				c.WorldRotation = rot;
+				c.LocalScale = new Vector3( cordLength / unitsPerMeter, 1f, 1f );
+			}
+		}
 	}
 
 	bool IsLocalOwnerForPresentation()
@@ -84,33 +265,87 @@ public sealed partial class PlayerAnimation
 		return !networked || !GameObject.IsProxy;
 	}
 
-	void EnsureBolaProp( string modelPath )
+	bool EnsureBolaParts()
 	{
-		if ( _bolaProp is { IsValid: true } && string.Equals( _bolaPropModelPath, modelPath, StringComparison.OrdinalIgnoreCase ) )
-			return;
+		if ( _bolaKnot is { IsValid: true } )
+			return true;
 
 		DestroyBolaProp();
+		_bolaKnot = CreateBolaPart( BolaKnotModelPath, "held_bola_knot" );
+		if ( _bolaKnot is null )
+			return false;
+
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			_bolaStones[i] = CreateBolaPart( BolaStoneModelPath, "held_bola_stone" );
+			_bolaCords[i] = CreateBolaPart( BolaCordModelPath, "held_bola_cord" );
+		}
+
+		_bolaSimReady = false;
+		return true;
+	}
+
+	GameObject CreateBolaPart( string modelPath, string name )
+	{
 		var model = Model.Load( modelPath );
 		if ( model is null || model.IsError )
-			return;
+			return null;
 
-		_bolaPropModelPath = modelPath;
-		_bolaProp = new GameObject( true, BolaPropObjectName );
-		_bolaProp.NetworkMode = NetworkMode.Never;
-		_bolaProp.Parent = GameObject;
-		_bolaProp.Tags.Add( "ignore" );
-		var renderer = _bolaProp.Components.Create<ModelRenderer>();
+		var go = new GameObject( true, name );
+		go.NetworkMode = NetworkMode.Never;
+		go.Parent = GameObject;
+		go.Tags.Add( "ignore" );
+		var renderer = go.Components.Create<ModelRenderer>();
 		renderer.Model = model;
 		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		return go;
+	}
+
+	void SetBolaPartsShown( bool shown )
+	{
+		SetBolaPartShown( _bolaKnot, shown );
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			SetBolaPartShown( _bolaStones[i], shown );
+			SetBolaPartShown( _bolaCords[i], shown );
+		}
+	}
+
+	static void SetBolaPartShown( GameObject go, bool shown )
+	{
+		if ( go is { IsValid: true } && go.Components.Get<ModelRenderer>() is { } r && r.Enabled != shown )
+			r.Enabled = shown;
+	}
+
+	/// <summary>The arm goes back to the animation once the spin has eased out (same release as the pickaxe).</summary>
+	void ReleaseBolaArm()
+	{
+		if ( !_bolaIkActive )
+			return;
+
+		_bolaIkActive = false;
+		ResolveBody()?.SceneModel?.ClearBoneOverrides();
 	}
 
 	void DestroyBolaProp()
 	{
-		if ( _bolaProp is not null && _bolaProp.IsValid() )
-			_bolaProp.Destroy();
+		ReleaseBolaArm();
 
-		_bolaProp = null;
-		_bolaPropModelPath = null;
+		if ( _bolaKnot is not null && _bolaKnot.IsValid() )
+			_bolaKnot.Destroy();
+		_bolaKnot = null;
+
+		for ( var i = 0; i < BolaStoneCount; i++ )
+		{
+			if ( _bolaStones[i] is not null && _bolaStones[i].IsValid() )
+				_bolaStones[i].Destroy();
+			if ( _bolaCords[i] is not null && _bolaCords[i].IsValid() )
+				_bolaCords[i].Destroy();
+			_bolaStones[i] = null;
+			_bolaCords[i] = null;
+		}
+
 		_bolaSwingOut01 = 0f;
+		_bolaSimReady = false;
 	}
 }
