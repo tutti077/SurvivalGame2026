@@ -383,7 +383,7 @@ public sealed class BaseRaidSession : Component
 		instance.Components.Get<EntityBrain>()?.JoinRaid( this );
 
 		// Clone alone is host-local — remotes never see the entity without NetworkSpawn.
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[BaseRaid] NetworkSpawn failed for '{enemy.Prefab}' — destroying local clone." );
 			instance.Destroy();

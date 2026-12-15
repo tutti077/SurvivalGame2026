@@ -301,7 +301,7 @@ public static class WorldCreatureSave
 			instance.Components.Get<EntityVitals>()?.RestoreHealth( record.CurrentHealth );
 		beforeSpawn?.Invoke( instance );
 
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[WorldSave] NetworkSpawn failed for '{record.PrefabPath}' - destroying local clone." );
 			instance.Destroy();

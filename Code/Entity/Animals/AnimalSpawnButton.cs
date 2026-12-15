@@ -62,7 +62,7 @@ public sealed class AnimalSpawnButton : Component
 		AnimalSetup.Configure( instance, Species, SpawnHealth, LogStateDebug, PrefabPath );
 
 		// Clone alone is host-local — remotes never see the animal without NetworkSpawn.
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[AnimalSpawnButton] NetworkSpawn failed for '{PrefabPath}' — destroying local clone." );
 			instance.Destroy();

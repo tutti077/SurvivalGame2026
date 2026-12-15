@@ -33,6 +33,10 @@ public static class GameSceneLoader
 		WorldSave.HostSaveNow( $"leaving for {scenePath}", WorldSaveKind.Autosave );
 		// A joined client keeps its own copy of the character it had on the server (WorldPlayerSpawn.Character.cs).
 		WorldPlayerSpawn.ClientSaveOwnCharacter( $"leaving for {scenePath}" );
+		// Back to the menu leaves the network game first: a host changing scene with a lobby up would take its joiners to the
+		// menu with it, and the menu's Single player must start with no lobby (MultiplayerLobby).
+		if ( string.Equals( scenePath, GameSceneIdentity.MainMenuScenePath, System.StringComparison.OrdinalIgnoreCase ) )
+			MultiplayerLobby.Close( "back to the main menu" );
 		return Sandbox.Game.ChangeScene( options );
 	}
 }

@@ -230,6 +230,8 @@ public sealed partial class WorldPlayerSpawn : Component
 			SpawnLocal( _manager );
 		}
 
+		HostTickOpenLobby();   // Multiplayer: the lobby opens once the host is out in the loaded world (WorldPlayerSpawn.JoinGate.cs)
+
 		foreach ( var player in _players.Values )
 		{
 			TrackPawn( player );
@@ -349,7 +351,7 @@ public sealed partial class WorldPlayerSpawn : Component
 	/// <summary>Host / offline: the local player's pawn, once this machine's world is ready.</summary>
 	void SpawnLocal( TerrainWorldManager manager )
 	{
-		var local = Networking.IsActive ? Connection.Local : null;
+		var local = MultiplayerLobby.WorldIsNetworked ? Connection.Local : null;
 		var player = new PlayerRecord
 		{
 			Connection = local,
@@ -375,7 +377,9 @@ public sealed partial class WorldPlayerSpawn : Component
 			return;
 		}
 
-		var networked = Networking.IsActive;
+		// A Multiplayer world loading before its lobby opens is built networked too (MultiplayerLobby): the host keeps this
+		// pawn when the lobby opens (a Never pawn would be culled as a ghost, PlayerSpawnSeparation).
+		var networked = MultiplayerLobby.WorldIsNetworked;
 		instance.Name = player.IsLocal ? "Player" : $"Player - {ConnectionIdentity.Format( player.Connection )}";
 		// Offline the pawn is this machine's alone. Networked it keeps the prefab's Object mode: a clone made Never and
 		// network-spawned afterwards never appears on a client (KNOWLEDGE [networking]).

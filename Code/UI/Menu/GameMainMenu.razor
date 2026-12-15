@@ -18,9 +18,24 @@
 				<div class="subtitle ui-muted">Survive · Build · Augment</div>
 				<div class="rule ui-divider"></div>
 				<div class="button-row">
+					<div class="menu-button ui-button primary" onclick="@(() => ShowModePage( false ))">Single player</div>
+					<div class="menu-button ui-button" onclick="@(() => ShowModePage( true ))">Multiplayer</div>
+				</div>
+			}
+			else if ( Page == MenuPage.Mode )
+			{
+				<div class="title ui-title">@(Multiplayer ? "Multiplayer" : "Single player")</div>
+				<div class="subtitle ui-muted">@(Multiplayer ? "Others can join once you're in the world" : "Just you")</div>
+				<div class="rule ui-divider"></div>
+				<div class="button-row">
 					<div class="menu-button ui-button primary" onclick="@ShowLoadPage">Load World</div>
 					<div class="menu-button ui-button" onclick="@ShowCreatePage">Create World</div>
 				</div>
+				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+				{
+					<div class="hint ui-secondary">@StatusText</div>
+				}
+				<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
 			}
 			else if ( Page == MenuPage.Load )
 			{
@@ -78,6 +93,13 @@
 							<div class="setting-value ui-value">@(HasSelection ? AutosavesKept.ToString() : "—")</div>
 							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosavesKept(1))">+</div>
 						</div>
+						@if ( Multiplayer )
+						{
+							<div class="setting-row">
+								<div class="setting-label ui-secondary">Who can join</div>
+								<div class="menu-button ui-button toggle @(HasSelection ? "" : "disabled")" onclick="@ToggleJoinPrivate">@JoinAccessLabel</div>
+							</div>
+						}
 						<div class="setting-row">
 							<div class="setting-label ui-secondary">Password protect</div>
 							<div class="menu-button ui-button toggle @(HasSelection ? "" : "disabled")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
@@ -110,7 +132,7 @@
 						<div class="menu-button ui-button action-small @(HasSelection ? "" : "disabled")" onclick="@BeginCopyPrompt">Copy</div>
 						<div class="menu-button ui-button action-small @(HasSelection ? "" : "disabled")" onclick="@BeginRenamePrompt">Rename</div>
 					</div>
-					<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
+					<div class="menu-button ui-button ghost" onclick="@ShowModePageAgain">Back</div>
 				</div>
 			}
 			else
@@ -122,6 +144,13 @@
 				<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My Save" />
 				<div class="field-label ui-header">Seed</div>
 				<TextEntry class="text-field ui-field" Value:bind="@NewWorldSeedText" Placeholder="1337" />
+				@if ( Multiplayer )
+				{
+					<div class="setting-row">
+						<div class="setting-label ui-header">Who can join</div>
+						<div class="menu-button ui-button toggle" onclick="@ToggleJoinPrivate">@JoinAccessLabel</div>
+					</div>
+				}
 				<div class="setting-row">
 					<div class="setting-label ui-header">Password protect</div>
 					<div class="menu-button ui-button toggle" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
@@ -132,7 +161,7 @@
 					<div class="hint ui-secondary">@StatusText</div>
 				}
 				<div class="menu-button ui-button primary" onclick="@CreateWorld">Create</div>
-				<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
+				<div class="menu-button ui-button ghost" onclick="@ShowModePageAgain">Back</div>
 			}
 			<div class="footer">
 				<div class="ui-muted">Theme @UiTheme.Current.DisplayName</div>
@@ -146,6 +175,8 @@
 	public enum MenuPage
 	{
 		Main,
+		/// <summary>Single player or Multiplayer was picked: Load World / Create World (<see cref="Multiplayer"/>).</summary>
+		Mode,
 		Load,
 		Create,
 	}
@@ -158,6 +189,12 @@
 	}
 
 	public MenuPage Page { get; set; } = MenuPage.Main;
+	/// <summary>
+	/// Picked on the first page (Mark 2026-12-15: "From the main menu you either click single player then load the world or
+	/// click multiplayer and load the world"). Multiplayer loads the world with no lobby and opens one once the host is out in
+	/// it (MultiplayerLobby, WorldPlayerSpawn.JoinGate.cs).
+	/// </summary>
+	public bool Multiplayer { get; set; }
 	public LoadPromptKind LoadPrompt { get; set; } = LoadPromptKind.None;
 	public List<WorldSaveEntry> SaveEntries { get; set; } = new();
 	public string SelectedWorldName { get; set; } = "";
@@ -176,6 +213,9 @@
 	/// prefills it from the selected world's world.json; the host writes it back when Load / Create is pressed.
 	/// </summary>
 	public bool PasswordProtect { get; set; }
+	/// <summary>Multiplayer's Who can join: true = Private (invited through Steam only), false = Steam friends. Prefilled per world by the host.</summary>
+	public bool JoinPrivate { get; set; }
+	string JoinAccessLabel => JoinPrivate ? "Private" : "Steam friends";
 	/// <summary>Plain text, kept exactly as typed (case, spaces and symbols count).</summary>
 	public string PasswordText { get; set; } = "";
 	/// <summary>One line under the lists (a save file that could not be read, a save name already taken).</summary>
@@ -304,6 +344,27 @@
 		StateHasChanged();
 	}
 
+	void ShowModePage( bool multiplayer )
+	{
+		Multiplayer = multiplayer;
+		ShowModePageAgain();
+	}
+
+	void ShowModePageAgain()
+	{
+		Page = MenuPage.Mode;
+		LoadPrompt = LoadPromptKind.None;
+		StatusText = "";
+		StateHasChanged();
+	}
+
+	/// <summary>The host shows why a launch stopped (a lobby that would not open) on the page it was launched from.</summary>
+	public void ShowLaunchFailure( string message )
+	{
+		StatusText = message;
+		StateHasChanged();
+	}
+
 	void ShowLoadPage()
 	{
 		OnRefreshSaves?.Invoke();
@@ -322,6 +383,7 @@
 		// A new world starts open; the Load page's prefill belongs to the world selected there
 		PasswordProtect = false;
 		PasswordText = "";
+		JoinPrivate = false;   // new worlds start on Steam friends (Mark 2026-12-15)
 		StateHasChanged();
 	}
 
@@ -366,6 +428,15 @@
 	{
 		if ( HasSelection )
 			OnStepAutosavesKept?.Invoke( SelectedWorldName, direction );
+	}
+
+	void ToggleJoinPrivate()
+	{
+		if ( Page == MenuPage.Load && !HasSelection )
+			return;
+		JoinPrivate = !JoinPrivate;
+		StatusText = "";
+		StateHasChanged();
 	}
 
 	void TogglePassword()

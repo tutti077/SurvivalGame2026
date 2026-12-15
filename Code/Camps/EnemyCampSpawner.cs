@@ -146,7 +146,7 @@ public static class EnemyCampSpawner
 		}
 
 		// Clone alone is host-local — remotes never see the entity without NetworkSpawn.
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[EnemyCampSpawner] NetworkSpawn failed for '{prefabPath}' — destroying local clone." );
 			instance.Destroy();

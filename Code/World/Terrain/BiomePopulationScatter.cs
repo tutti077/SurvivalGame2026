@@ -196,7 +196,7 @@ public static class BiomePopulationScatter
 			instance.WorldRotation = worldRot;
 		}
 
-		if ( Networking.IsActive )
+		if ( MultiplayerLobby.WorldIsNetworked )
 		{
 			if ( !HostNetworkSpawn.TrySpawn( instance ) )
 			{
@@ -262,7 +262,7 @@ public static class BiomePopulationScatter
 			instance.WorldRotation = worldRot;
 		}
 
-		if ( Networking.IsActive )
+		if ( MultiplayerLobby.WorldIsNetworked )
 		{
 			if ( !HostNetworkSpawn.TrySpawn( instance ) )
 			{

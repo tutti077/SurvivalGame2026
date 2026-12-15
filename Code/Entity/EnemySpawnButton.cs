@@ -66,7 +66,7 @@ public sealed class EnemySpawnButton : Component
 		EntityEnemySetup.Configure( instance, enemyType, tier, healthOverride, prefabPath );
 
 		// Clone alone is host-local — remotes never see the enemy without NetworkSpawn.
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[EnemySpawnButton] NetworkSpawn failed for '{prefabPath}' — destroying local clone." );
 			instance.Destroy();

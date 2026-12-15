@@ -37,6 +37,12 @@ public sealed class WorldSaveRecipe
 	public bool JoinPasswordProtected { get; set; }
 	/// <summary>The join password exactly as the host typed it (plaintext; case, spaces and symbols matter). Kept while protection is off so it is prefilled next launch.</summary>
 	public string JoinPassword { get; set; } = "";
+	/// <summary>
+	/// Multiplayer: only people invited through Steam can join (Private); false = Steam friends can join (Mark 2026-12-15: "Maybe
+	/// it's a setting when you host, private, steam friends allowed to join"; new worlds start on Steam friends). Set on the main
+	/// menu's Multiplayer Load / Create pages; read when the lobby opens (MultiplayerLobby).
+	/// </summary>
+	public bool JoinPrivate { get; set; }
 	public TerrainPreviewSettings PreviewSettings { get; set; } = new();
 
 	[JsonIgnore]
@@ -151,6 +157,32 @@ public static class WorldSaveIO
 		recipe.JoinPassword = password ?? "";
 		WriteRecipe( recipe );
 		return true;
+	}
+
+	/// <summary>Main menu, launching a Multiplayer world: who can join (<see cref="WorldSaveRecipe.JoinPrivate"/>). False when it has no world.json.</summary>
+	public static bool TryWriteJoinPrivate( string worldName, bool isPrivate )
+	{
+		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+		if ( recipe is null )
+			return false;
+
+		recipe.JoinPrivate = isPrivate;
+		WriteRecipe( recipe );
+		return true;
+	}
+
+	/// <summary>A world's who-can-join setting for the main menu's prefill (false = Steam friends, also when it has no world.json).</summary>
+	public static bool ReadJoinPrivate( string worldName )
+	{
+		try
+		{
+			return TryReadRecipe( SanitizeWorldName( worldName ) )?.JoinPrivate ?? false;
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[WorldSaveIO] could not read world.json of '{worldName}': {e.Message} - Who can join shows Steam friends." );
+			return false;
+		}
 	}
 
 	/// <summary>A world's join password setting, for the main menu's prefill and the host's join check (protect false, "" when it has no world.json).</summary>

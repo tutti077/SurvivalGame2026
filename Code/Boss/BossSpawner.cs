@@ -105,7 +105,7 @@ public static class BossSpawner
 		instance.Name = $"boss_{boss.Id}";
 
 		// Clone alone is host-local — remotes never see the boss without NetworkSpawn.
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[BossSpawner] NetworkSpawn failed for '{boss.Prefab}' — destroying local clone." );
 			instance.Destroy();

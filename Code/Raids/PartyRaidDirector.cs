@@ -548,7 +548,7 @@ public sealed class PartyRaidDirector : GameObjectSystem
 		instance.Components.Get<EntityBrain>()?.HostProvoke( target );
 
 		// Clone alone is host-local - remotes never see the entity without NetworkSpawn.
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[PartyRaid] NetworkSpawn failed for '{enemy.Prefab}' - destroying local clone." );
 			instance.Destroy();

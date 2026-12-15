@@ -3112,6 +3112,7 @@ public sealed partial class TerrainWorldManager : Component
 			// The join password set on the main menu at launch (WorldPlayerSpawn.Password.cs) survives the rewrite too.
 			JoinPasswordProtected = existing?.JoinPasswordProtected ?? false,
 			JoinPassword = existing?.JoinPassword ?? "",
+			JoinPrivate = existing?.JoinPrivate ?? false,
 			PreviewSettings = BuildGenerationSettings(),
 		};
 	}

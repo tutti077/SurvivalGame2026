@@ -398,7 +398,7 @@ public sealed class EntityChunkMemory : GameObjectSystem
 			} );
 		}
 
-		if ( Networking.IsActive && !HostNetworkSpawn.TrySpawn( instance ) )
+		if ( MultiplayerLobby.WorldIsNetworked && !HostNetworkSpawn.TrySpawn( instance ) )
 		{
 			Log.Warning( $"[EntityChunkMemory] NetworkSpawn failed for '{record.PrefabPath}' — destroying local clone." );
 			instance.Destroy();

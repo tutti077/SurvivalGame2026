@@ -2,8 +2,17 @@ namespace Survival;
 
 /// <summary>Main menu overlay on the menu scene camera.</summary>
 [Title( "Game Main Menu Host" )]
-public sealed class GameMainMenuHost : Component
+public sealed class GameMainMenuHost : Component, Component.INetworkListener
 {
+	/// <summary>No one joins while the menu is up: a Multiplayer world lets joiners in once it has loaded (WorldPlayerSpawn.JoinGate.cs).</summary>
+	bool Component.INetworkListener.AcceptConnection( Connection channel, ref string reason )
+	{
+		if ( Connection.Local is { } local && channel.Id == local.Id )
+			return true;
+		reason = MultiplayerLobby.StillLoadingReason;
+		return false;
+	}
+
 	GameMainMenu _menu;
 
 	protected override void OnStart()
@@ -68,6 +77,7 @@ public sealed class GameMainMenuHost : Component
 		var (protect, password) = string.IsNullOrWhiteSpace( worldName ) ? (false, "") : WorldSaveIO.ReadJoinPassword( worldName );
 		_menu.PasswordProtect = protect;
 		_menu.PasswordText = password;
+		_menu.JoinPrivate = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadJoinPrivate( worldName );
 		RefreshSlots( worldName );
 	}
 
@@ -155,8 +165,11 @@ public sealed class GameMainMenuHost : Component
 			label = WorldSaveSlots.TryParseFileName( slotFile, out var slot ) ? $"{slot.Label} ({slotFile})" : slotFile;
 		}
 
+		if ( !PrepareNetwork() )
+			return;
 		WorldSessionState.BeginLoadWorld( worldName, sections, label );
 		WriteJoinPassword( worldName );
+		WriteJoinPrivate( worldName );
 		LoadGameScene();
 	}
 
@@ -199,9 +212,29 @@ public sealed class GameMainMenuHost : Component
 			return;
 		}
 
+		if ( !PrepareNetwork() )
+			return;
 		WorldSessionState.BeginNewWorld( worldName, worldSeed );
 		WriteJoinPassword( worldName );
+		WriteJoinPrivate( worldName );
 		LoadGameScene();
+	}
+
+	/// <summary>
+	/// Single player leaves any network game; Multiplayer builds the world as a networked one and opens the lobby once the
+	/// host is in it (MultiplayerLobby).
+	/// </summary>
+	bool PrepareNetwork()
+	{
+		MultiplayerLobby.PrepareLaunch( _menu.Multiplayer, _menu.JoinPrivate );
+		return true;
+	}
+
+	/// <summary>Multiplayer launch: the world remembers who can join (world.json), prefilled next time it is loaded.</summary>
+	void WriteJoinPrivate( string worldName )
+	{
+		if ( _menu.Multiplayer )
+			WorldSaveIO.TryWriteJoinPrivate( worldName, _menu.JoinPrivate );
 	}
 
 	static void LoadGameScene()

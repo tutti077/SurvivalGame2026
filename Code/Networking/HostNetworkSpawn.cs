@@ -3,7 +3,8 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Host-only NetworkSpawn helper. Listen-server / offline: no-ops when networking is inactive.
+/// Host-only NetworkSpawn helper. Listen-server / offline: no-ops when networking is inactive, unless a Multiplayer world is
+/// loading offline before its lobby opens (<see cref="MultiplayerLobby.WorldIsNetworked"/>).
 /// Runtime clones must call this or remotes never see the object (Clone alone is machine-local).
 /// </summary>
 public static class HostNetworkSpawn
@@ -17,7 +18,8 @@ public static class HostNetworkSpawn
 		if ( go is null || !go.IsValid() )
 			return false;
 
-		if ( !Networking.IsActive )
+		// Offline too while a Multiplayer world loads: its lobby opens once the host is in it (MultiplayerLobby).
+		if ( !MultiplayerLobby.WorldIsNetworked )
 			return false;
 
 		if ( !Networking.IsHost )
