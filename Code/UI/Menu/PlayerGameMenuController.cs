@@ -79,8 +79,9 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 	public bool IsLocalMenu => IsLocalInputOwnedPawn();
 
 	/// <summary>
-	/// An Escape nobody else took this frame (<see cref="MenuEscapeSystem"/>): opens the settings page, where Quit lives. A
-	/// screen that owns the cursor (time trial / arena / hub menus, the grapple scheme prompt) keeps it instead.
+	/// An Escape nobody else took this frame (<see cref="MenuEscapeSystem"/>): opens the settings page, where Quit lives, and in
+	/// single player that pauses the world (<see cref="TickSettingsPause"/>). A screen that owns the cursor (time trial / arena /
+	/// hub menus, the grapple scheme prompt) keeps it instead.
 	/// </summary>
 	public void OpenFromEscape()
 	{
@@ -187,6 +188,8 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 	{
 
+		ReleaseSettingsPause();
+
 		if ( IsMenuOpen )
 
 			SetMenuOpen( false );
@@ -229,7 +232,7 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 			_vitals = Components.Get<PlayerVitals>();
 
-
+		TickSettingsPause();
 
 		if ( !IsLocalInputOwnedPawn() )
 			return;
@@ -628,6 +631,39 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 
 		return _vitals is not null && _vitals.IsLocalInputOwnedPawn();
 
+	}
+
+	/// <summary>This menu holds the <see cref="WorldPause"/>.</summary>
+	bool _holdsSettingsPause;
+
+	/// <summary>
+	/// The world stands still while this local menu shows the settings page in single player (Mark 2026-12-15): Escape opens it
+	/// (<see cref="OpenFromEscape"/>), and so does its tab or hotkey from inside the menu. Every other page, closing the menu or a
+	/// player joining lets it run again. Checked every frame, so a page change by any route is caught.
+	/// </summary>
+	void TickSettingsPause()
+	{
+		var want = IsMenuOpen && IsActivePage( MenuPageIds.Settings ) && WorldPause.IsSinglePlayer && IsLocalInputOwnedPawn();
+		if ( want == _holdsSettingsPause )
+			return;
+
+		_holdsSettingsPause = want;
+		WorldPause.Set( Scene, want );
+	}
+
+	void ReleaseSettingsPause()
+	{
+		if ( !_holdsSettingsPause )
+			return;
+
+		_holdsSettingsPause = false;
+		WorldPause.Set( Scene, false );
+	}
+
+	protected override void OnDestroy()
+	{
+		ReleaseSettingsPause();
+		base.OnDestroy();
 	}
 
 	bool IsLocalBuildHammerPlacing()

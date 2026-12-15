@@ -931,6 +931,7 @@ out we can record it for the future instead of you having to check on it").
 
 ## [ui]
 
+- [ui] - Settings-page pause (2026-12-15, `Code/World/WorldPause.cs`): `Scene.TimeScale` 0 stops what runs on the scene clock (fixed updates, `Time.Delta` / `Time.Now`) but not what runs on `RealTime` - the autosave timer (`WorldSave.HostTickAutosave`) and the vitals regen delay deadlines (`VitalsAuthority`, `RealTime.GlobalNow`) kept counting. The autosave now reads `WorldPause.RealNow` (real time minus the paused seconds); the regen delays were left on real time (a pause can shorten a pending few-second delay). Dev slow motion used to write `Scene.TimeScale` itself and would have unpaused the world; it now goes through `WorldPause.SetTimeScale`. Not yet run in the editor when written. (2026-12-15)
 - [ui] - The UI rounds every panel size and gap UP to whole screen pixels: at the 0.894 scale of a 1756x965 editor
   viewport a 86.4 px build tile drew 78 px and a 6.75 px gap 7 px, so a row was ~2 % longer and taller than the design
   numbers - a `flex-wrap` grid sized exactly for eight tiles wrapped at seven, and arithmetic row pitches drifted a row

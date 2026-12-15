@@ -355,11 +355,11 @@ public static class DevToolsSettings
 	/// </summary>
 	public const float SlowMotionDefaultScale = 0.2f;
 
-	/// <summary>The scene on this machine runs slowed down (this toggle, or a demo that set its own time scale).</summary>
-	public static bool SlowMotion => Sandbox.Game.ActiveScene is { } scene && scene.IsValid() && scene.TimeScale < 0.99f;
+	/// <summary>The scene on this machine runs slowed down (this toggle, or a demo that set its own time scale). A settings-page pause (<see cref="WorldPause"/>) is not slow motion.</summary>
+	public static bool SlowMotion => SlowMotionScale < 0.99f;
 
-	/// <summary>The scene's time scale on this machine (1 = full speed).</summary>
-	public static float SlowMotionScale => Sandbox.Game.ActiveScene is { } scene && scene.IsValid() ? scene.TimeScale : 1f;
+	/// <summary>The scene's time scale on this machine when it is not paused (1 = full speed).</summary>
+	public static float SlowMotionScale => WorldPause.RunningTimeScale( Sandbox.Game.ActiveScene );
 
 	/// <summary>Host / offline: slow the scene to <paramref name="scale"/> (or back to full speed) for everyone. False on a client.</summary>
 	public static bool HostSetSlowMotion( bool on, float scale = SlowMotionDefaultScale )
@@ -374,8 +374,8 @@ public static class DevToolsSettings
 
 	static void ApplySceneTimeScale( float timeScale )
 	{
-		if ( Sandbox.Game.ActiveScene is { } scene && scene.IsValid() )
-			scene.TimeScale = Math.Clamp( timeScale, 0.05f, 1f );
+		// Through the pause: a settings-page pause keeps this scale for its resume.
+		WorldPause.SetTimeScale( Sandbox.Game.ActiveScene, Math.Clamp( timeScale, 0.05f, 1f ) );
 	}
 
 	// --- Console --------------------------------------------------------------------------------------------------

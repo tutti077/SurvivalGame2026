@@ -1102,6 +1102,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		SetupPawnCamera( camera );
+		// Paused on the settings page: the camera circles the pawn instead (PlayerMovement.PauseOrbit.cs).
+		if ( PlacePauseOrbitCamera( camera ) )
+			return;
 		// Last, on top of whichever camera path ran: an arriving stasis pod's rumble and impact (PlayerMovement.PodShake.cs).
 		ApplyPodShake( camera );
 	}
@@ -1189,6 +1192,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !IsLocalMovementDriver() )
 			return;
 
+		TickPauseOrbit();
 		TickSeatedPin();
 		PollCameraScrollZoom();
 		if ( _ragdollFrozen )

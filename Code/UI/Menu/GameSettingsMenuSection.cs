@@ -39,7 +39,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Panel _contentHost;
 	Panel _rootPage;
 	Panel _subPageHost;
-	Label _buildLabel;
 
 	readonly Dictionary<string, Panel> _subPageById = new();
 	readonly List<SettingsMenuButtonPanel> _rootButtons = new();
@@ -208,7 +207,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		for ( var i = 0; i < SubPages.Length; i++ )
 			BuildSubPage( SubPages[i].Id, SubPages[i].Title );
 
-		// Footer: bug report icon bottom-left (every page), build label centred.
+		// Footer: bug report icon bottom-left (every page). The build label is the corner watermark (GameBuildLabelHud).
 		var footer = new Panel { Parent = _sectionRoot };
 		footer.Style.Set( "position", "relative" );
 		footer.Style.Set( "flex-shrink", "0" );
@@ -232,9 +231,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		bugIcon.Style.FontSize = Length.Pixels( 30f );
 		bugIcon.Style.FontColor = UiTheme.Colors.TextPrimaryColor;
 		bugIcon.Style.Set( "pointer-events", "none" );
-
-		_buildLabel = new Label { Parent = footer, Text = $"Build {GameBuildLabel.Display}" };
-		UiStyle.Text( _buildLabel, UiText.Muted, CraftingMenuSection.SectionEntryFontSize );
 
 		BuildConfirm();
 		NavigateToRoot();
@@ -1415,8 +1411,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 	public void Refresh()
 	{
-		if ( _buildLabel is not null )
-			_buildLabel.Text = $"Build {GameBuildLabel.Display}";
 		SetLabel( _saveLabel, "Save" );
 		RefreshDevToolLabels();
 	}

@@ -73,7 +73,7 @@ public static class WorldSave
 		WorldClockSave.Load( _worldName );
 		WorldLootSave.Load( _worldName );
 		WorldCreatureSave.Load( _worldName, scene );
-		_lastSaveRealTime = RealTime.Now;
+		_lastSaveRealTime = WorldPause.RealNow;
 	}
 
 	/// <summary>
@@ -96,7 +96,7 @@ public static class WorldSave
 		var archived = WriteArchive( _worldName );
 		ok &= archived;
 		WorldPlayerSpawn.SaveAllPlayersNow();
-		_lastSaveRealTime = RealTime.Now;
+		_lastSaveRealTime = WorldPause.RealNow;
 		Log.Info( $"[WorldSave] saved world '{_worldName}' ({reason}){(ok ? "" : " with errors, see the warnings above")}." );
 
 		if ( saveFile != WorldSaveKind.None )
@@ -126,12 +126,13 @@ public static class WorldSave
 		WorldCreatureSave.Forget();
 	}
 
-	/// <summary>Host, every frame: write an autosave when the world's Autosave Every passed since the last save (any save restarts the wait). 0 = no autosave.</summary>
+	/// <summary>Host, every frame: write an autosave when the world's Autosave Every passed since the last save (any save restarts the wait), in real minutes the world ran (a pause is left out). 0 = no autosave.</summary>
 	public static void HostTickAutosave( bool worldLoading )
 	{
 		if ( _autosaveMinutes <= 0f || worldLoading || !IsAuthority || string.IsNullOrWhiteSpace( _worldName ) )
 			return;
-		if ( RealTime.Now - _lastSaveRealTime < _autosaveMinutes * 60.0 )
+		// The world clock, not the wall clock: time on the paused settings page (WorldPause) does not count.
+		if ( WorldPause.RealNow - _lastSaveRealTime < _autosaveMinutes * 60.0 )
 			return;
 
 		HostSaveNow( "autosave", WorldSaveKind.Autosave );
