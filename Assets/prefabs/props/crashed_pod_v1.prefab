@@ -66,6 +66,7 @@
         "TopDiameterMeters": 22.0,
         "LeanMeters": 22.0,
         "WanderMeters": 2.5,
+        "Opacity": 1.0,
         "FootTint": "0.1,0.095,0.095,1",
         "TopTint": "0.45,0.45,0.47,1"
       }

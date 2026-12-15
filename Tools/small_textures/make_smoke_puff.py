@@ -6,6 +6,10 @@ their one texture: a billowy cluster of soft lobes whose edge is eaten by warped
 sprite read alike. Colour is near white with a fine grain and a gentle top-lit shade (the column tints it dark at the
 foot, pale at the top); alpha carries the softness - dense core, ragged thinning rim, nothing at the border.
 
+Mark 2026-12-15: through the column "we can see objects ... TOO clearly through it like i have some ir vision". The core
+topped out at alpha ~0.8, so even three puffs stacked let a tenth of the world through: the core is now solid (~0.98)
+and only the rim, where the density thins, stays wispy (the rim's outer half is unchanged).
+
     python Tools/small_textures/make_smoke_puff.py
 """
 import os
@@ -70,6 +74,8 @@ def main():
 	billow = fbm(rng, (6, 12, 24), 0.55)
 	alpha = (1 - np.exp(-1.5 * np.clip(density, 0, None))) * (0.6 + 0.4 * billow)
 	alpha = np.clip(alpha / 0.85, 0, 1) ** 1.25 * 0.88
+	# thick smoke: where the lobes are dense the puff covers what is behind it; the thin rim keeps its wisps
+	alpha = 1 - (1 - alpha) ** (1 + 1.6 * np.clip(density, 0, 1) ** 2)
 
 	# colour: near white, a soft top light (lit from above, its underside a touch darker), fine grain - never flat
 	shade = 0.8 + 0.12 * np.clip(0.5 - vv * 0.6, 0, 1) + 0.1 * billow

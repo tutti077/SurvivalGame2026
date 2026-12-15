@@ -183,6 +183,7 @@ public sealed partial class TerrainWorldManager
 		Stats.FarImpostorInstances = _farCardCount;
 		if ( !haveCamera )
 			return;
+		TickFarSmokeOcclusion( streamPosEngine );
 
 		for ( var i = _farHandoverDue.Count - 1; i >= 0; i-- )
 		{
@@ -361,6 +362,9 @@ public sealed partial class TerrainWorldManager
 			{
 				_farBandAttributes[b] = new RenderAttributes();
 				_farBandAttributes[b].Set( "TreeFade", (b + 1) / (float)FarFadeBands );
+				// smoke columns in front of a ring tree screen it out (TerrainWorldManager.FarSmoke.cs); ring draws only
+				_farBandAttributes[b].Set( "RingSmoke", 1f );
+				_farBandAttributes[b].Set( "RingSmokeData", FarSmokeOcclusionBuffer );
 			}
 		}
 

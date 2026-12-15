@@ -528,7 +528,7 @@ def write_prefab(section_count, grounded, links):
 		"StopWhenMinedOut": True,
 		# written out (not left to the component defaults): a prefab clone keeps the defaults it was first loaded with
 		"HeightMeters": 100.0, "RiseSeconds": 45.0, "PuffCount": 48, "BaseDiameterMeters": 1.8, "TopDiameterMeters": 22.0,
-		"LeanMeters": 22.0, "WanderMeters": 2.5, "FootTint": "0.1,0.095,0.095,1", "TopTint": "0.45,0.45,0.47,1",
+		"LeanMeters": 22.0, "WanderMeters": 2.5, "Opacity": 1.0, "FootTint": "0.1,0.095,0.095,1", "TopTint": "0.45,0.45,0.47,1",
 	}
 	children = [child(f"section{i}", [renderer(f"s{i}", f"{REL}/{NAME}_s{i}.vmdl"), collider(f"s{i}", f"{REL}/{NAME}_s{i}.vmdl")],
 					  tags="rock_section") for i in range(section_count)]

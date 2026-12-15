@@ -707,6 +707,69 @@ float3 RingFog( float3 vColor, float3 vPositionWs )
 	return lerp( vColor, vFogged, flStrength );
 }
 
+// Ring smoke (Mark 2026-12-15: through a smoke column "we can see objects ... TOO clearly ... like i have some ir
+// vision"). The FarTrees ring draws after every translucent, so its trees were painted straight over the smoke columns
+// (SmokeColumn sprites) in front of them. TerrainWorldManager.FarSmoke hands the ring the puffs of the nearest columns
+// as drawn this frame; a ring pixel keeps the share of itself that those puffs would have let through (a sprite's
+// coverage at its distance from the view ray, only for puffs in front of the pixel, faded over the sprites' own depth
+// feather) and is screened out by that share like TreeFade, so the smoke drawn over the ground behind shows there.
+// RingSmoke is 1 on the ring's attributes only: every other draw skips it. Buffer, per column: ( bounds min, feather ),
+// ( bounds max, puff count ), then per puff ( centre, half the sprite's size ), ( alpha, 0, 0, 0 ); element 0 x = columns.
+// RING_SMOKE_* must match TerrainWorldManager.FarSmoke (FarSmokeOcclusionColumns / FarSmokeOcclusionMaxPuffs).
+#define RING_SMOKE_COLUMNS 6
+#define RING_SMOKE_MAX_PUFFS 80
+float g_flRingSmoke < Attribute( "RingSmoke" ); Default( 0.0 ); >;
+StructuredBuffer<float4> g_RingSmokeData < Attribute( "RingSmokeData" ); >;
+
+float RingSmokeTransmittance( float3 vToPixel )
+{
+	int columns = min( (int)g_RingSmokeData[0].x, RING_SMOKE_COLUMNS );
+	if ( columns <= 0 )
+		return 1.0;
+	float flDist = length( vToPixel );
+	float3 dir = vToPixel / max( flDist, 1e-3 );
+	// slab test against each column's bounds first: only pixels whose ray passes through a column loop its puffs
+	float3 vSign = step( 0.0, dir ) * 2.0 - 1.0;
+	float3 vInv = 1.0 / ( dir + vSign * 1e-6 );
+	float flKeep = 1.0;
+	int k = 1;
+	[loop]
+	for ( int c = 0; c < columns; c++ )
+	{
+		float4 lo = g_RingSmokeData[k];
+		float4 hi = g_RingSmokeData[k + 1];
+		int puffs = min( (int)hi.w, RING_SMOKE_MAX_PUFFS );
+		float3 t0 = ( lo.xyz - g_vCameraPositionWs ) * vInv;
+		float3 t1 = ( hi.xyz - g_vCameraPositionWs ) * vInv;
+		float3 tMin = min( t0, t1 );
+		float3 tMax = max( t0, t1 );
+		float flNear = max( max( tMin.x, tMin.y ), max( tMin.z, 0.0 ) );
+		float flFar = min( min( tMax.x, tMax.y ), tMax.z );
+		if ( flFar >= flNear && flNear < flDist )
+		{
+			float flFeather = max( lo.w, 1.0 );
+			[loop]
+			for ( int j = 0; j < puffs; j++ )
+			{
+				float4 puff = g_RingSmokeData[k + 2 + j * 2];
+				float flAlpha = g_RingSmokeData[k + 3 + j * 2].x;
+				float3 vToPuff = puff.xyz - g_vCameraPositionWs;
+				float flAlong = dot( vToPuff, dir );
+				// the sprite is a camera-facing plane through the puff: it covers the pixel only from in front of it
+				float flFront = saturate( ( flDist - flAlong ) / flFeather );
+				if ( flFront <= 0.0 || flAlong <= 0.0 )
+					continue;
+				float flR = length( vToPuff - dir * flAlong ) / max( puff.w, 1.0 );
+				// smoke_puff.png's alpha by radius (Tools/small_textures/make_smoke_puff.py): solid core, rim gone by 0.8
+				float flCover = flAlpha * ( 1.0 - smoothstep( 0.38, 0.8, flR ) ) * flFront;
+				flKeep *= 1.0 - saturate( flCover );
+			}
+		}
+		k += 2 + puffs * 2;
+	}
+	return flKeep;
+}
+
 float PixelRoughness < Default( 0.9 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/30" ); >;
 // 0 = no specular at all: no highlight from any light and no reflected sky / probe (the surface is pure diffuse —
 // the terrain, Mark 2026-10-20: "remove the light bouncing off the terrain material 100%"). 1 = as before.
@@ -809,6 +872,9 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 		float3 vView = normalize( g_vCameraPositionWs - vPositionWs );
 		flFade *= saturate( ( abs( vView.z ) - 0.17 ) / 0.25 );
 	}
+	// Ring draws only: screened out behind the smoke columns in front of it (RingSmokeTransmittance above)
+	if ( g_flRingSmoke > 0.5 )
+		flFade *= RingSmokeTransmittance( i.vPositionWithOffsetWs );
 	if ( flFade < 0.999 )
 	{
 		static const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };

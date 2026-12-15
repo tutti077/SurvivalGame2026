@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Sandbox;
 using Sandbox.Rendering;
 
@@ -12,7 +13,10 @@ namespace Survival;
 /// puff rides the column with its own period, spacing, size and spin: it leaves <see cref="OriginMeters"/> small, dark and
 /// dense, climbs fast off the source and slows as it cools, swells toward <see cref="TopDiameterMeters"/>, pales, bends
 /// downwind (<see cref="WindSystem"/>) the higher it gets with a little turbulence on top, and thins to nothing by
-/// <see cref="HeightMeters"/>. The sprite (<see cref="PuffTexturePath"/>, <c>Tools/small_textures/make_smoke_puff.py</c>)
+/// <see cref="HeightMeters"/>. The column is thick smoke, not a veil (Mark 2026-12-15: things behind it showed "TOO clearly
+/// through it like i have some ir vision"): a puff's core is solid and only its rim is wispy, and it keeps
+/// <see cref="Opacity"/> longer on the way up, so the core of the column covers what stands behind it and the edges and
+/// the top stay see-through. The sprite (<see cref="PuffTexturePath"/>, <c>Tools/small_textures/make_smoke_puff.py</c>)
 /// is point filtered like every texture in the game and lit by the scene, so the column darkens at dusk on its own; depth
 /// feathering keeps it from cutting a line where it meets the ground. Purely local on every machine (nothing is networked
 /// or saved); a dedicated server builds none.
@@ -21,6 +25,10 @@ namespace Survival;
 /// (<c>TerrainWorldManager.FarSmoke.cs</c>, a bare object carrying only this component out to the far-tree range) and the
 /// crashed pod's own column swap without a puff moving (Mark 2026-11-23: "make the LOD smoke stack move even from far
 /// away"). <see cref="FadeIn"/> grows it from nothing when it appears ("dont make it just pop in").</para>
+/// <para>The far-tree ring is drawn after every translucent (it fogs itself after the fog pass), so on its own it painted
+/// the far trees behind a column straight over the smoke. Every live column therefore hands its puffs to the ring
+/// (<see cref="WriteRingOcclusion"/>, <c>TerrainWorldManager.FarSmoke.cs</c>) and the ring screens its trees out behind
+/// them as the smoke would have covered them (pixel_lit.shader, RingSmokeTransmittance).</para>
 /// <para>With <see cref="StopWhenMinedOut"/> the column dies down once every section of the <see cref="MineableRock"/> on
 /// the same object is gone (the crashed pod has been taken apart).</para>
 /// </summary>
@@ -29,6 +37,11 @@ public sealed class SmokeColumn : Component
 {
 	public const string PuffTexturePath = "materials/environment/shared/smoke_puff.png";
 	const float SpriteFill = 1.25f;
+	/// <summary>The sprites' soft-particle fade against what stands behind them (metres); the ring's occlusion uses the same.</summary>
+	const float DepthFeatherMeters = 1.5f;
+
+	/// <summary>Every column that is drawing, for the far-tree ring's occlusion (<see cref="WriteRingOcclusion"/>).</summary>
+	internal static readonly List<SmokeColumn> Live = new();
 
 	[Property, Group( "Column" ), Title( "Origin (m)" ), Description( "Where the smoke leaves the object, local metres." )]
 	public Vector3 OriginMeters { get; set; } = new( 0f, 0f, 0.8f );
@@ -54,8 +67,8 @@ public sealed class SmokeColumn : Component
 	[Property, Group( "Column" ), Title( "Wander (m)" ), Range( 0f, 10f ), Description( "Turbulent drift of each puff off the centre line near the top." )]
 	public float WanderMeters { get; set; } = 2.5f;
 
-	[Property, Group( "Look" ), Title( "Opacity (0-1)" ), Range( 0.05f, 1f ), Description( "How solid a puff is just above the source; it thins from there to nothing at the top." )]
-	public float Opacity { get; set; } = 0.8f;
+	[Property, Group( "Look" ), Title( "Opacity (0-1)" ), Range( 0.05f, 1f ), Description( "How solid a puff is just above the source; it thins steadily from there to nothing at the top. 1 = the core of the column covers what is behind it (Mark 2026-12-15: at 0.8 things behind read too clearly)." )]
+	public float Opacity { get; set; } = 1f;
 
 	[Property, Group( "Look" ), Title( "Tint At The Foot" )]
 	public Color FootTint { get; set; } = new( 0.1f, 0.095f, 0.095f );
@@ -128,7 +141,7 @@ public sealed class SmokeColumn : Component
 		renderer.Opaque = false;
 		renderer.Alignment = ParticleSpriteRenderer.BillboardAlignment.LookAtCamera;
 		renderer.SortMode = ParticleSpriteRenderer.ParticleSortMode.ByDistance;
-		renderer.DepthFeather = TerrainWorldUnits.MetersToEngine( 1.5f );
+		renderer.DepthFeather = TerrainWorldUnits.MetersToEngine( DepthFeatherMeters );
 		renderer.FogStrength = 1f;
 		_effect.Enabled = true;
 		renderer.Enabled = true;
@@ -153,13 +166,56 @@ public sealed class SmokeColumn : Component
 		_phase = PlaceHash( WorldPosition, 0f ) * RiseSeconds;
 		if ( FadeIn )
 			_strength = 0f;
+		Live.Add( this );
 	}
 
 	protected override void OnDestroy()
 	{
+		Live.Remove( this );
 		if ( _effectObject.IsValid() )
 			_effectObject.Destroy();
 		base.OnDestroy();
+	}
+
+	/// <summary>Where the column stands (engine units), for picking the ones nearest the camera.</summary>
+	internal Vector3 FootPosition => WorldPosition + (WorldRotation * (OriginMeters * TerrainWorldUnits.MetersToEngine( 1f )));
+
+	/// <summary>
+	/// The column as the far-tree ring's occlusion reads it (pixel_lit.shader RingSmokeTransmittance), into
+	/// <paramref name="data"/> from <paramref name="at"/>: ( bounds min, depth feather ), ( bounds max, puff count ), then
+	/// per puff ( centre, half the sprite's size ) and ( alpha, 0, 0, 0 ), engine units. The puffs as drawn this frame, so
+	/// the ring screens its trees out exactly behind the smoke that is there. Returns the entries written (0 when the
+	/// column is not drawing or does not fit).
+	/// </summary>
+	internal int WriteRingOcclusion( Vector4[] data, int at )
+	{
+		if ( _puffs is null || !Active || _effectObject is null || !_effectObject.IsValid() )
+			return 0;
+		var needed = 2 + (_puffs.Length * 2);
+		if ( at + needed > data.Length )
+			return 0;
+
+		var min = new Vector3( float.MaxValue );
+		var max = new Vector3( float.MinValue );
+		var n = 0;
+		for ( var i = 0; i < _puffs.Length; i++ )
+		{
+			var p = _puffs[i];
+			if ( p is null || p.Alpha < 0.01f )
+				continue;
+			var half = p.Size.x * 0.5f;
+			var extent = new Vector3( half );
+			min = Vector3.Min( min, p.Position - extent );
+			max = Vector3.Max( max, p.Position + extent );
+			data[at + 2 + (n * 2)] = new Vector4( p.Position, half );
+			data[at + 3 + (n * 2)] = new Vector4( p.Alpha, 0f, 0f, 0f );
+			n++;
+		}
+		if ( n == 0 )
+			return 0;
+		data[at] = new Vector4( min, TerrainWorldUnits.MetersToEngine( DepthFeatherMeters ) );
+		data[at + 1] = new Vector4( max, n );
+		return 2 + (n * 2);
 	}
 
 	protected override void OnUpdate()
@@ -202,9 +258,10 @@ public sealed class SmokeColumn : Component
 			var swell = BaseDiameterMeters + ((TopDiameterMeters - BaseDiameterMeters) * MathF.Pow( t, 0.6f ));
 			// the sprite's smoke fills about 80 % of its square: draw the square that much larger than the puff
 			var meters = swell * _size[i] * SpriteFill * (0.6f + (0.4f * _strength));
-			// fades in over the first 1.5 % (no pop at the source, but dense right at it), thins to nothing at the top
+			// fades in over the first 1.5 % (no pop at the source, but dense right at it), then thins steadily to nothing at
+			// the top: (1 - t)^1.3 gave up a third of a puff's density by mid-height, and the whole column read as a veil
 			var birth = MathF.Min( 1f, t / 0.015f );
-			var alpha = Opacity * birth * MathF.Pow( 1f - t, 1.3f ) * _strength;
+			var alpha = Opacity * birth * (1f - t) * _strength;
 
 			// spin: either way, quick near the source, lazy near the top
 			var spinRate = ((_spin[i] * 2f) - 1f) * 14f;
