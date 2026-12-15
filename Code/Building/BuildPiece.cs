@@ -8,7 +8,47 @@ namespace Survival;
 [Title( "Build Piece" )]
 public sealed class BuildPiece : Component
 {
-	public static readonly Color BlueprintTint = new( 0.35f, 0.55f, 0.95f, 0.55f );
+	/// <summary>
+	/// What a blueprint is drawn with: a see-through blue frame, the lines of a world grid plus each face's edge-on rim
+	/// (Mark 2026-12-14: "they should literally be see through, with a slight blue hue to show the structure"). A material
+	/// override, because <c>pixel_lit</c> ignores a renderer's tint: the old blue tint never showed and its alpha only
+	/// moved the piece to the translucent pass, where other objects drew through a solid-looking wall. Alpha tested, not
+	/// blended: a blended pane is painted out by the grass, leaves and sky in the terrain world (blueprint_ghost.shader).
+	/// </summary>
+	public const string BlueprintGhostMaterialPath = "materials/building/blueprint_ghost.vmat";
+
+	static Material _blueprintGhostMaterial;
+
+	/// <summary>
+	/// Every machine: give the renderers under <paramref name="root"/> the blueprint ghost (no shadow), or hand them back
+	/// to their own materials. Also used for a vehicle blueprint's unbuilt parts (<see cref="Vehicle"/>).
+	/// </summary>
+	public static void ApplyBlueprintGhost( GameObject root, bool ghost )
+	{
+		if ( !root.IsValid() )
+			return;
+
+		if ( ghost )
+			_blueprintGhostMaterial ??= Material.Load( BlueprintGhostMaterialPath );
+
+		foreach ( var renderer in root.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( renderer is null || !renderer.IsValid() )
+				continue;
+
+			if ( ghost )
+			{
+				renderer.MaterialOverride = _blueprintGhostMaterial;
+				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+			}
+			else if ( renderer.MaterialOverride == _blueprintGhostMaterial && _blueprintGhostMaterial is not null )
+			{
+				renderer.MaterialOverride = null;
+				renderer.RenderType = ModelRenderer.ShadowRenderType.On;
+			}
+		}
+	}
+
 	public static readonly Color ValidPreviewTint = new( 0.45f, 0.92f, 0.5f, 0.55f );
 	public static readonly Color InvalidPreviewTint = new( 0.92f, 0.18f, 0.14f, 0.55f );
 
@@ -151,7 +191,7 @@ public sealed class BuildPiece : Component
 		// and the walk-through tag.
 		ApplyBlueprintTags();
 		if ( IsBlueprint )
-			ApplyTint( BlueprintTint );
+			ApplyBlueprintGhost( GameObject, true );
 	}
 
 	bool IsHostAuthority =>
@@ -221,7 +261,8 @@ public sealed class BuildPiece : Component
 			return;
 
 		ApplyBlueprintTags();
-		if ( !_supportTintApplied )
+		ApplyBlueprintGhost( GameObject, newValue );
+		if ( !_supportTintApplied && !newValue )
 			ApplyTint( RestingColor() );
 	}
 
@@ -244,14 +285,11 @@ public sealed class BuildPiece : Component
 	}
 
 	/// <summary>
-	/// Placed-piece resting colour: the blueprint ghost tint while unbuilt, otherwise the catalog
-	/// fallback pulled toward <see cref="DamageTint"/> by missing health.
+	/// Placed-piece resting colour: the catalog fallback pulled toward <see cref="DamageTint"/> by missing health
+	/// (a blueprint is drawn with the ghost material instead, <see cref="ApplyBlueprintGhost"/>).
 	/// </summary>
 	Color RestingColor()
 	{
-		if ( IsBlueprint )
-			return BlueprintTint;
-
 		var restore = BuildPieceCatalog.TryGet( PieceId, out var data )
 			? BuildPieceCatalog.ParseFallbackColor( data.FallbackColor )
 			: Color.White;
@@ -315,13 +353,14 @@ public sealed class BuildPiece : Component
 		{
 			// A placed blueprint stays the ghost it was on the hammer. Built pieces keep whatever
 			// BuildPieceVisual / the prefab gave them — nothing to re-tint on a plain placement.
-			if ( IsBlueprint && !_supportTintApplied )
-				ApplyTint( BlueprintTint );
-
+			ApplyBlueprintGhost( GameObject, IsBlueprint );
 			return;
 		}
 
-		ApplyTint( IsBlueprint ? BlueprintTint : ValidPreviewTint );
+		// The hammer's preview in blueprint mode is the ghost it will place; otherwise the valid-spot tint.
+		ApplyBlueprintGhost( GameObject, IsBlueprint );
+		if ( !IsBlueprint )
+			ApplyTint( ValidPreviewTint );
 	}
 
 	public void SetPreviewValid( bool valid )
@@ -331,6 +370,7 @@ public sealed class BuildPiece : Component
 
 		if ( !valid )
 		{
+			ApplyBlueprintGhost( GameObject, false );
 			ApplyTint( InvalidPreviewTint );
 			return;
 		}

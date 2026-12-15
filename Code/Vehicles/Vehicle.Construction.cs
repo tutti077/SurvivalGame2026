@@ -18,7 +18,7 @@ namespace Survival;
 /// built so far (<see cref="HostDropConstructionMaterials"/>).
 ///
 /// Each part's renderers and colliders live under one prefab child (<see cref="VehiclePartData.Object"/>):
-/// an unbuilt part is drawn with the blueprint tint and carries the <see cref="BuildPiece.BlueprintTag"/>,
+/// an unbuilt part is drawn with the blueprint ghost material and carries the <see cref="BuildPiece.BlueprintTag"/>,
 /// so players walk through it while traces still find it. The scaffold child carries
 /// <see cref="ScaffoldTag"/> so a finished vehicle never shows it, however it was spawned.
 /// </summary>
@@ -285,7 +285,7 @@ public sealed partial class Vehicle
 
 	/// <summary>
 	/// Every machine, on spawn and whenever the construction state changes: the body stands still while a
-	/// blueprint, unbuilt parts get the blueprint tint + tag, built ones their own look, and the supports
+	/// blueprint, unbuilt parts get the blueprint ghost + tag, built ones their own look, and the supports
 	/// show only while the vehicle is being built.
 	/// </summary>
 	void ApplyConstructionLook()
@@ -320,12 +320,7 @@ public sealed partial class Vehicle
 				continue;
 
 			var built = !IsUnderConstruction || IsPartBuilt( i );
-			var tint = built ? Color.White : BuildPiece.BlueprintTint;
-			foreach ( var renderer in go.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
-			{
-				if ( renderer is not null && renderer.IsValid() )
-					renderer.Tint = tint;
-			}
+			BuildPiece.ApplyBlueprintGhost( go, !built );
 
 			if ( built )
 				go.Tags.Remove( BuildPiece.BlueprintTag );
