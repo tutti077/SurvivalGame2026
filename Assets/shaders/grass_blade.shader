@@ -322,11 +322,13 @@ float LightSteps < Default( 6.0 ); Range( 0.0, 16.0 ); UiGroup( "Lighting,20/10"
 	// Direct light as pixel_lit.shader does it for terrain_ground.vmat: Lambert, no specular.
 	float3 N = m.Normal;
 	float3 vDirectDiffuse = 0.0;
-	bool bSunDone = false;
+	// The constants hold the primary sun only; any other directional light (an "extra sun" under Borealis) comes in
+	// the light list below, which skips just the one drawn here, matched by direction (as pixel_lit.shader does).
+	float3 vFastSunDir = 0.0;
 	if ( g_DirectionalLightEnabled )
 	{
-		bSunDone = true;
 		float3 L = normalize( -g_DirectionalLightDirection.xyz );
+		vFastSunDir = L;
 		float flVis = 1.0;
 		if ( g_DirectionalLightCascadeCount > 0 )
 			flVis = DirectionalLightShadow::GetVisibility( m.WorldPosition, vReceiverNormalWs, i.vPositionSs );
@@ -339,8 +341,8 @@ float LightSteps < Default( 6.0 ); Range( 0.0, 16.0 ); UiGroup( "Lighting,20/10"
 	{
 		Light light = Light::From( m.WorldPosition, i.vPositionSs, n, i.vLightmapUV, vReceiverNormalWs );
 		bool bDirectional = light.LightData.Type == LightType::LightTypeDirectional;
-		if ( bDirectional && bSunDone )
-			continue; // already lit through the constants above
+		if ( bDirectional && g_DirectionalLightEnabled && dot( light.Direction, vFastSunDir ) > 0.9999 )
+			continue; // already lit through the constants above (an extra sun is drawn here)
 		if ( !bDirectional )
 		{
 			float3 vToLight = light.Position - m.WorldPosition;
