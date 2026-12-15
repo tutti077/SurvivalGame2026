@@ -39,6 +39,9 @@ VIEW_OVERRIDES = {       # item id -> (case, yaw, pitch) where the automatic vie
 	# other diagonal, the head still runs up to the right and the dorsal fin is on top. Worked out from the old
 	# icons, not yet rendered: check the first Blender re-run. The committed PNGs were mirrored across each
 	# fish's own long axis as a stand-in until then.
+	# Mark 2026-12-15: "Wire stripper item ui image is from a bad angle" - the held view saw it edge-on; from well
+	# above the handles splay in a V (the committed PNG is the stand-in Tools/item_icons/render_item_icon.py view).
+	"tool_wireStripper": ("flat", -135.0, 72.0),
 	**{f"fish_{n}": ("flat", -45.0, -58.0) for n in (
 		"bass", "bluegill", "catfish", "eel", "perch", "pickerel", "pike", "sunfish", "trout", "walleye")},
 }

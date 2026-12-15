@@ -23,7 +23,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "Tools", "item_models"))
 sys.path.insert(0, os.path.join(ROOT, "Tools"))
 
-from itemgen import preview  # noqa: E402
+from itemgen import preview, texture  # noqa: E402
 from itemgen import items_resources, items_held, items_wearables, items_nature, items_fish, items_metal  # noqa: E402
 from itemgen import items_materials, items_heads, items_stations, items_husbandry, items_arrows  # noqa: E402
 
@@ -33,6 +33,9 @@ KEY = (255, 0, 255)               # the background the rasteriser paints, keyed 
 
 ICONS = {
 	"queen_bee": ("ui/items/resource_queenBee.png", 35.0, 28.0),
+	# Mark 2026-12-15: "Wire stripper item ui image is from a bad angle, retake it?" - the Blender "held" view saw it
+	# edge-on, the handles one behind the other. From well above, jaws up to the right, the handles splay in a V.
+	"wire_stripper": ("ui/items/tool_wireStripper.png", -45.0, 75.0),
 }
 
 MODULES = [items_resources, items_held, items_wearables, items_nature, items_fish, items_metal, items_materials, items_heads,
@@ -49,9 +52,14 @@ def builder(name):
 
 def render_icon(name, rel, azimuth, elevation):
 	it = builder(name)
-	mesh, tex = it["build"](np.random.default_rng(SEED + sum(map(ord, name))))
+	rng = np.random.default_rng(SEED + sum(map(ord, name)))
+	mesh, tex = it["build"](rng)
 	if not isinstance(tex, Image.Image):
-		raise SystemExit(f"{name}: a cell-textured builder; render it with Blender/scripts/create_item_icons.py")
+		# a cell-textured builder: lay out the UVs and bake the cells in generate_item_models.py's order (same rng
+		# draws), so the icon carries the exported model's own texture
+		mesh.drop_degenerate()
+		texture.assign_uvs(mesh, tex, rng)
+		tex = texture.render_texture(rng, tex)
 	big = preview.render(mesh, tex, size=SIZE * 2, azimuth=azimuth, elevation=elevation, bg=KEY, margin=0.05)
 	rgba = np.dstack([np.asarray(big), np.full(big.size[::-1], 255, np.uint8)])
 	rgba[(rgba[..., :3] == KEY).all(-1)] = 0
