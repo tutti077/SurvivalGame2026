@@ -255,6 +255,15 @@ public sealed partial class Vehicle
 	[Property, Group( "Hover" ), Title( "Build-Up Seconds" ), Description( "Seconds of holding W that take the top speed from Max Speed to Build-Up Top Speed." )]
 	public float HoverBuildUpSeconds { get; set; } = 30f;
 
+	[Property, Group( "Hover" ), Title( "Coast Air Drag (1/m)" ), Description( "Extra slow-down while W is not driving it, growing with speed squared (decel = this x speed²), like a car's air drag: it sheds speed faster at the top and gently near a stop. 0 = only Rolling Drag." )]
+	public float HoverCoastAirDragPerMeter { get; set; } = 0f;
+
+	[Property, Group( "Hover" ), Title( "Turn Top Speed (m/s)" ), Description( "0 = off. Top speed in a full-rate turn (Mark 2026-12-15: 40-45 mph while turning, still 50 straight ahead); a lighter turn sits between this and the straight-line top speed." )]
+	public float HoverTurnTopSpeedMetersPerSecond { get; set; } = 0f;
+
+	[Property, Group( "Hover" ), Title( "Turn Speed Bleed (m/s²)" ), Description( "Extra slow-down in a full-rate turn while above the turn top speed or coasting (Mark: turning should slow it slightly)." )]
+	public float HoverTurnBleedMetersPerSecond2 { get; set; } = 0f;
+
 	/// <summary>Seconds W has been held without a break (simulating machine); 0 once W is let go.</summary>
 	float _hoverBuildUpHeldSeconds;
 
@@ -309,6 +318,22 @@ public sealed partial class Vehicle
 			_hoverBuildUpHeldSeconds = 0f;
 		}
 
+		// Turning (0..1 of the steering yaw rate): lowers the top speed toward Turn Top Speed and bleeds a little speed.
+		var turn = 0f;
+		if ( HoverYawRateDegreesPerSecond > 0f )
+		{
+			var yawDegrees = MathF.Abs( Vector3.Dot( _body.AngularVelocity, Vector3.Up ).RadianToDegree() );
+			turn = Math.Clamp( yawDegrees / HoverYawRateDegreesPerSecond, 0f, 1f );
+		}
+
+		var topSpeed = HoverTopSpeedNowMetersPerSecond;
+		var turnTop = HoverTurnTopSpeedMetersPerSecond;
+		if ( turnTop > 0f && topSpeed > turnTop )
+			topSpeed += ( turnTop - topSpeed ) * turn;
+		// A real turn also costs the build-up: after it, the speed builds back from what it came out at, not from the old cap.
+		if ( turnTop > 0f && turn > 0.25f && _hoverBuildUpHeldSeconds > 0f )
+			_hoverBuildUpHeldSeconds = Math.Min( _hoverBuildUpHeldSeconds, BuildUpSecondsForSpeed( Math.Max( forwardSpeed, turnTop ) ) + dt );
+
 		var accel = 0f;
 		var driving = false;
 		const float stoppedBand = 0.5f;
@@ -319,7 +344,7 @@ public sealed partial class Vehicle
 				accel = BrakeToward( forwardSpeed, dt );
 				driving = true;
 			}
-			else if ( forwardSpeed < HoverTopSpeedNowMetersPerSecond && HasFuel )
+			else if ( forwardSpeed < topSpeed && HasFuel )
 			{
 				accel = AccelerationMetersPerSecond2;
 				driving = true;
@@ -340,7 +365,13 @@ public sealed partial class Vehicle
 		}
 
 		if ( !driving )
-			accel = RollTowardStop( forwardSpeed, dt, HasFuel ? RollingDragMetersPerSecond2 : OutOfFuelCoastDragMetersPerSecond2 );
+		{
+			// Coasting (W let go, or above the top speed): rolling drag + air drag ~ speed² + a little more in a turn.
+			var drag = HasFuel ? RollingDragMetersPerSecond2 : OutOfFuelCoastDragMetersPerSecond2;
+			drag += Math.Max( 0f, HoverCoastAirDragPerMeter ) * forwardSpeed * forwardSpeed;
+			drag += Math.Max( 0f, HoverTurnBleedMetersPerSecond2 ) * turn;
+			accel = RollTowardStop( forwardSpeed, dt, drag );
+		}
 
 		// Ice: only a fraction of the sideways speed goes each second, never more than all of it in one step.
 		var gripStep = Math.Min( 1f, Math.Max( 0f, HoverSideGripPerSecond ) * dt );
