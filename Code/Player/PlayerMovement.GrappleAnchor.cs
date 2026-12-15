@@ -70,9 +70,11 @@ partial class PlayerMovement
 				continue;
 
 			var tagged = HierarchyHasGrappleTag( go );
-			foreach ( var col in go.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
+			// Children too: the query names the object that owns the physics body, whose colliders may sit on its
+			// children (a vehicle's parts).
+			foreach ( var col in go.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) )
 			{
-				if ( col is null || !col.IsValid() || !col.Enabled || col.IsTrigger )
+				if ( col is null || !col.IsValid() || !col.Active || col.IsTrigger )
 					continue;
 
 				var gap = Vector3.DistanceBetween( col.FindClosestPoint( point ), point );

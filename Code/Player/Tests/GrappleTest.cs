@@ -303,7 +303,13 @@ public sealed class GrappleTest : Component
 		_sled.NetworkMode = NetworkMode.Never;
 		_sled.Tags.Add( PlayerMovement.GrappleSurfaceTag );
 		_sled.WorldPosition = start + new Vector3( 6f * unitsPerMeter + 30f, 0f, 2.2f * unitsPerMeter );
-		var box = _sled.Components.Create<BoxCollider>();
+		// The collider sits on a child, like the Skiff's parts: a body with no collider on its own root was never
+		// ridden (2026-12-14), and a hook that rides this one rides a root collider too.
+		var hull = Scene.CreateObject();
+		hull.Name = "Hull";
+		hull.NetworkMode = NetworkMode.Never;
+		hull.SetParent( _sled, false );
+		var box = hull.Components.Create<BoxCollider>();
 		box.Scale = new Vector3( 60f, 40f, 20f );
 		_sledBody = _sled.Components.Create<Rigidbody>();
 		_sledBody.Gravity = false;

@@ -291,7 +291,8 @@ public sealed partial class PlayerAnimation
 		_ownDrivenAt = Time.NowDouble;
 
 		// ---- movement: metres per second in the body's own frame
-		var velocity = controller.IsValid() ? controller.Velocity : Vector3.Zero;
+		// in a seat the pawn is carried: the vehicle's speed must not play a walk cycle (a standing seat shows the idle)
+		var velocity = controller.IsValid() && !( movement.IsValid() && movement.IsSeated ) ? controller.Velocity : Vector3.Zero;
 		var facing = body.WorldRotation;
 		model.Set( "move_x", Vector3.Dot( velocity, facing.Right ) / OwnModelUnitsPerMeter );
 		model.Set( "move_y", Vector3.Dot( velocity, facing.Forward ) / OwnModelUnitsPerMeter );
@@ -313,8 +314,10 @@ public sealed partial class PlayerAnimation
 		}
 
 		var clip = 0;
+		// A standing seat (the Skiff's tiller, the hover platform's console) keeps the idle stance: no sit clip
+		// (Mark 2026-12-14: "the skiff shouldnt have the driver be seated").
 		if ( movement.IsValid() && movement.IsSeated )
-			clip = OwnBodyClip( "sit" );
+			clip = movement.SeatedVehicle?.GetSeat( movement.SeatedSeatIndex ) is { Standing: true } ? 0 : OwnBodyClip( "sit" );
 		else if ( movement.IsValid() && movement.IsWingsuitDeployed )
 			clip = OwnBodyClip( "wingsuit" );
 		else if ( controller.IsValid() && controller.IsSwimming )

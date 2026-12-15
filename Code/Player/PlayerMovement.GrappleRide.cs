@@ -15,7 +15,8 @@ namespace Survival;
 /// point's own velocity, with tension instead of position snaps.
 ///
 /// Decided once, on the host, at attach time: one small physics overlap at the validated point picks the
-/// collider under the hook and walks up to the first enabled, simulated <see cref="Rigidbody"/>. Players and
+/// collider under the hook (on the body's root or any of its children) and walks up to the first enabled,
+/// simulated <see cref="Rigidbody"/>. Players and
 /// tow-tagged logs keep their own attach kinds and never reach this.
 /// </summary>
 public sealed partial class PlayerMovement
@@ -234,9 +235,12 @@ public sealed partial class PlayerMovement
 			if ( carrier is null || ObjectHasTowTag( carrier ) )
 				continue;
 
-			foreach ( var col in go.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
+			// The query hands back the object that owns the physics body, and a body's colliders may all sit on its
+			// children (the Skiff's parts): look through the whole object, not only its root, or such a body is never
+			// ridden and the hook stays where it landed while the hull drives off (Mark 2026-12-14).
+			foreach ( var col in go.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) )
 			{
-				if ( col is null || !col.IsValid() || !col.Enabled || col.IsTrigger )
+				if ( col is null || !col.IsValid() || !col.Active || col.IsTrigger )
 					continue;
 
 				var d = Vector3.DistanceBetween( col.FindClosestPoint( point ), point );
@@ -386,7 +390,12 @@ public sealed partial class PlayerMovement
 		if ( pawn.GrappleAttached )
 			pawn.ServerDetach( "dev" );
 		var aim = pawn.ResolveEyePosition();
-		var point = pawn.TryResolveClosestPointOnObject( nearest.GameObject, aim, out var closest ) ? closest : nearest.WorldPosition;
+		// Where a look at the hull would land: the first hit of a ray from the eyes to the middle of the vehicle. (The
+		// closest point to the eyes is usually an edge or corner, which the host's six probe rays graze and refuse.)
+		var look = pawn.Scene.Trace.Ray( aim, nearest.GameObject.GetBounds().Center ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
+		var point = look.Hit && look.GameObject.IsValid() && look.GameObject.Root == nearest.GameObject.Root
+			? look.HitPosition
+			: pawn.TryResolveClosestPointOnObject( nearest.GameObject, aim, out var closest ) ? closest : nearest.WorldPosition;
 		pawn.ServerTryAttach( point );
 		Log.Info( pawn.GrappleAttached
 			? $"[Grapple] grapple_tow: hooked {nearest.GameObject.Name}, rope {TerrainWorldUnits.EngineToMeters( pawn.GrappleRopeLengthEngine ):0.#} m, rides {pawn.GrappleAttachRideId != Guid.Empty}."
