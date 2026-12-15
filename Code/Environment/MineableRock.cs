@@ -15,7 +15,8 @@ namespace Survival;
 /// takes <see cref="HitsPerSection"/> pickaxe hits; when it breaks, every section that no longer rests (through other
 /// sections) on a grounded one collapses with it. A breaking section bursts into debris on every peer: its pre-fractured
 /// <see cref="PieceModels"/> (the small breakable rocks) or <see cref="BitsPerSection"/> stone bits filling its volume
-/// (<see cref="BitModels"/>: spires, boulders) - short-lived local <see cref="ChopDebris"/>, never networked. The host turns
+/// (<see cref="BitModels"/>: spires, boulders) - short-lived local <see cref="ChopDebris"/> from the <c>rock_debris</c>
+/// pool (<see cref="LocalObjectPool"/>), never networked. The host turns
 /// some of that debris into resource_stone drops where it comes to rest: the bits leave, the stone stays.</para>
 /// <para>Host authority: the pickaxe sends intent through <see cref="PlayerTerraform.OwnerRequestMine"/>; the host checks
 /// reach, tool and stamina once and calls <see cref="HostApplyHit"/>. The broken sections are one bit mask broadcast through
@@ -354,6 +355,8 @@ public sealed class MineableRock : Component
 				if ( model is null || model.IsError )
 					continue;
 				var piece = SpawnPiece( model, xf );
+				if ( piece is null )
+					continue;
 				var outward = (piece.WorldTransform.PointToWorld( model.Bounds.Center ) - centre).WithZ( 0f );
 				outward = outward.Length > 0.5f ? outward.Normal : Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) ).Forward;
 				Launch( piece, outward * scatter * Sandbox.Game.Random.Float( 0.6f, 1.2f ) + Vector3.Up * scatter * Sandbox.Game.Random.Float( 0.5f, 1f ) );
@@ -372,6 +375,8 @@ public sealed class MineableRock : Component
 					continue;
 				var at = new Transform( xf.PointToWorld( cell ), Rotation.Random, xf.Scale * Math.Max( 0.05f, BitScale ) * Sandbox.Game.Random.Float( 0.8f, 1.2f ) );
 				var bit = SpawnPiece( model, at );
+				if ( bit is null )
+					continue;
 				var outward = (at.Position - centre).WithZ( 0f );
 				outward = outward.Length > 0.5f ? outward.Normal : Rotation.FromYaw( Sandbox.Game.Random.Float( 0f, 360f ) ).Forward;
 				Launch( bit, outward * scatter * Sandbox.Game.Random.Float( 0.3f, 1.1f ) + Vector3.Up * scatter * Sandbox.Game.Random.Float( -0.2f, 0.4f ) );
@@ -414,29 +419,53 @@ public sealed class MineableRock : Component
 			if ( model is null || model.IsError )
 				continue;
 			var chip = SpawnPiece( model, new Transform( hitPosition + normal * 4f, Rotation.Random, 0.2f ), 0.7f );   // the stone model is 0.36 - 0.5 m: a chip is a fifth of it
+			if ( chip is null )
+				continue;
 			Launch( chip, (normal + Vector3.Random * 0.6f).Normal * scatter + Vector3.Up * scatter * 0.4f );
 		}
 	}
 
+	/// <summary>Pool kind of the debris pieces (<see cref="LocalObjectPool"/>): every rock's chips, burst pieces and bits share it.</summary>
+	const string DebrisPoolKey = "rock_debris";
+	/// <summary>Pieces kept parked between bursts: a whole spire coming down is 10 sections × 12 bits.</summary>
+	const int DebrisPoolMaxIdle = 128;
+
+	/// <summary>A debris piece from the pool, set to <paramref name="model"/> at <paramref name="at"/>, enabled.</summary>
 	GameObject SpawnPiece( Model model, Transform at, float lifetime = -1f )
 	{
-		var go = new GameObject( false, "rock_debris" );
-		go.NetworkMode = NetworkMode.Never;
-		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-		go.Parent = Scene;
+		var go = LocalObjectPool.Take( Scene, DebrisPoolKey, DebrisPoolMaxIdle, CreateDebrisPiece, ResetDebrisPiece );
+		if ( go is null )
+			return null;
 		go.WorldTransform = at;
-		go.Tags.Add( "debris" );
-		var renderer = go.Components.Create<ModelRenderer>();
-		renderer.Model = model;
-		var collider = go.Components.Create<ModelCollider>();
-		collider.Model = model;
-		var body = go.Components.Create<Rigidbody>();
-		body.Gravity = true;
-		var chop = go.Components.Create<ChopDebris>();
-		chop.LifetimeSeconds = lifetime > 0f ? lifetime : DebrisLifetimeSeconds * Sandbox.Game.Random.Float( 0.85f, 1.15f );
+		var renderer = go.Components.Get<ModelRenderer>( FindMode.EverythingInSelf );
+		if ( renderer is not null )
+			renderer.Model = model;
+		var collider = go.Components.Get<ModelCollider>( FindMode.EverythingInSelf );
+		if ( collider is not null )
+			collider.Model = model;
+		var chop = go.Components.Get<ChopDebris>( FindMode.EverythingInSelf );
+		if ( chop is not null )
+			chop.LifetimeSeconds = lifetime > 0f ? lifetime : DebrisLifetimeSeconds * Sandbox.Game.Random.Float( 0.85f, 1.15f );
 		go.Enabled = true;
 		return go;
 	}
+
+	/// <summary>Pool create: a disabled piece with its renderer, collider, body and flight; the model is set per take.</summary>
+	static GameObject CreateDebrisPiece()
+	{
+		var go = new GameObject( false, "rock_debris" );
+		go.Tags.Add( "debris" );
+		go.Components.Create<ModelRenderer>();
+		go.Components.Create<ModelCollider>();
+		var body = go.Components.Create<Rigidbody>();
+		body.Gravity = true;
+		go.Components.Create<ChopDebris>();
+		return go;
+	}
+
+	/// <summary>Pool reset: the flight forgets its velocities and its stone callback (the body is rebuilt when the piece is enabled again).</summary>
+	static void ResetDebrisPiece( GameObject go ) =>
+		go.Components.Get<ChopDebris>( FindMode.EverythingInSelf )?.ResetForPool();
 
 	static void Launch( GameObject piece, Vector3 velocity )
 	{

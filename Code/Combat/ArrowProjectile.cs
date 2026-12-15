@@ -138,7 +138,7 @@ public sealed class ArrowProjectile : Component
 		{
 			_hiddenForPrediction = true;
 			HideArrowVisual();
-			_trail.End( null );
+			EndTrail( null );
 			return;
 		}
 
@@ -146,8 +146,9 @@ public sealed class ArrowProjectile : Component
 		{
 			// Landed (synced from the host): the star pops at the impact, hide the spent shaft here too.
 			HideArrowVisual();
-			_trail.End( ImpactPosition );
-			if ( ImpactKind == ImpactHitCreature && _trail.IsOwn )
+			var own = _trail.IsOwn;
+			EndTrail( ImpactPosition );
+			if ( ImpactKind == ImpactHitCreature && own )
 				ResolveShooterCombat()?.NotifyOwnArrowHit();
 			return;
 		}
@@ -158,9 +159,19 @@ public sealed class ArrowProjectile : Component
 	protected override void OnDestroy()
 	{
 		// Lost in flight, or gone before the landing synced: the streak just fades, no star.
-		if ( _trail is { IsValid: true } && !_trail.Ended )
-			_trail.End( null );
+		EndTrail( null );
 		base.OnDestroy();
+	}
+
+	/// <summary>
+	/// End this arrow's trail and let go of it: the trail object is pooled (<see cref="ArrowFlightTrail"/>), so once it
+	/// is parked another arrow may be flying it - this one must never push to or end it again.
+	/// </summary>
+	void EndTrail( Vector3? impact )
+	{
+		if ( _trail is { IsValid: true } && !_trail.Ended )
+			_trail.End( impact );
+		_trail = null;
 	}
 
 	PlayerCombat ResolveShooterCombat()
@@ -281,8 +292,7 @@ public sealed class ArrowProjectile : Component
 		_spentAge = 0f;
 		WorldPosition = at;
 		HideArrowVisual();
-		if ( _trail is { IsValid: true } && !_trail.Ended )
-			_trail.End( at );
+		EndTrail( at );
 	}
 
 	void HostEmbedAsPickup( Scene scene, SceneTraceResult tr )

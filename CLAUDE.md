@@ -422,6 +422,7 @@ Code/
   BugReports/      BugReports (settings bug icon form → host → data/2Tgames/bugReports/*.json; editor host also copies to bugReports/ at the root with a host log tail, Editor/BugReportProjectMirror.cs)
   UI/              PlayerScreenHud, HUDs, Menu/ sections, Circuits/, Theme/ (UiTheme + UiStyle + UiThemeStyleSheet; themes in data/ui_themes.json; docs/UI_THEME.md)
   Networking/      host spawn, synced UI content, connection identity
+  Vfx/             UnlitVfxGeometry (cross-line / quad helpers), HeartsVfx, LocalObjectPool (one shared pool for local, un-networked objects spawned often: rock debris, arrow trails; pool_stats)
   GameBuildLabel.cs   (reads the label from Assets/data/build_label.txt)
 Editor/            Terrain Noise Preview tool, world manager widget, MeleeArcDesignProjectWriter (writes WeaponDesign edits to the JSON)
 Assets/

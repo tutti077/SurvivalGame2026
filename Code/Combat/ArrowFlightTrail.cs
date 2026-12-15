@@ -10,7 +10,9 @@ namespace Survival;
 /// up, little white star thing pops"). One local object per flying <see cref="ArrowProjectile"/>: a faint white streak
 /// that trails the arrow as a short tail, fading along its length, and where the arrow lands a small white star pops open and fades,
 /// drawn like the sword's heavy-ready glint star (<see cref="MeleeSwingVfx"/>). Both keep about the same size on screen
-/// at any range. Lives apart from the arrow so it outlasts it; presentation only.
+/// at any range. Lives apart from the arrow so it outlasts it; presentation only. The objects are pooled
+/// (<see cref="LocalObjectPool"/>, <c>arrow_trail</c>): a finished trail is parked and the next arrow's takes it, so an
+/// arrow lets go of its trail the moment it ends it (<see cref="ArrowProjectile"/> never touches it after that).
 /// </summary>
 [Title( "Arrow Flight Trail" )]
 public sealed class ArrowFlightTrail : Component
@@ -29,17 +31,45 @@ public sealed class ArrowFlightTrail : Component
 	ArrowTrailVfx _vfx;
 	double _endedAt = -1d;
 
-	/// <summary>Local object holding the trail for one arrow.</summary>
+	/// <summary>Pool kind of the trail objects (<see cref="LocalObjectPool"/>).</summary>
+	const string PoolKey = "arrow_trail";
+	/// <summary>Trails kept parked: a few archers' arrows in the air at once.</summary>
+	const int PoolMaxIdle = 16;
+
+	/// <summary>Local object holding the trail for one arrow, from the pool (its geometry and material are kept between arrows).</summary>
 	public static ArrowFlightTrail Create( Scene scene )
 	{
-		if ( scene is null || !scene.IsValid() )
+		var go = LocalObjectPool.Take( scene, PoolKey, PoolMaxIdle, CreatePooled, ResetPooled );
+		if ( go is null )
 			return null;
+		var trail = go.Components.Get<ArrowFlightTrail>( FindMode.EverythingInSelf );
+		if ( trail is null )
+		{
+			LocalObjectPool.ReturnOrDestroy( go );
+			return null;
+		}
+		go.Enabled = true;
+		return trail;
+	}
 
-		var go = new GameObject( true, "arrow_trail" );
-		go.NetworkMode = NetworkMode.Never;
-		go.Parent = scene;
+	/// <summary>Pool create: a disabled trail object (its geometry is made in OnEnabled).</summary>
+	static GameObject CreatePooled()
+	{
+		var go = new GameObject( false, "arrow_trail" );
 		go.Tags.Add( "ignore" );
-		return go.Components.Create<ArrowFlightTrail>();
+		go.Components.Create<ArrowFlightTrail>();
+		return go;
+	}
+
+	/// <summary>Pool reset: not ended, not anyone's, no streak points or star left.</summary>
+	static void ResetPooled( GameObject go )
+	{
+		var trail = go.Components.Get<ArrowFlightTrail>( FindMode.EverythingInSelf );
+		if ( trail is null )
+			return;
+		trail._endedAt = -1d;
+		trail.IsOwn = false;
+		trail._vfx?.Clear();
 	}
 
 	/// <summary>The local player shot it (their crosshair gets the hit tick).</summary>
@@ -94,7 +124,7 @@ public sealed class ArrowFlightTrail : Component
 		_vfx.Tick( Time.Now, cam.IsValid() ? cam.WorldPosition : Vector3.Zero, cam.IsValid() ? cam.FieldOfView : 80f );
 
 		if ( Ended && Time.NowDouble - _endedAt > MathF.Max( StreakSeconds, StarSeconds ) )
-			GameObject.Destroy();
+			LocalObjectPool.ReturnOrDestroy( GameObject );
 	}
 }
 
@@ -143,6 +173,15 @@ sealed class ArrowTrailVfx : SceneCustomObject
 			_points.RemoveAt( 0 );
 
 		_points.Add( new Point { Position = position, Time = now, Width = 1f } );
+	}
+
+	/// <summary>Back to empty for the next arrow (pool reset): no points, no star, not drawn.</summary>
+	public void Clear()
+	{
+		_points.Clear();
+		_hasImpact = false;
+		_starSize = 0f;
+		RenderingEnabled = false;
 	}
 
 	public void SetImpact( Vector3 at, float now )

@@ -164,6 +164,7 @@ public static class ConsoleHelp
 		new( "Perf", "perf_far_ring", "0|1", "The instanced LOD3 far ring draw alone hidden / shown.", "perf_far_ring 0" ),
 		new( "Perf", "perf_impostors", "0|1", "The far impostor cards alone hidden / shown.", "perf_impostors 0" ),
 		new( "Perf", "perf_types", "[minCount]", "Disable every component TYPE in the scene in turn (1 s each, types with at least minCount instances, default 1) and print a table sorted by saving — where Update / Animation go.", "perf_types 5" ),
+		new( "Perf", "pool_stats", "[reset]", "The local object pool (LocalObjectPool: rock debris and hit chips, arrow trails): per kind - parked / cap, out now, built new, reused (and % of takes), kept, dropped past the cap, lost. reset zeroes the counters.", "pool_stats" ),
 		new( "Perf", "hud_profile", "0|1", "Per-frame cost of every pawn HUD sub-tick (pickups, wheel, build, minimap, passive readouts…), one line a second.", "hud_profile 1" ),
 		new( "Perf", "perf_suite", "", "Mark's standard fps test (~45 s, hands off, fly camera, caps lifted): hover 3 m, 2 m at 55 m/s, 2 m at 5 m/s, 500 m at 55 m/s, 500 m straight down, pawn standing — PASS/FAIL table against 5.0 ms (200 fps).", "perf_suite" ),
 		new( "Perf", "perf_scenario", "[1-6]", "Park the fly camera in that perf_suite row and HOLD it (row 6 spawns the pawn) so perf_cpu / perf_gpu / perf_bisect can dissect one row; perf_scenario 0 releases.", "perf_scenario 5" ),

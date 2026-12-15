@@ -284,6 +284,7 @@ out we can record it for the future instead of you having to check on it").
 - [performance] - Travel speeds to design pop-in for: the terrainTest fly camera is 55 m/s (277 m/s with shift), which
   Mark treats as the players' top wingsuit speed; the wingsuit's coded max is 120 m/s. At 55 m/s grass (77 m) is
   on screen 1.4 s before you reach it, props (128 m) 2.3 s, tree objects (330 m) 6 s. (2026-11-24)
+- [performance] - Object pooling (2026-12-15): s&box has no GameObject pool API that we could find, so `LocalObjectPool` (`Code/Vfx/`, a per-scene `GameObjectSystem`) parks switched-off local objects per kind and hands them out again; pooled so far are rock debris / hit chips and arrow trails, the only local objects spawned per action. Networked objects are never pooled (their network identity cannot be reused). A pooled component cannot rely on `OnStart` (once per lifetime) and nothing may hold a pooled object after its use ends - an arrow still holding its ended trail could end or push to the trail once another arrow reused it, so `ArrowProjectile.EndTrail` drops the reference. Read from code only, not measured in the editor yet; the big remaining churn is the vegetation scatter (hundreds of clones per chunk). (2026-12-15)
 
 ## [player]
 

@@ -4,10 +4,12 @@ namespace Survival;
 
 /// <summary>
 /// A burst tree piece or rock debris in flight: cosmetic, local to every peer, never networked or saved.
-/// <see cref="ChopableTree"/> (crown pieces) and <see cref="MineableRock"/> (rock pieces, stone bits) set it up;
-/// the launch waits for the physics body (it exists only after the first fixed step), then the piece is destroyed
-/// once <see cref="LifetimeSeconds"/> has passed - <see cref="OnExpired"/> gets where it ended up (the host drops
-/// a rock's stone there).
+/// <see cref="ChopableTree"/> (crown pieces) and <see cref="MineableRock"/> (rock pieces, stone bits, hit chips) set it up;
+/// the launch waits for the physics body (it exists only after the first fixed step), then the piece goes once
+/// <see cref="LifetimeSeconds"/> has passed - <see cref="OnExpired"/> gets where it ended up (the host drops a rock's
+/// stone there). Going is <see cref="LocalObjectPool.ReturnOrDestroy"/>: the rock's pieces come from the pool
+/// (<c>rock_debris</c>) and are parked for the next burst, a tree's crown pieces (its own children) are destroyed.
+/// The clock starts on the first fixed step, not in OnStart, because a pooled piece is reused and OnStart runs once.
 /// </summary>
 [Title( "Chop Debris" )]
 public sealed class ChopDebris : Component
@@ -18,16 +20,27 @@ public sealed class ChopDebris : Component
 	public System.Action<Vector3> OnExpired { get; set; }
 
 	bool _launched;
+	bool _armed;
 	TimeUntil _expires;
 
-	protected override void OnStart()
+	/// <summary>Pool reset (<see cref="LocalObjectPool"/>): forget the last flight so the next one starts clean.</summary>
+	public void ResetForPool()
 	{
-		base.OnStart();
-		_expires = LifetimeSeconds;
+		Velocity = Vector3.Zero;
+		AngularVelocity = Vector3.Zero;
+		OnExpired = null;
+		_launched = false;
+		_armed = false;
 	}
 
 	protected override void OnFixedUpdate()
 	{
+		if ( !_armed )
+		{
+			_expires = LifetimeSeconds;
+			_armed = true;
+		}
+
 		if ( !_launched )
 		{
 			var body = Components.Get<Rigidbody>();
@@ -46,6 +59,6 @@ public sealed class ChopDebris : Component
 		var expired = OnExpired;
 		OnExpired = null;
 		expired?.Invoke( WorldPosition );
-		GameObject.Destroy();
+		LocalObjectPool.ReturnOrDestroy( GameObject );
 	}
 }
