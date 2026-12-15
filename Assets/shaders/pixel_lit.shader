@@ -980,12 +980,15 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	// keeps a share near 1, so its own shadows decide. Torches and other local lights are untouched.
 	float flSkyLight = 1.0 - saturate( i.flSkyDark );
 
-	// Sun / moon through the directional constants (the engine's fast path).
-	bool bSunDone = false;
+	// Sun / moon through the directional constants (the engine's fast path). Under the Borealis renderer (engine
+	// 26.12.08a) these constants hold ONE directional light, the primary sun (the last enabled one added); every other
+	// directional light (the moon by day, or the sun when the moon was added last) arrives as an "extra sun" in the light
+	// list below, so the loop skips only the light these constants already drew, matched by direction as the water does.
+	float3 vFastSunDir = 0.0;
 	if ( g_DirectionalLightEnabled )
 	{
-		bSunDone = true;
 		float3 L = normalize( -g_DirectionalLightDirection.xyz );
+		vFastSunDir = L;
 		float flNdotL = min( saturate( dot( N, L ) ), PixelDirectMax );
 		float flVis = 1.0;
 		if ( g_DirectionalLightCascadeCount > 0 )
@@ -1011,8 +1014,8 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	{
 		Light light = Light::From( vShadePosWs, i.vPositionSs, n, i.vLightmapUV, vReceiverNormalWs );
 		bool bDirectional = light.LightData.Type == LightType::LightTypeDirectional;
-		if ( bDirectional && bSunDone )
-			continue; // already lit through the constants above
+		if ( bDirectional && g_DirectionalLightEnabled && dot( light.Direction, vFastSunDir ) > 0.9999 )
+			continue; // already lit through the constants above (an extra sun is drawn here)
 
 		if ( !bDirectional )
 		{

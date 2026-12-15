@@ -64,6 +64,7 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 			var sun = sunObject.AddComponent<DirectionalLight>();
 			sun.LightColor = new Color( 1.0f, 0.96f, 0.9f ) * 1.6f;
 			sun.SkyColor = new Color( 0.35f, 0.38f, 0.45f );
+			scene.SceneWorld.AmbientLightColor = sun.SkyColor;   // SkyColor alone no longer lights anything (Borealis)
 
 			var bodyObject = new GameObject( true, "Body" );
 			bodyObject.WorldRotation = Rotation.FromYaw( _yaw );

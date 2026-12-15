@@ -521,6 +521,7 @@ public sealed class EnvironmentDayNightCycle : Component
 		_liveSunDirection = sunDir.Normal;
 		_liveSunAt = Time.Now;
 		UpdateCelestial( MoonLight, MoonDisk, moonElev01, isSun: false, dayWeight, 1f );
+		KeepLitLightPrimary( Vector3.Dot( sunDir.Normal, Vector3.Up ) > 0.02f ? SunLight : MoonLight );
 		UpdateSky( look, sunDir, StarVisibility( dayWeight ), dayWeight );
 	}
 
@@ -621,6 +622,27 @@ public sealed class EnvironmentDayNightCycle : Component
 	/// <summary>Any channel bright enough to shade a pixel at 8 bits after tonemapping.</summary>
 	static bool CastsVisibleLight( Color c ) => Math.Max( c.r, Math.Max( c.g, c.b ) ) > 0.002f;
 
+	DirectionalLight _primaryLight;
+
+	/// <summary>
+	/// Under the Borealis renderer (engine 26.12.08a) a world has ONE primary sun, the last enabled directional light
+	/// added: it alone gets the cascaded shadows, contact shadows and the shaders' fast sun path. Every other directional
+	/// light is an "extra sun" with one short shadow map. The moon was added after the sun, so it was the primary all day
+	/// and the sun lit the world as an extra sun that our shaders skipped (2026-12-15 audit: noon darker than midnight).
+	/// The light that is up is re-added (switched off and on) whenever that changes, so it is always the last one added.
+	/// </summary>
+	void KeepLitLightPrimary( DirectionalLight wanted )
+	{
+		if ( wanted is null || !wanted.IsValid() || wanted == _primaryLight )
+			return;
+
+		_primaryLight = wanted;
+		var shadows = wanted.Shadows;
+		wanted.Enabled = false;
+		wanted.Enabled = true;
+		wanted.Shadows = shadows;
+	}
+
 	Vector3 UpdateCelestial( DirectionalLight light, GameObject disk, float elev01, bool isSun, float dayWeight, float lightScale )
 	{
 		// elev01 on [0,2): full shared ring. Angle 0→2π.
@@ -660,6 +682,11 @@ public sealed class EnvironmentDayNightCycle : Component
 				// only: the night fill is already low ("its far too dark at night in clover hills and redwood").
 				var shade = MathX.Lerp( 1f, AerialPerspective.BiomeShade, dayWeight );
 				light.SkyColor = (Color.Lerp( nightFill, dayFill, dayWeight ) * shade).WithAlpha( 1f );
+				// A directional light's SkyColor no longer reaches the renderer under Borealis (the engine marks it obsolete:
+				// the ambient is the world's AmbientLightColor). SkyColor is still set for CalderaRing, which reads it.
+				// Alpha 1 = flat ambient everywhere, as SkyColor was outside light probes (the scenes have none).
+				if ( Scene?.SceneWorld is { } world && world.IsValid() )
+					world.AmbientLightColor = light.SkyColor;
 
 				var sunDir = aboveHorizon ? Math.Clamp( height, 0f, 1f ) : 0f;
 				var color = Color.Lerp( SunHorizonColor, SunPeakColor, sunDir );
