@@ -1585,7 +1585,6 @@ partial class PlayerMovement
 		GrappleRopeLengthEngine = length;
 		ClearGrapplePlayerAttachState();
 		ClearGrappleTowAttachState();
-		ClearGrappleRideAttachState();
 		ClearGrappleAnchorState();
 		Components.Get<PlayerQuests>()?.HostReport( QuestEventIds.GrappleAttached );
 
@@ -1607,15 +1606,14 @@ partial class PlayerMovement
 		}
 		else
 		{
-			// A surface hook on something that moves (hover platform, buggy, a piece on the deck) rides it.
-			HostTryBindGrappleRide( validatedPoint );
-			// Whatever it hangs on (tree, rock, build piece, platform): its loss drops the rope (PlayerMovement.GrappleAnchor.cs).
+			// Tied to whatever carries the hit (ridden body, bone, moving object; a static collider keeps the world point),
+			// and its loss drops the rope (PlayerMovement.GrappleAnchor.cs).
 			HostBindGrappleAnchor( validatedPoint );
 		}
 
 		if ( LogGrapple || PlaytestLog.Enabled )
 		{
-			var kind = playerTargetId != Guid.Empty ? "player" : towTargetId != Guid.Empty ? "tow" : GrappleAttachRideId != Guid.Empty ? "riding surface" : "surface";
+			var kind = playerTargetId != Guid.Empty ? "player" : towTargetId != Guid.Empty ? "tow" : GrappleAnchorRidesBody ? "riding surface" : GrappleAnchorObjectId != Guid.Empty ? "object surface" : "surface";
 			if ( LogGrapple )
 				Log.Info( $"[PlayerMovement.Grapple] {GameObject.Name}: attached ({kind}) len={TerrainWorldUnits.EngineToMeters( length ):0.##}m" );
 			PlaytestLog.HostGrappleAttached( this, kind, length );
@@ -1664,7 +1662,6 @@ partial class PlayerMovement
 		GrappleRopeLengthEngine = 0f;
 		ClearGrapplePlayerAttachState();
 		ClearGrappleTowAttachState();
-		ClearGrappleRideAttachState();
 		ClearGrappleAnchorState();
 		_airborneStaminaDebt = 0f;
 		_grappleReleaseAir = true;

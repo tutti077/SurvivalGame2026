@@ -42,7 +42,7 @@ partial class PlayerMovement
 	/// <summary>Host-synced player anchor when <see cref="GrappleAttached"/> targets a pawn; empty = static world point.</summary>
 	[Sync( SyncFlags.FromHost )] public Guid GrappleAttachPlayerId { get; private set; }
 
-	/// <summary>Attach point in the target's local space (hooked pawn or towed body) — follows its motion.</summary>
+	/// <summary>Attach point in the target's local space (hooked pawn, towed log, or the surface hook's anchor object / bone) — follows its motion.</summary>
 	[Sync( SyncFlags.FromHost )] public Vector3 GrappleAttachLocalOffset { get; private set; }
 
 	/// <summary>Host-synced sandbox time after which this pawn may grapple again after being hooked.</summary>
@@ -62,16 +62,20 @@ partial class PlayerMovement
 	public float GrappleLockoutRemainingSeconds =>
 		Math.Max( 0f, (float)( GrappleLockoutEndsAt - Time.NowDouble ) );
 
-	/// <summary>World attach point — static from sync, or recomputed each frame from a hooked player, towed log or ridden body.</summary>
+	/// <summary>
+	/// World attach point — static from sync, or recomputed on every read from a hooked player, towed log or the object
+	/// (body, bone, moving object) a surface hook is tied to (<c>PlayerMovement.GrappleAnchor.cs</c>).
+	/// </summary>
 	Vector3 ResolveGrappleAttachWorldPoint()
 	{
 		if ( !GrappleAttached )
 			return GrappleAttachWorldPoint;
 
-		if ( GrappleAttachRideId != Guid.Empty )
-			return TryResolveGrappleRideTarget( GrappleAttachRideId, out var ridden )
-				? ridden.WorldTransform.PointToWorld( GrappleAttachLocalOffset )
-				: GrappleAttachWorldPoint;
+		if ( GrappleAnchorObjectId != Guid.Empty )
+		{
+			LookupGrappleAnchorPoint( out var tied );
+			return tied;
+		}
 
 		if ( GrappleAttachTowId != Guid.Empty )
 			return TryResolveGrappleTowTarget( GrappleAttachTowId, out var towed )

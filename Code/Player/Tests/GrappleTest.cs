@@ -5,8 +5,9 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// <c>grapple_test</c>: regression suite for the grapple on players, the landing skip (Mark 2026-11-16) and the vehicle
-/// tow (Mark 2026-11-19: a pawn hooked to a moving body rides behind it at its speed and slings wide on a turn). Run it in
+/// <c>grapple_test</c>: regression suite for the grapple on players, the landing skip (Mark 2026-11-16), the vehicle
+/// tow (Mark 2026-11-19: a pawn hooked to a moving body rides behind it at its speed and slings wide on a turn) and the
+/// anchor on a moving object without a body (Mark 2026-12-15: "stuck to the object not space"). Run it in
 /// play mode in any scene: two real <c>basicplayer</c> pawns (input, camera and HUD off; movement on, steered through
 /// <see cref="PlayerController.WishVelocity"/> from their own walk speed, the way a held W key steers) stand on a
 /// temporary floor far above the scene. The shooter hooks the other through the host attach a client's
@@ -36,6 +37,10 @@ public sealed class GrappleTest : Component
 	Vector3 _targetWish;
 	GameObject _sled;
 	Rigidbody _sledBody;
+	/// <summary>A grapple-tagged block with no body, moved by a position write every physics step (a scripted / animated object).</summary>
+	GameObject _mover;
+	/// <summary>Velocity the mover block is carried at (units/s).</summary>
+	Vector3 _moverVelocity;
 	/// <summary>Velocity the tow sled is held at every physics step (units/s).</summary>
 	Vector3 _sledVelocity;
 	/// <summary>Turn rate of the sled's velocity (radians/s, + = toward +Y).</summary>
@@ -73,11 +78,15 @@ public sealed class GrappleTest : Component
 		_targetGo?.Destroy();
 		_floor?.Destroy();
 		_sled?.Destroy();
+		_mover?.Destroy();
 	}
 
 	/// <summary>The tow sled is a body on rails: its velocity is written every physics step, as a driven vehicle's would be.</summary>
 	protected override void OnFixedUpdate()
 	{
+		if ( _mover.IsValid() && _moverVelocity.LengthSquared > 1e-6f )
+			_mover.WorldPosition += _moverVelocity * Time.Delta;
+
 		if ( !_sledBody.IsValid() )
 			return;
 
@@ -116,6 +125,7 @@ public sealed class GrappleTest : Component
 				await RunTether();
 				await RunSkip();
 				await RunVehicleTow();
+				await RunMovingObject();
 				await RunAnchorLoss();
 				await RunTeleportDrop();
 				await RunSlackReel();
@@ -320,7 +330,7 @@ public sealed class GrappleTest : Component
 		var hookLocal = new Vector3( -30f, 0f, 0f );
 		var hooked = _shooter.TestHostHookRide( _sled, _sled.WorldTransform.PointToWorld( hookLocal ) );
 		Check( "a hook on a moving body rides it", hooked,
-			$"attached {_shooter.GrappleAttached}, ride id {_shooter.GrappleAttachRideId}, sled {_sled.Id}" );
+			$"attached {_shooter.GrappleAttached}, anchor {_shooter.GrappleAnchorObjectId} (rides body {_shooter.GrappleAnchorRidesBody}), sled {_sled.Id}" );
 		if ( !hooked )
 			return;
 
@@ -401,6 +411,94 @@ public sealed class GrappleTest : Component
 		_sled = null;
 	}
 
+	// ── Moving object without a body (Mark 2026-12-15) ───────────────────────────────────────
+
+	/// <summary>
+	/// A grapple-tagged block with no rigidbody and a collider that is not static - what a scripted platform, a swaying
+	/// tree or an animated boss is to the hook - is hooked 6 m up and 8 m ahead, then carried 8 m sideways and 2 m up. The
+	/// rope's anchor must stay on the block, the pawn must be drawn after it, a still block swings like a fixed anchor,
+	/// and switching the block off drops the rope.
+	/// </summary>
+	async System.Threading.Tasks.Task RunMovingObject()
+	{
+		var unitsPerMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		var spot = Origin + new Vector3( -2000f, -2000f, 14f );
+		await PlaceShooter( spot );
+
+		_mover = Scene.CreateObject();
+		_mover.Name = "GrappleTest_Mover";
+		_mover.NetworkMode = NetworkMode.Never;
+		_mover.Tags.Add( PlayerMovement.GrappleSurfaceTag );
+		_mover.WorldPosition = new Vector3( spot.x + 8f * unitsPerMeter, spot.y, Origin.z + 10f + 6f * unitsPerMeter );
+		var box = _mover.Components.Create<BoxCollider>();
+		box.Scale = new Vector3( 1.5f * unitsPerMeter, 1.5f * unitsPerMeter, 1.5f * unitsPerMeter );
+		box.Static = false;   // moved by its transform: a keyframed collider, not a body
+		_moverVelocity = Vector3.Zero;
+		await Seconds( 0.2f );
+
+		var face = _mover.WorldPosition + Vector3.Backward * 0.75f * unitsPerMeter;
+		var local = _mover.WorldTransform.PointToLocal( face );
+		var hooked = _shooter.TestHostHookSurface( face );
+		Check( "a hook on a moving object without a body is tied to the object",
+			hooked && _shooter.GrappleAnchorObjectId == _mover.Id && !_shooter.GrappleAnchorRidesBody,
+			$"attached {_shooter.GrappleAttached}, anchor {_shooter.GrappleAnchorObjectId} (rides body {_shooter.GrappleAnchorRidesBody}), block {_mover.Id}" );
+		if ( !hooked )
+		{
+			_mover.Destroy();
+			_mover = null;
+			return;
+		}
+
+		await Seconds( 0.5f );
+		Check( "a still object swings like a fixed anchor", !_shooter.TestUsesGrappleRideRope,
+			$"tow rope {_shooter.TestUsesGrappleRideRope}" );
+
+		var rope = _shooter.GrappleRopeLengthEngine;
+		var pawnStart = _shooterGo.WorldPosition;
+		_moverVelocity = new Vector3( 0f, 4f, 1f ) * unitsPerMeter;
+		var maxOff = 0f;
+		var maxStretch = 0f;
+		var towSeen = false;
+		var end = Time.NowDouble + 2.0;
+		while ( Time.NowDouble < end )
+		{
+			await Task.Frame();
+			var want = _mover.WorldTransform.PointToWorld( local );
+			var anchor = _shooter.GrappleRopeAnchorWorld;
+			maxOff = MathF.Max( maxOff, Vector3.DistanceBetween( anchor, want ) );
+			maxStretch = MathF.Max( maxStretch, Vector3.DistanceBetween( _shooterGo.WorldPosition, anchor ) - rope );
+			towSeen |= _shooter.TestUsesGrappleRideRope;
+		}
+
+		_moverVelocity = Vector3.Zero;
+		var followed = _shooterGo.WorldPosition.y - pawnStart.y;
+		Check( "the anchor stays on the moving object",
+			maxOff <= 1f,
+			$"anchor up to {maxOff:0.##} u off the block's hook point" );
+		Check( "a moving object anchor pulls on the tow rope", towSeen, "the rope stayed the fixed-anchor swing while the block moved" );
+		Check( "the pawn is drawn after the moving object",
+			followed >= 2f * unitsPerMeter && maxStretch <= 1.5f * unitsPerMeter,
+			$"pawn moved {followed / unitsPerMeter:0.#} m of the block's 8 m, rope stretched up to {maxStretch / unitsPerMeter:0.##} m past {rope / unitsPerMeter:0.#} m" );
+
+		await Seconds( 1.5f );
+		Check( "the object stopping gives the fixed-anchor swing back",
+			_shooter.GrappleAttached && !_shooter.TestUsesGrappleRideRope,
+			$"attached {_shooter.GrappleAttached}, tow rope {_shooter.TestUsesGrappleRideRope}" );
+
+		// A boss despawning, a platform switched off: the rope lets go, it is never left on the empty spot.
+		_mover.Enabled = false;
+		var until = Time.NowDouble + 0.5;
+		while ( _shooter.GrappleAttached && Time.NowDouble < until )
+			await Task.Frame();
+		Check( "a switched-off anchor object drops the rope", !_shooter.GrappleAttached,
+			$"still attached {_shooter.GrappleAttached} 0.5 s after the block was switched off" );
+
+		_shooter.TestHostDetach();
+		_mover.Destroy();
+		_mover = null;
+		await Seconds( 0.3f );
+	}
+
 	// ── Anchor loss, teleport, slack reel (Mark 2026-12-02) ──────────────────────────────────
 
 	/// <summary>A grapple-tagged static pillar 1.5 m wide, <paramref name="heightMeters"/> tall, standing on the floor at <paramref name="flat"/>.</summary>
@@ -450,6 +548,9 @@ public sealed class GrappleTest : Component
 		Check( "a surface hook remembers the collider it hangs on",
 			hooked && _shooter.TestGrappleAnchorCollider == box,
 			$"attached {_shooter.GrappleAttached}, anchor {_shooter.TestGrappleAnchorCollider?.GameObject?.Name ?? "none"}" );
+		Check( "a static collider keeps a fixed world point",
+			hooked && _shooter.GrappleAnchorObjectId == Guid.Empty && !_shooter.TestUsesGrappleRideRope,
+			$"anchor object {_shooter.GrappleAnchorObjectId}, tow rope {_shooter.TestUsesGrappleRideRope}" );
 		await Seconds( 1f );
 		_shooter.TestTickGrappleAnchorNow();
 		Check( "an intact anchor keeps the rope", _shooter.GrappleAttached, $"attached {_shooter.GrappleAttached}" );

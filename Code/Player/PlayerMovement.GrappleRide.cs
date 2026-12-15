@@ -4,29 +4,15 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Riding anchors (Mark 2026-10-08: "when I grapple to the platform then move the platform the grapple anchor
-/// point stays floating in the air"). A surface hook that lands on something that moves — the hover platform,
-/// a buggy, a piece built on the platform's deck, any loose physics prop — is stored in that body's local
-/// space, like a player or tow hook, and every machine resolves it from the body's live transform. The rope
-/// then rides the body and drags or carries the holder with it. Static world (terrain, trees, placed bases)
-/// keeps the fixed world point it always had.
-///
-/// The rope on a ridden body is a tow rope (<see cref="ApplyGrappleRideRopeConstraint"/>): solved against the hook
-/// point's own velocity, with tension instead of position snaps.
-///
-/// Decided once, on the host, at attach time: one small physics overlap at the validated point picks the
-/// collider under the hook (on the body's root or any of its children) and walks up to the first enabled,
-/// simulated <see cref="Rigidbody"/>. Players and
-/// tow-tagged logs keep their own attach kinds and never reach this.
+/// The tow rope: the rope on an anchor that moves (Mark 2026-10-08: "when I grapple to the platform then move the
+/// platform the grapple anchor point stays floating in the air"; 2026-11-19: the boat tube whip). Where the rope is
+/// tied - a ridden body, a bone, a moving object - is <c>PlayerMovement.GrappleAnchor.cs</c>; this file solves the rope
+/// against the hook point's own velocity (<see cref="ApplyGrappleRideRopeConstraint"/>), with tension instead of
+/// position snaps, and slides a dragged pawn on the ground. A ridden rigidbody (the Skiff, a buggy, a loose prop) always
+/// uses it; any other object anchor uses it while it moves. Players and tow-tagged logs keep their own attach kinds.
 /// </summary>
 public sealed partial class PlayerMovement
 {
-	/// <summary>Host-synced: the moving body a surface hook rides (<see cref="Guid.Empty"/> = a fixed world point). Offset is <see cref="GrappleAttachLocalOffset"/>.</summary>
-	[Sync( SyncFlags.FromHost )] public Guid GrappleAttachRideId { get; private set; }
-
-	/// <summary>Probe half-size around the validated hook point when looking for the collider it sits on (units, 0.1 m).</summary>
-	const float RideProbeUnits = 4f;
-
 	/// <summary>
 	/// Anchor speed at which a taut rope stops being a leash and becomes a tow: above it the holder cannot keep up on
 	/// foot, so the pawn lets go of the ground and slides behind the body like a tube behind a boat.
@@ -47,7 +33,7 @@ public sealed partial class PlayerMovement
 	/// <summary>The pawn is being dragged behind a moving body right now (owner-side; frictionless slide, WASD leans like a swing).</summary>
 	public bool IsGrappleTowSliding => _rideTowSliding;
 
-	/// <summary>Anchor speed (units/s, 1 m/s) above which the ridden body counts as moving: no wall pin, no wall kill.</summary>
+	/// <summary>Anchor speed (units/s, 1 m/s) above which the anchor object counts as moving: no wall pin, no wall kill.</summary>
 	const float RideMovingAnchorSpeed = 40f;
 
 	Vector3 _rideAnchorPrev;
@@ -55,20 +41,20 @@ public sealed partial class PlayerMovement
 	Vector3 _rideAnchorVelocity;
 	bool _rideTowSliding;
 
-	/// <summary>The hook rides a body that is moving right now (owner-side).</summary>
-	bool IsGrappleRideAnchorMoving => GrappleAttached && GrappleAttachRideId != Guid.Empty
-	                                  && _rideAnchorVelocity.Length > RideMovingAnchorSpeed;
+	/// <summary>The hook is tied to an object that is moving right now (owner-side).</summary>
+	bool IsGrappleRideAnchorMoving => IsGrappleAnchorBound && _rideAnchorVelocity.Length > RideMovingAnchorSpeed;
 
 	/// <summary>
-	/// Velocity of the attach point. A body this machine simulates answers exactly (linear + spin at the point); a proxy
-	/// body only has its interpolated transform, so the point is differenced step to step and smoothed.
+	/// Velocity of the attach point, every physics step while the rope is tied to an object. A ridden body this machine
+	/// simulates answers exactly (linear + spin at the point); a proxy body, a bone or a scripted / animated object only
+	/// has its transform, so the point is differenced step to step and smoothed.
 	/// </summary>
 	Vector3 SampleRideAnchorVelocity( Vector3 attach, float dt )
 	{
 		Vector3 measured;
 		var exact = false;
-		if ( TryResolveGrappleRideTarget( GrappleAttachRideId, out var target ) && !target.IsProxy
-		     && target.Components.Get<Rigidbody>() is { } rb && rb.IsValid() && rb.Enabled && rb.MotionEnabled )
+		if ( GrappleAnchorRidesBody && _anchorCacheGo.IsValid() && _anchorCacheGo.Id == GrappleAnchorObjectId && !_anchorCacheGo.IsProxy
+		     && _anchorCacheGo.Components.Get<Rigidbody>() is { } rb && rb.IsValid() && rb.Enabled && rb.MotionEnabled )
 		{
 			measured = rb.GetVelocityAtPoint( attach );
 			exact = true;
@@ -98,12 +84,11 @@ public sealed partial class PlayerMovement
 	/// the pawn inherits the body's speed along the rope and keeps its own sideways momentum - a turn slings it wide.
 	/// Over-length is pulled back in as inward speed (<see cref="RideRopeStiffness"/>), never by moving the pawn; the
 	/// one position write left is the safety net for a hitch that leaves the rope more than a quarter over length.
-	/// A parked body gives the same swing a fixed anchor does.
+	/// A parked body gives the same swing a fixed anchor does. <paramref name="attach"/> and <paramref name="anchorVel"/>
+	/// are this step's hook point and its velocity (<see cref="SampleRideAnchorVelocity"/>).
 	/// </summary>
-	void ApplyGrappleRideRopeConstraint( Rigidbody body, float dt )
+	void ApplyGrappleRideRopeConstraint( Rigidbody body, float dt, Vector3 attach, Vector3 anchorVel )
 	{
-		var attach = ResolveGrappleAttachWorldPoint();
-		var anchorVel = SampleRideAnchorVelocity( attach, dt );
 		var maxLen = Math.Max( 1f, GrappleRopeLengthEngine );
 		var prevLen = _grapplePrevRopeLength > 1e-3f ? _grapplePrevRopeLength : maxLen;
 		_grappleRopeShrinkRate = (prevLen - maxLen) / dt;
@@ -203,109 +188,6 @@ public sealed partial class PlayerMovement
 		}
 	}
 
-	/// <summary>Host, once at attach: if the hook point sits on a simulated rigidbody, ride it.</summary>
-	void HostTryBindGrappleRide( Vector3 validatedPoint )
-	{
-		var carrier = FindGrappleRideCarrier( validatedPoint );
-		if ( carrier is null )
-			return;
-
-		GrappleAttachRideId = carrier.Id;
-		GrappleAttachLocalOffset = carrier.WorldTransform.PointToLocal( validatedPoint );
-		if ( LogGrapple )
-			Log.Info( $"[PlayerMovement.Grapple] {GameObject.Name}: hook rides '{carrier.Name}'." );
-	}
-
-	GameObject FindGrappleRideCarrier( Vector3 point )
-	{
-		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
-		if ( !scene.IsValid() )
-			return null;
-
-		GameObject best = null;
-		var bestDist = RideProbeUnits * 1.5f;
-		foreach ( var go in scene.FindInPhysics( BBox.FromPositionAndSize( point, RideProbeUnits * 2f ) ) )
-		{
-			if ( go is null || !go.IsValid() || go.Root == GameObject.Root )
-				continue;
-			if ( TryGetGrapplePlayerRoot( go, out _ ) )
-				continue;
-
-			var carrier = FindSimulatedBodyOnHierarchy( go );
-			if ( carrier is null || ObjectHasTowTag( carrier ) )
-				continue;
-
-			// The query hands back the object that owns the physics body, and a body's colliders may all sit on its
-			// children (the Skiff's parts): look through the whole object, not only its root, or such a body is never
-			// ridden and the hook stays where it landed while the hull drives off (Mark 2026-12-14).
-			foreach ( var col in go.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) )
-			{
-				if ( col is null || !col.IsValid() || !col.Active || col.IsTrigger )
-					continue;
-
-				var d = Vector3.DistanceBetween( col.FindClosestPoint( point ), point );
-				if ( d >= bestDist )
-					continue;
-
-				bestDist = d;
-				best = carrier;
-			}
-		}
-
-		return best;
-	}
-
-	/// <summary>The object that moves this one: the first ancestor (or itself) with an enabled, simulated rigidbody.</summary>
-	static GameObject FindSimulatedBodyOnHierarchy( GameObject go )
-	{
-		for ( var cur = go; cur is not null && cur.IsValid(); cur = cur.Parent )
-		{
-			var body = cur.Components.Get<Rigidbody>();
-			if ( body is not null && body.Enabled && body.MotionEnabled )
-				return cur;
-		}
-
-		return null;
-	}
-
-	bool TryResolveGrappleRideTarget( Guid id, out GameObject target )
-	{
-		target = null;
-		if ( id == Guid.Empty )
-			return false;
-
-		var scene = GameObject.Scene.IsValid() ? GameObject.Scene : Sandbox.Game.ActiveScene;
-		if ( !scene.IsValid() )
-			return false;
-
-		target = scene.Directory.FindByGuid( id );
-		return target.IsValid();
-	}
-
-	/// <summary>Host tick: the ridden body was destroyed (wrecked platform) or flew impossibly far — drop the rope.</summary>
-	void TickGrappleRideValidity()
-	{
-		if ( !GrappleAttached || GrappleAttachRideId == Guid.Empty )
-			return;
-
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
-			return;
-
-		if ( !TryResolveGrappleRideTarget( GrappleAttachRideId, out var target ) )
-		{
-			ServerDetach( "ridden body lost" );
-			return;
-		}
-
-		if ( Vector3.DistanceBetween( GameObject.WorldPosition, target.WorldTransform.PointToWorld( GrappleAttachLocalOffset ) ) > GetMaxRangeEngine() * 1.25f )
-			ServerDetach( "ridden body out of range" );
-	}
-
-	void ClearGrappleRideAttachState()
-	{
-		GrappleAttachRideId = Guid.Empty;
-	}
-
 	/// <summary>
 	/// <c>grapple_test</c> only: lend this pawn a grapple and run the host attach a client's <c>RpcRequestAttach</c> runs
 	/// at a point on a surface. True = the hook landed and rides <paramref name="body"/>.
@@ -318,11 +200,26 @@ public sealed partial class PlayerMovement
 		_grappleWasEquippedForControlPrompt = true;
 		HostSetEventGrappleLoan( true );
 		ServerTryAttach( point );
-		return GrappleAttached && GrappleAttachRideId == body.Id;
+		return GrappleAttached && GrappleAnchorObjectId == body.Id && GrappleAnchorRidesBody;
 	}
 
 	/// <summary><c>grapple_test</c> only: drop the rope through the host detach.</summary>
 	internal void TestHostDetach() => ServerDetach( "test" );
+
+	/// <summary>Dev commands: the pawn this machine drives (never a suite's scripted <c>test_pawn</c>); null = none.</summary>
+	internal static PlayerMovement FindLocalDevPawn( Scene scene )
+	{
+		if ( scene is null || !scene.IsValid() )
+			return null;
+
+		foreach ( var m in scene.GetAllComponents<PlayerMovement>() )
+		{
+			if ( m.IsValid() && m.IsLocalMovementDriver() && !m.GameObject.Tags.Has( "test_pawn" ) )
+				return m;
+		}
+
+		return null;
+	}
 
 	/// <summary>
 	/// Usage: <c>grapple_tow</c> hooks the local pawn to the nearest vehicle through the host attach (lending a grapple
@@ -339,19 +236,7 @@ public sealed partial class PlayerMovement
 		}
 
 		var scene = Sandbox.Game.ActiveScene;
-		PlayerMovement pawn = null;
-		if ( scene.IsValid() )
-		{
-			foreach ( var m in scene.GetAllComponents<PlayerMovement>() )
-			{
-				if ( m.IsValid() && m.IsLocalMovementDriver() && !m.GameObject.Tags.Has( "test_pawn" ) )
-				{
-					pawn = m;
-					break;
-				}
-			}
-		}
-
+		var pawn = FindLocalDevPawn( scene );
 		if ( pawn is null )
 		{
 			Log.Warning( "[Grapple] grapple_tow: no local player pawn." );
@@ -398,7 +283,7 @@ public sealed partial class PlayerMovement
 			: pawn.TryResolveClosestPointOnObject( nearest.GameObject, aim, out var closest ) ? closest : nearest.WorldPosition;
 		pawn.ServerTryAttach( point );
 		Log.Info( pawn.GrappleAttached
-			? $"[Grapple] grapple_tow: hooked {nearest.GameObject.Name}, rope {TerrainWorldUnits.EngineToMeters( pawn.GrappleRopeLengthEngine ):0.#} m, rides {pawn.GrappleAttachRideId != Guid.Empty}."
+			? $"[Grapple] grapple_tow: hooked {nearest.GameObject.Name}, rope {TerrainWorldUnits.EngineToMeters( pawn.GrappleRopeLengthEngine ):0.#} m, {pawn.DescribeGrappleAnchor()}."
 			: $"[Grapple] grapple_tow: the host refused the hook on {nearest.GameObject.Name} ({TerrainWorldUnits.EngineToMeters( best ):0.#} m away)." );
 	}
 }

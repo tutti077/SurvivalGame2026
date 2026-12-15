@@ -1480,7 +1480,6 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrapplePlayerTargetValidity();
 		TickGrappledByValidity();
 		TickGrappleTowValidity();
-		TickGrappleRideValidity();
 		TickGrappleAnchorValidity();
 		HostTickGrappleGearSync();
 		TickGrappleTowPull( Time.Delta );   // host drives the towed log, whoever holds the rope
@@ -1578,8 +1577,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 	void ApplyGrappleOverLengthCatchup()
 	{
-		// A ridden body tows through rope tension, never a position snap (PlayerMovement.GrappleRide.cs).
-		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsMovingTargetAttach || GrappleAttachRideId != Guid.Empty )
+		// The tow rope (ridden body, moving object) pulls through tension, never a position snap (PlayerMovement.GrappleRide.cs);
+		// a vanished anchor object stands the rope down until the host's detach lands (PlayerMovement.GrappleAnchor.cs).
+		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsMovingTargetAttach || UsesGrappleRideRope || IsGrappleAnchorLostHere )
 			return;
 
 		var attach = ResolveGrappleAttachWorldPoint();
@@ -1600,10 +1600,13 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// Ledge mantle broke the rope this instant — never fight the pull while the detach lands.
 		// Player attach: nobody is constrained — the rope stretches for the short tether
 		// (PlayerMovement.GrapplePlayer.cs).
-		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsLedgePulling || IsMovingTargetAttach || IsGrappleTeleportReleasePending )
+		// Anchor object gone on this machine: stand down until the host's detach lands, never pull toward where it was.
+		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsLedgePulling || IsMovingTargetAttach || IsGrappleTeleportReleasePending
+		     || IsGrappleAnchorLostHere )
 		{
 			_grapplePrevRopeLength = 0f;
 			_grappleRopeTaut = false;
+			_anchorMovingMode = false;
 			ResetGrappleRideTowState();
 			return;
 		}
@@ -1613,17 +1616,39 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		dt = Math.Max( 1e-4f, dt );
+		var attach = ResolveGrappleAttachWorldPoint();
 
-		// A hook on a moving body is a tow rope: solved against the anchor's velocity (PlayerMovement.GrappleRide.cs).
-		if ( GrappleAttachRideId != Guid.Empty )
+		// A hook tied to an object follows it every step (PlayerMovement.GrappleAnchor.cs): a ridden body is always the
+		// tow rope, solved against the anchor's velocity (PlayerMovement.GrappleRide.cs); any other object anchor is the
+		// tow rope while it moves and the fixed-anchor swing below while it stands still.
+		if ( IsGrappleAnchorBound )
 		{
-			ApplyGrappleRideRopeConstraint( body, dt );
-			return;
+			// A new anchor (a re-hook in the same step as a release) starts with no motion history of the old one.
+			if ( _anchorMotionId != GrappleAnchorObjectId || _anchorMotionLocal != GrappleAttachLocalOffset )
+			{
+				_anchorMotionId = GrappleAnchorObjectId;
+				_anchorMotionLocal = GrappleAttachLocalOffset;
+				_anchorMovingMode = false;
+				ResetGrappleRideTowState();
+			}
+
+			var anchorVel = SampleRideAnchorVelocity( attach, dt );
+			if ( !GrappleAnchorRidesBody )
+				TickGrappleAnchorMotion( anchorVel, Vector3.DistanceBetween( GameObject.WorldPosition, attach ), Math.Max( 1f, GrappleRopeLengthEngine ) );
+			if ( UsesGrappleRideRope )
+			{
+				ApplyGrappleRideRopeConstraint( body, dt, attach, anchorVel );
+				return;
+			}
+
+			_rideTowSliding = false;
+		}
+		else
+		{
+			_anchorMovingMode = false;
+			ResetGrappleRideTowState();
 		}
 
-		ResetGrappleRideTowState();
-
-		var attach = ResolveGrappleAttachWorldPoint();
 		var maxLen = Math.Max( 1f, GrappleRopeLengthEngine );
 		var prevLen = _grapplePrevRopeLength > 1e-3f ? _grapplePrevRopeLength : maxLen;
 		var pos = GameObject.WorldPosition;
