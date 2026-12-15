@@ -52,6 +52,8 @@ public sealed class SmokeColumn : Component
 	[Property, Group( "Column" ), Title( "Rise Time (s)" ), Range( 2f, 120f ), Description( "Seconds an average puff takes from the origin to the top (each puff is up to 15 % faster or slower)." )]
 	public float RiseSeconds { get; set; } = 26f;
 
+	/// <summary>Puffs in the column. The foot is solid when the sprite's solid core (about half its square) is wider than the
+	/// gap between puffs there, about Height x 1.1 / Puffs: the crashed pod's 100 m column needs about 70 at a 2.6 m base.</summary>
 	[Property, Group( "Column" ), Title( "Puffs" ), Range( 4, 80 )]
 	public int PuffCount { get; set; } = 26;
 
@@ -156,9 +158,10 @@ public sealed class SmokeColumn : Component
 		for ( var i = 0; i < count; i++ )
 		{
 			_puffs[i] = _effect.Emit( foot, 0f );
-			// period 0.85-1.15 of the rise and a jittered start: puffs drift in and out of step, never evenly spaced
-			_period[i] = 0.85f + (0.3f * PlaceHash( WorldPosition, (i * 5) + 1 ));
-			_offset[i] = (i + (0.8f * PlaceHash( WorldPosition, (i * 5) + 2 ))) / count;
+			// one period for every puff and a small jitter on the start, so they stay spread evenly up the column: periods of
+			// 0.85-1.15 drifted the puffs into bunches with pale gaps between them (PC test 2026-12-15, seen from 320 m)
+			_period[i] = 1f;
+			_offset[i] = (i + (0.35f * PlaceHash( WorldPosition, (i * 5) + 2 ))) / count;
 			_size[i] = 0.75f + (0.5f * PlaceHash( WorldPosition, (i * 5) + 3 ));
 			_spin[i] = PlaceHash( WorldPosition, (i * 5) + 4 );
 			_seed[i] = PlaceHash( WorldPosition, (i * 5) + 5 ) * 100f;
@@ -247,8 +250,8 @@ public sealed class SmokeColumn : Component
 			var t = ((clock / (rise * _period[i])) + _offset[i]) % 1f;
 			var seed = _seed[i];
 			// hot off the source it climbs a little faster, then slows as it cools and spreads (a stronger ease strings
-			// the small puffs at the foot out into beads)
-			var climb = 1f - MathF.Pow( 1f - t, 1.25f );
+			// the small puffs at the foot out into beads: at 1.25 trees showed through the lowest few metres)
+			var climb = 1f - MathF.Pow( 1f - t, 1.1f );
 			// bends downwind more the higher it stands; turbulence grows with age
 			var lean = LeanMeters * windStrength * (1f + sway) * MathF.Pow( t, 1.5f );
 			var wander = WanderMeters * t * (MathF.Sin( (clock * 0.37f) + seed ) + (0.5f * MathF.Sin( (clock * 0.91f) + (seed * 2.3f) )));
@@ -257,7 +260,10 @@ public sealed class SmokeColumn : Component
 
 			var swell = BaseDiameterMeters + ((TopDiameterMeters - BaseDiameterMeters) * MathF.Pow( t, 0.6f ));
 			// the sprite's smoke fills about 80 % of its square: draw the square that much larger than the puff
-			var meters = swell * _size[i] * SpriteFill * (0.6f + (0.4f * _strength));
+			// every puff is full size at the foot, where they are smallest and a small one leaves a hole, and takes its own
+			// size by a tenth of the way up
+			var size = 1f + ((_size[i] - 1f) * MathF.Min( 1f, t / 0.1f ));
+			var meters = swell * size * SpriteFill * (0.6f + (0.4f * _strength));
 			// fades in over the first 1.5 % (no pop at the source, but dense right at it), then thins steadily to nothing at
 			// the top: (1 - t)^1.3 gave up a third of a puff's density by mid-height, and the whole column read as a veil
 			var birth = MathF.Min( 1f, t / 0.015f );
