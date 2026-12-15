@@ -95,6 +95,8 @@
         "HoverUnpoweredSinkRateMetersPerSecond": 0.4,
         "HoverSpinRateDegreesPerSecond": 60,
         "MaxSpeedMetersPerSecond": 10,
+        "HoverBuildUpTopSpeedMetersPerSecond": 22.35,
+        "HoverBuildUpSeconds": 30,
         "ReverseSpeedMetersPerSecond": 3,
         "AccelerationMetersPerSecond2": 3,
         "BrakeDecelerationMetersPerSecond2": 4,

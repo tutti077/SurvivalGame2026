@@ -117,6 +117,7 @@ public sealed partial class Vehicle
 			if ( !TickCrankHoverTarget( dt ) )
 			{
 				HoverClearanceMeters = 0f;
+				_hoverBuildUpHeldSeconds = 0f;
 				return;
 			}
 
@@ -248,9 +249,42 @@ public sealed partial class Vehicle
 			_body.ApplyTorque( torque );
 	}
 
+	[Property, Group( "Hover" ), Title( "Build-Up Top Speed (m/s)" ), Description( "0 = off. Holding W raises the top speed from Max Speed to this over Build-Up Seconds; letting go of W drops it back to Max Speed (Mark 2026-12-15: skiff 50 mph = 22.35 m/s over 30 s, reset on letting go of W)." )]
+	public float HoverBuildUpTopSpeedMetersPerSecond { get; set; } = 0f;
+
+	[Property, Group( "Hover" ), Title( "Build-Up Seconds" ), Description( "Seconds of holding W that take the top speed from Max Speed to Build-Up Top Speed." )]
+	public float HoverBuildUpSeconds { get; set; } = 30f;
+
+	/// <summary>Seconds W has been held without a break (simulating machine); 0 once W is let go.</summary>
+	float _hoverBuildUpHeldSeconds;
+
+	/// <summary>Top speed right now: Max Speed, raised toward the build-up top speed the longer W is held.</summary>
+	public float HoverTopSpeedNowMetersPerSecond
+	{
+		get
+		{
+			var top = HoverBuildUpTopSpeedMetersPerSecond;
+			if ( top <= MaxSpeedMetersPerSecond )
+				return MaxSpeedMetersPerSecond;
+			var t = HoverBuildUpSeconds <= 0f ? 1f : Math.Clamp( _hoverBuildUpHeldSeconds / HoverBuildUpSeconds, 0f, 1f );
+			return MaxSpeedMetersPerSecond + ( top - MaxSpeedMetersPerSecond ) * t;
+		}
+	}
+
+	/// <summary>Held seconds at which the build-up top speed equals <paramref name="speedMetersPerSecond"/> (0 at or below Max Speed).</summary>
+	float BuildUpSecondsForSpeed( float speedMetersPerSecond )
+	{
+		var top = HoverBuildUpTopSpeedMetersPerSecond;
+		if ( top <= MaxSpeedMetersPerSecond || speedMetersPerSecond <= MaxSpeedMetersPerSecond )
+			return 0f;
+		var t = Math.Clamp( ( speedMetersPerSecond - MaxSpeedMetersPerSecond ) / ( top - MaxSpeedMetersPerSecond ), 0f, 1f );
+		return t * Math.Max( 0f, HoverBuildUpSeconds );
+	}
+
 	/// <summary>Thrust along the deck's planar forward with the wheels' brake-before-reverse contract; weak side grip = ice.</summary>
 	void SimulateHoverDrive( float throttle, float dt )
 	{
+
 		var mass = Math.Max( 1f, _body.Mass );
 		var forward = WorldRotation.Forward.WithZ( 0f );
 		if ( forward.LengthSquared < 1e-4f )
@@ -262,6 +296,19 @@ public sealed partial class Vehicle
 		var forwardSpeed = TerrainWorldUnits.EngineToMeters( Vector3.Dot( velocity, forward ) );
 		var sideSpeedUnits = Vector3.Dot( velocity, right );
 
+		// Build-up (momentum, Mark 2026-12-15): counts while W is held; letting go (or S) sets it back to 0 and the hull coasts
+		// down on rolling drag. Pressing W again while still faster than Max Speed carries on from that speed ("Keeps its speed").
+		if ( throttle > 0f )
+		{
+			if ( _hoverBuildUpHeldSeconds <= 0f )
+				_hoverBuildUpHeldSeconds = BuildUpSecondsForSpeed( forwardSpeed );
+			_hoverBuildUpHeldSeconds += dt;
+		}
+		else
+		{
+			_hoverBuildUpHeldSeconds = 0f;
+		}
+
 		var accel = 0f;
 		var driving = false;
 		const float stoppedBand = 0.5f;
@@ -272,7 +319,7 @@ public sealed partial class Vehicle
 				accel = BrakeToward( forwardSpeed, dt );
 				driving = true;
 			}
-			else if ( forwardSpeed < MaxSpeedMetersPerSecond && HasFuel )
+			else if ( forwardSpeed < HoverTopSpeedNowMetersPerSecond && HasFuel )
 			{
 				accel = AccelerationMetersPerSecond2;
 				driving = true;
