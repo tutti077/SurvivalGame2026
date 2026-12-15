@@ -322,6 +322,13 @@ public sealed class PartyRaidDirector : GameObjectSystem
 		TrySpawnPack( track.Raid, data, now );
 	}
 
+	/// <summary>Players connected right now: every connection on a networked world (the host included), 1 offline.</summary>
+	static int ConnectedPlayers() => Networking.IsActive ? Math.Max( 1, Connection.All.Count ) : 1;
+
+	/// <summary>Pack size: packSize, plus packPerExtraPlayer for each connected player beyond the first.</summary>
+	static int PackSizeNow( PartyRaidData data )
+		=> Math.Max( 1, data.PackSize + Math.Max( 0, data.PackPerExtraPlayer ) * ( ConnectedPlayers() - 1 ) );
+
 	/// <summary>The pack comes in once the nav is not generating (or the wait ran out).</summary>
 	void TrySpawnPack( PartyRaid raid, PartyRaidData data, double now )
 	{
@@ -339,7 +346,7 @@ public sealed class PartyRaidDirector : GameObjectSystem
 		}
 
 		var spread = TerrainWorldUnits.MetersToEngine( Math.Max( 0f, data.PackSpreadMeters ) );
-		var size = Math.Max( 1, data.PackSize );
+		var size = PackSizeNow( data );
 		for ( var i = 0; i < size; i++ )
 		{
 			var enemy = BaseRaidEnemyData.PickByWeight( data.Enemies );
@@ -592,7 +599,7 @@ public sealed class PartyRaidDirector : GameObjectSystem
 		director.RefreshTracks( now );
 
 		var sb = new StringBuilder();
-		sb.AppendLine( $"[PartyRaid] pack {data.PackSize} from {data.SpawnMinDistanceMeters:0}-{data.SpawnMaxDistanceMeters:0} m outside a {data.ViewConeHalfDegrees:0}° view cone; gives up past {data.GiveUpMeters:0} m or after {data.MaxRaidSeconds:0} s; {director._stragglers.Count} survivor(s) wandering." );
+		sb.AppendLine( $"[PartyRaid] pack {PackSizeNow( data )} ({data.PackSize} + {data.PackPerExtraPlayer} per extra player, {ConnectedPlayers()} connected) from {data.SpawnMinDistanceMeters:0}-{data.SpawnMaxDistanceMeters:0} m outside a {data.ViewConeHalfDegrees:0}° view cone; gives up past {data.GiveUpMeters:0} m or after {data.MaxRaidSeconds:0} s; {director._stragglers.Count} survivor(s) wandering." );
 		if ( director._tracks.Count == 0 )
 			sb.AppendLine( "  no player pawns in this scene." );
 

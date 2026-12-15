@@ -12,7 +12,7 @@
   // behind the player (outside +-viewConeHalfDegrees of where they look), packSpreadMeters apart, and hunts that player.
   // The raid ends when the pack is dead, the player dies, every feral is more than giveUpMeters from them, or after
   // maxRaidSeconds; survivors then wander and vanish once nobody can see them (the base raid's straggler rule).
-  // Distances are world meters, times real seconds, ages in-game days. packSize 5 (Mark 2026-12-15: "5 ferals for now", plus 3 per additional player in the party - who counts as the party is still to decide).
+  // Distances are world meters, times real seconds, ages in-game days. packSize 5 plus packPerExtraPlayer 3 for each connected player beyond the first (Mark 2026-12-15: "5 ferals for now ... add 3 per additional player"; "Just go based on how many connected clients we have. Players should play together not separately").
   "partyRaid": {
     "minWorldAgeDays": 5,
     "daysBetweenRaids": 1,
@@ -20,6 +20,7 @@
     "noAttackSeconds": 300,
     "minDistanceFromBedMeters": 500,
     "packSize": 5,
+    "packPerExtraPlayer": 3,
     "spawnMinDistanceMeters": 25,
     "spawnMaxDistanceMeters": 40,
     "packSpreadMeters": 3,

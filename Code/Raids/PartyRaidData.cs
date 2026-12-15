@@ -20,8 +20,10 @@ public sealed class PartyRaidData
 	/// <summary>Only this far (or further) from the player's bed - no bed: their pod landing, else the scene spawn.</summary>
 	public float MinDistanceFromBedMeters { get; set; } = 500f;
 
-	/// <summary>Ferals per pack (placeholder 3 until Mark decides).</summary>
+	/// <summary>Ferals per pack with one player connected (Mark 2026-12-15: "5 ferals for now").</summary>
 	public int PackSize { get; set; } = 5;
+	/// <summary>Extra ferals for each connected player beyond the first (Mark 2026-12-15: "add 3 per additional player"; "go based on how many connected clients we have").</summary>
+	public int PackPerExtraPlayer { get; set; } = 3;
 	/// <summary>The pack spawns this far from the player.</summary>
 	public float SpawnMinDistanceMeters { get; set; } = 25f;
 	public float SpawnMaxDistanceMeters { get; set; } = 40f;
