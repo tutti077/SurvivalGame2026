@@ -549,7 +549,9 @@ class OneHand(Weapon):
 	SWEEP_BODY = {
 		# left: wound to the left (right shoulder forward under the chin), unwinding all the way round to face a little
 		# right, the right shoulder drawn back and up as the arm goes out to the side
-		"l": (station(body_set(move=(0.04, 0.05, -0.04), hips=(-2, 14, 0), spine=(-4, 34, 6)), clav(22, 6), clav(8, 0)),          # sh (-0.07 -0.07 1.38), chest 38 left
+		# (Mark 2026-12-16, the held left: "the elbow sticking out further, in a more relaxed position, right now it's tight
+		# to the body"): the right shoulder comes forward less (it hunched over the fist) and the chest winds a little less
+		"l": (station(body_set(move=(0.04, 0.05, -0.04), hips=(-2, 14, 0), spine=(-4, 28, 4)), clav(14, 4), clav(8, 0)),          # sh (-0.10 -0.05 1.39), chest 33 left
 			station(body_set(move=(-0.02, -0.12, -0.08), hips=(6, 4, 0), spine=(12, 10, -2)), clav(4, 0), clav(0, 0)),           # sh (-0.22 -0.21 1.28), leaning 17 deg
 			station(body_set(move=(-0.04, -0.10, -0.07), hips=(5, -4, 0), spine=(10, -2, -5)), clav(-18, 8), clav(10, -4)),      # sh (-0.23 -0.06 1.33), chest 16 right
 			station(body_set(move=(-0.04, -0.09, -0.06), hips=(5, -8, 0), spine=(9, -4, -6)), clav(-24, 10), clav(14, -6))),     # sh (-0.21 -0.01 1.35)
@@ -562,15 +564,19 @@ class OneHand(Weapon):
 		# overhead: leaning back with the right shoulder raised (the fist up beside the head), then down over the front
 		# with a deep lean, the chest turning left as the arm crosses to the left hip
 		"up": (station(body_set(move=(0.0, 0.05, 0.01), hips=(-3, -10, 0), spine=(-10, -16, 4)), clav(-10, 22), clav(-6, 0)),     # sh (-0.08 0.25 1.44), leaning back 11 deg
-			station(body_set(move=(0.0, -0.12, -0.10), hips=(7, -2, 0), spine=(16, 0, 0)), clav(8, 8), clav(0, 0)),              # sh (-0.21 -0.20 1.29), leaning 21 deg
-			station(body_set(move=(0.01, -0.12, -0.13), hips=(8, 6, 0), spine=(19, 14, -4)), clav(18, -4), clav(8, 0)),          # sh (-0.18 -0.29 1.19), leaning 27 deg
-			station(body_set(move=(0.01, -0.11, -0.12), hips=(8, 8, 0), spine=(19, 18, -5)), clav(20, -6), clav(10, 0))),
+			# (Mark 2026-12-16: "the shoulder should kinda lean inward and the sword should go to the left side of the player,
+			# it's not something to do with the wrist ... or the elbow"): from contact on the right shoulder is carried in
+			# across the chest and down, and the chest turns and rolls over to the left, so the shoulder takes the blade to
+			# the left hip and the elbow and wrist barely change
+			station(body_set(move=(0.0, -0.12, -0.10), hips=(7, -2, 0), spine=(16, 4, -3)), clav(18, 2), clav(0, 0)),            # leaning 21 deg, the shoulder coming in
+			station(body_set(move=(0.02, -0.12, -0.13), hips=(8, 10, 0), spine=(20, 22, -8)), clav(28, -10), clav(8, 0)),        # leaning 28 deg, the shoulder in and down
+			station(body_set(move=(0.02, -0.11, -0.12), hips=(8, 12, 0), spine=(20, 26, -10)), clav(30, -12), clav(10, 0))),
 	}
 	# ---- the weapon hand: (share of the active phase, grip, blade, elbow hint, edge). Tip azimuths for a 0.9 m blade
 	# (0 = ahead, + right) in the comments.
 	SWEEP = {
-		"l": [(0.00, (0.17, -0.25, 1.30), (0.52, 0.82, 0.24), (-0.4, -0.2, -0.9), None),        # fist under the chin, blade back over the left shoulder: -131
-			(0.25, (0.24, -0.40, 1.30), (0.90, 0.42, 0.10), (-0.4, -0.2, -0.9), None),          # out to the left: -95
+		"l": [(0.00, (0.14, -0.36, 1.31), (0.50, 0.83, 0.24), (-0.55, -0.75, -0.35), None),    # fist in front of the left shoulder, the elbow out in front of the right side, blade back over the left shoulder: -131
+			(0.25, (0.24, -0.44, 1.30), (0.90, 0.42, 0.10), (-0.5, -0.6, -0.6), None),          # out to the left: -95
 			(0.44, (0.14, -0.56, 1.28), (0.82, -0.57, 0.0), LOW, None),                         # -45
 			(0.56, (-0.08, -0.66, 1.26), (-0.05, -0.99, -0.06), LOW, (-1, 0, -0.12)),           # contact, the arm long: 4
 			(0.72, (-0.42, -0.52, 1.28), (-0.84, -0.54, 0.0), OUT, None),                       # 50
@@ -593,7 +599,9 @@ class OneHand(Weapon):
 	FOLLOW = {
 		"l": ((-0.75, 0.13, 1.34), (-0.34, 0.93, -0.12), OUT),           # just past a T: the arm out level, a little behind the shoulder line, the blade trailing back (tip 133)
 		"r": ((0.25, -0.30, 1.40), (0.36, 0.80, 0.47), LOW),             # the fist at the left shoulder, the blade tucked back behind the head (tip -133)
-		"up": ((0.17, -0.26, 0.95), (0.52, 0.32, -0.79), LOW),           # the blade carried on down past the outside of the left hip, pointing back
+		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
+		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
+		"up": ((0.20, -0.32, 0.96), (0.58, -0.30, -0.76), LOW),
 	}
 	# on the way back to on guard (0.4 of the way from `hold` to the end): the blade swung out in front first, so it does not
 	# turn back over the top through the head (the guard's blade points forward and up)
@@ -607,7 +615,7 @@ class OneHand(Weapon):
 	WIND_VIA = {"r": ((-0.34, -0.04, 1.42), (-0.15, 0.30, 0.94), (-0.9, 0.2, 0.1))}
 	WIND_VIA_AT = 0.62
 	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
-	HEAVY_BACK = {"l": ((0.07, 0.03, 0.0), (0.40, 0.89, 0.22)), "r": ((0.02, 0.05, 0.02), (0.66, 0.64, 0.40)),
+	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((0.02, 0.05, 0.02), (0.66, 0.64, 0.40)),
 				"up": ((-0.01, 0.08, 0.02), (-0.18, 0.90, 0.40))}
 	# the empty left hand (wrist, before the hips' travel) at the four stations
 	OFF = {
@@ -1205,19 +1213,23 @@ def grapple_dangle(lean=(0.0, 0.0)):
 def wingsuit(lean=(0.0, 0.0)):
 	"""Authored upright; the game lays the body flat. lean = (right, ahead): bank or dive / flare."""
 	x, y = lean
+	# (Mark 2026-12-16: "the arms seem locked in place at a weird shape"): the arms were bent to about three quarters of
+	# their length with the elbows back, a fixed crook. Now they are nearly straight out to the sides like wings, a little
+	# below the shoulders and a little behind them, the elbows soft and dropped toward the feet, and they flex with the
+	# air: both arms rise and fall about 3 cm through the loop and the hands lag the elbows.
 	def make(flex):
-		spread = 0.60 - 0.16 * max(0.0, y)                     # a dive sweeps the arms back, a flare opens them
-		back = 0.06 + 0.16 * max(0.0, y) - 0.10 * max(0.0, -y)
-		drop = 0.26 * max(0.0, y)
-		lz, rz = 1.36 - drop + 0.10 * x + 0.02 * flex, 1.36 - drop - 0.10 * x + 0.02 * flex
+		spread = 0.66 - 0.16 * max(0.0, y)                     # a dive sweeps the arms back, a flare opens them
+		back = 0.14 + 0.012 * flex + 0.14 * max(0.0, y) - 0.10 * max(0.0, -y)
+		drop = 0.24 * max(0.0, y)
+		lz, rz = 1.30 - drop + 0.10 * x + 0.03 * flex, 1.30 - drop - 0.10 * x + 0.03 * flex
 		legs = 0.24 - 0.08 * max(0.0, y)
 		return body_key(
 			spine=(-10 - 6 * max(0.0, -y) + 1.5 * flex, 0, -8 * x), head=(-30 + 10 * max(0.0, y), 0, 6 * x),
 			fl=((legs, 0.05 + 0.10 * max(0.0, -y), 0.11 + 0.12 * max(0.0, -y)), 14, 58),
 			fr=((-legs, 0.07 + 0.10 * max(0.0, -y), 0.11 + 0.12 * max(0.0, -y)), -14, 58),
-			hl=open_hand("l", (spread, back, lz), (0, -1, 0), (0.6, 0.7, -0.3), curl=0.05),
-			hr=open_hand("r", (-spread, back, rz), (0, -1, 0), (-0.6, 0.7, -0.3), curl=0.05))
-	return {"body": [(0.0, make(-1)), (1.0, make(1)), (2.0, make(-1))]}
+			hl=open_hand("l", (spread, back, lz), (0.1 * flex, -1, -0.15), (0.2, 0.5, -0.85), curl=0.1),
+			hr=open_hand("r", (-spread, back, rz), (-0.1 * flex, -1, -0.15), (-0.2, 0.5, -0.85), curl=0.1))
+	return {"body": [(0.0, make(-1)), (1.1, make(1)), (2.2, make(-1))]}
 
 
 def mantle():

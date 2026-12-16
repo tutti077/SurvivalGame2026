@@ -28,6 +28,7 @@ public sealed class MirrorPlayerSystem : GameObjectSystem
 	readonly Dictionary<ModelRenderer, ModelRenderer> _copies = new();
 	bool? _isTestScene;
 	RealTimeUntil _nextSceneCheck;
+	PlayerAnimation _source;
 
 	public MirrorPlayerSystem( Scene scene ) : base( scene )
 	{
@@ -66,8 +67,17 @@ public sealed class MirrorPlayerSystem : GameObjectSystem
 			return;
 		}
 
-		if ( _root.IsValid() )
-			Follow();
+		_source = _root.IsValid() ? FindSource() : null;
+	}
+
+	/// <summary>Called by the local player's <see cref="PlayerAnimation"/> at the end of its OnPreRender, once every bone
+	/// override of the frame (the swing's aim, the arm solves, the wingsuit twist) is on its body: the mirror copies the
+	/// pose that is actually drawn (copied at FinishUpdate it showed the clip before those overrides, so it disagreed
+	/// with the player's own body).</summary>
+	internal void AfterDrawn( PlayerAnimation anim )
+	{
+		if ( _root.IsValid() && anim is not null && anim == _source )
+			Follow( anim );
 	}
 
 	PlayerAnimation FindSource() =>
@@ -82,7 +92,8 @@ public sealed class MirrorPlayerSystem : GameObjectSystem
 		_root.NetworkMode = NetworkMode.Never;
 		_root.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		_bodyPath = null;
-		Follow();
+		_source = FindSource();
+		Follow( _source );
 		return _root.IsValid();
 	}
 
@@ -92,14 +103,14 @@ public sealed class MirrorPlayerSystem : GameObjectSystem
 			_root.Destroy();
 		_root = null;
 		_body = null;
+		_source = null;
 		_bodyPath = null;
 		_lookKey = null;
 		_copies.Clear();
 	}
 
-	void Follow()
+	void Follow( PlayerAnimation anim )
 	{
-		var anim = FindSource();
 		var source = anim?.MirrorSourceBody;
 		if ( source is null || source.Model is null )
 			return;     // the player is mid respawn or between models: the mirror holds its last pose

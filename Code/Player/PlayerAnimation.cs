@@ -560,6 +560,7 @@ public sealed partial class PlayerAnimation : Component
 		PlaceBowOnDrawnBody();   // the string and the nocked arrow on the drawn bow (PlayerAnimation.Bow.cs)
 		PlaceBolaProp();   // the bola's knot in the drawn right fist, then its stones and cords (PlayerAnimation.Bola.cs)
 		PlaceWristBladesOnDrawnBody();   // the forearm blades on the drawn forearms (PlayerAnimation.WristBlade.cs)
+		Scene?.GetSystem<MirrorPlayerSystem>()?.AfterDrawn( this );   // test scene mirror: copies the body as drawn (MirrorPlayer.cs)
 	}
 
 	protected override void OnDestroy()
