@@ -33,9 +33,12 @@ public sealed class Campfire : Component, IWorldSaveState
 	[Property, Group( "Campfire" ), Title( "Warmth range (m)" ), Range( 1f, 20f )]
 	public float WarmthRangeMeters { get; set; } = 5f;
 
-	/// <summary>A player or creature whose collider reaches into this zone over a lit fire catches fire (Mark 2026-11-30).</summary>
+	/// <summary>A player or creature whose FEET come this close to the fire's centre over a lit fire catches fire (Mark 2026-11-30).
+	/// 0.4 m is the inside of the stone ring (stones at 0.48-0.64 m, ember bed 0.38 m): walking into the fire burns, touching or
+	/// stepping on the stones does not (Mark 2026-12-16: "onFire! Debuff should be applied when the player walks directly into a
+	/// campfire, right now i step on the rock and im burning"; it was 0.8 m measured against the pawn's collider).</summary>
 	[Property, Group( "Campfire" ), Title( "Burn radius (m)" ), Range( 0.2f, 3f )]
-	public float BurnRadiusMeters { get; set; } = 0.8f;
+	public float BurnRadiusMeters { get; set; } = 0.4f;
 
 	/// <summary>How high above the fire's base the burn zone reaches (standing on the logs counts).</summary>
 	[Property, Group( "Campfire" ), Title( "Burn height (m)" ), Range( 0.2f, 3f )]
@@ -159,12 +162,27 @@ public sealed class Campfire : Component, IWorldSaveState
 			if ( go is null || !go.IsValid() || go == GameObject )
 				continue;
 
+			// The zone finds anything whose collider reaches it; only feet inside the ring count, so a pawn brushing or
+			// standing on the stones stays unburnt.
+			if ( !FeetInsideFire( go, origin, radius, height ) )
+				continue;
+
 			// A touch that sets a player alight plays the hurt thud once (Mark 2026-11-30); staying in the fire only tops
 			// the 5 s back up, and a pawn's second collider in the zone finds it already burning.
 			var alreadyBurning = StatusEffects.Has( go, StatusEffectCatalog.OnFireId );
 			if ( StatusEffects.HostApply( go, StatusEffectCatalog.OnFireId ) && !alreadyBurning )
 				go.Components.GetInAncestorsOrSelf<PlayerVitals>()?.HostPlayHurtSound();
 		}
+	}
+
+	/// <summary>True when the player's or creature's own origin (its feet) stands within <paramref name="radius"/> of the fire's
+	/// centre, level with or above the base and below the burn height.</summary>
+	static bool FeetInsideFire( GameObject go, Vector3 origin, float radius, float height )
+	{
+		var body = (Component)go.Components.GetInAncestorsOrSelf<PlayerVitals>() ?? go.Components.GetInAncestorsOrSelf<EntityVitals>();
+		var feet = body is not null && body.IsValid() ? body.GameObject.WorldPosition : go.WorldPosition;
+		var d = feet - origin;
+		return d.WithZ( 0f ).Length <= radius && d.z >= -4f && d.z <= height;
 	}
 
 	void TickBurn( float dt )
