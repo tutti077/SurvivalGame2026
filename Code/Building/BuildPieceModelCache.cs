@@ -47,7 +47,10 @@ static class BuildPieceModelCache
 			return false;
 
 		model = Model.Load( path );
-		return model is not null && model.IsValid();
+		// A vmdl that is not there yet (a new piece before its Blender run) loads as the engine's
+		// error model: no use as a mesh collider and its bounds are not the piece's. Callers then
+		// keep the box collider and the size-table extents.
+		return model is not null && model.IsValid() && !model.IsError;
 	}
 
 	static Entry Resolve( string pieceId )

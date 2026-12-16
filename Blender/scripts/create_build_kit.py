@@ -155,6 +155,8 @@ EXPECTED_SIZES = {
 	"build_wood_door": ( MODULE, THIN, MODULE ),
 	"build_wood_45wallLeft": ( MODULE, THIN, MODULE ),
 	"build_wood_45wallRight": ( MODULE, THIN, MODULE ),
+	"build_wood_45wallLeftInverted": ( MODULE, THIN, MODULE ),
+	"build_wood_45wallRightInverted": ( MODULE, THIN, MODULE ),
 	"build_wood_45roof": None,
 	"build_wood_45roofInsideCorner": None,    # straw hangs under its surface, like the panel's
 	"build_wood_45roofOutsideCorner": None,
@@ -467,13 +469,20 @@ def wall_parts( width, height, rng ):
 	return _stand_up( parts )
 
 
-def gable_parts( tall_on_right: bool, rng ):
+def gable_parts( tall_on_right: bool, rng, inverted: bool = False ):
 	"""
 	Triangular gable that closes the space under a 45 degree roof: low at -X, full height at +X
 	(mirrored for the other hand). Slats are cut along the slope, so their tops follow the roof.
+	`inverted` (Mark 2026-12-16, "upside down so we can fill some roofline gaps") keeps the other
+	half-plane instead: full width along the top, the tall side still at +X, the right angle at the
+	top corner and the point at the bottom - the same triangle flipped top to bottom. Slats still
+	run the full height and are cut along the slope from below; beams stay on the shared lattice.
 	"""
 	half = MODULE * 0.5
-	keep = lambda poly: _clip( poly, -1.0, 1.0, 0.0 )   # keep y <= x
+	if inverted:
+		keep = lambda poly: _clip( poly, -1.0, -1.0, 0.0 )   # keep -x - y <= 0, i.e. y >= -x
+	else:
+		keep = lambda poly: _clip( poly, -1.0, 1.0, 0.0 )    # keep y <= x
 	parts = _slats( -half, half, -half, half, rng, keep=keep )
 	for y in _beam_heights( MODULE ):
 		parts += _cross_beam_clipped( -half, half, y, keep )
@@ -930,9 +939,12 @@ def _lod1_door():
 	return _stand_up( parts )
 
 
-def _lod1_gable( tall_on_right ):
+def _lod1_gable( tall_on_right, inverted=False ):
 	half = MODULE * 0.5
-	points = [ ( -half, -half ), ( half, -half ), ( half, half ) ]
+	if inverted:
+		points = [ ( half, -half ), ( half, half ), ( -half, half ) ]   # right angle top-right
+	else:
+		points = [ ( -half, -half ), ( half, -half ), ( half, half ) ]  # right angle bottom-right
 	if not tall_on_right:
 		points = [ ( -x, y ) for ( x, y ) in reversed( points ) ]
 	return _slab_wall( points )
@@ -1102,6 +1114,8 @@ def _kit_rows():
 			( "build_wood_door", door_parts( r( "door" ) ), _lod1_door() ),
 			( "build_wood_45wallLeft", gable_parts( True, r( "45wallLeft" ) ), _lod1_gable( True ) ),
 			( "build_wood_45wallRight", gable_parts( False, r( "45wallRight" ) ), _lod1_gable( False ) ),
+			( "build_wood_45wallLeftInverted", gable_parts( True, r( "45wallLeftInverted" ), inverted=True ), _lod1_gable( True, inverted=True ) ),
+			( "build_wood_45wallRightInverted", gable_parts( False, r( "45wallRightInverted" ), inverted=True ), _lod1_gable( False, inverted=True ) ),
 		] ),
 		( ROOF_COLLECTION, [
 			( "build_wood_45roof", roof_panel_parts( r( "45roof" ) ), roof_panel_parts( r( "45roof_lod1" ), detailed=False ) ),
@@ -1144,7 +1158,8 @@ def piece_definitions():
 def _reference_geometry():
 	"""
 	Assembled seam checks from the SHIPPING geometry: hip and valley with the real roof panel
-	butted onto both slope edges, and the gable pair set as one gable. Nothing here ships.
+	butted onto both slope edges, the gable pair set as one gable, and a plain gable with the
+	upside-down one of the other hand closing a square. Nothing here ships.
 	"""
 	panel = roof_panel_parts( _rng_for( "45roof" ) )
 	panel_turned = _yaw_z( panel, -90.0 )
@@ -1157,6 +1172,9 @@ def _reference_geometry():
 		( "reference_valley_panel_y", panel_turned, ( 5.0 * MODULE, MODULE, 0.0 ) ),
 		( "reference_gable_left", gable_parts( True, _rng_for( "45wallLeft" ) ), ( -MODULE * 0.5, 6.0, 0.0 ) ),
 		( "reference_gable_right", gable_parts( False, _rng_for( "45wallRight" ) ), ( MODULE * 0.5, 6.0, 0.0 ) ),
+		# Plain Left + upside-down Right on one spot close a 2 x 2 square along the shared slope.
+		( "reference_square_gable_left", gable_parts( True, _rng_for( "45wallLeft" ) ), ( 3.0 * MODULE, 6.0, 0.0 ) ),
+		( "reference_square_inverted_right", gable_parts( False, _rng_for( "45wallRightInverted" ), inverted=True ), ( 3.0 * MODULE, 6.0, 0.0 ) ),
 	]
 
 

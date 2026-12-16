@@ -20,8 +20,12 @@ static class BuildPieceVisual
 			return;
 
 		var model = Model.Load( modelPath );
-		if ( model is null || !model.IsValid() )
-			return;
+		var visualRotation = Rotation.Identity;
+		if ( model is null || !model.IsValid() || model.IsError )
+		{
+			if ( !TryGetStandInModel( pieceId, out model, out visualRotation ) )
+				return;
+		}
 
 		RemoveDevBoxRenderer( instance );
 
@@ -32,7 +36,7 @@ static class BuildPieceVisual
 		var visual = FindOrCreateChild( instance, VisualChildName );
 		visual.LocalPosition = Vector3.Zero;
 		visual.LocalScale = Vector3.One;
-		visual.LocalRotation = Rotation.Identity;
+		visual.LocalRotation = visualRotation;
 
 		var renderer = visual.Components.Get<ModelRenderer>() ?? visual.Components.Create<ModelRenderer>();
 		renderer.Model = model;
@@ -47,6 +51,38 @@ static class BuildPieceVisual
 			return false;
 
 		path = $"models/building/{pieceId.ToLowerInvariant()}.vmdl";
+		return true;
+	}
+
+	/// <summary>
+	/// Pieces that are another piece's mesh turned over, mapped to that piece. The upside-down
+	/// gables (2026-12-16) get their own vmdls from create_build_kit.py + split_build_kit.py on
+	/// Mark's PC; until those exist the plain gable is drawn flipped top-to-bottom, which is the
+	/// same outline. Half a turn about the piece's long horizontal axis — root +Y, since the kit
+	/// mesh lies a quarter turn from the size table (<see cref="BuildColliderSnap.KitMeshYaw"/>) —
+	/// keeps the tall side where it is and drops the cut corner to the bottom; the cross beams end
+	/// up on the other face, which is fine for a stand-in.
+	/// </summary>
+	static readonly System.Collections.Generic.Dictionary<string, string> FlippedStandIns =
+		new( StringComparer.OrdinalIgnoreCase )
+		{
+			["build_wood_45wallLeftInverted"] = "build_wood_45wallLeft",
+			["build_wood_45wallRightInverted"] = "build_wood_45wallRight",
+		};
+
+	/// <summary>A drawable model for a piece whose own vmdl is not there yet (see <see cref="FlippedStandIns"/>).</summary>
+	static bool TryGetStandInModel( string pieceId, out Model model, out Rotation localRotation )
+	{
+		model = null;
+		localRotation = Rotation.Identity;
+		if ( !FlippedStandIns.TryGetValue( pieceId, out var sourceId ) || !TryGetModelPath( sourceId, out var sourcePath ) )
+			return false;
+
+		model = Model.Load( sourcePath );
+		if ( model is null || !model.IsValid() || model.IsError )
+			return false;
+
+		localRotation = Rotation.FromAxis( Vector3.Left, 180f );
 		return true;
 	}
 

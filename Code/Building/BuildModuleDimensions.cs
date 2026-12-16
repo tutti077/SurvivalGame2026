@@ -93,6 +93,9 @@ public static class BuildModuleDimensions
 		["build_wood_door"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
 		["build_wood_45wallLeft"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
 		["build_wood_45wallRight"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
+		// Upside-down gables (Mark 2026-12-16): the same box, full-width edge on top.
+		["build_wood_45wallLeftInverted"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
+		["build_wood_45wallRightInverted"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
 
 		// Roofs — width on X, slope on Y, thin on Z, pitched by RoofPrefabLocalRotation.
 		["build_wood_45roof"] = new( ModuleMeters, RoofSlopeMeters, ThinMeters ),

@@ -154,6 +154,32 @@
       "costs": []
     },
     {
+      "id": "build_wood_45wallLeftInverted",
+      "tab": "building",
+      "displayName": "Wood 45° Wall Left (Upside Down)",
+      "icon": "ui/build/build_wood_45wallLeftInverted.png",
+      "prefab": "prefabs/build/build_wood_45wallLeftInverted.prefab",
+      "fallbackColor": "1,1,1,1",
+      "materialId": "wood",
+      "halfWidth": 40,
+      "halfHeight": 5,
+      "halfDepth": 40,
+      "costs": []
+    },
+    {
+      "id": "build_wood_45wallRightInverted",
+      "tab": "building",
+      "displayName": "Wood 45° Wall Right (Upside Down)",
+      "icon": "ui/build/build_wood_45wallRightInverted.png",
+      "prefab": "prefabs/build/build_wood_45wallRightInverted.prefab",
+      "fallbackColor": "1,1,1,1",
+      "materialId": "wood",
+      "halfWidth": 40,
+      "halfHeight": 5,
+      "halfDepth": 40,
+      "costs": []
+    },
+    {
       "id": "build_wood_door",
       "tab": "building",
       "displayName": "Wood Door",

@@ -63,6 +63,8 @@ public static class BuildSnapLayout
 		["build_wood_triangleFloor"] = BuildSnapLayoutKind.TriangleCorners,
 		["build_wood_45wallLeft"] = BuildSnapLayoutKind.TriangleCorners,
 		["build_wood_45wallRight"] = BuildSnapLayoutKind.TriangleCorners,
+		["build_wood_45wallLeftInverted"] = BuildSnapLayoutKind.TriangleCorners,
+		["build_wood_45wallRightInverted"] = BuildSnapLayoutKind.TriangleCorners,
 		["build_wood_45roofInsideCorner"] = BuildSnapLayoutKind.FoldedRoofCorners,
 		["build_wood_45roofOutsideCorner"] = BuildSnapLayoutKind.FoldedRoofCorners,
 	};
@@ -80,6 +82,15 @@ public static class BuildSnapLayout
 		["build_wood_45wallLeft"] = BuildSnapRole.CornerNorthWest,
 		// Mirror of the above: full height on -X, top-right missing.
 		["build_wood_45wallRight"] = BuildSnapRole.CornerNorthEast,
+		// Upside-down gables (Mark 2026-12-16, "to fill some roofline gaps"): each is its gable
+		// flipped top-to-bottom, so the tall side stays where it was and the cut corner drops from
+		// the top to the bottom of that same side. The full-width lip is now the top (North), so
+		// the piece hangs from a deck's or a roof lip's underside, or butts a wall end with its top
+		// flush with the wall top; it has no bottom lip and so can never be stood on its point.
+		// Left: tall side +X, right angle top-right, bottom-left missing.
+		["build_wood_45wallLeftInverted"] = BuildSnapRole.CornerSouthWest,
+		// Right: tall side -X, right angle top-left, bottom-right missing.
+		["build_wood_45wallRightInverted"] = BuildSnapRole.CornerSouthEast,
 	};
 
 	/// <summary>
@@ -266,6 +277,29 @@ public static class BuildSnapLayout
 			new() { Id = SnapEdgeId.South, CornerA = BuildSnapRole.CornerSouthWest, CornerB = BuildSnapRole.CornerSouthEast },
 			new() { Id = SnapEdgeId.West, CornerA = BuildSnapRole.CornerNorthWest, CornerB = BuildSnapRole.CornerSouthWest },
 			new() { Id = SnapEdgeId.Diagonal, CornerA = BuildSnapRole.CornerNorthWest, CornerB = BuildSnapRole.CornerSouthEast },
+		],
+		// Cut SW (upside-down Left, tall on +X) → straight North (top, full width) + East (tall
+		// side), slope NW–SE. There is no South lip, and that is what keeps the shared wall rules
+		// honest without a special case: wall-on-wall needs the held piece's South for a wall top
+		// (North) seam, so it is never stood on its point, and wall-on-deck offers both lips but
+		// IsValidEdgePlacement only takes a North lip when the piece ends up under the deck — it
+		// hangs from a ceiling. On a roof lip (wall-on-roof, both lips, aim side decides) the top
+		// lip mates the eave or ridge line; on a wall end the tall East side butts it, tops flush.
+		// The slope runs the plain Right's way, so the plain Left (slope SW–NE) is completed to a
+		// square by the upside-down RIGHT, hypotenuse to hypotenuse (Diagonal mates Diagonal).
+		["build_wood_45wallLeftInverted"] =
+		[
+			new() { Id = SnapEdgeId.North, CornerA = BuildSnapRole.CornerNorthWest, CornerB = BuildSnapRole.CornerNorthEast },
+			new() { Id = SnapEdgeId.East, CornerA = BuildSnapRole.CornerNorthEast, CornerB = BuildSnapRole.CornerSouthEast },
+			new() { Id = SnapEdgeId.Diagonal, CornerA = BuildSnapRole.CornerNorthWest, CornerB = BuildSnapRole.CornerSouthEast },
+		],
+		// Cut SE (upside-down Right, tall on -X) → straight North (top) + West (tall side), slope
+		// SW–NE — the plain Left's slope, so those two close a 2×2 square along the diagonal.
+		["build_wood_45wallRightInverted"] =
+		[
+			new() { Id = SnapEdgeId.North, CornerA = BuildSnapRole.CornerNorthWest, CornerB = BuildSnapRole.CornerNorthEast },
+			new() { Id = SnapEdgeId.West, CornerA = BuildSnapRole.CornerNorthWest, CornerB = BuildSnapRole.CornerSouthWest },
+			new() { Id = SnapEdgeId.Diagonal, CornerA = BuildSnapRole.CornerSouthWest, CornerB = BuildSnapRole.CornerNorthEast },
 		],
 	};
 
