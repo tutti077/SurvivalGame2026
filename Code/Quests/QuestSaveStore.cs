@@ -20,7 +20,8 @@ public static class QuestSaveStore
 	public const string PlayersFolder = RootFolder + "/players";
 	public const string FileName = "quests.json";
 
-	public static string GetPlayerFolder( string playerKey ) => $"{PlayersFolder}/{SanitizeKey( playerKey )}";
+	/// <summary>The player's folder; <c>players/test_&lt;key&gt;</c> while <see cref="TestCharacter.On"/> (every player-scoped store builds its path here).</summary>
+	public static string GetPlayerFolder( string playerKey ) => $"{PlayersFolder}/{TestCharacter.FolderName( SanitizeKey( playerKey ) )}";
 	public static string GetFilePath( string playerKey ) => $"{GetPlayerFolder( playerKey )}/{FileName}";
 
 	public static QuestSaveFile Load( string playerKey )

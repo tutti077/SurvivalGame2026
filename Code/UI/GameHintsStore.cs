@@ -69,6 +69,13 @@ public static class GameHintsStore
 		Save();
 	}
 
+	/// <summary>Drops the loaded file so the next read loads the player folder again (the test character switch calls this).</summary>
+	public static void Invalidate()
+	{
+		_loadedPlayerKey = null;
+		_loadedSteamId = 0UL;
+	}
+
 	/// <summary>Loads the file of whoever is signed in; a no-op while that player's file is loaded.</summary>
 	public static void EnsureLoaded()
 	{

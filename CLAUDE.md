@@ -265,6 +265,11 @@ never fails it, broken behaviour does), and logs `[Tag] PASS|FAIL <case>` then o
 be a 40 minute process): one call waits for the compile, starts play if nothing is playing (and stops it after), runs the
 suites back to back, follows the editor log to each `RESULT`, prints the FAIL lines and clears the gate markers on ALL PASS.
 Never start a suite and poll the console by hand. `--retry 1` re-runs a failing suite once.
+**Test play uses the test character** (Mark 2026-12-16: "Tests use their own character"): run_tests.py sends
+`test_character 1` first, and any manual test play on the PC (main.scene, the hub, a test scene) starts with `test_character 1`
+in the console at the main menu. Every player-scoped save then goes to `players/test_<key>/`, so a test kit never lands in the
+real character that every world carries; the build label shows "test character" while it is on. At the end of a manual test
+round, back at the main menu, `test_character 0` turns it off so Mark's own play is his real character again.
 
 The gate is `.claude/hooks/combat_test_gate.py`, wired in `.claude/settings.json`: an edit in scope
 marks the test owed for that session (and runs the offline `combat_timings.csv` ↔ JSON mirror check);

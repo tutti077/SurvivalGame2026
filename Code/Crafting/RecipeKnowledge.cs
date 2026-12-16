@@ -309,6 +309,13 @@ public static class RecipeKnowledge
 
 	// ── persistence ──────────────────────────────────────────────────────────────────────────
 
+	/// <summary>Drops the loaded file so the next read loads the player folder again (the test character switch calls this).</summary>
+	public static void Invalidate()
+	{
+		_state = null;
+		_version++;
+	}
+
 	static void EnsureLoaded()
 	{
 		var key = QuestTracker.PlayerKey;

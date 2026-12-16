@@ -29,6 +29,13 @@ public static class ControlBindings
 
 	public static event Action Changed;
 
+	/// <summary>Drops the loaded file so the next read loads the player folder again (the test character switch calls this).</summary>
+	public static void Invalidate()
+	{
+		_loadedPlayerKey = null;
+		_loadedTable = null;
+	}
+
 	/// <summary>Loads the bindings of whoever is signed in; a no-op while that player's file is already loaded.</summary>
 	public static void EnsureLoaded()
 	{

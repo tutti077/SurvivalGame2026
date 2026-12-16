@@ -72,6 +72,8 @@ public sealed class GameBuildLabelHud : PanelComponent
 
 		// not inside the interpolation: there the ':' of 'global::' starts a format specifier
 		var text = "v" + global::Game.GameBuildLabel.Display;
+		if ( TestCharacter.On )
+			text += " · test character";
 		if ( _label.Text != text )
 			_label.Text = text;
 	}

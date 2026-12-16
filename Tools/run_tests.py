@@ -98,6 +98,9 @@ def main():
             print("COMPILE FAILED - fix the code first (read_console shows the errors).")
             return 2
         log_path = os.path.join(s["Paths"]["Logs"], "sbox-dev.log")
+        # Tests play as the test character (players/test_<key>/), never the real one: a test's kit must not
+        # land in the character that every world carries (Mark 2026-12-16: "Tests use their own character").
+        mcp.tool("console_command", {"command": "test_character 1"})
         if not s.get("IsPlaying"):
             mcp.tool("play_start")
             started_play = True
