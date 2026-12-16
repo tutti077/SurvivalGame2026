@@ -277,7 +277,7 @@ public sealed partial class PlayerAnimation
 	/// </summary>
 	/// <summary>Degrees the model's grip_r leans its blade off square toward the fingers (create_player_model GRIP_SLANT:
 	/// a hilt sits at a slant across the palm). grip_l stays square, for the bow.</summary>
-	const float OwnGripSlantDegrees = 0f;   // 35 with the diagonal grip, matching create_player_model GRIP_SLANT
+	const float OwnGripSlantDegrees = 35f;  // the diagonal grip (Mark 2026-12-16), matching create_player_model GRIP_SLANT
 
 	/// <summary>Turns the slanted right grip back to square about its own X, so a wrap sits across the fist as before:
 	/// the square blade is Y cos - Z sin, the square edge Y sin + Z cos (grip-local).</summary>

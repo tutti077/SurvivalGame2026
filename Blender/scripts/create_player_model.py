@@ -179,7 +179,7 @@ def grip_point(s):
 # lets it. Held square like a hammer, 48 of the 49 attack clips bent or turned the wrist past what an arm does (the frame
 # by frame wrist check), the follow-throughs worst. The left grip stays square: it carries the bow (create_player_anims
 # slants the left hand on a two-handed shaft by itself, nothing is glued to it there).
-GRIP_SLANT = {"r": 0.0, "l": 0.0}      # 35 for r if Mark picks the diagonal grip (asked 2026-12-16)
+GRIP_SLANT = {"r": 35.0, "l": 0.0}     # the handle lies diagonally across the right palm (Mark 2026-12-16: "Diagonal")
 
 
 def grip_dir(sn, s):

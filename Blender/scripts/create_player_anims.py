@@ -66,6 +66,10 @@ FOLDED = 0.24          # the closest a wrist comes to its own shoulder (an elbow
 # the body keys the shoulder came forward onto a parked hand and folded the arm to 145-165 degrees, the fist tucked into
 # the chest (Mark 2026-12-16 "funky elbows"; the elbow check found it on every one-handed cut). fix_hands keys it back out.
 FREE_FOLDED = 0.31
+# A one-handed blade's arm (sword or dagger), from the blow to the end: the wrist no closer to its shoulder than this (the elbow bent
+# about 95 degrees at most). On the way back to on guard the shoulder rose and came back past a fist still low in front
+# and folded the arm to 109-117 degrees (the elbow check, 0.8.3792: onehand_heavy_r / heavy_up, dagger_light_r / heavy_r).
+HELD_FOLDED = 0.36
 # The weapon arm's elbow rolls round the shoulder-wrist line no faster than this per frame (degrees, the line's own turn
 # taken out) without a steep cost: the dagger's and the forehand's elbows flipped 80-140 degrees in a thirtieth of a second.
 ELBOW_ROLL = 35.0
@@ -77,7 +81,7 @@ ELBOW_ROLL = 35.0
 WRIST_EASY = {"flex": 35.0, "ext": 30.0, "radial": 10.0, "ulnar": 20.0, "pron": 60.0, "sup": 60.0}
 WRIST_MAX = {"flex": 70.0, "ext": 60.0, "radial": 20.0, "ulnar": 35.0, "pron": 85.0, "sup": 85.0}
 BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blade to keep the wrist inside WRIST_MAX
-SHAFT_SLANT = 0.0      # degrees the left hand slants a two-handed shaft across the palm (the model slants grip_r the same)
+SHAFT_SLANT = 35.0     # degrees the left hand slants a two-handed shaft across the palm (the model slants grip_r the same; Mark picked diagonal 2026-12-16)
 
 
 def wrist_over(flex, dev, turn):
@@ -178,7 +182,25 @@ class Poser:
 		if loc is None:
 			return 0.0, None
 		d = dist if (p - loc).dot(nor) >= 0 else -dist
+		if d < -0.01 and not self.contained(p):
+			# the nearest face's normal can face away at an edge or near the holes the arms leave in the solid body
+			# (a hand held out in front of a stooped chest read 32 cm "inside"): a point the body does not enclose is clear
+			d = dist
 		return max(0.0, radius - d), nor
+
+	def contained(self, p):
+		"""Whether the solid body encloses p: rays three ways, each counting the faces it crosses (odd = inside)."""
+		votes = 0
+		for way in ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.577, -0.577, -0.577)):
+			ray, at, hits = Vector(way), p.copy(), 0
+			while hits < 24:
+				loc, _, _, _ = self.tree.ray_cast(at, ray)
+				if loc is None:
+					break
+				hits += 1
+				at = loc + ray * 1e-4
+			votes += hits % 2
+		return votes >= 2
 
 	def arm_inside(self, elbow, wrist, tip):
 		"""The forearm and hand as a row of balls: the summed depth inside the body."""
@@ -780,11 +802,13 @@ def blockout(rig, names, force):
 		d0, d1 = clip.get("dense", (9e9, -9e9))
 		worst = 0.0
 		led = None                                             # the way a cut's edge last led
+		# a one-handed blade's strike (sword or dagger, not a fist or a two-handed shaft): every frame after the blow keyed, the arm kept long
+		after_blow = off is None and d1 > 0 and name.split("_")[0] in ("onehand", "dagger")
 		for frame in range(first, last + 1):
 			t = (frame - 1) / pm.FPS
 			bpy.context.scene.frame_set(frame)
 			bpy.context.view_layer.update()
-			if not (d0 - 1e-6 <= t <= d1 + 1e-6) and (frame - first) % 3 and frame != last:
+			if not (d0 - 1e-6 <= t <= d1 + 1e-6) and (frame - first) % 3 and frame != last and not (after_blow and t > d1):
 				# between the keyed frames the controls glide; a nearly straight arm needs its own key or it falls short
 				far = (hermite(grips, t) - poser.pb[f"upperarm_{side}"].head).length > 0.86 * (UPPER + FORE)
 				if not far and off is None:
@@ -813,6 +837,15 @@ def blockout(rig, names, force):
 			hw = clip.get("elbow_weight", 0.6) if pt is not None else 0.6
 			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm,
 									hint_point=pt, hint_weight=hw)
+			if after_blow and t > d1 + 1e-6:
+				# the sword arm stays long enough on the way back: the grip moves out along the shoulder-wrist line
+				bpy.context.view_layer.update()
+				sh = poser.pb[f"upperarm_{side}"].head
+				wr = poser.pb[f"hand_{side}"].head
+				if 1e-6 < (wr - sh).length < HELD_FOLDED - 0.004:
+					push = (wr - sh).normalized() * (HELD_FOLDED - (wr - sh).length)
+					bend = poser.weapon_hand(side, hermite(grips, t) + push, hermite(blades, t), exact, opts.get("elbow"), lean,
+											firm, hint_point=pt, hint_weight=hw)
 			worst = max(worst, bend)
 			poser.curl(side, 1.0)
 			if off is not None:                                # the other hand holds the shaft where the weapon really is
@@ -1836,7 +1869,11 @@ def main():
 	bpy.context.scene.render.fps = pm.FPS
 	if mode == "blockout":
 		force = "--force" in rest
-		names = [a for a in rest if not a.startswith("--")] or list(CLIPS)
+		asked = [a for a in rest if not a.startswith("--")]   # clip names, or prefix* for every clip starting so
+		names = [n for n in CLIPS if any(n == a or (a.endswith("*") and n.startswith(a[:-1])) for a in asked)] if asked else list(CLIPS)
+		for a in asked:
+			if not any(n == a or (a.endswith("*") and n.startswith(a[:-1])) for n in CLIPS):
+				raise SystemExit(f"blockout: no clip {a}")
 		blockout(rig, names, force)
 		for n in names:
 			measure(rig, bpy.data.actions[n])
