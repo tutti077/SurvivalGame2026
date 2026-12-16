@@ -694,12 +694,16 @@ class OneHand(Weapon):
 			(0.664, (-0.03, -0.69, 1.26), (0.68, -0.73, -0.02), (-0.76, -0.14, -0.64), (0.73, 0.68, 0.01)),      # frame 5.25
 			(0.762, (0.18, -0.69, 1.28), (0.95, -0.29, 0.07), (-0.67, -0.56, 0.49), (0.29, 0.95, 0.08)),         # frame 5.75: pointing left
 			(1.000, (0.25, -0.58, 1.20), (0.90, 0.37, 0.21), (-0.54, -0.82, 0.16), (-0.40, 0.91, 0.12))],        # frame 7: across the front, pointing back left
+		# (Mark 2026-12-16, watching the 0.8.3790 GIFs: "the overhead still has funky elbows"): from contact on the fist
+		# sat 24-34 cm from the leaning shoulder, so the arm folded 100-128 deg with the elbow jutting out in front and the
+		# fist pulled back to the belly. The fist now stays about an arm's length out (wrist 46-50 cm from the shoulder at
+		# each station, the elbow bent 30-50 deg and hanging down): the shoulder, then the elbow extending, then the wrist.
 		"up": [(0.00, (-0.26, 0.06, 1.72), (-0.20, 0.80, 0.56), HIGH, None),                    # fist above the right ear, blade back and up
 			(0.25, (-0.26, -0.10, 1.78), (-0.20, 0.62, 0.76), (-0.6, -0.5, 0.6), None),         # the elbow comes forward and up, the blade still back behind the head
-			(0.44, (-0.20, -0.42, 1.66), (-0.18, 0.05, 0.98), OUT, None),                       # the arm long over the head, the blade straight up: the wrist snaps it down to contact
-			(0.56, (-0.10, -0.60, 1.38), (0.12, -0.95, 0.28), LOW, (0.3, 0.3, -1)),              # contact in front of the face
-			(0.72, (0.02, -0.54, 1.16), (0.42, -0.82, -0.38), LOW, None),
-			(1.00, (0.14, -0.38, 0.98), (0.55, -0.35, -0.76), LOW, None)],                      # down in front of the left hip
+			(0.44, (-0.18, -0.50, 1.74), (-0.18, 0.05, 0.98), OUT, None),                       # the arm long up over the head, the blade straight up: the wrist snaps it down to contact
+			(0.56, (-0.08, -0.84, 1.18), (0.12, -0.95, 0.28), LOW, (0.3, 0.3, -1)),              # contact at arm's length in front
+			(0.72, (0.04, -0.80, 0.84), (0.50, -0.78, -0.38), LOW, None),                       # still long, coming down across the front
+			(1.00, (0.18, -0.64, 0.73), (0.78, -0.30, -0.55), LOW, None)],                      # down in front of the left thigh, the tip clear of the ground
 	}
 	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
 	FOLLOW = {
@@ -707,7 +711,7 @@ class OneHand(Weapon):
 		"r": ((0.18, -0.49, 1.26), (0.60, 0.53, 0.60), (-0.69, -0.62, -0.38)),     # Mark's frame 12 key: the fist in front of the left side, the blade up and back over the left shoulder
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
-		"up": ((0.20, -0.32, 0.96), (0.58, -0.30, -0.76), LOW),
+		"up": ((0.14, -0.53, 0.76), (0.72, -0.28, -0.63), LOW),       # the arm still nearly long (it was folded back to the belly)
 	}
 	# on the way back to on guard (0.4 of the way from `hold` to the end): the blade swung out in front first, so it does not
 	# turn back over the top through the head (the guard's blade points forward and up)

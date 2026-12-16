@@ -62,6 +62,13 @@ HAND_RADIUS = 0.07      # the fist (fingers and thumb stand out further than the
 ELBOW_RADIUS = 0.04     # the elbow and the upper arm above it, as balls, stay out of the body (a weapon arm only)
 HAND_LENGTH = 0.09     # wrist to the middle of the fist
 FOLDED = 0.24          # the closest a wrist comes to its own shoulder (an elbow bent to about 55 degrees)
+# The empty hand of a weapon clip: never closer to its shoulder than this (the elbow bent 115 degrees at most). Between
+# the body keys the shoulder came forward onto a parked hand and folded the arm to 145-165 degrees, the fist tucked into
+# the chest (Mark 2026-12-16 "funky elbows"; the elbow check found it on every one-handed cut). fix_hands keys it back out.
+FREE_FOLDED = 0.31
+# The weapon arm's elbow rolls round the shoulder-wrist line no faster than this per frame (degrees, the line's own turn
+# taken out) without a steep cost: the dagger's and the forehand's elbows flipped 80-140 degrees in a thirtieth of a second.
+ELBOW_ROLL = 35.0
 # How far a wrist and forearm go (degrees), as a person's do (Mark 2026-12-16: "go over the attack animations frame by
 # frame ... make sure it doesn't twist incorrectly ... needs to be PERFECT"). EASY is where a wrist sits without strain;
 # MAX is as far as it goes at all. flex = toward the palm, ext = bent back, radial = toward the thumb, ulnar = toward the
@@ -272,6 +279,10 @@ class Poser:
 		local_inv = in_hand.inverted()
 		prev = self.prev_arm.get(sn)
 		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
+		now = bpy.context.scene.frame_current
+		roll_from = None                                       # the last frame's elbow, carried by the shoulder-wrist line's own turn
+		if prev is not None and len(prev) > 3 and 0 < now - prev[3] <= 3:
+			roll_from = (prev[1], prev[2], ELBOW_ROLL * (now - prev[3]))
 		reach = UPPER + FORE - 0.004
 		asked = grip.copy()
 		limit = math.radians(BLADE_GIVE)
@@ -308,6 +319,11 @@ class Poser:
 			val += tilt * tilt
 			if prev is not None:
 				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
+			if roll_from is not None:
+				was = roll_from[1].rotation_difference((w - sh).normalized()) @ roll_from[0]
+				jump = math.degrees(out.angle(was)) - roll_from[2]
+				if jump > 0.0:
+					val += (3.0 * jump) ** 2
 			tip = w + m.to_3x3().col[1].normalized() * HAND_LENGTH
 			val += (2500.0 * self.arm_inside(elbow, w, tip)) ** 2         # a centimetre inside the body costs like 25 degrees
 			# the elbow and the lower upper arm too: a forehand's elbow dropped into the stomach as the arm crossed the body
@@ -347,7 +363,7 @@ class Poser:
 			if push.length < 0.003:
 				break
 			grip = grip + push * 1.1
-		self.prev_arm[sn] = (e, out)
+		self.prev_arm[sn] = (e, out, (w - sh).normalized(), now)
 		self.control(f"ik_hand_{sn}", m)
 		self.settle_pole(sn, elbow, out)
 		self.wrist_now = (angles, tilt)
@@ -502,8 +518,9 @@ def hermite(keys, t):
 			+ (-2 * x ** 3 + 3 * x ** 2) * p1 + (x ** 3 - x ** 2) * h * tangent(i + 1))
 
 
-def fix_hands(poser, action, weapon):
-	"""Between keys a control can glide past a straight arm, or an empty hand through the body: key it back in."""
+def fix_hands(poser, action, weapon, floor=()):
+	"""Between keys a control can glide past a straight arm, or an empty hand through the body: key it back in.
+	`floor`: the sides whose empty hand stays at least FREE_FOLDED from its shoulder (a weapon clip's free hand)."""
 	short = 0
 	lo, hi = (int(round(v)) for v in action.frame_range)
 	for frame in range(lo, hi + 1):
@@ -515,6 +532,8 @@ def fix_hands(poser, action, weapon):
 			m = ik.matrix.copy()
 			if (hand - ik.head).length >= 0.003:
 				m.translation = sh + (ik.head - sh).normalized() * ((hand - sh).length - 0.002)
+			elif sn in floor and f"ik_hand_{sn}" not in weapon and 1e-6 < (ik.head - sh).length < FREE_FOLDED - 0.004:
+				m.translation = sh + (ik.head - sh).normalized() * FREE_FOLDED
 			elif f"ik_hand_{sn}" not in weapon:           # an empty hand gliding between two keys: not through the body
 				if not tree:
 					poser.refresh_body()
@@ -679,7 +698,8 @@ def loosen(rig, names):
 		two = clip.get("off") is not None
 		use_action(rig, a)
 		loosen_body(a, kind, arm(other) if (armed and not two) else set())
-		short = fix_hands(poser, a, (arm(side) | (arm(other) if two else set())) if armed else set())
+		short = fix_hands(poser, a, (arm(side) | (arm(other) if two else set())) if armed else set(),
+						floor=(other,) if (armed and not two) else ())
 		print(f"[anims] {a.name}: loosened ({kind}), {short} hand keys put back in reach")
 		done += 1
 	poser.reset()
@@ -813,7 +833,7 @@ def blockout(rig, names, force):
 										give=False)
 				poser.curl(other, 1.0)
 			poser.key(frame, only=weapon)
-		short = fix_hands(poser, action, weapon)
+		short = fix_hands(poser, action, weapon, floor=(other,) if (path and off is None) else ())
 		if short:
 			print(f"[anims] {name}: {short} hand keys added between the keys (arm too short, or a hand passing through the body)")
 		if loop:                                               # a loop closes on its first key, and stays smooth across it
@@ -911,6 +931,7 @@ def measure(rig, action):
 		f"forearm-to-blade {min(angles):0.0f}-{max(angles):0.0f} deg, wrist flexed up to {max(off):0.0f} deg")
 	print("         tip step per frame (cm): " + " ".join(f"{s:0.0f}" for s in steps))
 	wrist_check(rig, action)
+	elbow_check(rig, action)
 	return worst
 
 
@@ -973,6 +994,112 @@ def wrist_check(rig, action):
 		print("              past the limit: " + "; ".join(over_by))
 	if not ok:
 		_WRIST["fails"].append(action.name)
+
+
+# ---- the elbow check (Mark 2026-12-16, after the swing GIFs: "One hand right attack pattern still has funky elbows, as
+# does the overhead ... can you be more precise in your testing?"). wrist_check looks at the hand against the forearm;
+# this looks at the arm itself, both sides, every frame of a weapon clip's wind-up or strike. Tools/arm_audit/elbow_audit.py
+# runs the same rules on an exported dump (without the body mesh: it approximates the torso from the shoulders).
+ELBOW_BEND_MAX = 135.0      # degrees of bend (0 = straight) no arm goes past
+ELBOW_FOLD_AFTER = 100.0    # from the blow to the end, the weapon arm bends no further than this or the clip's last pose
+							# + 15 (a wrapped finish, the blade over the far shoulder, bends ~90-100; past that the fist
+							# is pulled back into the chest)
+ELBOW_JUT = 0.03            # after the blow, a weapon arm bent past 60 keeps its elbow no further ahead of the wrist (m)
+ELBOW_FLIP = 50.0           # the elbow's roll round the shoulder-wrist line in one frame, the line's own turn taken out
+ELBOW_FLIP_OFF = 0.08       # ... counted while the elbow sits at least this far off that line on both frames
+ELBOW_INSIDE = 0.01         # the elbow ball (ELBOW_RADIUS) may reach this far into the body mesh at most
+_ELBOW = {"fails": []}
+
+
+def elbow_check(rig, action):
+	"""One [elbow-check] PASS/FAIL line per weapon wind-up or strike, and its frame faults (see the constants above)."""
+	name = action.name
+	if clip_group(name) != "weapon" or loose_kind(name) is None:
+		return
+	if "poser" not in _ELBOW:
+		_ELBOW["poser"] = Poser(rig)
+	poser = _ELBOW["poser"]
+	pb = rig.pose.bones
+	use_action(rig, action)
+	lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+	held = ("r", "l") if name.startswith(("spear", "twohand")) else (("l",) if name.startswith("bow") else ("r",))
+	rows = []
+	for f in range(lo, hi + 1):
+		bpy.context.scene.frame_set(f)
+		bpy.context.view_layer.update()
+		poser.refresh_body()
+		g = pb["grip_r"].matrix
+		row = {"f": f, "tip": g.translation + g.to_3x3().col[1].normalized() * 0.8}
+		shl, shr = pb["upperarm_l"].head, pb["upperarm_r"].head
+		fwd = (shl - shr).normalized().cross(Vector((0, 0, 1))).normalized()
+		for sn in ("l", "r"):
+			sh, el, w = pb[f"upperarm_{sn}"].head.copy(), pb[f"forearm_{sn}"].head.copy(), pb[f"hand_{sn}"].head.copy()
+			line = (w - sh).normalized()
+			off = (el - sh) - line * (el - sh).dot(line)
+			row[sn] = {"bend": math.degrees((el - sh).angle(w - el)), "line": line, "off": off.length,
+					"dir": off.normalized() if off.length > 1e-6 else off, "jut": (el - w).dot(fwd),
+					"inside": max(poser.inside(el, ELBOW_RADIUS)[0], poser.inside(sh.lerp(el, 0.7), ELBOW_RADIUS)[0])}
+		rows.append(row)
+	speed = [(rows[i + 1]["tip"] - rows[i]["tip"]).length for i in range(len(rows) - 1)] + [0.0]
+	peak = len(rows) if loose_kind(name) == "wind" else max(range(len(rows)), key=lambda i: speed[i])
+	fails, most = [], {}
+	for sn in ("l", "r"):
+		limit = max(ELBOW_FOLD_AFTER, rows[-1][sn]["bend"] + 15.0)
+		for i, row in enumerate(rows):
+			a, f = row[sn], row["f"]
+			most[sn] = max(most.get(sn, 0.0), a["bend"])
+			if a["bend"] > ELBOW_BEND_MAX:
+				fails.append(f"frame {f} {sn}: bend {a['bend']:.0f} past {ELBOW_BEND_MAX:.0f}")
+			if sn in held and i >= peak and a["bend"] > limit:
+				fails.append(f"frame {f} {sn}: folded {a['bend']:.0f} after the blow (limit {limit:.0f})")
+			if sn in held and i >= peak and a["bend"] > 60.0 and a["jut"] > ELBOW_JUT:
+				fails.append(f"frame {f} {sn}: elbow {a['jut'] * 100:.0f} cm ahead of the wrist")
+			if a["inside"] > ELBOW_INSIDE:
+				fails.append(f"frame {f} {sn}: elbow {a['inside'] * 100:.1f} cm into the body")
+			if i and a["off"] > ELBOW_FLIP_OFF and rows[i - 1][sn]["off"] > ELBOW_FLIP_OFF:
+				p = rows[i - 1][sn]
+				t = math.degrees(a["dir"].angle(p["line"].rotation_difference(a["line"]) @ p["dir"]))
+				if t > ELBOW_FLIP:
+					fails.append(f"frame {f} {sn}: elbow flips {t:.0f} deg in a frame")
+	land = f"blow lands frame {rows[peak]['f']}" if peak < len(rows) else "wind-up"
+	print(f"[elbow-check] {name}: {'PASS' if not fails else 'FAIL'}  {land}, most bent l {most['l']:.0f} r {most['r']:.0f}"
+		+ (f", {len(fails)} frame faults" if fails else ""))
+	for line in fails[:12]:
+		print("              " + line)
+	if len(fails) > 12:
+		print(f"              ... {len(fails) - 12} more")
+	if fails:
+		_ELBOW["fails"].append(name)
+
+
+def arm_dump(rig, out, rest):
+	"""`armdump <file.json.gz> [clip or prefix* ...]` (none = every weapon wind-up and strike): each frame's armature-space
+	4x4 of the arm bones on both sides, as Tools/arm_audit reads it."""
+	import gzip
+	import json
+	bones = [f"{b}_{sn}" for sn in ("l", "r") for b in ("clavicle", "upperarm", "forearm", "forearm_twist", "hand", "grip",
+																"index_01", "pinky_01")]
+	bones += ["hips", "spine_01", "spine_02", "chest", "neck", "head"]
+	bones = [b for b in bones if b in rig.pose.bones]
+	pb = rig.pose.bones
+	clips = {}
+	for a in sorted(bpy.data.actions, key=lambda a: a.name):
+		if rest and not any(a.name == r or (r.endswith("*") and a.name.startswith(r[:-1])) for r in rest):
+			continue
+		if not rest and (clip_group(a.name) != "weapon" or loose_kind(a.name) is None):
+			continue
+		use_action(rig, a)
+		lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+		frames = []
+		for f in range(lo, hi + 1):
+			bpy.context.scene.frame_set(f)
+			bpy.context.view_layer.update()
+			frames.append({"frame": f, "time": (f - lo) / pm.FPS,
+						"bones": {b: [list(r) for r in pb[b].matrix] for b in bones}})
+		clips[a.name] = {"frames": frames}
+	with gzip.open(out, "wt") as fh:
+		json.dump({"fps": pm.FPS, "space": "armature, metres, faces -Y", "clips": clips}, fh)
+	print(f"[armdump] {len(clips)} clips to {out}")
 
 
 WEAPONS = ("onehand", "dagger", "spear", "twohand", "fist", "bow")          # the graph's `weapon` value = position + 1
@@ -1731,6 +1858,10 @@ def main():
 				measure(rig, a)
 		fails = _WRIST.get("fails", [])
 		print(f"[wrist-check] {len(fails)} clips fail: {' '.join(fails) if fails else 'none'}")
+		fails = _ELBOW["fails"]
+		print(f"[elbow-check] {len(fails)} clips fail: {' '.join(fails) if fails else 'none'}")
+	elif mode == "armdump":                                # armdump <file.json.gz> [clip or prefix* ...]
+		arm_dump(rig, rest[0], rest[1:])
 	elif mode == "export":
 		export(rig, rest)
 	elif mode == "strikeblade":
