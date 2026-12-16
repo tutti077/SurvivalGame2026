@@ -123,7 +123,9 @@ public static class ControlActions
 		new( "SpawnPlayablePlayer", "Spawn test pawn", ControlGroup.Dev, "L" ),
 		new( "SpawnBoss", "Spawn boss", ControlGroup.Dev, "H" ),
 		new( "StartBaseRaid", "Start base raid", ControlGroup.Dev, "L" ),
-		new( "DevSupply", "Dev supply", ControlGroup.Dev, "B" ),
+		// Unbound (Mark 2026-12-16: "Dev supply shouldn't have a bound button"); bind it in Controls or use devSupplyOpen
+		new( "DevSupply", "Dev supply", ControlGroup.Dev, null ),
+		new( MirrorPlayerSystem.Action, "Mirror player (test scene)", ControlGroup.Dev, "B" ),
 	};
 
 	static Dictionary<string, ControlAction> _byName;

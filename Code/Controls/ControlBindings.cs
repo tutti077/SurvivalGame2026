@@ -260,10 +260,14 @@ public static class ControlBindings
 
 	sealed class SettingsFile
 	{
-		[JsonPropertyName( "version" )] public int Version { get; set; } = 1;
+		[JsonPropertyName( "version" )] public int Version { get; set; } = FileVersion;
 		/// <summary>Action name → its two slots ("" = empty).</summary>
 		[JsonPropertyName( "bindings" )] public Dictionary<string, string[]> Bindings { get; set; } = new();
 	}
+
+	/// <summary>2 (2026-12-16): dev supply lost its default B (the test scene's mirror player took B), so a version 1 file's
+	/// saved DevSupply slots are dropped on load.</summary>
+	const int FileVersion = 2;
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -283,6 +287,8 @@ public static class ControlBindings
 			{
 				var def = ControlActions.Find( pair.Key );
 				if ( def is null || pair.Value is null )
+					continue;
+				if ( file.Version < 2 && def.Name == "DevSupply" )
 					continue;
 
 				var slots = _slots[def.Name];

@@ -180,6 +180,12 @@ public sealed partial class PlayerAnimation
 
 	string _ownModelPath;
 
+	/// <summary>The player model as drawn this frame, for the test scene's mirror player (<see cref="MirrorPlayerSystem"/>);
+	/// null for a feral or before the body exists.</summary>
+	internal SkinnedModelRenderer MirrorSourceBody => _ownIsFeral == false && _ownModel.IsValid() ? _ownModel : null;
+	internal string MirrorSourcePath => _ownModelPath;
+	internal CharacterAppearance MirrorSourceLook => Character?.Appearance ?? CharacterAppearance.Default;
+
 	void CreateOwnModel( SkinnedModelRenderer body, string modelPath )
 	{
 		_ownModelObject = Scene.CreateObject();
