@@ -421,7 +421,8 @@
       "halfWidth": 18.8,
       "halfHeight": 11.4,
       "halfDepth": 19.0,
-      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      "hidden": true,
       "costs": [
         {
           "resourceId": "resource_woodBasic",
@@ -439,7 +440,8 @@
       "halfWidth": 41.2,
       "halfHeight": 24.8,
       "halfDepth": 49.0,
-      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      "hidden": true,
       "costs": []
     },
     {
@@ -452,7 +454,8 @@
       "halfWidth": 22.4,
       "halfHeight": 21.8,
       "halfDepth": 26.6,
-      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      "hidden": true,
       "costs": []
     },
     {
@@ -465,7 +468,8 @@
       "halfWidth": 33.2,
       "halfHeight": 19.4,
       "halfDepth": 38.2,
-      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      "hidden": true,
       "costs": []
     },
     {
@@ -478,7 +482,8 @@
       "halfWidth": 32.4,
       "halfHeight": 14.8,
       "halfDepth": 33.0,
-      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
+      "hidden": true,
       "costs": []
     },
     {
