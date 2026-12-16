@@ -315,7 +315,7 @@ public sealed class PlayerHandHarvest : Component
 				continue;
 
 			var dot = Vector3.Dot( look, to.Normal );
-			if ( dot <= bestDot || !drop.CanTakeInto( inventory ) )
+			if ( dot <= bestDot || !drop.CanTakeByHandInto( inventory ) )
 				continue;
 
 			best = drop;

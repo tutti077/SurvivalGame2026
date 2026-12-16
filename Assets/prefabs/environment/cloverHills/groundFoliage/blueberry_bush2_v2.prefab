@@ -52,8 +52,8 @@
         "BaseYieldPerTickLow": 1,
         "HarvestYields": [
           {
-            "AmountHigh": 4,
-            "AmountLow": 2,
+            "AmountHigh": 3,
+            "AmountLow": 1,
             "ChancePercent": 100,
             "ResourceId": "food_blueberry"
           },
@@ -72,7 +72,7 @@
         },
         "HandHarvestRange": 80,
         "Harvestable": true,
-        "HarvestTicksUntilGone": 3,
+        "HarvestTicksUntilGone": 1,
         "HideModelWhenDepleted": false,
         "Icon": "ui/items/food_blueberry.png",
         "LogHarvest": false,

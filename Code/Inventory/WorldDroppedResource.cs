@@ -7,7 +7,7 @@ namespace Survival;
 /// World pickup: an inventory drop, harvest / chop / mining loot, animal loot, a stuck arrow.
 /// The magnet waits until it has lain on the ground: 1 s for loot (<see cref="PickupReady"/>). A stack dropped out of an
 /// inventory waits 5 s for its dropper only - everyone else's magnet takes it as soon as it lands (Mark 2026-12-02,
-/// was 5 s for everyone since 2026-11-16). Anyone can look at a drop and press E to take it at any time
+/// was 5 s for everyone since 2026-11-16). Anyone can look at a drop and press E to take it once it has been out 2 s (<see cref="LookPickupDelaySeconds"/>)
 /// (<see cref="PlayerHandHarvest"/> focus + <see cref="TryPickup(PlayerInventory, bool)"/> by hand).
 /// It has a collider and a body only while it falls: once it lies still (<see cref="Settled"/>) both are switched
 /// off on every machine, so a loose item never blocks or bumps anything (Mark 2026-11-23). Pickup is the registry
@@ -19,6 +19,11 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	const float LandedPickupDelaySeconds = 1f;
 	const float InventoryDropPickupDelaySeconds = 5f;
 	const float MergeReadyDelaySeconds = 5f;
+
+	/// <summary>Look + E waits this long after the drop appears, so a harvest burst does not flash a "Pick up" prompt while
+	/// it flies (Mark 2026-12-16 Game doc prompt: "when we harvest something and it drops into the world that it doesnt
+	/// prompt to pick up? That should be delayed by 2s"). Counted on each machine from the drop's own start.</summary>
+	public const float LookPickupDelaySeconds = 2f;
 
 	/// <summary>Angular damping from the first touch on, with the spin also cleared every fixed step from then
 	/// (<see cref="OnFixedUpdate"/>): the drop slides to a stop where it lands instead of rolling down the slope or tipping
@@ -365,11 +370,19 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 		IsMagnetReadyFor( inventory )
 		&& CanTakeInto( inventory );
 
-	/// <summary>Room and availability only, no delay: what a look + E pickup needs (client prompt + host check).</summary>
+	/// <summary>Room and availability only, no delay: what the magnet checks after its own ground delay.</summary>
 	public bool CanTakeInto( PlayerInventory inventory ) =>
 		IsAvailable
 		&& inventory is not null
 		&& inventory.CanAcceptResource( ResourceId, StackCount );
+
+	/// <summary>Has the drop been out for <see cref="LookPickupDelaySeconds"/>? Gates the look + E prompt and its host check.</summary>
+	public bool LookPickupOpen =>
+		_spawnedAt >= 0 && Time.NowDouble - _spawnedAt >= LookPickupDelaySeconds;
+
+	/// <summary>What a look + E pickup needs (client prompt + host check): room, and the 2 s since the drop appeared.</summary>
+	public bool CanTakeByHandInto( PlayerInventory inventory ) =>
+		LookPickupOpen && CanTakeInto( inventory );
 
 	bool IsMagnetReadyFor( PlayerInventory inventory )
 	{
@@ -385,7 +398,7 @@ public sealed class WorldDroppedResource : Component, Component.ICollisionListen
 	/// <summary>Host: bank the drop. <paramref name="byHand"/> = a look + E pickup, which skips the magnet's ground delay.</summary>
 	public bool TryPickup( PlayerInventory inventory, bool byHand = false )
 	{
-		if ( !IsHostAuthority || !(byHand ? CanTakeInto( inventory ) : CanPickupInto( inventory )) )
+		if ( !IsHostAuthority || !(byHand ? CanTakeByHandInto( inventory ) : CanPickupInto( inventory )) )
 			return false;
 
 		if ( !inventory.HostTryAddResource( ResourceId, StackCount, Wear, CrafterName, Tier ) )

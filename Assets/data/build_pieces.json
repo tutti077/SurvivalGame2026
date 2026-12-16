@@ -307,10 +307,8 @@
       "halfHeight": 12.28,
       "halfDepth": 9.82,
       "costs": [
-        {
-          "resourceId": "resource_woodBasic",
-          "amount": 8
-        }
+        { "resourceId": "resource_woodBasic", "amount": 15 },
+        { "resourceId": "resource_scrap", "amount": 2 }
       ]
     },
     {
@@ -324,14 +322,8 @@
       "halfHeight": 19.6,
       "halfDepth": 20.0,
       "costs": [
-        {
-          "resourceId": "resource_woodBasic",
-          "amount": 10
-        },
-        {
-          "resourceId": "resource_plantFiber",
-          "amount": 10
-        }
+        { "resourceId": "resource_woodBasic", "amount": 10 },
+        { "resourceId": "resource_plantFiber", "amount": 5 }
       ]
     },
     {
@@ -344,7 +336,11 @@
       "halfWidth": 37.6,
       "halfHeight": 32.6,
       "halfDepth": 33.8,
-      "costs": []
+      "costs": [
+        { "resourceId": "resource_woodBasic", "amount": 10 },
+        { "resourceId": "resource_leather", "amount": 10 },
+        { "resourceId": "resource_scrap", "amount": 10 }
+      ]
     },
     {
       "id": "drying_rack",
@@ -357,18 +353,8 @@
       "halfHeight": 17.4,
       "halfDepth": 37.2,
       "costs": [
-        {
-          "resourceId": "crafted_rope",
-          "amount": 10
-        },
-        {
-          "resourceId": "crafted_boneGlue",
-          "amount": 5
-        },
-        {
-          "resourceId": "resource_woodBasic",
-          "amount": 10
-        }
+        { "resourceId": "resource_woodBasic", "amount": 20 },
+        { "resourceId": "resource_hide", "amount": 4 }
       ]
     },
     {
@@ -381,7 +367,10 @@
       "halfWidth": 25.0,
       "halfHeight": 27.6,
       "halfDepth": 40.0,
-      "costs": []
+      "costs": [
+        { "resourceId": "resource_stone", "amount": 20 },
+        { "resourceId": "resource_scrap", "amount": 15 }
+      ]
     },
     {
       "id": "anvil",
@@ -393,6 +382,7 @@
       "halfWidth": 18.8,
       "halfHeight": 11.4,
       "halfDepth": 19.0,
+      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
       "costs": [
         {
           "resourceId": "resource_woodBasic",
@@ -410,6 +400,7 @@
       "halfWidth": 41.2,
       "halfHeight": 24.8,
       "halfDepth": 49.0,
+      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
       "costs": []
     },
     {
@@ -422,6 +413,7 @@
       "halfWidth": 22.4,
       "halfHeight": 21.8,
       "halfDepth": 26.6,
+      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
       "costs": []
     },
     {
@@ -434,6 +426,7 @@
       "halfWidth": 33.2,
       "halfHeight": 19.4,
       "halfDepth": 38.2,
+      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
       "costs": []
     },
     {
@@ -446,6 +439,7 @@
       "halfWidth": 32.4,
       "halfHeight": 14.8,
       "halfDepth": 33.0,
+      "hidden": true, // Game sheet Building tab 2026-12-16: cost to come later, hide this for now
       "costs": []
     },
     {
@@ -528,7 +522,10 @@
       "halfWidth": 40,
       "halfHeight": 6,
       "halfDepth": 24,
-      "costs": []
+      "costs": [
+        { "resourceId": "resource_woodBasic", "amount": 5 },
+        { "resourceId": "resource_plantFiber", "amount": 5 }
+      ]
     },
     {
       // Prompt 29: a hive box (Crafting tab). Mark 2026-12-15: a queen bee (dropped by a destroyed wild hive) + 12 wood,
@@ -620,10 +617,7 @@
       "halfHeight": 20,
       "halfDepth": 10,
       "costs": [
-        {
-          "resourceId": "resource_woodBasic",
-          "amount": 10
-        }
+        { "resourceId": "resource_woodBasic", "amount": 10 }
       ]
     },
     {

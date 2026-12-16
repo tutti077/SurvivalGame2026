@@ -1,6 +1,7 @@
 // Blueprint build pieces and unbuilt vehicle parts (BuildPiece.ApplyBlueprintGhost): a see-through blue frame, the lines
 // of a 0.25 m world grid plus the edge-on rim of every face (Mark 2026-12-14; shaders/blueprint_ghost.shader says why
-// it is alpha tested and not a blended pane).
+// it is alpha tested and not a blended pane), over a dithered darker-blue fill (GhostFill of the pixels) so flat faces
+// read as blue too (Mark 2026-12-16).
 Layer0
 {
 	shader "shaders/blueprint_ghost.shader"
@@ -9,4 +10,6 @@ Layer0
 	GhostCellUnits "10.000"
 	GhostLineUnits "0.700"
 	GhostRimFacing "0.180"
+	GhostFill "0.400"
+	GhostFillShade "0.600"
 }
