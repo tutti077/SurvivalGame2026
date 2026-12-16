@@ -68,7 +68,7 @@ public static class TestCharacter
 	}
 
 	static bool IsWorldRunning()
-		=> Game.ActiveScene is { IsValid: true } scene && scene.GetAllComponents<WorldPlayerSpawn>().Any();
+		=> Sandbox.Game.ActiveScene is { IsValid: true } scene && scene.GetAllComponents<WorldPlayerSpawn>().Any();
 
 	static void EnsureLoaded()
 	{

@@ -334,7 +334,7 @@ public static class CharacterRoster
 	}
 
 	internal static bool IsWorldRunning()
-		=> Game.ActiveScene is { IsValid: true } scene && scene.GetAllComponents<WorldPlayerSpawn>().Any();
+		=> Sandbox.Game.ActiveScene is { IsValid: true } scene && scene.GetAllComponents<WorldPlayerSpawn>().Any();
 
 	static void EnsureLoaded()
 	{
