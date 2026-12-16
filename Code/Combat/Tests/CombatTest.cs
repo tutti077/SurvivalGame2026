@@ -339,7 +339,9 @@ public sealed class CombatTest : Component
 				$"root yaw moved {rot.Angles().yaw:0.#}° → {_attackerGo.WorldRotation.Angles().yaw:0.#}°" );
 		}
 
-		// 2. Out of reach = miss; a click early in the windup is not chainable and expires from the input buffer.
+		// 2. Out of reach = miss; an unchained press (combo step 1) reaching the host early in a windup expires from the host
+		//    buffer. (Since 2026-12-16 the owner turns any click during a swing into a chain and sends it as the release
+		//    ends - that path is case 3 - so only a press that claims no chain lands here.)
 		await Reset( reach * 1.8f + 40f, defenderFacesAttacker: true );
 		{
 			var hp = _defenderVitals.CurrentHealth;
@@ -352,7 +354,7 @@ public sealed class CombatTest : Component
 				$"code {early.DebugCode}: {early.DebugDetail}, combo step {_attacker.TestComboStep}" );
 			await WaitSwingDone();
 			await Task.DelaySeconds( _attacker.AttackInputBufferSeconds + _attacker.HostLatencySlackSeconds + 0.05f );
-			Check( "a click outside the chain window expires from the buffer", !_attacker.ServerHasActiveMeleeAttackAction,
+			Check( "an unchained press early in the windup expires from the host buffer", !_attacker.ServerHasActiveMeleeAttackAction,
 				"a swing started from a click made early in the previous windup" );
 			Check( "a miss does not wear the weapon", AttackerWear == wear, $"wear {wear} → {AttackerWear} on a miss" );
 			Check( "a miss is silent (swoosh removed, Mark 2026-11-16)", _attacker.TestCueCount == cues,

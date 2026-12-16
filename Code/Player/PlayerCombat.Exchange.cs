@@ -31,13 +31,13 @@ public enum MeleeSwingPhase : byte
 /// (windup / release / recovery, heavy, stuns, riposte windup / recovery) are weapon class rows
 /// (<see cref="MeleeWeaponClassCatalog"/>); this partial owns the rest:
 /// <list type="bullet">
-/// <item><b>Chaining</b> — a click from the last <see cref="ChainInputWindowSeconds"/> of a release through its recovery
-/// queues the next swing, which skips the recovery (Mark 2026-11-27: "if were chaining attacks we dont do the previous
+/// <item><b>Chaining</b> — a click at any point of a swing (windup, release or recovery; Mark 2026-12-16, it used to be
+/// only the last <see cref="ChainInputWindowSeconds"/> of the release onward) queues the next swing, which skips the recovery (Mark 2026-11-27: "if were chaining attacks we dont do the previous
 /// attack's recovery phase"): it winds up the moment the release ends (or at once on a click in the recovery), in
 /// the same class windup as any swing. Nothing caps a chain and nothing changes with its length (Mark 2026-12-03: "remove the 3 hit combo
 /// slowdown and the subsequent attack speedup ... Players should be able to swing 100 times in a row if their stamina
-/// allows") - stamina is the only limit. Any other click is kept for <see cref="AttackInputBufferSeconds"/> (one
-/// stored press, the newest wins).</item>
+/// allows") - stamina is the only limit. A click held back for another reason (guard up, lockout, a charging heavy) is
+/// kept for <see cref="AttackInputBufferSeconds"/> (one stored press, the newest wins).</item>
 /// <item><b>Feint</b> — the Feint action (its own binding since 2026-11-25, right click like the guard by default) at any
 /// point of a windup (Mark 2026-12-02: "at any point of the windup phase we should be allowed to feint ... up until we have
 /// a fully charged heavy attack. Once we have that then right click morphs"): a tapped light right up to its release, a
@@ -76,7 +76,7 @@ public enum MeleeSwingPhase : byte
 /// </summary>
 public partial class PlayerCombat
 {
-	[Property, Group( "Combat — Exchange" ), Title( "Chain input window (s)" ), Description( "A click from this long before the release ends, through the recovery, chains the next swing (it winds up when the recovery ends)." ), Range( 0f, 0.5f ), Step( 0.01f )]
+	[Property, Group( "Combat — Exchange" ), Title( "Chain input window (s)" ), Description( "Host: a chained press that arrived from this long (plus the latency slack) before the release ended chains. The owner chains any click made during a swing and sends it as the release ends." ), Range( 0f, 0.5f ), Step( 0.01f )]
 	public float ChainInputWindowSeconds { get; set; } = 0.15f;
 
 	[Property, Group( "Combat — Exchange" ), Title( "Attack input buffer (s)" ), Description( "A click that cannot fire yet is kept this long (one stored press, the newest wins)." ), Range( 0f, 0.5f ), Step( 0.01f )]
@@ -249,7 +249,7 @@ public partial class PlayerCombat
 		return (!chained && RiposteWindowOpen ? t.RiposteWindupSeconds : t.WindupSeconds) * scale * directionScale;
 	}
 
-	/// <summary>Owner, a click: fire now when nothing runs; else chain (end of the release or the recovery) or keep it in the buffer.</summary>
+	/// <summary>Owner, a click: fire now when nothing runs; during a swing chain it (fires when the release ends); else keep it in the buffer.</summary>
 	void OwnerHandleAttackClick( byte dir )
 	{
 		var phase = OwnerSwingPhaseNow();
@@ -259,10 +259,12 @@ public partial class PlayerCombat
 			return;
 		}
 
-		var now = Time.NowDouble;
+		// Mark 2026-12-16 ("Do option 1 for the swing speeds"): any click during a swing's windup, release or recovery
+		// chains the next swing - it is kept and fires when the release ends. Before, only a click from the last
+		// ChainInputWindowSeconds of the release chained; an earlier click sat in the 0.15 s buffer and was dropped, which
+		// made quick clicking feel slow (Last Oasis keeps a queued attack). The timings themselves are unchanged.
 		var chain = phase is MeleeSwingPhase.Windup or MeleeSwingPhase.Release or MeleeSwingPhase.Recovery
-		            && !_ownerSwingHolding
-		            && now >= OwnerReleaseEndAt - Math.Max( 0f, ChainInputWindowSeconds );
+		            && !_ownerSwingHolding;
 		QueueAttackPress( dir, chain );
 		LogCombatDiag( "CLIENT / OWNER", $"Attack click {(chain ? "chained" : "buffered")} — {phase}" );
 	}
