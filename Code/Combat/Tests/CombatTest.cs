@@ -1005,6 +1005,10 @@ public sealed class CombatTest : Component
 			_defenderVitals.ApplyDamageAfterArmor( 5f, _attacker );
 			Check( "taking a hit breaks the guard", !_defender.IsAuthoritativeMeleeBlocking, "the guard is still up after the hit" );
 			LowerBlock();
+			// Spend some first: blocks have had no regen delay since 2026-12-14, so the bar is often full again by now
+			// and a full bar cannot rise.
+			VitalsAuthority.Instance?.TryApplyDeltas( _defenderGo, 0f, -30f, _defenderVitals, regenDelaySeconds: 0f );
+			await Task.Frame();
 			st = _defenderVitals.CurrentStamina;
 			await Task.DelaySeconds( 1.5f );
 			Check( "stamina regenerates once the guard is down", _defenderVitals.CurrentStamina > st + 1f,

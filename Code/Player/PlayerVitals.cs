@@ -355,6 +355,7 @@ public sealed partial class PlayerVitals : Component
 			return;
 
 		CurrentStamina = Math.Max( 0f, CurrentStamina - decrease );
+		TickExhaustion();
 		OnVitalsChanged?.Invoke();
 	}
 
@@ -642,6 +643,9 @@ public sealed partial class PlayerVitals : Component
 		CurrentHealthMax = s.HealthMax;
 		CurrentStamina = s.Stamina;
 		CurrentStaminaMax = s.StaminaMax;
+		// Latch exhaustion the moment the bar hits empty: with no regen delay (2026-12-14) the host refills it before the
+		// next OnUpdate sample, so an emptied bar was never seen as empty and the pawn never became exhausted.
+		TickExhaustion();
 		LogStaminaFullTransition( previousStamina, previousStaminaMax );
 		OnVitalsChanged?.Invoke();
 
