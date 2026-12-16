@@ -401,10 +401,12 @@ def main():
 	os.makedirs(out_dir, exist_ok=True)
 	os.makedirs(prev_dir, exist_ok=True)
 	views = []
+	written = []
 	for name in MODELS:
 		if only and name not in only:
 			continue
 		m, img, rep = build(name)
+		written.append(f"Assets/{REL_DIR}/{name}.obj")
 		export.write_obj(os.path.join(out_dir, f"{name}.obj"), m, name)
 		img.save(os.path.join(out_dir, f"{name}.png"))
 		with open(os.path.join(out_dir, f"{name}.vmat"), "w", newline="\n") as f:
@@ -417,6 +419,11 @@ def main():
 		im.save(os.path.join(prev_dir, f"groundcover_{name}.png"))
 		views.append((f"{name} {hi[2] * 100:.0f} cm", im))
 		views.append((f"{name} from above", preview.render(m, img, size=256, elevation=75, cull=0)))
+	if written:
+		# The .blend beside every model (needs Blender; otherwise it names what is still owed)
+		sys.path.insert(0, os.path.join(ROOT, "Tools"))
+		from write_blends import write_blends
+		write_blends(written, "Tools/item_models/ground_cover.py")
 	if views:
 		preview.contact_sheet(views, cols=4).save(os.path.join(prev_dir, "sheet_ground_cover.png"))
 		print(f"previews in {prev_dir}")
