@@ -10,8 +10,13 @@ namespace Editor;
 /// Editing (Mark 2026-12-16: "set the key frames of the animation ... And you can clean it up once you understand?"):
 /// with Edit on, the right grip (the weapon fist), the blade and the right elbow get handles. Dragging one makes the
 /// frame shown a key of his: the right arm is re-solved there (shoulder fixed, the two arm bones at their own length, the
-/// elbow toward his elbow handle) and drawn that way, so he sees the pose he set. Keys are drawn only on their own frame;
-/// between keys the clip plays as exported until it is rebuilt from them. Save writes every key to
+/// elbow toward his elbow handle) and drawn that way, so he sees the pose he set. Few keys make a whole swing (Mark
+/// 2026-12-16: "I just want to set like start middle end basically, maybe a few extras"): between two keys the grip and
+/// the elbow follow a smooth curve through every key and the blade turns from one key's to the next's; before his first
+/// key and after his last the clip plays as exported, shifted by that key's change so it joins without a jump. The
+/// overrides are set after the scene's tick and kept, so the next tick draws them (clearing them before the tick, as the
+/// first version did, wiped them before they were ever drawn). Keys save by themselves a moment after an edit, and Save
+/// writes them at once; both read the file back to be sure. Save writes every key to
 /// <c>Assets/data/anim_keys.json</c> in the clip tables' own space (Blender/scripts/player_clip_tables.py: metres, the
 /// character faces -Y, right is -X, up is +Z), which the cloud session folds into the tables. Touches no scene.
 /// </summary>
@@ -50,6 +55,14 @@ public sealed class AnimStepperWindow : BaseWindow
 		public Vector3 Grip;
 		public Rotation GripRotation;
 		public Vector3 Elbow;
+
+		/// <summary>The clip's own grip, blade and elbow at this key's time, so the frames outside his keys can be shifted by his change.</summary>
+		public bool HasClip;
+		public Vector3 ClipGrip;
+		public Rotation ClipGripRotation;
+		public Vector3 ClipElbow;
+
+		public ArmKey Copy() => (ArmKey)MemberwiseClone();
 	}
 
 	enum ArmPart { None, Upper, Fore, Hand }
@@ -81,6 +94,9 @@ public sealed class AnimStepperWindow : BaseWindow
 	bool _editing;
 	bool _turnBlade;
 	bool _overridesOn;
+	RealTimeSince _sinceEdit;
+	/// <summary>Seconds after the last change before the keys save by themselves.</summary>
+	const float AutoSaveSeconds = 1.5f;
 
 	// the arm as the clip has it this frame (model space), and as drawn
 	BoneCollection.Bone _upperBone, _foreBone, _handBone, _gripBone;
@@ -251,7 +267,7 @@ public sealed class AnimStepperWindow : BaseWindow
 		_moveTurnButton = edit.Add( new Button( "Grip handle: move", "open_with" ) { Clicked = ToggleMoveTurn } );
 		edit.Add( new Button( "Undo this frame's key", "undo" ) { Clicked = RemoveKeyHere } );
 		edit.AddStretchCell();
-		edit.Add( new Button.Primary( "Save keys", "save" ) { Clicked = SaveKeys } );
+		edit.Add( new Button.Primary( "Save keys", "save" ) { Clicked = () => SaveKeys( auto: false ) } );
 
 		var views = Layout.AddRow();
 		views.Spacing = 4;
@@ -290,8 +306,13 @@ public sealed class AnimStepperWindow : BaseWindow
 
 	void SetStatus( string text )
 	{
-		if ( _status is not null )
-			_status.Text = text;
+		// the window may be closing (the save on close), when the label is already gone
+		try
+		{
+			if ( _status.IsValid() )
+				_status.Text = text;
+		}
+		catch { }
 	}
 
 	float StepSeconds => (_fineSteps ? 0.25f : 1f) / Fps;
@@ -393,20 +414,94 @@ public sealed class AnimStepperWindow : BaseWindow
 		return keys.TryGetValue( TickAt( _time ), out var key ) ? key : null;
 	}
 
-	ArmKey MakeKeyHere()
+	/// <summary>The key on this frame, made from the pose shown (the clip's, or the one filled in from his keys) if there is none yet.</summary>
+	ArmKey MakeKeyHere( ArmKey shown )
 	{
 		if ( !_keys.TryGetValue( _clip, out var keys ) )
 			_keys[_clip] = keys = new SortedDictionary<int, ArmKey>();
 		var tick = TickAt( _time );
 		if ( !keys.TryGetValue( tick, out var key ) )
 		{
-			key = new ArmKey { Grip = _cleanGrip.Position, GripRotation = _cleanGrip.Rotation, Elbow = _cleanFore.Position };
+			key = shown?.Copy() ?? new ArmKey { Grip = _cleanGrip.Position, GripRotation = _cleanGrip.Rotation, Elbow = _cleanFore.Position };
+			key.HasClip = true;
+			key.ClipGrip = _cleanGrip.Position;
+			key.ClipGripRotation = _cleanGrip.Rotation;
+			key.ClipElbow = _cleanFore.Position;
 			keys[tick] = key;
 			// a key sits exactly on its own tick, so stepping lands on it again
 			_time = tick / KeyRate;
 		}
 		_dirty = true;
+		_sinceEdit = 0;
 		return key;
+	}
+
+	bool HasKeys => _clip is not null && _keys.TryGetValue( _clip, out var keys ) && keys.Count > 0;
+
+	bool InsideKeys( float time )
+	{
+		if ( _clip is null || !_keys.TryGetValue( _clip, out var keys ) || keys.Count < 2 )
+			return false;
+		var tick = TickAt( time );
+		return tick > keys.Keys.First() && tick < keys.Keys.Last();
+	}
+
+	/// <summary>
+	/// The arm at a time from his keys: on a key, the key; between two keys, a smooth curve through every key for the grip
+	/// and the elbow (it eases out of his first key and into his last) and the blade turned from one key's to the next's;
+	/// outside them, the clip as it is now, shifted by the nearest key's change. Null when the clip has no key of his.
+	/// </summary>
+	ArmKey PoseAt( float time )
+	{
+		if ( _clip is null || !_keys.TryGetValue( _clip, out var keyed ) || keyed.Count == 0 )
+			return null;
+
+		var ticks = keyed.Keys.ToArray();
+		var keys = keyed.Values.ToArray();
+		var tick = time * KeyRate;
+
+		if ( tick <= ticks[0] + 0.01f || tick >= ticks[^1] - 0.01f )
+		{
+			var first = tick <= ticks[0] + 0.01f;
+			var edge = first ? keys[0] : keys[^1];
+			var edgeTick = first ? ticks[0] : ticks[^1];
+			if ( MathF.Abs( tick - edgeTick ) < 0.5f || !edge.HasClip )
+				return edge.Copy();
+			return new ArmKey
+			{
+				Grip = _cleanGrip.Position + (edge.Grip - edge.ClipGrip),
+				GripRotation = edge.GripRotation * edge.ClipGripRotation.Inverse * _cleanGrip.Rotation,
+				Elbow = _cleanFore.Position + (edge.Elbow - edge.ClipElbow),
+			};
+		}
+
+		var i = 0;
+		while ( i < ticks.Length - 2 && tick >= ticks[i + 1] )
+			i++;
+		var span = (ticks[i + 1] - ticks[i]) / KeyRate;
+		var t = (tick - ticks[i]) / (ticks[i + 1] - ticks[i]);
+
+		Vector3 Slope( int k, Func<ArmKey, Vector3> part )
+		{
+			if ( k <= 0 || k >= keys.Length - 1 )
+				return Vector3.Zero;
+			return (part( keys[k + 1] ) - part( keys[k - 1] )) / ((ticks[k + 1] - ticks[k - 1]) / KeyRate);
+		}
+
+		Vector3 Curve( Func<ArmKey, Vector3> part )
+		{
+			var t2 = t * t;
+			var t3 = t2 * t;
+			return part( keys[i] ) * (2f * t3 - 3f * t2 + 1f) + Slope( i, part ) * (span * (t3 - 2f * t2 + t))
+				+ part( keys[i + 1] ) * (3f * t2 - 2f * t3) + Slope( i + 1, part ) * (span * (t3 - t2));
+		}
+
+		return new ArmKey
+		{
+			Grip = Curve( k => k.Grip ),
+			GripRotation = Rotation.Slerp( keys[i].GripRotation, keys[i + 1].GripRotation, t ),
+			Elbow = Curve( k => k.Elbow ),
+		};
 	}
 
 	void RemoveKeyHere()
@@ -414,7 +509,8 @@ public sealed class AnimStepperWindow : BaseWindow
 		if ( _clip is not null && _keys.TryGetValue( _clip, out var keys ) && keys.Remove( TickAt( _time ) ) )
 		{
 			_dirty = true;
-			SetStatus( "Removed your key on this frame (not saved yet)." );
+			_sinceEdit = 0;
+			SetStatus( "Removed your key on this frame." );
 		}
 		else
 			SetStatus( "This frame has no key of yours." );
@@ -456,12 +552,8 @@ public sealed class AnimStepperWindow : BaseWindow
 				}
 			}
 
-			if ( _overridesOn )
-			{
-				_renderer.SceneModel?.ClearBoneOverrides();
-				_overridesOn = false;
-			}
-
+			// The overrides set last frame stay on through this tick, so it draws them; the clean pose is still readable
+			// under them (TryGetBoneTransformAnimation), and they are set again or cleared below.
 			_renderer.PlaybackRate = 0f;
 			try { _renderer.Sequence.Time = _time; }
 			catch { }
@@ -479,23 +571,31 @@ public sealed class AnimStepperWindow : BaseWindow
 				_drawnGripRotation = _cleanGrip.Rotation;
 				_drawnElbow = _cleanFore.Position;
 
+				var pose = PoseAt( _time );
 				if ( _editing && !_playing )
-					EditHandles();
+					pose = EditHandles( pose );
 
-				var key = KeyHere();
-				if ( key is not null )
-					PoseArm( key );
+				if ( pose is not null )
+					PoseArm( pose );
+				else if ( _overridesOn )
+				{
+					_renderer.SceneModel?.ClearBoneOverrides();
+					_overridesOn = false;
+				}
 
-				DrawMarks( key is not null );
+				DrawMarks( KeyHere() is not null );
 				DrawKeyPath();
 			}
 		}
 
+		if ( _dirty && _sinceEdit > AutoSaveSeconds )
+			SaveKeys( auto: true );
+
 		if ( _readout is not null && _clip is not null )
 		{
-			var keyNote = KeyHere() is not null ? "  [your key]" : "";
+			var keyNote = KeyHere() is not null ? "  [your key]" : InsideKeys( _time ) ? "  [filled in between your keys]" : HasKeys ? "  [clip, shifted to meet your nearest key]" : "";
 			var count = _keys.TryGetValue( _clip, out var ks ) ? ks.Count : 0;
-			_readout.Text = FrameLine() + keyNote + $"\nKeys of yours on this clip: {count}{(_dirty ? " (not saved)" : "")}. Yellow line: the blade. Orange: the grip (red on your key). Blue: the elbow. Numbers are in the clip tables' metres (x: his left, y: behind him, z: up).";
+			_readout.Text = FrameLine() + keyNote + $"\nKeys of yours on this clip: {count}{(_dirty ? " (saving...)" : "")}. Yellow line: the blade. Orange: the grip (red on your key). Blue: the elbow. Numbers are in the clip tables' metres (x: his left, y: behind him, z: up).";
 		}
 
 		_sliderBusy = true;
@@ -512,31 +612,33 @@ public sealed class AnimStepperWindow : BaseWindow
 			&& _renderer.TryGetBoneTransformAnimation( _gripBone, out _cleanGrip );
 	}
 
-	void EditHandles()
+	/// <summary>The grip and elbow handles on the pose shown; a drag makes this frame a key. Returns the pose to draw.</summary>
+	ArmKey EditHandles( ArmKey shown )
 	{
-		var key = KeyHere();
-		var grip = key?.Grip ?? _cleanGrip.Position;
-		var gripRot = key?.GripRotation ?? _cleanGrip.Rotation;
-		var elbow = key?.Elbow ?? _cleanFore.Position;
+		var grip = shown?.Grip ?? _cleanGrip.Position;
+		var gripRot = shown?.GripRotation ?? _cleanGrip.Rotation;
+		var elbow = shown?.Elbow ?? _cleanFore.Position;
 
 		using ( Gizmo.Scope( "grip", new Transform( grip ) ) )
 		{
 			if ( !_turnBlade )
 			{
 				if ( Gizmo.Control.Position( "grip_move", grip, out var moved ) )
-					MakeKeyHere().Grip = moved;
+					MakeKeyHere( shown ).Grip = moved;
 			}
 			else if ( Gizmo.Control.Rotate( "grip_turn", gripRot, out var turned ) )
 			{
-				MakeKeyHere().GripRotation = turned;
+				MakeKeyHere( shown ).GripRotation = turned;
 			}
 		}
 
 		using ( Gizmo.Scope( "elbow", new Transform( elbow ) ) )
 		{
 			if ( Gizmo.Control.Position( "elbow_move", elbow, out var moved ) )
-				MakeKeyHere().Elbow = moved;
+				MakeKeyHere( shown ).Elbow = moved;
 		}
+
+		return KeyHere() ?? shown;
 	}
 
 	static Rotation TurnBetween( Vector3 from, Vector3 to )
@@ -631,17 +733,23 @@ public sealed class AnimStepperWindow : BaseWindow
 		using var scope = Gizmo.Scope( "keypath" );
 		Gizmo.Draw.IgnoreDepth = true;
 		Gizmo.Draw.LineThickness = 1f;
-		Vector3? last = null;
+		Gizmo.Draw.Color = Color.Red.WithAlpha( 0.7f );
 		foreach ( var key in keys.Values )
-		{
-			Gizmo.Draw.Color = Color.Red.WithAlpha( 0.7f );
 			Gizmo.Draw.SolidSphere( key.Grip, 0.6f );
-			if ( last is { } prev )
-			{
-				Gizmo.Draw.Color = Color.Red.WithAlpha( 0.4f );
-				Gizmo.Draw.Line( prev, key.Grip );
-			}
-			last = key.Grip;
+
+		// the grip's path between his first and last key, as it will play
+		if ( keys.Count < 2 )
+			return;
+		var from = keys.Keys.First() / KeyRate;
+		var to = keys.Keys.Last() / KeyRate;
+		const int Steps = 48;
+		Gizmo.Draw.Color = Color.Red.WithAlpha( 0.45f );
+		var last = PoseAt( from ).Grip;
+		for ( var s = 1; s <= Steps; s++ )
+		{
+			var next = PoseAt( from + (to - from) * s / Steps ).Grip;
+			Gizmo.Draw.Line( last, next );
+			last = next;
 		}
 	}
 
@@ -678,7 +786,7 @@ public sealed class AnimStepperWindow : BaseWindow
 	static float[] Arr( Vector3 v ) => new[] { MathF.Round( v.x, 4 ), MathF.Round( v.y, 4 ), MathF.Round( v.z, 4 ) };
 	static Vector3 Vec( JsonElement e ) => new( e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle() );
 
-	void SaveKeys()
+	void SaveKeys( bool auto )
 	{
 		try
 		{
@@ -697,6 +805,10 @@ public sealed class AnimStepperWindow : BaseWindow
 						["blade"] = Arr( DirToTable( k.Value.GripRotation * Vector3.Left ) ),
 						["edge"] = Arr( DirToTable( k.Value.GripRotation * Vector3.Up ) ),
 						["elbow"] = Arr( ToTable( k.Value.Elbow ) ),
+						["clip_grip"] = k.Value.HasClip ? Arr( ToTable( k.Value.ClipGrip ) ) : null,
+						["clip_blade"] = k.Value.HasClip ? Arr( DirToTable( k.Value.ClipGripRotation * Vector3.Left ) ) : null,
+						["clip_edge"] = k.Value.HasClip ? Arr( DirToTable( k.Value.ClipGripRotation * Vector3.Up ) ) : null,
+						["clip_elbow"] = k.Value.HasClip ? Arr( ToTable( k.Value.ClipElbow ) ) : null,
 					} ).ToArray(),
 				};
 			}
@@ -709,13 +821,40 @@ public sealed class AnimStepperWindow : BaseWindow
 			var path = KeysPath();
 			Directory.CreateDirectory( Path.GetDirectoryName( path ) );
 			File.WriteAllText( path, JsonSerializer.Serialize( file, new JsonSerializerOptions { WriteIndented = true } ) );
+
+			// read it back, so "saved" means the file on disk holds every key
+			var wanted = _keys.Values.Sum( k => k.Count );
+			var found = 0;
+			using ( var doc = JsonDocument.Parse( File.ReadAllText( path ) ) )
+			{
+				foreach ( var clip in doc.RootElement.GetProperty( "clips" ).EnumerateObject() )
+					found += clip.Value.GetProperty( "keys" ).GetArrayLength();
+			}
+			if ( found != wanted )
+			{
+				SetStatus( $"Save problem: wrote {path} but it holds {found} keys, not {wanted}. Press Save keys again." );
+				return;
+			}
+
 			_dirty = false;
-			SetStatus( $"Saved {clips.Count} clip(s) of keys to Assets/data/{KeysFile}." );
+			var here = _clip is not null && _keys.TryGetValue( _clip, out var ks ) ? ks.Count : 0;
+			SetStatus( $"{(auto ? "Saved by itself" : "Saved")} at {DateTime.Now:h:mm:ss tt}: {here} key(s) on {_clip}, {wanted} on {clips.Count} clip(s) in all, checked in {path}" );
 		}
 		catch ( Exception e )
 		{
-			SetStatus( $"Could not save: {e.Message}" );
+			// left unsaved: the next edit, Save or closing tries again
+			_sinceEdit = 0;
+			SetStatus( $"Could not save {KeysPath()}: {e.Message}" );
+			Log.Warning( $"[anim stepper] could not save keys: {e}" );
 		}
+	}
+
+	/// <summary>Grip +Y is the blade, +Z the edge, so +X (forward) is Y x Z.</summary>
+	static Rotation TableRotation( JsonElement blade, JsonElement edge )
+	{
+		var b = DirFromTable( Vec( blade ) ).Normal;
+		var e = DirFromTable( Vec( edge ) ).Normal;
+		return Rotation.LookAt( Vector3.Cross( b, e ), e );
 	}
 
 	void LoadKeys()
@@ -733,15 +872,23 @@ public sealed class AnimStepperWindow : BaseWindow
 				var keys = new SortedDictionary<int, ArmKey>();
 				foreach ( var k in clip.Value.GetProperty( "keys" ).EnumerateArray() )
 				{
-					var blade = DirFromTable( Vec( k.GetProperty( "blade" ) ) ).Normal;
-					var edge = DirFromTable( Vec( k.GetProperty( "edge" ) ) ).Normal;
-					keys[TickAt( k.GetProperty( "time" ).GetSingle() )] = new ArmKey
+					var key = new ArmKey
 					{
 						Grip = FromTable( Vec( k.GetProperty( "grip" ) ) ),
-						// grip +Y is the blade, +Z the edge, so +X (forward) is Y x Z
-						GripRotation = Rotation.LookAt( Vector3.Cross( blade, edge ), edge ),
+						GripRotation = TableRotation( k.GetProperty( "blade" ), k.GetProperty( "edge" ) ),
 						Elbow = FromTable( Vec( k.GetProperty( "elbow" ) ) ),
 					};
+					if ( k.TryGetProperty( "clip_grip", out var cg ) && cg.ValueKind == JsonValueKind.Array
+					     && k.TryGetProperty( "clip_blade", out var cb ) && cb.ValueKind == JsonValueKind.Array
+					     && k.TryGetProperty( "clip_edge", out var ce ) && ce.ValueKind == JsonValueKind.Array
+					     && k.TryGetProperty( "clip_elbow", out var cl ) && cl.ValueKind == JsonValueKind.Array )
+					{
+						key.HasClip = true;
+						key.ClipGrip = FromTable( Vec( cg ) );
+						key.ClipGripRotation = TableRotation( cb, ce );
+						key.ClipElbow = FromTable( Vec( cl ) );
+					}
+					keys[TickAt( k.GetProperty( "time" ).GetSingle() )] = key;
 				}
 				_keys[clip.Name] = keys;
 			}
@@ -755,7 +902,7 @@ public sealed class AnimStepperWindow : BaseWindow
 	public override void OnDestroyed()
 	{
 		if ( _dirty )
-			SaveKeys();
+			SaveKeys( auto: true );
 		base.OnDestroyed();
 		_scene?.Destroy();
 		_scene = null;
