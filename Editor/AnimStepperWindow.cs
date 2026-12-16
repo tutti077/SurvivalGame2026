@@ -1,7 +1,7 @@
 namespace Editor;
 
 /// <summary>
-/// Editor window (menu Editor > Survival > Animation Stepper): plays one clip of the player model, <c>player_body_v3.vmdl</c>,
+/// Editor window (the top menu bar Survival > Animation Stepper): plays one clip of the player model, <c>player_body_v3.vmdl</c>,
 /// in its own little preview scene, and steps through it a frame at a time, so a swing can be looked at from any side
 /// without playing the game (Mark 2026-12-16: "just need a way to manually click through the animation"). The clip shown
 /// is the clip as exported: nothing of the game's own on top (no aim tilt, no swing tilt: PlayerAnimation.OwnModelTilt.cs),
