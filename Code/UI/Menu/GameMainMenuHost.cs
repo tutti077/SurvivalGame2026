@@ -79,6 +79,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		_menu.PasswordProtect = protect;
 		_menu.PasswordText = password;
 		_menu.JoinAccess = string.IsNullOrWhiteSpace( worldName ) ? WorldJoinAccess.SteamFriends : WorldSaveIO.ReadJoinAccess( worldName );
+		_menu.HideFromJoinList = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadJoinHidden( worldName );
 		RefreshSlots( worldName );
 	}
 
@@ -225,13 +226,16 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	/// </summary>
 	bool PrepareNetwork()
 	{
-		MultiplayerLobby.PrepareLaunch( _menu.JoinAccess );
+		MultiplayerLobby.PrepareLaunch( _menu.JoinAccess, _menu.HideFromJoinList );
 		return true;
 	}
 
 	/// <summary>The world remembers who can join (world.json), prefilled next time it is picked.</summary>
 	void WriteJoinPrivate( string worldName )
-		=> WorldSaveIO.TryWriteJoinAccess( worldName, _menu.JoinAccess );
+	{
+		WorldSaveIO.TryWriteJoinAccess( worldName, _menu.JoinAccess );
+		WorldSaveIO.TryWriteJoinHidden( worldName, _menu.HideFromJoinList );
+	}
 
 	/// <summary>Join game tab: the picked character goes with the join request (CharacterRoster); the host's world follows (WorldPlayerSpawn.Join.cs).</summary>
 	void JoinLobby( ulong lobbyId )

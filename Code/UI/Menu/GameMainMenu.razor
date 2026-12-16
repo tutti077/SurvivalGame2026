@@ -161,6 +161,13 @@
 						<div class="setting-label ui-header">Who can join</div>
 						<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
 					</div>
+					@if ( JoinAccess == WorldJoinAccess.SteamFriends )
+					{
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Join game list</div>
+							<div class="menu-button ui-button toggle wide-toggle" onclick="@ToggleHideFromJoinList">@(HideFromJoinList ? "Hidden" : "Shown")</div>
+						</div>
+					}
 					<div class="setting-row">
 						<div class="setting-label ui-header">Password protect</div>
 						<div class="menu-button ui-button toggle @(JoinAccess == WorldJoinAccess.OnlyMe ? "disabled" : "")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
@@ -208,6 +215,13 @@
 									<div class="setting-label ui-secondary">Who can join</div>
 									<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
 								</div>
+								@if ( JoinAccess == WorldJoinAccess.SteamFriends )
+								{
+									<div class="setting-row">
+										<div class="setting-label ui-secondary">Join game list</div>
+										<div class="menu-button ui-button toggle wide-toggle" onclick="@ToggleHideFromJoinList">@(HideFromJoinList ? "Hidden" : "Shown")</div>
+									</div>
+								}
 								<div class="setting-row">
 									<div class="setting-label ui-secondary">Password protect</div>
 									<div class="menu-button ui-button toggle @(JoinAccess == WorldJoinAccess.OnlyMe ? "disabled" : "")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
@@ -346,6 +360,11 @@
 	public string PasswordText { get; set; } = "";
 	/// <summary>The world's Who can join, prefilled per world by the host; new worlds start on Steam friends (Mark 2026-12-15).</summary>
 	public WorldJoinAccess JoinAccess { get; set; } = WorldJoinAccess.SteamFriends;
+	/// <summary>
+	/// A Steam friends world kept off friends' Join game tab (Mark 2026-12-16: "I want hosts to have the option to hide from
+	/// server browser manually"); friends still join through Steam. Prefilled per world by the host.
+	/// </summary>
+	public bool HideFromJoinList { get; set; }
 	string JoinAccessLabel => JoinAccess switch
 	{
 		WorldJoinAccess.OnlyMe => "Only me",
@@ -750,6 +769,7 @@
 		PasswordProtect = false;
 		PasswordText = "";
 		JoinAccess = WorldJoinAccess.SteamFriends;
+		HideFromJoinList = false;
 		Changed();
 	}
 
@@ -812,6 +832,13 @@
 			WorldJoinAccess.SteamFriends => WorldJoinAccess.Private,
 			_ => WorldJoinAccess.OnlyMe,
 		};
+		StatusText = "";
+		Changed();
+	}
+
+	void ToggleHideFromJoinList()
+	{
+		HideFromJoinList = !HideFromJoinList;
 		StatusText = "";
 		Changed();
 	}
@@ -977,5 +1004,5 @@
 		=> HashCode.Combine(
 			HashCode.Combine( (int)Page, (int)Tab, (int)View, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, UiTheme.Version ),
 			HashCode.Combine( SlotEntries.Count, SlotEntries.Count > 0 ? SlotEntries[0].FileName : "", SelectedSlotFile, AutosaveMinutes, AutosavesKept, StatusText ),
-			HashCode.Combine( PasswordProtect, (int)JoinAccess, CharacterIndex, Characters.Count, JoinEntries.Count, SelectedLobbyId, JoinLoading, _rev ) );
+			HashCode.Combine( PasswordProtect, HideFromJoinList, (int)JoinAccess, CharacterIndex, Characters.Count, JoinEntries.Count, SelectedLobbyId, JoinLoading, _rev ) );
 }

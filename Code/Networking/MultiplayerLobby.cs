@@ -25,6 +25,9 @@ public static class MultiplayerLobby
 	/// <summary>The world's Who can join (Mark 2026-12-15: "a setting when you host, private, steam friends allowed to join"; 2026-12-16: Only me).</summary>
 	static WorldJoinAccess _access = WorldJoinAccess.SteamFriends;
 
+	/// <summary>A Steam friends world the host keeps off the Join game list (<see cref="WorldSaveRecipe.JoinHidden"/>).</summary>
+	static bool _hidden;
+
 	/// <summary>The lobby open now (or about to open) lets in Steam friends only (<see cref="AllowsJoiner"/>).</summary>
 	public static WorldJoinAccess Access => _access;
 
@@ -35,9 +38,10 @@ public static class MultiplayerLobby
 	public const string StillLoadingReason = "World still loading. Try again in a moment.";
 
 	/// <summary>The menu's launch: Only me leaves any network game and stays offline; Steam friends / Private open a lobby once loaded.</summary>
-	public static void PrepareLaunch( WorldJoinAccess access )
+	public static void PrepareLaunch( WorldJoinAccess access, bool hideFromList = false )
 	{
 		_access = access;
+		_hidden = hideFromList;
 		if ( access == WorldJoinAccess.OnlyMe )
 		{
 			HostAfterLoad = false;
@@ -116,6 +120,7 @@ public static class MultiplayerLobby
 	{
 		HostAfterLoad = false;
 		_access = WorldJoinAccess.SteamFriends;
+		_hidden = false;
 		if ( Networking.IsActive )
 			Networking.Disconnect();
 		Log.Info( $"[MultiplayerLobby] joining lobby {lobbyId}" );
@@ -136,11 +141,13 @@ public static class MultiplayerLobby
 			MaxPlayers = MaxPlayers,
 			// Mark 2026-12-15, Q4: "Host migration can come later": the game ends for everyone when the host leaves.
 			DestroyWhenHostLeaves = true,
-			// Steam friends: listed so friends see it on the Join game tab (Mark 2026-12-16), and AllowsJoiner turns away anyone else.
-			// Steam's friends-only lobbies never show in a lobby search, so the listing has to be public. Private stays unlisted
+			// Steam friends: listed so friends see it on the Join game tab (Mark 2026-12-16: "1", list them), and AllowsJoiner turns
+			// away anyone else. Steam's friends-only lobbies never show in a lobby search, so the listing has to be public. A host who
+			// hides it (JoinHidden) gets the old hidden friends-only lobby: friends join through Steam. Private stays unlisted
 			// (Steam invites only). The editor swaps in its own privacy.
-			Privacy = _access == WorldJoinAccess.Private ? LobbyPrivacy.Private : LobbyPrivacy.Public,
-			Hidden = _access == WorldJoinAccess.Private,
+			Privacy = _access == WorldJoinAccess.Private ? LobbyPrivacy.Private
+				: _hidden ? LobbyPrivacy.FriendsOnly : LobbyPrivacy.Public,
+			Hidden = _access == WorldJoinAccess.Private || _hidden,
 			Name = WorldSave.LoadedWorld ?? "",
 		};
 		try

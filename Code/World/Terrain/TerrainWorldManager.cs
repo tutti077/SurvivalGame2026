@@ -3114,6 +3114,7 @@ public sealed partial class TerrainWorldManager : Component
 			JoinPassword = existing?.JoinPassword ?? "",
 			JoinPrivate = existing?.JoinPrivate ?? false,
 			JoinOnlyMe = existing?.JoinOnlyMe ?? false,
+			JoinHidden = existing?.JoinHidden ?? false,
 			PreviewSettings = BuildGenerationSettings(),
 		};
 	}

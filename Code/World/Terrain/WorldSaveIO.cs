@@ -48,6 +48,11 @@ public sealed class WorldSaveRecipe
 	/// world loads offline and no lobby opens. Wins over <see cref="JoinPrivate"/>. Older saves have none (Steam friends).
 	/// </summary>
 	public bool JoinOnlyMe { get; set; }
+	/// <summary>
+	/// A Steam friends world kept off the Join game list (Mark 2026-12-16: "I want hosts to have the option to hide from server
+	/// browser manually"): its lobby is hidden and friends-only, so friends join through Steam (the friends list or an invite).
+	/// </summary>
+	public bool JoinHidden { get; set; }
 	public TerrainPreviewSettings PreviewSettings { get; set; } = new();
 
 	[JsonIgnore]
@@ -195,6 +200,32 @@ public static class WorldSaveIO
 		recipe.JoinPrivate = access == WorldJoinAccess.Private;
 		WriteRecipe( recipe );
 		return true;
+	}
+
+	/// <summary>Main menu, launching a world: hide it from the Join game list (<see cref="WorldSaveRecipe.JoinHidden"/>). False when it has no world.json.</summary>
+	public static bool TryWriteJoinHidden( string worldName, bool hidden )
+	{
+		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+		if ( recipe is null )
+			return false;
+
+		recipe.JoinHidden = hidden;
+		WriteRecipe( recipe );
+		return true;
+	}
+
+	/// <summary>Whether a world hides from the Join game list (false when it has no world.json).</summary>
+	public static bool ReadJoinHidden( string worldName )
+	{
+		try
+		{
+			return TryReadRecipe( SanitizeWorldName( worldName ) )?.JoinHidden ?? false;
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[WorldSaveIO] could not read world.json of '{worldName}': {e.Message} - the world shows on the Join game list." );
+			return false;
+		}
 	}
 
 	/// <summary>A world's Who can join for the main menu's prefill (Steam friends when it has no world.json or an older one).</summary>
