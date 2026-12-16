@@ -189,6 +189,79 @@ def breathe(make, seconds=3.2):
 	return [(0.0, make(0.0)), (seconds * 0.5, make(1.0)), (seconds, make(0.0))]
 
 
+# ---- standing still (Mark 2026-12-16 prompt: "Can we add an idle animation to the player? Hes like frozen solid when not
+# doing something, i think thats why he feels so stiff. It should resemble a real player in a real game!"). The idle was
+# one 3.2 s breath: 1.5 degrees of chest and 5 mm of hand. Now one 8 s loop that never holds still: the weight rocks
+# from one foot to the other (the hips slide about 2 cm and hike on the loaded side, the chest rolls back against them so
+# the head stays level), two breaths lift the chest and the shoulders, the head looks off to one side, back, and down a
+# little to the other side, and the hanging hands drift with the hips. The weapon carry and on-guard loops ride the same
+# drift (above the waist only), so holding a weapon is not frozen either.
+IDLE_LOOP = 8.0
+IDLE_LOOK = [(0.0, 0.0, 0.0), (1.6, 7.0, -1.0), (3.0, 9.0, 1.5), (4.2, 1.0, 0.0), (5.6, -9.0, 2.5), (6.8, -6.0, 1.0), (8.0, 0.0, 0.0)]
+
+
+def idle_drift(t, loop=IDLE_LOOP):
+	"""The idle's drift `t` seconds into its loop: weight shift -1 (right foot) .. 1 (left foot), breath 0..1, and the
+	head's look (yaw, pitch) in degrees."""
+	u = (t % loop) / loop
+	shift = math.sin(2 * math.pi * u)
+	breath = 0.5 - 0.5 * math.cos(4 * math.pi * u)               # two breaths a loop
+	for (t0, y0, p0), (t1, y1, p1) in zip(IDLE_LOOK, IDLE_LOOK[1:]):
+		if t0 <= u * IDLE_LOOP <= t1:
+			w = (u * IDLE_LOOP - t0) / (t1 - t0)
+			w = w * w * (3 - 2 * w)
+			return shift, breath, y0 + (y1 - y0) * w, p0 + (p1 - p0) * w
+	return shift, breath, 0.0, 0.0
+
+
+def drift_hand(hand, shift, breath, lag=0.0):
+	"""A hand that rides the hips' sway (and sways a few millimetres more, a beat behind)."""
+	hand = dict(hand)
+	w = Vector(hand["wrist"])
+	hand["wrist"] = (w.x + 0.016 * shift + 0.004 * lag, w.y + 0.006 * lag, w.z + 0.004 * breath)
+	return hand
+
+
+def drift_key(k, t, loop=IDLE_LOOP, hips=True, look=True):
+	"""Lay the idle drift over a standing key `k` (made by stance()): hips, chest roll, breath in the shoulders, head look."""
+	shift, breath, ly, lp = idle_drift(t, loop)
+	if hips:
+		hp = dict(k["hips"])
+		m = hp.get("move", (0, 0, 0))
+		hp["move"] = (m[0] + 0.02 * shift, m[1], m[2] - 0.006 * abs(shift))
+		hp["roll"] = hp.get("roll", 0) + 2.2 * shift
+		hp["yaw"] = hp.get("yaw", 0) + 1.5 * shift
+		k["hips"] = hp
+	sp = dict(k["spine"])
+	sp["roll"] = sp.get("roll", 0) - 2.8 * shift
+	sp["pitch"] = sp.get("pitch", 0) - 1.6 * breath
+	sp["yaw"] = sp.get("yaw", 0) + 1.2 * shift
+	k["spine"] = sp
+	if look:
+		hd = dict(k["head"])
+		hd["yaw"] = hd.get("yaw", 0) + ly
+		hd["pitch"] = hd.get("pitch", 0) + lp
+		hd["roll"] = hd.get("roll", 0) + 0.8 * shift
+		k["head"] = hd
+	k.setdefault("clavicle_r", {"pitch": 0.0, "yaw": 0.0, "roll": 0.0})
+	k.setdefault("clavicle_l", {"pitch": 0.0, "yaw": 0.0, "roll": 0.0})
+	k["clavicle_r"] = dict(k["clavicle_r"], roll=k["clavicle_r"].get("roll", 0) + 1.8 * breath)
+	k["clavicle_l"] = dict(k["clavicle_l"], roll=k["clavicle_l"].get("roll", 0) - 1.8 * breath)
+	return k
+
+
+def drift_loop(make, loop=IDLE_LOOP, step=1.0, **kw):
+	"""A looping body track: `make(shift, breath, lag)` gives the standing key, the drift goes on top; a key every `step` s."""
+	out = []
+	n = int(round(loop / step))
+	for i in range(n + 1):
+		t = i * step
+		shift, breath, _, _ = idle_drift(t, loop)
+		lag, _, _, _ = idle_drift(t - 0.6, loop)
+		out.append((t, drift_key(make(shift, breath, lag), t, loop, **kw)))
+	return out
+
+
 # ------------------------------------------------------------------ the one-handed tables every armed class is cut from
 # (grip, blade, elbow hint)
 CARRY = ((-0.265, -0.07, 0.905), (0.10, -0.86, -0.50), (-0.45, 0.75, -0.5))
@@ -373,17 +446,41 @@ class Weapon:
 		return (tuple(Vector(cocked[0]) + Vector(back) * k), cocked[1] if (own or self.off is not None) else tilt, cocked[2])
 
 	def idle(self):
-		make = lambda b: (stance(breath=b, hand_l=hang("l", b)) if self.off is None else stance(yaw=-8, breath=b))
+		"""The carry, on the idle's drift (only the upper body reaches the game): the weapon hand sways with the chest."""
+		make = lambda sh, b, lag: (stance(hand_l=drift_hand(hang("l"), sh, b, lag)) if self.off is None else stance(yaw=-8))
 		carry = CARRY if self.off is None else ((-0.13, -0.24, 1.06), (-0.50, -0.42, 0.76), (-0.6, 0.6, -0.5))
-		return self.clip(breathe(make), [self.row(0.0, carry), self.row(1.6, carry, breath=1.0), self.row(3.2, carry)])
+		return self.clip(drift_loop(make), self.drift_rows(carry))
+
+	def drift_rows(self, pose, loop=IDLE_LOOP, step=1.0, scale=1.0):
+		"""The weapon hand held at `pose`, swaying with the idle drift (about 1 cm, plus the breath)."""
+		rows = []
+		for i in range(int(round(loop / step)) + 1):
+			t = i * step
+			shift, breath, _, _ = idle_drift(t, loop)
+			row = self.row(t, pose, breath=breath * 1.4 * scale)
+			g = row[1]
+			rows.append((row[0], (g[0] + 0.010 * shift * scale, g[1], g[2]), row[2], row[3]))
+		return rows
 
 	def guard_pose(self):
 		return GUARD if self.off is None else ((-0.14, -0.30, 1.08), (0.10, -0.62, 0.78), (-0.6, 0.5, -0.6))
 
 	def combat_idle(self):
-		make = lambda b: self.left(on_guard(self.ON_GUARD, breath=b))
+		"""On guard: the breath and a smaller sway (half the drift, no looking away from the target)."""
 		g = self.guard_pose()
-		return self.clip(breathe(make, 2.4), [self.row(0.0, g), self.row(1.2, g, breath=1.0), self.row(2.4, g)])
+		def track():
+			out = []
+			for i in range(9):
+				t = i * 0.6
+				shift, breath, _, _ = idle_drift(t, 4.8)
+				k = self.left(on_guard(self.ON_GUARD, breath=breath))
+				sp = dict(k["spine"])
+				sp["roll"] = sp.get("roll", 0) - 1.4 * shift
+				sp["yaw"] = sp.get("yaw", 0) + 1.0 * shift
+				k["spine"] = sp
+				out.append((t, k))
+			return out
+		return self.clip(track(), self.drift_rows(g, loop=4.8, step=0.6, scale=0.6))
 
 	def stunned(self):
 		def make(sway):
@@ -1325,7 +1422,7 @@ def acrobatic_shot(landing):
 
 
 def idle():
-	return {"body": breathe(lambda b: stance(breath=b, hand_l=hang("l", b), hand_r=hang("r", b)))}
+	return {"body": drift_loop(lambda sh, b, lag: stance(hand_l=drift_hand(hang("l"), sh, b, lag), hand_r=drift_hand(hang("r"), sh, b, lag)))}
 
 
 def crouched(breath=0.0):
