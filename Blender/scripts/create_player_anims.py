@@ -59,6 +59,7 @@ UPPER = (pm.ELBOW - pm.SHOULDER).length
 FORE = (pm.WRIST - pm.ELBOW).length
 ARM_RADIUS = 0.055     # the forearm and hand, as balls of this radius, stay out of the body
 HAND_RADIUS = 0.07      # the fist (fingers and thumb stand out further than the wrist)
+ELBOW_RADIUS = 0.04     # the elbow and the upper arm above it, as balls, stay out of the body (a weapon arm only)
 HAND_LENGTH = 0.09     # wrist to the middle of the fist
 FOLDED = 0.24          # the closest a wrist comes to its own shoulder (an elbow bent to about 55 degrees)
 FIST = {"index": (70, 90, 55), "middle": (72, 92, 55), "ring": (75, 92, 55), "pinky": (78, 90, 55), "thumb": (18, 30, 45)}
@@ -225,6 +226,9 @@ class Poser:
 				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
 			tip = w + m.to_3x3().col[1].normalized() * HAND_LENGTH
 			val += (2500.0 * self.arm_inside(elbow, w, tip)) ** 2         # a centimetre inside the body costs like 25 degrees
+			# the elbow and the lower upper arm too: a forehand's elbow dropped into the stomach as the arm crossed the body
+			# (Mark 2026-12-16: "the elbow clips the abs area during the attack")
+			val += (2500.0 * (self.inside(elbow, ELBOW_RADIUS)[0] + self.inside(sh.lerp(elbow, 0.7), ELBOW_RADIUS)[0])) ** 2
 			return val, e, m, elbow, out, bend, w, tip
 
 		def search():

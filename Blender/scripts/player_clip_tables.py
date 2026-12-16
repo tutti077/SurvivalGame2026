@@ -269,6 +269,7 @@ GUARD = ((-0.19, -0.30, 1.02), (0.30, -0.58, 0.76), (-0.6, 0.5, -0.6))
 OUT = (-0.9, 0.3, -0.4)
 LOW = (-0.5, 0.2, -0.85)
 HIGH = (-0.8, 0.2, 0.3)
+ELBOW_UP = (-0.3, -0.45, 0.85)       # the right elbow up in front at shoulder height as the arm crosses the body (not down into the stomach)
 
 WIND = {  # carry -> wind frame -> cocked
 	"r": [((-0.37, -0.10, 1.17), (-0.30, -0.10, 0.95), (-0.7, 0.6, -0.4)),
@@ -654,10 +655,10 @@ class OneHand(Weapon):
 			station(body_set(move=(-0.04, -0.09, -0.06), hips=(5, -8, 0), spine=(9, -4, -6)), clav(-24, 10), clav(14, -6))),     # sh (-0.21 -0.01 1.35)
 		# right: wound far to the right (the sword behind the head), the shoulder back and up; through, the right shoulder
 		# is carried forward across the chest so the arm can wrap round to the left shoulder
-		"r": (station(body_set(move=(-0.04, 0.05, -0.04), hips=(-2, -16, 0), spine=(-4, -30, -6)), clav(-18, 14), clav(-10, 0)),  # sh (-0.08 0.27 1.35), chest 56 right
-			station(body_set(move=(0.02, -0.12, -0.08), hips=(6, -4, 0), spine=(12, -6, 2)), clav(6, 4), clav(0, 0)),            # sh (-0.17 -0.14 1.31), leaning 17 deg
-			station(body_set(move=(0.03, -0.10, -0.07), hips=(5, 8, 0), spine=(10, 22, 5)), clav(20, 8), clav(8, 0)),            # sh (-0.11 -0.28 1.32), chest 20 left
-			station(body_set(move=(0.03, -0.09, -0.06), hips=(5, 10, 0), spine=(9, 26, 6)), clav(22, 14), clav(12, 0))),         # sh (-0.08 -0.28 1.35)
+		"r": (station(body_set(move=(-0.04, 0.05, -0.04), hips=(-2, -16, 0), spine=(-4, -30, -6)), clav(-18, 18), clav(-10, 0)),  # sh (-0.08 0.27 1.35), chest 56 right
+			station(body_set(move=(0.02, -0.12, -0.08), hips=(6, -4, 0), spine=(12, -6, 2)), clav(8, 10), clav(0, 0)),            # sh (-0.17 -0.14 1.31), leaning 17 deg
+			station(body_set(move=(0.03, -0.10, -0.07), hips=(5, 8, 0), spine=(10, 22, 5)), clav(20, 14), clav(8, 0)),            # sh (-0.11 -0.28 1.32), chest 20 left
+			station(body_set(move=(0.03, -0.09, -0.06), hips=(5, 10, 0), spine=(9, 26, 6)), clav(22, 16), clav(12, 0))),         # sh (-0.08 -0.28 1.35)
 		# overhead: leaning back with the right shoulder raised (the fist up beside the head), then down over the front
 		# with a deep lean, the chest turning left as the arm crosses to the left hip
 		"up": (station(body_set(move=(0.0, 0.05, 0.01), hips=(-3, -10, 0), spine=(-10, -16, 4)), clav(-10, 22), clav(-6, 0)),     # sh (-0.08 0.25 1.44), leaning back 11 deg
@@ -673,21 +674,26 @@ class OneHand(Weapon):
 	# (0 = ahead, + right) in the comments.
 	SWEEP = {
 		"l": [(0.00, (0.14, -0.36, 1.31), (0.50, 0.83, 0.24), (-0.55, -0.75, -0.35), None),    # fist in front of the left shoulder, the elbow out in front of the right side, blade back over the left shoulder: -131
-			(0.25, (0.24, -0.44, 1.30), (0.90, 0.42, 0.10), (-0.5, -0.6, -0.6), None),          # out to the left: -95
-			(0.44, (0.14, -0.56, 1.28), (0.82, -0.57, 0.0), LOW, None),                         # -45
+			(0.25, (0.20, -0.42, 1.31), (0.76, 0.63, 0.14), (-0.5, -0.7, -0.4), None),          # the shoulder carries the arm round, the blade still back: -129
+			(0.44, (0.12, -0.58, 1.28), (0.99, -0.09, 0.02), (-0.5, -0.4, -0.6), None),         # the elbow straightens, the blade out to the left: -85
 			(0.56, (-0.08, -0.66, 1.26), (-0.05, -0.99, -0.06), LOW, (-1, 0, -0.12)),           # contact, the arm long: 4
 			(0.72, (-0.42, -0.52, 1.28), (-0.84, -0.54, 0.0), OUT, None),                       # 50
 			(1.00, (-0.77, -0.10, 1.30), (-0.64, 0.75, -0.15), OUT, None)],                     # the arm straight out to the side: 110
-		"r": [(0.00, (-0.32, 0.12, 1.50), (0.60, 0.70, 0.40), (-0.9, 0.2, 0.1), None),          # fist by the right ear, the blade tucked behind the head, point back-left: 200
-			(0.12, (-0.44, 0.06, 1.44), (0.10, 0.93, 0.35), (-0.9, 0.2, 0.1), None),            # unwinding: the point straight back
-			(0.25, (-0.52, -0.08, 1.36), (-0.62, 0.76, 0.18), OUT, None),                       # 120
-			(0.44, (-0.40, -0.42, 1.30), (-0.90, -0.43, 0.02), OUT, None),                      # 56
-			(0.56, (-0.02, -0.64, 1.26), (0.05, -0.99, -0.06), LOW, (1, 0, -0.12)),             # contact: 0
-			(0.72, (0.20, -0.54, 1.27), (0.78, -0.62, 0.0), LOW, None),                         # -42
-			(1.00, (0.28, -0.40, 1.30), (0.88, 0.42, 0.22), LOW, None)],                        # across the chest, pointing left: -91
+		# (Mark 2026-12-16: "the elbow needs to lift up more, expose more armpit. Also the elbow clips the abs area during the
+		# attack" and, of every swing in slow motion: "the wrist drives the attack, it should be the shoulder, then elbow
+		# extending THEN the wrist for the final bit"): the elbow stays up at shoulder height the whole way (ELBOW_UP), the
+		# chest and shoulder carry the bent arm round first with the blade still laid back, the elbow then straightens, and
+		# the blade only whips round to the front in the last stretch before contact
+		"r": [(0.00, (-0.32, 0.12, 1.52), (0.60, 0.70, 0.40), (-0.70, 0.25, 0.65), None),       # fist by the right ear, the elbow up and out, the blade tucked behind the head: 200
+			(0.12, (-0.36, 0.04, 1.52), (0.52, 0.76, 0.38), (-0.55, -0.35, 0.75), None),        # the shoulder turns: the arm is carried round as it was, the elbow leading forward: 196
+			(0.25, (-0.42, -0.08, 1.48), (0.24, 0.92, 0.30), (-0.45, -0.65, 0.60), None),       # the elbow points at the target, the hand still back by the head: 166
+			(0.44, (-0.40, -0.40, 1.38), (-0.97, 0.20, 0.10), (-0.55, -0.45, 0.70), None),      # the elbow straightens, the blade still out to the right: 102
+			(0.56, (-0.02, -0.64, 1.28), (0.05, -0.99, -0.06), (-0.60, -0.10, 0.80), (1, 0, -0.12)),   # contact: the wrist has whipped the blade round: 0
+			(0.72, (0.20, -0.54, 1.30), (0.78, -0.62, 0.0), ELBOW_UP, None),                    # -42
+			(1.00, (0.28, -0.40, 1.34), (0.88, 0.42, 0.22), ELBOW_UP, None)],                   # across the chest, pointing left, the elbow up in front of the chin: -91
 		"up": [(0.00, (-0.26, 0.06, 1.72), (-0.20, 0.80, 0.56), HIGH, None),                    # fist above the right ear, blade back and up
-			(0.25, (-0.26, -0.16, 1.80), (-0.22, 0.22, 0.95), HIGH, None),                      # straight up over the right side of the head
-			(0.44, (-0.20, -0.44, 1.62), (-0.15, -0.50, 0.85), OUT, None),
+			(0.25, (-0.26, -0.10, 1.78), (-0.20, 0.62, 0.76), (-0.6, -0.5, 0.6), None),         # the elbow comes forward and up, the blade still back behind the head
+			(0.44, (-0.20, -0.42, 1.66), (-0.18, 0.05, 0.98), OUT, None),                       # the arm long over the head, the blade straight up: the wrist snaps it down to contact
 			(0.56, (-0.10, -0.60, 1.38), (0.12, -0.95, 0.28), LOW, (0.3, 0.3, -1)),              # contact in front of the face
 			(0.72, (0.02, -0.54, 1.16), (0.42, -0.82, -0.38), LOW, None),
 			(1.00, (0.14, -0.38, 0.98), (0.55, -0.35, -0.76), LOW, None)],                      # down in front of the left hip
@@ -695,7 +701,7 @@ class OneHand(Weapon):
 	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
 	FOLLOW = {
 		"l": ((-0.75, 0.13, 1.34), (-0.34, 0.93, -0.12), OUT),           # just past a T: the arm out level, a little behind the shoulder line, the blade trailing back (tip 133)
-		"r": ((0.25, -0.30, 1.40), (0.36, 0.80, 0.47), LOW),             # the fist at the left shoulder, the blade tucked back behind the head (tip -133)
+		"r": ((0.25, -0.30, 1.42), (0.36, 0.80, 0.47), ELBOW_UP),        # the fist at the left shoulder, the blade tucked back behind the head (tip -133), the elbow up
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.20, -0.32, 0.96), (0.58, -0.30, -0.76), LOW),
@@ -704,12 +710,12 @@ class OneHand(Weapon):
 	# turn back over the top through the head (the guard's blade points forward and up)
 	RECOVER = {
 		"l": ((-0.46, -0.34, 1.16), (-0.62, -0.50, 0.60), OUT),
-		"r": ((0.10, -0.44, 1.20), (0.72, -0.58, 0.38), LOW),
+		"r": ((0.10, -0.44, 1.22), (0.72, -0.58, 0.38), (-0.5, -0.4, 0.2)),
 		"up": ((0.02, -0.40, 1.04), (0.80, -0.55, 0.20), LOW),
 	}
 	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip): the right cut lifts the blade up beside
 	# the right side of the head before laying it back behind the head (turned straight there it swept through the face)
-	WIND_VIA = {"r": ((-0.34, -0.04, 1.42), (-0.15, 0.30, 0.94), (-0.9, 0.2, 0.1))}
+	WIND_VIA = {"r": ((-0.34, -0.04, 1.44), (-0.15, 0.30, 0.94), (-0.8, 0.2, 0.5))}
 	WIND_VIA_AT = 0.62
 	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
 	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((0.02, 0.05, 0.02), (0.66, 0.64, 0.40)),
@@ -785,7 +791,9 @@ class OneHand(Weapon):
 		hold = active + min(0.14, recover * 0.3)
 		end = active + recover
 		cock, contact, through, follow = self.stations(d, heavy)
-		lead = station_mix(cock, contact, 0.5, trunk=0.2)            # a quarter of the way in: the hips half way there, the chest barely started
+		# a quarter of the way in: the hips most of the way, the chest and the clavicles a good part of the way, the arm still
+		# as it was cocked - the shoulder drives the swing, the elbow straightens next, the wrist last (Mark 2026-12-16)
+		lead = station_mix(cock, contact, 0.6, trunk=0.6)
 		off_lead = {"wrist": tuple(Vector(self.OFF[d][0]).lerp(Vector(self.OFF[d][1]), 0.4)), "palm": (-1, 0.3, 0.1), "curl": 0.55, "elbow": (0.6, 0.5, -0.6)}
 		body = [(0.0, self.key_at(cock, self.off_at(d, 0, cock))), (active * 0.25, self.key_at(lead, with_body(off_lead, lead["set"]))),
 				(active * 0.56, self.key_at(contact, self.off_at(d, 1, contact))), (active, self.key_at(through, self.off_at(d, 2, through))),
