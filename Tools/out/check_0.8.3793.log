@@ -1,0 +1,581 @@
+00:01.672  blend            | Read blend: "M:\s&box\Projects\SurvivalGame2026\Assets\models\player\body\player_rig_v1.blend"
+[anims] dagger_heavy_l: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 27-65 deg, wrist flexed up to 56 deg
+         tip step per frame (cm): 56 100 147 55 6 12 14 6 32 7 4 14 13 17 17 18 15 11 8 5 2
+[wrist-check] dagger_heavy_l: FAIL - 26 of 170 arm samples past the limits; biggest forearm turn between quarter frames 48 deg (r at 3.75); hinge check 0.0 deg
+              worst: l ext 12  l flex 47  l pron -30  l radial 41  l sup 65  l ulnar 2  r ext 61  r flex 38  r pron 62  r radial 10  r sup 88  r ulnar 61
+              past the limit: l radial 41 at frame 5.00; r ext 61 at frame 4.00; r sup 88 at frame 4.50; r ulnar 61 at frame 3.50
+[elbow-check] dagger_heavy_l: FAIL  blow lands frame 3, most bent l 111 r 119, 5 frame faults
+              frame 6 l: elbow 1.9 cm into the body
+              frame 7 l: elbow 2.0 cm into the body
+              frame 7 r: elbow 1.3 cm into the body
+              frame 8 r: elbow 2.7 cm into the body
+              frame 9 r: elbow 2.0 cm into the body
+[anims] dagger_heavy_r: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 45-78 deg, wrist flexed up to 38 deg
+         tip step per frame (cm): 31 33 25 54 25 13 3 7 13 10 7 8 11 12 13 12 10 8 5 4 1
+[wrist-check] dagger_heavy_r: FAIL - 1 of 170 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (l at 4.5); hinge check 0.0 deg
+              worst: l ext 17  l flex 16  l pron -6  l radial 11  l sup 44  l ulnar 20  r ext 14  r flex 40  r pron 26  r radial 21  r sup 13  r ulnar 10
+              past the limit: r radial 21 at frame 3.75
+[elbow-check] dagger_heavy_r: FAIL  blow lands frame 4, most bent l 110 r 96, 4 frame faults
+              frame 7 l: elbow 1.1 cm into the body
+              frame 8 l: elbow 2.7 cm into the body
+              frame 9 l: elbow 2.7 cm into the body
+              frame 10 l: elbow 1.1 cm into the body
+[anims] dagger_heavy_up: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 20-68 deg, wrist flexed up to 37 deg
+         tip step per frame (cm): 61 36 18 7 13 9 9 10 31 6 7 8 16 7 8 10 9 9 7 4 2
+[wrist-check] dagger_heavy_up: FAIL - 9 of 170 arm samples past the limits; biggest forearm turn between quarter frames 45 deg (r at 1.75); hinge check 0.0 deg
+              worst: l ext -0  l flex 5  l pron -13  l radial 17  l sup 31  l ulnar -0  r ext 42  r flex 22  r pron 58  r radial 13  r sup 85  r ulnar 53
+              past the limit: r ulnar 53 at frame 1.50
+[elbow-check] dagger_heavy_up: FAIL  blow lands frame 1, most bent l 110 r 128, 4 frame faults
+              frame 1 r: folded 128 after the blow (limit 100)
+              frame 2 r: folded 112 after the blow (limit 100)
+              frame 5 r: folded 109 after the blow (limit 100)
+              frame 6 r: folded 111 after the blow (limit 100)
+[anims] dagger_light_l: frames 1-16, worst hand reach error 0.0 cm, forearm-to-blade 35-66 deg, wrist flexed up to 56 deg
+         tip step per frame (cm): 43 96 147 62 9 8 7 16 9 22 26 29 23 15 5
+[wrist-check] dagger_light_l: FAIL - 25 of 122 arm samples past the limits; biggest forearm turn between quarter frames 48 deg (r at 3.75); hinge check 0.0 deg
+              worst: l ext 5  l flex 31  l pron -30  l radial 29  l sup 56  l ulnar 2  r ext 61  r flex 41  r pron 63  r radial 12  r sup 90  r ulnar 62
+              past the limit: l radial 29 at frame 5.00; r ext 61 at frame 4.00; r sup 90 at frame 4.50; r ulnar 62 at frame 3.50
+[elbow-check] dagger_light_l: PASS  blow lands frame 3, most bent l 110 r 122
+[anims] dagger_light_r: frames 1-16, worst hand reach error 0.0 cm, forearm-to-blade 40-78 deg, wrist flexed up to 37 deg
+         tip step per frame (cm): 20 32 24 56 30 5 6 8 11 15 19 20 17 9 3
+[wrist-check] dagger_light_r: FAIL - 1 of 122 arm samples past the limits; biggest forearm turn between quarter frames 3 deg (l at 5.0); hinge check 0.0 deg
+              worst: l ext 13  l flex 9  l pron -16  l radial 10  l sup 39  l ulnar 16  r ext 14  r flex 38  r pron 20  r radial 21  r sup 12  r ulnar 20
+              past the limit: r radial 21 at frame 3.75
+[elbow-check] dagger_light_r: PASS  blow lands frame 4, most bent l 110 r 96
+[anims] dagger_light_up: frames 1-16, worst hand reach error 0.0 cm, forearm-to-blade 21-67 deg, wrist flexed up to 30 deg
+         tip step per frame (cm): 34 24 17 7 5 13 8 31 10 15 13 15 16 11 4
+[wrist-check] dagger_light_up: FAIL - 15 of 122 arm samples past the limits; biggest forearm turn between quarter frames 7 deg (r at 11.5); hinge check 0.0 deg
+              worst: l ext -0  l flex 6  l pron -17  l radial 13  l sup 31  l ulnar -0  r ext 35  r flex 19  r pron -28  r radial 12  r sup 86  r ulnar 37
+              past the limit: r sup 86 at frame 5.50; r ulnar 37 at frame 11.50
+[elbow-check] dagger_light_up: FAIL  blow lands frame 1, most bent l 110 r 128, 4 frame faults
+              frame 1 r: folded 128 after the blow (limit 100)
+              frame 2 r: folded 113 after the blow (limit 100)
+              frame 5 r: folded 100 after the blow (limit 100)
+              frame 6 r: folded 102 after the blow (limit 100)
+[anims] dagger_stab: frames 1-16, worst hand reach error 0.0 cm, forearm-to-blade 21-67 deg, wrist flexed up to 30 deg
+         tip step per frame (cm): 34 24 17 7 5 13 8 31 10 15 13 15 16 11 4
+[wrist-check] dagger_stab: FAIL - 15 of 122 arm samples past the limits; biggest forearm turn between quarter frames 7 deg (r at 11.5); hinge check 0.0 deg
+              worst: l ext -0  l flex 6  l pron -17  l radial 13  l sup 31  l ulnar -0  r ext 35  r flex 19  r pron -28  r radial 12  r sup 86  r ulnar 37
+              past the limit: r sup 86 at frame 5.50; r ulnar 37 at frame 11.50
+[elbow-check] dagger_stab: FAIL  blow lands frame 1, most bent l 110 r 128, 4 frame faults
+              frame 1 r: folded 128 after the blow (limit 100)
+              frame 2 r: folded 113 after the blow (limit 100)
+              frame 5 r: folded 100 after the blow (limit 100)
+              frame 6 r: folded 102 after the blow (limit 100)
+[anims] dagger_wind_l: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 19-66 deg, wrist flexed up to 38 deg
+         tip step per frame (cm): 2 5 9 12 15 15 16 16 14 13 14 27 47 49 30 12 7 11 5 9 6
+[wrist-check] dagger_wind_l: FAIL - 2 of 170 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (r at 18.5); hinge check 0.0 deg
+              worst: l ext 9  l flex 1  l pron -28  l radial 6  l sup 39  l ulnar 13  r ext 5  r flex 42  r pron 47  r radial 11  r sup 60  r ulnar 36
+              past the limit: r ulnar 36 at frame 3.00
+[elbow-check] dagger_wind_l: PASS  wind-up, most bent l 110 r 123
+[anims] dagger_wind_r: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 19-70 deg, wrist flexed up to 26 deg
+         tip step per frame (cm): 2 6 11 15 18 19 20 15 10 7 5 9 15 19 21 19 9 3 3 4 0
+[wrist-check] dagger_wind_r: PASS - 0 of 170 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (r at 16.5); hinge check 0.0 deg
+              worst: l ext 1  l flex 3  l pron -28  l radial 3  l sup 36  l ulnar 2  r ext 5  r flex 26  r pron 31  r radial 13  r sup 60  r ulnar 35
+[elbow-check] dagger_wind_r: PASS  wind-up, most bent l 111 r 85
+[anims] dagger_wind_stab: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 19-69 deg, wrist flexed up to 25 deg
+         tip step per frame (cm): 3 7 10 14 20 17 19 15 11 7 5 5 13 16 14 7 5 5 3 1 0
+[wrist-check] dagger_wind_stab: FAIL - 7 of 170 arm samples past the limits; biggest forearm turn between quarter frames 4 deg (r at 15.0); hinge check 0.0 deg
+              worst: l ext 4  l flex 0  l pron -28  l radial 3  l sup 31  l ulnar 7  r ext 18  r flex 26  r pron -30  r radial 13  r sup 84  r ulnar 36
+              past the limit: r ulnar 36 at frame 17.50
+[elbow-check] dagger_wind_stab: PASS  wind-up, most bent l 110 r 130
+[anims] dagger_wind_up: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 8-69 deg, wrist flexed up to 26 deg
+         tip step per frame (cm): 3 7 10 14 20 17 19 15 11 7 4 5 13 16 15 9 7 6 4 1 0
+[wrist-check] dagger_wind_up: FAIL - 24 of 170 arm samples past the limits; biggest forearm turn between quarter frames 12 deg (r at 19.5); hinge check 0.0 deg
+              worst: l ext 4  l flex 0  l pron -28  l radial 3  l sup 31  l ulnar 7  r ext 32  r flex 26  r pron 58  r radial 13  r sup 70  r ulnar 56
+              past the limit: r ulnar 56 at frame 19.50
+[elbow-check] dagger_wind_up: PASS  wind-up, most bent l 110 r 130
+[anims] fist_heavy_l: frames 1-19, worst hand reach error 0.0 cm, forearm-to-blade 50-59 deg, wrist flexed up to 13 deg
+         tip step per frame (cm): 28 18 29 4 0 1 2 2 2 3 3 3 3 3 3 2 1 0
+[wrist-check] fist_heavy_l: FAIL - 2 of 146 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (l at 3.5); hinge check 0.0 deg
+              worst: l ext 6  l flex 9  l pron -4  l radial 25  l sup 33  l ulnar 23  r ext 10  r flex 13  r pron -31  r radial 4  r sup 59  r ulnar 5
+              past the limit: l radial 25 at frame 3.75
+[elbow-check] fist_heavy_l: FAIL  blow lands frame 3, most bent l 128 r 131, 3 frame faults
+              frame 6 r: elbow 2.8 cm into the body
+              frame 7 r: elbow 3.2 cm into the body
+              frame 8 r: elbow 2.4 cm into the body
+[anims] fist_heavy_r: frames 1-19, worst hand reach error 0.0 cm, forearm-to-blade 34-71 deg, wrist flexed up to 12 deg
+         tip step per frame (cm): 55 62 128 2 1 1 0 0 4 11 16 20 23 23 21 16 11 4
+[wrist-check] fist_heavy_r: PASS - 0 of 146 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (l at 1.5); hinge check 0.0 deg
+              worst: l ext 13  l flex 10  l pron -33  l radial 7  l sup 56  l ulnar 7  r ext 12  r flex 5  r pron -2  r radial 19  r sup 48  r ulnar 22
+[elbow-check] fist_heavy_r: FAIL  blow lands frame 3, most bent l 128 r 106, 5 frame faults
+              frame 5 l: elbow 1.5 cm into the body
+              frame 6 l: elbow 4.1 cm into the body
+              frame 7 l: elbow 4.4 cm into the body
+              frame 8 l: elbow 3.4 cm into the body
+              frame 9 l: elbow 1.7 cm into the body
+[anims] fist_heavy_up: frames 1-19, worst hand reach error 0.0 cm, forearm-to-blade 48-76 deg, wrist flexed up to 25 deg
+         tip step per frame (cm): 179 106 51 1 1 0 0 0 2 5 8 10 11 11 10 8 6 2
+[wrist-check] fist_heavy_up: FAIL - 3 of 146 arm samples past the limits; biggest forearm turn between quarter frames 13 deg (r at 2.75); hinge check 0.0 deg
+              worst: l ext 16  l flex 12  l pron -25  l radial 7  l sup 56  l ulnar 10  r ext 25  r flex 23  r pron -5  r radial 25  r sup 69  r ulnar 18
+              past the limit: r radial 25 at frame 2.25
+[elbow-check] fist_heavy_up: FAIL  blow lands frame 1, most bent l 128 r 106, 3 frame faults
+              frame 6 l: elbow 1.8 cm into the body
+              frame 7 l: elbow 2.1 cm into the body
+              frame 2 r: elbow 1.9 cm into the body
+[anims] fist_light_l: frames 1-14, worst hand reach error 0.0 cm, forearm-to-blade 51-62 deg, wrist flexed up to 8 deg
+         tip step per frame (cm): 10 18 23 0 0 0 0 1 3 4 4 3 1
+[wrist-check] fist_light_l: FAIL - 1 of 106 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (l at 3.75); hinge check 0.0 deg
+              worst: l ext 5  l flex 8  l pron -3  l radial 22  l sup 33  l ulnar 19  r ext 8  r flex 6  r pron -25  r radial 7  r sup 55  r ulnar 5
+              past the limit: l radial 22 at frame 3.75
+[elbow-check] fist_light_l: PASS  blow lands frame 3, most bent l 128 r 128
+[anims] fist_light_r: frames 1-14, worst hand reach error 0.0 cm, forearm-to-blade 33-66 deg, wrist flexed up to 10 deg
+         tip step per frame (cm): 61 67 109 3 1 0 0 11 28 38 38 27 10
+[wrist-check] fist_light_r: PASS - 0 of 106 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (r at 3.5); hinge check 0.0 deg
+              worst: l ext 10  l flex 7  l pron -30  l radial 10  l sup 53  l ulnar 6  r ext 11  r flex 4  r pron -2  r radial 15  r sup 48  r ulnar 23
+[elbow-check] fist_light_r: PASS  blow lands frame 3, most bent l 128 r 106
+[anims] fist_light_up: frames 1-14, worst hand reach error 0.0 cm, forearm-to-blade 51-78 deg, wrist flexed up to 30 deg
+         tip step per frame (cm): 156 107 55 0 0 0 0 5 14 18 18 14 5
+[wrist-check] fist_light_up: FAIL - 4 of 106 arm samples past the limits; biggest forearm turn between quarter frames 15 deg (r at 3.0); hinge check 0.0 deg
+              worst: l ext 12  l flex 8  l pron -21  l radial 12  l sup 52  l ulnar 9  r ext 14  r flex 31  r pron -3  r radial 32  r sup 81  r ulnar 13
+              past the limit: r radial 32 at frame 2.25
+[elbow-check] fist_light_up: FAIL  blow lands frame 1, most bent l 128 r 106, 1 frame faults
+              frame 2 r: elbow 1.0 cm into the body
+[anims] fist_wind_l: frames 1-17, worst hand reach error 0.0 cm, forearm-to-blade 51-57 deg, wrist flexed up to 2 deg
+         tip step per frame (cm): 1 2 2 3 3 2 2 1 3 7 7 4 4 7 7 3
+[wrist-check] fist_wind_l: PASS - 0 of 130 arm samples past the limits; biggest forearm turn between quarter frames 4 deg (l at 11.75); hinge check 0.0 deg
+              worst: l ext 5  l flex 0  l pron -7  l radial 0  l sup 33  l ulnar 15  r ext 2  r flex 1  r pron -25  r radial 3  r sup 48  r ulnar 3
+[elbow-check] fist_wind_l: FAIL  wind-up, most bent l 137 r 129, 1 frame faults
+              frame 11 l: bend 137 past 135
+[anims] fist_wind_r: frames 1-17, worst hand reach error 0.0 cm, forearm-to-blade 42-59 deg, wrist flexed up to 3 deg
+         tip step per frame (cm): 0 1 1 2 2 3 3 4 18 45 56 35 13 7 3 0
+[wrist-check] fist_wind_r: PASS - 0 of 130 arm samples past the limits; biggest forearm turn between quarter frames 5 deg (r at 11.75); hinge check 0.0 deg
+              worst: l ext 1  l flex 1  l pron -22  l radial 1  l sup 56  l ulnar 1  r ext 2  r flex 4  r pron -7  r radial 4  r sup 48  r ulnar 14
+[elbow-check] fist_wind_r: PASS  wind-up, most bent l 130 r 117
+[anims] fist_wind_up: frames 1-17, worst hand reach error 0.0 cm, forearm-to-blade 38-59 deg, wrist flexed up to 8 deg
+         tip step per frame (cm): 0 1 1 2 2 3 3 4 36 77 98 62 14 8 3 1
+[wrist-check] fist_wind_up: PASS - 0 of 130 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (r at 11.0); hinge check 0.0 deg
+              worst: l ext 1  l flex 0  l pron -22  l radial 0  l sup 55  l ulnar 2  r ext 10  r flex 2  r pron -5  r radial 5  r sup 50  r ulnar 21
+[elbow-check] fist_wind_up: PASS  wind-up, most bent l 130 r 126
+[anims] onehand_heavy_l: frames 1-31, worst hand reach error 0.0 cm, forearm-to-blade 23-75 deg, wrist flexed up to 67 deg
+         tip step per frame (cm): 11 29 42 187 103 86 73 14 14 14 7 36 14 23 42 50 39 26 14 10 11 10 13 12 14 12 12 10 6 1
+[wrist-check] onehand_heavy_l: FAIL - 65 of 242 arm samples past the limits; biggest forearm turn between quarter frames 79 deg (r at 4.5); hinge check 0.0 deg
+              worst: l ext 10  l flex 38  l pron 127  l radial 29  l sup 43  l ulnar 20  r ext 39  r flex 71  r pron 151  r radial 28  r sup 137  r ulnar 38
+              past the limit: l pron 127 at frame 18.00; l radial 29 at frame 5.00; r flex 71 at frame 8.50; r pron 151 at frame 4.50; r radial 28 at frame 4.50; r sup 137 at frame 4.75; r ulnar 38 at frame 8.25
+[elbow-check] onehand_heavy_l: FAIL  blow lands frame 4, most bent l 110 r 101, 6 frame faults
+              frame 21 l: elbow 1.6 cm into the body
+              frame 22 l: elbow 1.3 cm into the body
+              frame 5 r: elbow 2.2 cm into the body
+              frame 5 r: elbow flips 71 deg in a frame
+              frame 6 r: folded 101 after the blow (limit 100)
+              frame 6 r: elbow 2.5 cm into the body
+[anims] onehand_heavy_r: frames 1-31, worst hand reach error 0.0 cm, forearm-to-blade 17-80 deg, wrist flexed up to 69 deg
+         tip step per frame (cm): 39 61 125 175 94 62 57 10 20 26 28 22 9 17 20 17 14 9 7 7 7 8 7 9 13 8 8 5 5 2
+[wrist-check] onehand_heavy_r: FAIL - 37 of 242 arm samples past the limits; biggest forearm turn between quarter frames 12 deg (r at 2.75); hinge check 0.0 deg
+              worst: l ext 9  l flex 6  l pron -23  l radial 15  l sup 54  l ulnar 12  r ext 61  r flex 73  r pron -18  r radial 20  r sup 92  r ulnar 42
+              past the limit: r ext 61 at frame 2.00; r flex 73 at frame 8.50; r sup 92 at frame 4.50; r ulnar 42 at frame 5.75
+[elbow-check] onehand_heavy_r: PASS  blow lands frame 4, most bent l 110 r 113
+[anims] onehand_heavy_up: frames 1-31, worst hand reach error 0.0 cm, forearm-to-blade 19-76 deg, wrist flexed up to 35 deg
+         tip step per frame (cm): 16 41 59 143 105 41 72 23 15 16 3 9 25 16 9 21 12 16 12 12 11 5 5 7 10 9 6 6 2 1
+[wrist-check] onehand_heavy_up: FAIL - 28 of 242 arm samples past the limits; biggest forearm turn between quarter frames 9 deg (l at 6.0); hinge check 0.0 deg
+              worst: l ext 9  l flex 40  l pron -20  l radial 32  l sup 87  l ulnar 13  r ext 40  r flex 35  r pron -21  r radial 20  r sup 86  r ulnar 37
+              past the limit: l radial 32 at frame 6.00; l sup 87 at frame 5.00; r sup 86 at frame 10.50; r ulnar 37 at frame 6.50
+[elbow-check] onehand_heavy_up: PASS  blow lands frame 4, most bent l 111 r 98
+[anims] onehand_light_l: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 39-75 deg, wrist flexed up to 67 deg
+         tip step per frame (cm): 16 44 88 209 107 49 22 13 10 9 36 48 75 53 25 19 20 23 21 16 6
+[wrist-check] onehand_light_l: FAIL - 44 of 170 arm samples past the limits; biggest forearm turn between quarter frames 75 deg (r at 4.5); hinge check 0.0 deg
+              worst: l ext 4  l flex 27  l pron 88  l radial 28  l sup 41  l ulnar 16  r ext 21  r flex 78  r pron 110  r radial 19  r sup 175  r ulnar 45
+              past the limit: l pron 88 at frame 16.00; l radial 28 at frame 5.00; r flex 78 at frame 7.25; r pron 110 at frame 4.25; r sup 175 at frame 4.50; r ulnar 45 at frame 7.50
+[elbow-check] onehand_light_l: FAIL  blow lands frame 4, most bent l 111 r 89, 3 frame faults
+              frame 17 l: elbow 1.0 cm into the body
+              frame 18 l: elbow 1.1 cm into the body
+              frame 5 r: elbow flips 66 deg in a frame
+[anims] onehand_light_r: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 32-75 deg, wrist flexed up to 68 deg
+         tip step per frame (cm): 57 110 207 196 67 40 12 21 10 5 16 26 31 22 12 12 12 19 13 9 3
+[wrist-check] onehand_light_r: FAIL - 34 of 170 arm samples past the limits; biggest forearm turn between quarter frames 69 deg (r at 3.5); hinge check 0.0 deg
+              worst: l ext 9  l flex 6  l pron -21  l radial 6  l sup 53  l ulnar 9  r ext 61  r flex 76  r pron 168  r radial 20  r sup 135  r ulnar 45
+              past the limit: r ext 61 at frame 1.75; r flex 76 at frame 6.50; r pron 168 at frame 4.50; r sup 135 at frame 3.25; r ulnar 45 at frame 5.50
+[elbow-check] onehand_light_r: FAIL  blow lands frame 3, most bent l 111 r 122, 1 frame faults
+              frame 5 r: elbow flips 58 deg in a frame
+[anims] onehand_light_up: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 19-76 deg, wrist flexed up to 37 deg
+         tip step per frame (cm): 8 48 128 152 43 27 37 9 6 10 9 23 22 27 15 10 11 15 13 8 4
+[wrist-check] onehand_light_up: FAIL - 19 of 170 arm samples past the limits; biggest forearm turn between quarter frames 7 deg (r at 6.0); hinge check 0.0 deg
+              worst: l ext 6  l flex 19  l pron -16  l radial 18  l sup 71  l ulnar 8  r ext 30  r flex 38  r pron -24  r radial 20  r sup 86  r ulnar 37
+              past the limit: r sup 86 at frame 7.00; r ulnar 37 at frame 7.25
+[elbow-check] onehand_light_up: PASS  blow lands frame 4, most bent l 110 r 102
+[anims] onehand_wind_l: frames 1-28, worst hand reach error 0.0 cm, forearm-to-blade 20-75 deg, wrist flexed up to 39 deg
+         tip step per frame (cm): 1 6 8 8 10 10 12 14 13 12 10 9 10 10 18 30 36 32 22 13 6 2 1 2 2 1 1
+[wrist-check] onehand_wind_l: PASS - 0 of 218 arm samples past the limits; biggest forearm turn between quarter frames 5 deg (r at 13.75); hinge check 0.0 deg
+              worst: l ext 11  l flex 1  l pron -28  l radial 5  l sup 43  l ulnar 12  r ext 40  r flex 30  r pron 8  r radial 19  r sup 37  r ulnar 35
+[elbow-check] onehand_wind_l: PASS  wind-up, most bent l 111 r 89
+[anims] onehand_wind_r: frames 1-28, worst hand reach error 0.0 cm, forearm-to-blade 20-77 deg, wrist flexed up to 63 deg
+         tip step per frame (cm): 1 4 6 6 8 10 11 12 14 12 9 11 15 22 50 45 40 39 43 37 17 2 7 9 7 5 2
+[wrist-check] onehand_wind_r: FAIL - 32 of 218 arm samples past the limits; biggest forearm turn between quarter frames 5 deg (r at 17.5); hinge check 0.0 deg
+              worst: l ext 1  l flex 2  l pron -28  l radial 2  l sup 55  l ulnar 3  r ext 64  r flex 12  r pron -7  r radial 17  r sup 62  r ulnar 38
+              past the limit: r ext 64 at frame 20.00; r ulnar 38 at frame 23.25
+[elbow-check] onehand_wind_r: PASS  wind-up, most bent l 111 r 127
+[anims] onehand_wind_up: frames 1-28, worst hand reach error 0.0 cm, forearm-to-blade 20-79 deg, wrist flexed up to 39 deg
+         tip step per frame (cm): 1 3 6 7 8 11 11 14 13 12 11 9 16 17 27 39 41 34 23 15 11 9 6 2 3 2 1
+[wrist-check] onehand_wind_up: FAIL - 28 of 218 arm samples past the limits; biggest forearm turn between quarter frames 7 deg (r at 13.75); hinge check 0.0 deg
+              worst: l ext 6  l flex 1  l pron -28  l radial 2  l sup 49  l ulnar 5  r ext 41  r flex 38  r pron -8  r radial 23  r sup 82  r ulnar 35
+              past the limit: r radial 23 at frame 23.25
+[elbow-check] onehand_wind_up: PASS  wind-up, most bent l 111 r 117
+[anims] spear_heavy_l: frames 1-34, worst hand reach error 0.0 cm, forearm-to-blade 21-65 deg, wrist flexed up to 39 deg
+         tip step per frame (cm): 12 38 38 43 38 20 41 13 3 7 7 4 6 9 2 3 6 4 5 5 6 4 4 5 4 5 4 5 4 4 2 3 1
+[wrist-check] spear_heavy_l: FAIL - 48 of 266 arm samples past the limits; biggest forearm turn between quarter frames 59 deg (l at 4.5); hinge check 0.0 deg
+              worst: l ext 62  l flex 48  l pron 96  l radial 30  l sup 88  l ulnar 41  r ext 37  r flex 39  r pron 17  r radial 8  r sup 80  r ulnar 35
+              past the limit: l ext 62 at frame 31.75; l pron 96 at frame 3.50; l radial 30 at frame 32.50; l sup 88 at frame 7.75; l ulnar 41 at frame 4.50
+[elbow-check] spear_heavy_l: FAIL  blow lands frame 4, most bent l 117 r 128, 34 frame faults
+              frame 3 l: elbow 1.5 cm into the body
+              frame 4 l: elbow 3.5 cm into the body
+              frame 6 l: elbow flips 62 deg in a frame
+              frame 7 l: elbow 4 cm ahead of the wrist
+              frame 9 l: elbow 1.0 cm into the body
+              frame 10 l: elbow 1.5 cm into the body
+              frame 11 l: elbow 2.0 cm into the body
+              frame 12 l: elbow 1.8 cm into the body
+              frame 13 l: elbow 1.8 cm into the body
+              frame 17 l: elbow 1.6 cm into the body
+              frame 18 l: elbow 2.3 cm into the body
+              frame 19 l: elbow 1.4 cm into the body
+              ... 22 more
+[anims] spear_heavy_r: frames 1-34, worst hand reach error 0.0 cm, forearm-to-blade 21-58 deg, wrist flexed up to 54 deg
+         tip step per frame (cm): 11 33 42 37 29 7 22 20 8 4 3 4 11 5 5 4 4 5 5 5 4 4 4 3 4 4 3 4 3 3 2 2 0
+[wrist-check] spear_heavy_r: FAIL - 69 of 266 arm samples past the limits; biggest forearm turn between quarter frames 131 deg (l at 7.75); hinge check 0.0 deg
+              worst: l ext 70  l flex 16  l pron 116  l radial 30  l sup 113  l ulnar 31  r ext 38  r flex 59  r pron -36  r radial -22  r sup 81  r ulnar 38
+              past the limit: l ext 70 at frame 7.75; l pron 116 at frame 7.50; l radial 30 at frame 32.75; l sup 113 at frame 7.75; r ulnar 38 at frame 9.50
+[elbow-check] spear_heavy_r: FAIL  blow lands frame 3, most bent l 107 r 128, 36 frame faults
+              frame 5 l: elbow 6.8 cm into the body
+              frame 6 l: elbow 8.3 cm into the body
+              frame 7 l: elbow 7.6 cm into the body
+              frame 7 l: elbow flips 162 deg in a frame
+              frame 8 l: elbow 11.5 cm into the body
+              frame 9 l: elbow 6.3 cm into the body
+              frame 10 l: elbow 4.5 cm into the body
+              frame 11 l: elbow 3.8 cm into the body
+              frame 12 l: elbow 3.9 cm into the body
+              frame 13 l: elbow 4.5 cm into the body
+              frame 14 l: elbow 5.2 cm into the body
+              frame 15 l: elbow 5.7 cm into the body
+              ... 24 more
+[anims] spear_heavy_up: frames 1-34, worst hand reach error 0.0 cm, forearm-to-blade 23-69 deg, wrist flexed up to 51 deg
+         tip step per frame (cm): 9 22 25 17 7 6 8 8 3 2 3 7 2 3 10 15 23 110 9 14 12 7 14 10 9 4 4 5 3 4 2 2 1
+[wrist-check] spear_heavy_up: FAIL - 74 of 266 arm samples past the limits; biggest forearm turn between quarter frames 62 deg (r at 18.75); hinge check 0.0 deg
+              worst: l ext 67  l flex 38  l pron 87  l radial 22  l sup 96  l ulnar 40  r ext 58  r flex 44  r pron 167  r radial 38  r sup 131  r ulnar 42
+              past the limit: l ext 67 at frame 6.25; l pron 87 at frame 23.50; l radial 22 at frame 33.25; l sup 96 at frame 6.25; l ulnar 40 at frame 17.75; r pron 167 at frame 18.50; r radial 38 at frame 18.50; r sup 131 at frame 18.75; r ulnar 42 at frame 19.25
+[elbow-check] spear_heavy_up: FAIL  blow lands frame 18, most bent l 105 r 128, 32 frame faults
+              frame 2 l: elbow 1.6 cm into the body
+              frame 3 l: elbow 3.5 cm into the body
+              frame 4 l: elbow 4.2 cm into the body
+              frame 5 l: elbow 4.6 cm into the body
+              frame 6 l: elbow 5.6 cm into the body
+              frame 7 l: elbow 5.8 cm into the body
+              frame 8 l: elbow 4.0 cm into the body
+              frame 9 l: elbow 1.5 cm into the body
+              frame 10 l: elbow 2.8 cm into the body
+              frame 11 l: elbow 3.0 cm into the body
+              frame 12 l: elbow 3.3 cm into the body
+              frame 13 l: elbow 3.0 cm into the body
+              ... 20 more
+[anims] spear_light_l: frames 1-25, worst hand reach error 0.0 cm, forearm-to-blade 24-55 deg, wrist flexed up to 40 deg
+         tip step per frame (cm): 15 42 31 16 10 3 4 4 3 2 3 4 3 6 7 7 7 7 5 7 7 6 3 2
+[wrist-check] spear_light_l: FAIL - 40 of 194 arm samples past the limits; biggest forearm turn between quarter frames 57 deg (l at 4.75); hinge check 0.0 deg
+              worst: l ext 61  l flex 40  l pron 88  l radial 30  l sup 85  l ulnar 37  r ext 46  r flex 39  r pron 18  r radial -8  r sup 86  r ulnar 44
+              past the limit: l ext 61 at frame 22.75; l pron 88 at frame 2.50; l radial 30 at frame 24.00; l ulnar 37 at frame 15.50; r sup 86 at frame 3.75; r ulnar 44 at frame 2.50
+[elbow-check] spear_light_l: FAIL  blow lands frame 2, most bent l 106 r 128, 28 frame faults
+              frame 2 l: elbow 1.6 cm into the body
+              frame 4 l: elbow 2.1 cm into the body
+              frame 5 l: elbow 1.8 cm into the body
+              frame 6 l: elbow 1.3 cm into the body
+              frame 8 l: elbow 1.7 cm into the body
+              frame 9 l: elbow 1.7 cm into the body
+              frame 10 l: elbow 1.7 cm into the body
+              frame 11 l: elbow 1.7 cm into the body
+              frame 12 l: elbow 1.7 cm into the body
+              frame 13 l: elbow 1.7 cm into the body
+              frame 14 l: elbow 1.7 cm into the body
+              frame 2 r: folded 120 after the blow (limit 119)
+              ... 16 more
+[anims] spear_light_r: frames 1-25, worst hand reach error 0.0 cm, forearm-to-blade 21-40 deg, wrist flexed up to 35 deg
+         tip step per frame (cm): 19 47 33 17 15 7 7 5 8 3 5 5 10 7 6 6 5 5 5 5 5 4 3 1
+[wrist-check] spear_light_r: FAIL - 29 of 194 arm samples past the limits; biggest forearm turn between quarter frames 9 deg (l at 23.5); hinge check 0.0 deg
+              worst: l ext 62  l flex 12  l pron -48  l radial 31  l sup 87  l ulnar 36  r ext 40  r flex 19  r pron -39  r radial -22  r sup 86  r ulnar 35
+              past the limit: l ext 62 at frame 22.75; l radial 31 at frame 23.75; l sup 87 at frame 6.25; l ulnar 36 at frame 3.50; r sup 86 at frame 11.50
+[elbow-check] spear_light_r: FAIL  blow lands frame 2, most bent l 107 r 128, 21 frame faults
+              frame 6 l: elbow 3.5 cm into the body
+              frame 7 l: elbow 4.3 cm into the body
+              frame 8 l: elbow 3.9 cm into the body
+              frame 9 l: elbow 2.8 cm into the body
+              frame 10 l: elbow 2.3 cm into the body
+              frame 11 l: elbow 2.0 cm into the body
+              frame 12 l: elbow 1.3 cm into the body
+              frame 24 l: elbow 1.0 cm into the body
+              frame 5 r: folded 128 after the blow (limit 120)
+              frame 6 r: folded 128 after the blow (limit 120)
+              frame 7 r: folded 128 after the blow (limit 120)
+              frame 8 r: folded 128 after the blow (limit 120)
+              ... 9 more
+[anims] spear_light_up: frames 1-25, worst hand reach error 0.0 cm, forearm-to-blade 22-71 deg, wrist flexed up to 57 deg
+         tip step per frame (cm): 12 25 23 13 7 4 5 4 3 3 3 12 13 11 114 27 10 13 5 8 5 6 3 1
+[wrist-check] spear_light_up: FAIL - 74 of 194 arm samples past the limits; biggest forearm turn between quarter frames 68 deg (r at 15.75); hinge check 0.0 deg
+              worst: l ext 63  l flex 75  l pron 118  l radial 57  l sup 178  l ulnar 46  r ext 62  r flex 54  r pron 171  r radial 46  r sup 121  r ulnar 42
+              past the limit: l ext 63 at frame 16.00; l flex 75 at frame 14.50; l pron 118 at frame 15.25; l radial 57 at frame 15.50; l sup 178 at frame 15.50; l ulnar 46 at frame 14.75; r ext 62 at frame 16.00; r pron 171 at frame 15.50; r radial 46 at frame 15.50; r sup 121 at frame 15.75; r ulnar 42 at frame 16.25
+[elbow-check] spear_light_up: FAIL  blow lands frame 15, most bent l 107 r 128, 8 frame faults
+              frame 16 l: elbow flips 58 deg in a frame
+              frame 15 r: folded 128 after the blow (limit 120)
+              frame 15 r: elbow 5 cm ahead of the wrist
+              frame 16 r: folded 128 after the blow (limit 120)
+              frame 16 r: elbow flips 55 deg in a frame
+              frame 17 r: folded 128 after the blow (limit 120)
+              frame 18 r: folded 128 after the blow (limit 120)
+              frame 19 r: folded 126 after the blow (limit 120)
+[anims] spear_stab: frames 1-25, worst hand reach error 0.0 cm, forearm-to-blade 22-71 deg, wrist flexed up to 57 deg
+         tip step per frame (cm): 12 25 23 13 7 4 5 4 3 3 3 12 13 11 114 27 10 13 5 8 5 6 3 1
+[wrist-check] spear_stab: FAIL - 74 of 194 arm samples past the limits; biggest forearm turn between quarter frames 68 deg (r at 15.75); hinge check 0.0 deg
+              worst: l ext 63  l flex 75  l pron 118  l radial 57  l sup 178  l ulnar 46  r ext 62  r flex 54  r pron 171  r radial 46  r sup 121  r ulnar 42
+              past the limit: l ext 63 at frame 16.00; l flex 75 at frame 14.50; l pron 118 at frame 15.25; l radial 57 at frame 15.50; l sup 178 at frame 15.50; l ulnar 46 at frame 14.75; r ext 62 at frame 16.00; r pron 171 at frame 15.50; r radial 46 at frame 15.50; r sup 121 at frame 15.75; r ulnar 42 at frame 16.25
+[elbow-check] spear_stab: FAIL  blow lands frame 15, most bent l 107 r 128, 8 frame faults
+              frame 16 l: elbow flips 58 deg in a frame
+              frame 15 r: folded 128 after the blow (limit 120)
+              frame 15 r: elbow 5 cm ahead of the wrist
+              frame 16 r: folded 128 after the blow (limit 120)
+              frame 16 r: elbow flips 55 deg in a frame
+              frame 17 r: folded 128 after the blow (limit 120)
+              frame 18 r: folded 128 after the blow (limit 120)
+              frame 19 r: folded 126 after the blow (limit 120)
+[anims] spear_wind_l: frames 1-35, worst hand reach error 0.0 cm, forearm-to-blade 30-77 deg, wrist flexed up to 40 deg
+         tip step per frame (cm): 1 3 6 4 1 1 1 3 3 2 3 3 2 2 2 1 2 2 2 3 4 5 3 3 3 2 2 1 1 2 1 0 0 0
+[wrist-check] spear_wind_l: FAIL - 137 of 274 arm samples past the limits; biggest forearm turn between quarter frames 9 deg (l at 18.75); hinge check 0.0 deg
+              worst: l ext 62  l flex 40  l pron -61  l radial 49  l sup 89  l ulnar -26  r ext 32  r flex 40  r pron 17  r radial 20  r sup 10  r ulnar 25
+              past the limit: l ext 62 at frame 21.50; l radial 49 at frame 4.00; l sup 89 at frame 34.00
+[elbow-check] spear_wind_l: FAIL  wind-up, most bent l 107 r 115, 25 frame faults
+              frame 1 l: elbow 1.5 cm into the body
+              frame 2 l: elbow 1.6 cm into the body
+              frame 3 l: elbow 1.6 cm into the body
+              frame 4 l: elbow 1.3 cm into the body
+              frame 5 l: elbow 1.3 cm into the body
+              frame 6 l: elbow 1.4 cm into the body
+              frame 7 l: elbow 1.3 cm into the body
+              frame 8 l: elbow 1.4 cm into the body
+              frame 9 l: elbow 1.3 cm into the body
+              frame 10 l: elbow 1.4 cm into the body
+              frame 11 l: elbow 1.2 cm into the body
+              frame 12 l: elbow 1.3 cm into the body
+              ... 13 more
+[anims] spear_wind_r: frames 1-35, worst hand reach error 0.0 cm, forearm-to-blade 21-77 deg, wrist flexed up to 30 deg
+         tip step per frame (cm): 1 2 3 3 2 1 1 3 3 2 3 2 2 2 2 3 2 4 8 11 17 15 16 15 11 7 3 4 2 1 4 2 4 6
+[wrist-check] spear_wind_r: FAIL - 101 of 274 arm samples past the limits; biggest forearm turn between quarter frames 7 deg (l at 19.5); hinge check 0.0 deg
+              worst: l ext 62  l flex 52  l pron -40  l radial 48  l sup 89  l ulnar 19  r ext 32  r flex -5  r pron 4  r radial 20  r sup 69  r ulnar 36
+              past the limit: l ext 62 at frame 20.25; l radial 48 at frame 1.25; l sup 89 at frame 14.00; r ulnar 36 at frame 31.00
+[elbow-check] spear_wind_r: FAIL  wind-up, most bent l 103 r 114, 13 frame faults
+              frame 1 l: elbow 1.5 cm into the body
+              frame 2 l: elbow 1.5 cm into the body
+              frame 3 l: elbow 1.5 cm into the body
+              frame 4 l: elbow 1.4 cm into the body
+              frame 5 l: elbow 1.3 cm into the body
+              frame 6 l: elbow 1.1 cm into the body
+              frame 7 l: elbow 1.1 cm into the body
+              frame 8 l: elbow 1.2 cm into the body
+              frame 10 l: elbow 1.2 cm into the body
+              frame 11 l: elbow 1.3 cm into the body
+              frame 12 l: elbow 1.2 cm into the body
+              frame 13 l: elbow 1.2 cm into the body
+              ... 1 more
+[anims] spear_wind_stab: frames 1-35, worst hand reach error 0.0 cm, forearm-to-blade 20-77 deg, wrist flexed up to 36 deg
+         tip step per frame (cm): 0 3 1 4 1 0 2 1 2 2 3 2 3 2 2 2 1 2 5 5 6 6 6 9 5 8 6 7 5 2 2 1 1 0
+[wrist-check] spear_wind_stab: FAIL - 128 of 274 arm samples past the limits; biggest forearm turn between quarter frames 16 deg (r at 27.75); hinge check 0.0 deg
+              worst: l ext 65  l flex 48  l pron -61  l radial 49  l sup 89  l ulnar -15  r ext 31  r flex 40  r pron 46  r radial 20  r sup 82  r ulnar 37
+              past the limit: l ext 65 at frame 25.25; l radial 49 at frame 5.50; l sup 89 at frame 16.50; r ulnar 37 at frame 27.50
+[elbow-check] spear_wind_stab: FAIL  wind-up, most bent l 111 r 128, 22 frame faults
+              frame 1 l: elbow 1.5 cm into the body
+              frame 2 l: elbow 1.4 cm into the body
+              frame 3 l: elbow 1.5 cm into the body
+              frame 4 l: elbow 1.5 cm into the body
+              frame 5 l: elbow 1.3 cm into the body
+              frame 6 l: elbow 1.1 cm into the body
+              frame 8 l: elbow 1.1 cm into the body
+              frame 11 l: elbow 1.2 cm into the body
+              frame 12 l: elbow 1.2 cm into the body
+              frame 13 l: elbow 1.3 cm into the body
+              frame 14 l: elbow 1.4 cm into the body
+              frame 15 l: elbow 1.4 cm into the body
+              ... 10 more
+[anims] spear_wind_up: frames 1-35, worst hand reach error 0.0 cm, forearm-to-blade 14-77 deg, wrist flexed up to 33 deg
+         tip step per frame (cm): 0 3 1 4 1 0 2 1 2 2 3 2 3 2 2 2 1 2 3 3 7 7 7 10 3 9 3 6 4 1 2 3 2 1
+[wrist-check] spear_wind_up: FAIL - 157 of 274 arm samples past the limits; biggest forearm turn between quarter frames 8 deg (l at 18.75); hinge check 0.0 deg
+              worst: l ext 65  l flex 48  l pron -61  l radial 49  l sup 89  l ulnar -15  r ext 31  r flex 55  r pron 95  r radial 20  r sup 28  r ulnar 77
+              past the limit: l ext 65 at frame 25.25; l radial 49 at frame 5.50; l sup 89 at frame 16.50; r pron 95 at frame 29.25; r ulnar 77 at frame 23.75
+[elbow-check] spear_wind_up: FAIL  wind-up, most bent l 111 r 138, 24 frame faults
+              frame 1 l: elbow 1.5 cm into the body
+              frame 2 l: elbow 1.4 cm into the body
+              frame 3 l: elbow 1.5 cm into the body
+              frame 4 l: elbow 1.5 cm into the body
+              frame 5 l: elbow 1.3 cm into the body
+              frame 6 l: elbow 1.1 cm into the body
+              frame 8 l: elbow 1.1 cm into the body
+              frame 11 l: elbow 1.2 cm into the body
+              frame 12 l: elbow 1.2 cm into the body
+              frame 13 l: elbow 1.3 cm into the body
+              frame 14 l: elbow 1.4 cm into the body
+              frame 15 l: elbow 1.4 cm into the body
+              ... 12 more
+[anims] twohand_heavy_l: frames 1-39, worst hand reach error 0.0 cm, forearm-to-blade 19-63 deg, wrist flexed up to 55 deg
+         tip step per frame (cm): 25 56 32 51 106 47 29 19 13 4 4 2 5 26 10 8 1 2 7 4 15 7 7 10 11 11 9 10 8 7 6 5 4 3 2 2 2 0
+[wrist-check] twohand_heavy_l: FAIL - 129 of 306 arm samples past the limits; biggest forearm turn between quarter frames 14 deg (r at 4.5); hinge check 0.0 deg
+              worst: l ext 65  l flex 41  l pron 14  l radial 63  l sup 83  l ulnar 26  r ext 61  r flex 15  r pron 51  r radial 8  r sup 86  r ulnar 39
+              past the limit: l ext 65 at frame 3.50; l radial 63 at frame 37.00; r ext 61 at frame 6.25; r sup 86 at frame 15.25; r ulnar 39 at frame 5.50
+[elbow-check] twohand_heavy_l: FAIL  blow lands frame 5, most bent l 110 r 100, 34 frame faults
+              frame 1 l: elbow 3.7 cm into the body
+              frame 2 l: elbow 2.2 cm into the body
+              frame 3 l: elbow 1.5 cm into the body
+              frame 5 l: elbow 3.0 cm into the body
+              frame 15 l: folded 110 after the blow (limit 100)
+              frame 16 l: folded 107 after the blow (limit 100)
+              frame 17 l: folded 103 after the blow (limit 100)
+              frame 18 l: folded 105 after the blow (limit 100)
+              frame 19 l: folded 108 after the blow (limit 100)
+              frame 20 l: folded 106 after the blow (limit 100)
+              frame 21 l: folded 107 after the blow (limit 100)
+              frame 22 l: folded 102 after the blow (limit 100)
+              ... 22 more
+[anims] twohand_heavy_r: frames 1-39, worst hand reach error 0.0 cm, forearm-to-blade 21-80 deg, wrist flexed up to 55 deg
+         tip step per frame (cm): 25 53 33 62 89 68 29 20 12 5 2 4 3 10 11 6 8 5 9 8 8 7 11 10 10 11 9 9 7 7 6 5 4 3 2 2 2 0
+[wrist-check] twohand_heavy_r: FAIL - 151 of 306 arm samples past the limits; biggest forearm turn between quarter frames 50 deg (l at 3.5); hinge check 0.0 deg
+              worst: l ext 72  l flex 54  l pron 92  l radial 67  l sup 100  l ulnar 55  r ext 61  r flex 12  r pron -38  r radial 21  r sup 82  r ulnar 38
+              past the limit: l ext 72 at frame 16.00; l pron 92 at frame 2.50; l radial 67 at frame 30.25; l sup 100 at frame 11.75; l ulnar 55 at frame 3.50; r ext 61 at frame 4.50; r radial 21 at frame 1.75; r ulnar 38 at frame 4.50
+[elbow-check] twohand_heavy_r: FAIL  blow lands frame 5, most bent l 128 r 123, 22 frame faults
+              frame 3 l: elbow 1.4 cm into the body
+              frame 5 l: folded 123 after the blow (limit 100)
+              frame 6 l: folded 114 after the blow (limit 100)
+              frame 7 l: folded 104 after the blow (limit 100)
+              frame 8 l: folded 101 after the blow (limit 100)
+              frame 25 l: elbow 1.6 cm into the body
+              frame 26 l: elbow 1.4 cm into the body
+              frame 27 l: elbow 1.8 cm into the body
+              frame 28 l: elbow 1.5 cm into the body
+              frame 29 l: elbow 1.5 cm into the body
+              frame 30 l: elbow 1.3 cm into the body
+              frame 31 l: elbow 1.2 cm into the body
+              ... 10 more
+[anims] twohand_heavy_up: frames 1-39, worst hand reach error 0.0 cm, forearm-to-blade 27-81 deg, wrist flexed up to 55 deg
+         tip step per frame (cm): 37 67 54 59 86 58 40 27 6 7 8 2 15 16 6 2 5 7 11 8 9 10 10 12 10 11 11 9 8 7 6 5 4 3 2 1 1 2
+[wrist-check] twohand_heavy_up: FAIL - 114 of 306 arm samples past the limits; biggest forearm turn between quarter frames 13 deg (r at 2.5); hinge check 0.0 deg
+              worst: l ext 62  l flex 47  l pron 11  l radial 63  l sup 87  l ulnar 37  r ext 60  r flex 12  r pron -7  r radial 20  r sup 86  r ulnar 38
+              past the limit: l ext 62 at frame 15.75; l radial 63 at frame 39.00; l sup 87 at frame 17.75; l ulnar 37 at frame 5.75; r sup 86 at frame 15.50; r ulnar 38 at frame 5.50
+[elbow-check] twohand_heavy_up: FAIL  blow lands frame 5, most bent l 124 r 94, 24 frame faults
+              frame 5 l: folded 115 after the blow (limit 100)
+              frame 6 l: folded 124 after the blow (limit 100)
+              frame 7 l: folded 121 after the blow (limit 100)
+              frame 8 l: folded 114 after the blow (limit 100)
+              frame 9 l: folded 116 after the blow (limit 100)
+              frame 10 l: folded 112 after the blow (limit 100)
+              frame 11 l: folded 109 after the blow (limit 100)
+              frame 12 l: folded 105 after the blow (limit 100)
+              frame 13 l: folded 106 after the blow (limit 100)
+              frame 14 l: folded 113 after the blow (limit 100)
+              frame 15 l: folded 118 after the blow (limit 100)
+              frame 16 l: folded 117 after the blow (limit 100)
+              ... 12 more
+[anims] twohand_light_l: frames 1-29, worst hand reach error 0.0 cm, forearm-to-blade 20-63 deg, wrist flexed up to 55 deg
+         tip step per frame (cm): 37 46 41 97 79 34 17 11 6 0 5 24 2 8 3 8 16 13 11 15 15 14 11 7 7 5 5 2
+[wrist-check] twohand_light_l: FAIL - 84 of 226 arm samples past the limits; biggest forearm turn between quarter frames 19 deg (r at 4.75); hinge check 0.0 deg
+              worst: l ext 61  l flex 71  l pron 3  l radial 63  l sup 85  l ulnar 22  r ext 61  r flex 17  r pron 51  r radial 8  r sup 88  r ulnar 40
+              past the limit: l ext 61 at frame 3.00; l flex 71 at frame 1.00; l radial 63 at frame 28.25; r ext 61 at frame 6.50; r sup 88 at frame 13.25; r ulnar 40 at frame 4.50
+[elbow-check] twohand_light_l: FAIL  blow lands frame 4, most bent l 111 r 101, 19 frame faults
+              frame 2 l: elbow 1.3 cm into the body
+              frame 3 l: elbow 2.1 cm into the body
+              frame 4 l: elbow 2.4 cm into the body
+              frame 13 l: folded 107 after the blow (limit 100)
+              frame 14 l: folded 111 after the blow (limit 100)
+              frame 15 l: folded 109 after the blow (limit 100)
+              frame 16 l: folded 110 after the blow (limit 100)
+              frame 17 l: folded 107 after the blow (limit 100)
+              frame 18 l: folded 102 after the blow (limit 100)
+              frame 26 l: elbow 1.0 cm into the body
+              frame 27 l: elbow 1.3 cm into the body
+              frame 28 l: elbow 1.4 cm into the body
+              ... 7 more
+[anims] twohand_light_r: frames 1-29, worst hand reach error 0.0 cm, forearm-to-blade 21-82 deg, wrist flexed up to 58 deg
+         tip step per frame (cm): 26 50 57 100 82 36 21 9 10 0 9 9 8 15 10 7 13 9 16 15 14 13 10 7 7 5 4 2
+[wrist-check] twohand_light_r: FAIL - 100 of 226 arm samples past the limits; biggest forearm turn between quarter frames 73 deg (l at 14.5); hinge check 0.0 deg
+              worst: l ext 70  l flex 76  l pron 110  l radial 66  l sup 177  l ulnar 52  r ext 60  r flex 12  r pron -35  r radial 20  r sup 83  r ulnar 36
+              past the limit: l ext 70 at frame 10.25; l flex 76 at frame 14.00; l pron 110 at frame 13.75; l radial 66 at frame 24.00; l sup 177 at frame 13.50; l ulnar 52 at frame 3.50; r ulnar 36 at frame 6.50
+[elbow-check] twohand_light_r: FAIL  blow lands frame 4, most bent l 126 r 122, 18 frame faults
+              frame 4 l: folded 123 after the blow (limit 100)
+              frame 5 l: folded 118 after the blow (limit 100)
+              frame 6 l: folded 105 after the blow (limit 100)
+              frame 14 l: elbow 7 cm ahead of the wrist
+              frame 14 l: elbow 6.3 cm into the body
+              frame 14 l: elbow flips 133 deg in a frame
+              frame 15 l: elbow flips 132 deg in a frame
+              frame 20 l: elbow 1.2 cm into the body
+              frame 21 l: elbow 1.2 cm into the body
+              frame 22 l: elbow 1.3 cm into the body
+              frame 23 l: elbow 1.3 cm into the body
+              frame 24 l: elbow 1.0 cm into the body
+              ... 6 more
+[anims] twohand_light_up: frames 1-29, worst hand reach error 0.0 cm, forearm-to-blade 27-81 deg, wrist flexed up to 54 deg
+         tip step per frame (cm): 49 66 70 90 74 45 25 15 6 7 15 29 1 4 8 13 12 15 15 15 16 13 11 9 6 4 3 3
+[wrist-check] twohand_light_up: FAIL - 95 of 226 arm samples past the limits; biggest forearm turn between quarter frames 11 deg (l at 3.5); hinge check 0.0 deg
+              worst: l ext 62  l flex 40  l pron 18  l radial 73  l sup 88  l ulnar 38  r ext 59  r flex 11  r pron -5  r radial 21  r sup 85  r ulnar 39
+              past the limit: l ext 62 at frame 15.00; l radial 73 at frame 1.00; l sup 88 at frame 19.75; l ulnar 38 at frame 4.50; r radial 21 at frame 1.75; r ulnar 39 at frame 4.50
+[elbow-check] twohand_light_up: FAIL  blow lands frame 4, most bent l 119 r 91, 19 frame faults
+              frame 4 l: folded 105 after the blow (limit 100)
+              frame 5 l: folded 117 after the blow (limit 100)
+              frame 6 l: folded 119 after the blow (limit 100)
+              frame 7 l: folded 116 after the blow (limit 100)
+              frame 8 l: folded 115 after the blow (limit 100)
+              frame 9 l: folded 105 after the blow (limit 100)
+              frame 10 l: folded 104 after the blow (limit 100)
+              frame 11 l: folded 106 after the blow (limit 100)
+              frame 12 l: folded 102 after the blow (limit 100)
+              frame 13 l: folded 115 after the blow (limit 100)
+              frame 14 l: folded 116 after the blow (limit 100)
+              frame 15 l: folded 117 after the blow (limit 100)
+              ... 7 more
+[anims] twohand_wind_l: frames 1-40, worst hand reach error 0.0 cm, forearm-to-blade 20-75 deg, wrist flexed up to 27 deg
+         tip step per frame (cm): 0 0 1 3 3 1 2 2 4 4 2 5 4 3 6 4 3 6 6 6 12 19 27 35 35 37 40 7 26 37 13 11 7 4 2 6 2 8 4
+[wrist-check] twohand_wind_l: FAIL - 170 of 314 arm samples past the limits; biggest forearm turn between quarter frames 27 deg (r at 30.0); hinge check 0.0 deg
+              worst: l ext 4  l flex 75  l pron -14  l radial 63  l sup 65  l ulnar -10  r ext 33  r flex 22  r pron 97  r radial 20  r sup 68  r ulnar 44
+              past the limit: l flex 75 at frame 29.75; l radial 63 at frame 21.00; r pron 97 at frame 31.50; r ulnar 44 at frame 30.75
+[elbow-check] twohand_wind_l: FAIL  wind-up, most bent l 106 r 118, 22 frame faults
+              frame 12 l: elbow 1.3 cm into the body
+              frame 13 l: elbow 1.4 cm into the body
+              frame 14 l: elbow 1.5 cm into the body
+              frame 15 l: elbow 1.6 cm into the body
+              frame 16 l: elbow 1.8 cm into the body
+              frame 17 l: elbow 1.7 cm into the body
+              frame 18 l: elbow 1.7 cm into the body
+              frame 19 l: elbow 1.6 cm into the body
+              frame 20 l: elbow 1.5 cm into the body
+              frame 21 l: elbow 1.3 cm into the body
+              frame 26 l: elbow 1.7 cm into the body
+              frame 27 l: elbow 1.4 cm into the body
+              ... 10 more
+[anims] twohand_wind_r: frames 1-40, worst hand reach error 0.0 cm, forearm-to-blade 53-82 deg, wrist flexed up to 58 deg
+         tip step per frame (cm): 1 0 1 2 2 4 3 5 5 5 5 4 4 5 2 3 4 4 6 4 10 17 24 34 34 35 25 17 11 7 3 5 6 4 2 4 5 2 8
+[wrist-check] twohand_wind_r: FAIL - 131 of 314 arm samples past the limits; biggest forearm turn between quarter frames 17 deg (l at 27.5); hinge check 0.0 deg
+              worst: l ext 28  l flex 55  l pron 90  l radial 63  l sup 60  l ulnar 39  r ext 60  r flex -8  r pron -34  r radial 22  r sup 69  r ulnar 4
+              past the limit: l pron 90 at frame 40.00; l radial 63 at frame 20.00; l ulnar 39 at frame 40.00; r radial 22 at frame 27.50
+[elbow-check] twohand_wind_r: FAIL  wind-up, most bent l 128 r 125, 8 frame faults
+              frame 14 l: elbow 1.3 cm into the body
+              frame 15 l: elbow 1.4 cm into the body
+              frame 16 l: elbow 1.4 cm into the body
+              frame 17 l: elbow 1.5 cm into the body
+              frame 18 l: elbow 1.3 cm into the body
+              frame 19 l: elbow 1.4 cm into the body
+              frame 20 l: elbow 1.3 cm into the body
+              frame 21 l: elbow 1.3 cm into the body
+[anims] twohand_wind_up: frames 1-40, worst hand reach error 0.0 cm, forearm-to-blade 33-85 deg, wrist flexed up to 67 deg
+         tip step per frame (cm): 1 0 5 7 2 4 4 4 4 4 6 6 8 4 3 4 6 8 7 6 9 13 24 46 88 25 23 16 11 9 9 4 3 9 2 5 7 5 5
+[wrist-check] twohand_wind_up: FAIL - 195 of 314 arm samples past the limits; biggest forearm turn between quarter frames 8 deg (l at 25.0); hinge check 0.0 deg
+              worst: l ext 32  l flex 37  l pron 8  l radial 74  l sup 71  l ulnar -32  r ext 68  r flex 23  r pron 2  r radial 22  r sup 60  r ulnar 26
+              past the limit: l radial 74 at frame 30.00; r ext 68 at frame 38.25; r radial 22 at frame 38.25
+[elbow-check] twohand_wind_up: FAIL  wind-up, most bent l 98 r 117, 12 frame faults
+              frame 10 l: elbow 1.0 cm into the body
+              frame 11 l: elbow 1.4 cm into the body
+              frame 12 l: elbow 1.0 cm into the body
+              frame 13 l: elbow 1.5 cm into the body
+              frame 14 l: elbow 1.7 cm into the body
+              frame 15 l: elbow 1.7 cm into the body
+              frame 16 l: elbow 1.7 cm into the body
+              frame 17 l: elbow 1.7 cm into the body
+              frame 18 l: elbow 1.7 cm into the body
+              frame 19 l: elbow 1.7 cm into the body
+              frame 20 l: elbow 1.4 cm into the body
+              frame 21 l: elbow 1.3 cm into the body
+[wrist-check] 42 clips fail: dagger_heavy_l dagger_heavy_r dagger_heavy_up dagger_light_l dagger_light_r dagger_light_up dagger_stab dagger_wind_l dagger_wind_stab dagger_wind_up fist_heavy_l fist_heavy_up fist_light_l fist_light_up onehand_heavy_l onehand_heavy_r onehand_heavy_up onehand_light_l onehand_light_r onehand_light_up onehand_wind_r onehand_wind_up spear_heavy_l spear_heavy_r spear_heavy_up spear_light_l spear_light_r spear_light_up spear_stab spear_wind_l spear_wind_r spear_wind_stab spear_wind_up twohand_heavy_l twohand_heavy_r twohand_heavy_up twohand_light_l twohand_light_r twohand_light_up twohand_wind_l twohand_wind_r twohand_wind_up
+[elbow-check] 33 clips fail: dagger_heavy_l dagger_heavy_r dagger_heavy_up dagger_light_up dagger_stab fist_heavy_l fist_heavy_r fist_heavy_up fist_light_up fist_wind_l onehand_heavy_l onehand_light_l onehand_light_r spear_heavy_l spear_heavy_r spear_heavy_up spear_light_l spear_light_r spear_light_up spear_stab spear_wind_l spear_wind_r spear_wind_stab spear_wind_up twohand_heavy_l twohand_heavy_r twohand_heavy_up twohand_light_l twohand_light_r twohand_light_up twohand_wind_l twohand_wind_r twohand_wind_up
+Blender 5.1.1 (hash b70da489d7f4 built 2026-04-14 01:37:22)
+
+Blender quit
