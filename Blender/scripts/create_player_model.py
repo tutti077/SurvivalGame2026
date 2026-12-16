@@ -174,6 +174,21 @@ def grip_point(s):
 	return w + d * 0.065 + n * 0.030
 
 
+# The right hand holds a hilt the way a sword is held, at a slant across the palm (2026-12-16): the blade leans
+# this many degrees off square toward the fingers' side, so the weapon lines up with the forearm as far as a real grip
+# lets it. Held square like a hammer, 48 of the 49 attack clips bent or turned the wrist past what an arm does (the frame
+# by frame wrist check), the follow-throughs worst. The left grip stays square: it carries the bow (create_player_anims
+# slants the left hand on a two-handed shaft by itself, nothing is glued to it there).
+GRIP_SLANT = {"r": 0.0, "l": 0.0}      # 35 for r if Mark picks the diagonal grip (asked 2026-12-16)
+
+
+def grip_dir(sn, s):
+	"""The grip bone's +Y (the blade) at rest: the thumb's way, leaned toward the fingers by GRIP_SLANT."""
+	w, d, t, n = hand_frame(s)
+	a = math.radians(GRIP_SLANT[sn])
+	return (t * math.cos(a) + d * math.sin(a)).normalized()
+
+
 def bone_table():
 	"""name -> (head, tail, parent, vector the bone's local Z is rolled toward, deform, collection)."""
 	front = V(0, -1, 0)
@@ -194,7 +209,7 @@ def bone_table():
 		b[f"forearm_twist_{sn}"] = (lerp(el, w, 0.5), w, f"forearm_{sn}", front, True, "Mechanics")
 		b[f"hand_{sn}"] = (w, w + d * 0.085, f"forearm_{sn}", -n, True, "Mechanics")
 		g = grip_point(s)
-		b[f"grip_{sn}"] = (g, g + t * 0.05, f"hand_{sn}", d, True, "Mechanics")
+		b[f"grip_{sn}"] = (g, g + grip_dir(sn, s) * 0.05, f"hand_{sn}", d, True, "Mechanics")
 		for fname in ("thumb", "index", "middle", "ring", "pinky"):
 			pts, _, _ = finger_chain(s, fname)
 			parent = f"hand_{sn}"

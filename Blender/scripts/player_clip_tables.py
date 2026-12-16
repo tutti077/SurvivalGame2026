@@ -679,19 +679,21 @@ class OneHand(Weapon):
 			(0.56, (-0.08, -0.66, 1.26), (-0.05, -0.99, -0.06), LOW, (-1, 0, -0.12)),           # contact, the arm long: 4
 			(0.72, (-0.42, -0.52, 1.28), (-0.84, -0.54, 0.0), OUT, None),                       # 50
 			(1.00, (-0.77, -0.10, 1.30), (-0.64, 0.75, -0.15), OUT, None)],                     # the arm straight out to the side: 110
-		# (Mark 2026-12-16, keyed by hand in the editor's Animation Stepper on onehand_light_r, Assets/data/anim_keys.json):
-		# the fist up by the right ear with the elbow back, swung out wide to the right with the elbow high over the
-		# shoulder, round through contact in front and across to the left. His keys as they are, but for the two at
-		# frames 1.5 and 1.75, which jerked the fist 24 cm out in a quarter frame (the curve through the rest passes within
-		# 4 cm of every other key of his). Times are his (activeSeconds 0.2); the elbow hints point from the shoulder-to-fist
-		# line toward his elbow handle. The heavy plays the same shares over its own active phase.
-		"r": [(0.000, (-0.29, 0.27, 1.67), (0.60, 0.70, 0.40), (-0.38, 0.89, -0.26), None),      # frame 1: fist by the right ear, blade back over the head
-			(0.333, (-0.71, -0.05, 1.59), (-0.53, 0.78, 0.34), (0.38, 0.36, 0.85), None),         # frame 3: swung out wide right, the elbow high
-			(0.416, (-0.69, -0.23, 1.53), (-0.97, 0.18, 0.17), (0.14, 0.58, 0.80), None),         # frame 3.5: the blade out to the right
-			(0.583, (-0.29, -0.65, 1.25), (0.05, -1.00, -0.06), (-0.63, 0.24, -0.74), (0.99, 0.06, -0.13)),   # frame 4.5: contact, the blade ahead
-			(0.708, (-0.03, -0.69, 1.26), (0.68, -0.73, -0.02), (-0.82, -0.14, -0.55), None),     # frame 5.25
-			(0.833, (0.23, -0.65, 1.26), (0.99, -0.13, 0.10), (-0.57, -0.57, 0.59), None),        # frame 6: pointing left
-			(1.000, (0.25, -0.58, 1.20), (0.90, 0.37, 0.21), (-0.60, -0.78, 0.17), None)],        # frame 7: across the front, pointing back left
+		# (Mark 2026-12-16, keyed by hand in the editor's Animation Stepper on onehand_light_r as a guide to the look,
+		# Assets/data/anim_keys.json, the 01:55 save): the fist up behind the right ear with the elbow back and out, swung
+		# out wide to the right with the elbow lifted high over the shoulder (the armpit open), round through contact in
+		# front and across to the left. His poses at frames 1.25, 1.75, 3, 3.5, 4.5, 5.25, 5.75 and 7 (the quarter-frame
+		# keys between them left out); retimed along the fist's path so it gathers speed to contact (0.3 x + 0.7 x^2 of the
+		# path to contact at 0.58 of the active phase) and eases out after it, in place of his keys' jumps (43 cm in a
+		# sixtieth of a second at the start). His elbows and edges go in as KEYED below, so the solver follows them.
+		"r": [(0.000, (-0.15, 0.36, 1.67), (0.57, 0.71, 0.40), (-0.67, 0.66, -0.34), (-0.82, 0.53, 0.23)),    # frame 1.25: fist behind the right ear, blade back over the head
+			(0.262, (-0.55, 0.19, 1.67), (0.48, 0.80, 0.35), (-0.38, 0.73, -0.56), (-0.86, 0.37, 0.34)),         # frame 1.75: the fist out to the right, the blade trailing
+			(0.365, (-0.71, -0.05, 1.59), (-0.53, 0.78, 0.34), (0.32, 0.28, 0.91), (-0.84, -0.53, -0.11)),       # frame 3: out wide right, the elbow high
+			(0.422, (-0.69, -0.23, 1.53), (-0.97, 0.18, 0.17), (0.06, 0.48, 0.88), (-0.22, -0.93, -0.28)),       # frame 3.5: the blade out to the right
+			(0.580, (-0.29, -0.65, 1.25), (0.05, -1.00, -0.06), (-0.53, 0.26, -0.81), (0.99, 0.06, -0.13)),      # frame 4.5: contact, the blade ahead
+			(0.664, (-0.03, -0.69, 1.26), (0.68, -0.73, -0.02), (-0.76, -0.14, -0.64), (0.73, 0.68, 0.01)),      # frame 5.25
+			(0.762, (0.18, -0.69, 1.28), (0.95, -0.29, 0.07), (-0.67, -0.56, 0.49), (0.29, 0.95, 0.08)),         # frame 5.75: pointing left
+			(1.000, (0.25, -0.58, 1.20), (0.90, 0.37, 0.21), (-0.54, -0.82, 0.16), (-0.40, 0.91, 0.12))],        # frame 7: across the front, pointing back left
 		"up": [(0.00, (-0.26, 0.06, 1.72), (-0.20, 0.80, 0.56), HIGH, None),                    # fist above the right ear, blade back and up
 			(0.25, (-0.26, -0.10, 1.78), (-0.20, 0.62, 0.76), (-0.6, -0.5, 0.6), None),         # the elbow comes forward and up, the blade still back behind the head
 			(0.44, (-0.20, -0.42, 1.66), (-0.18, 0.05, 0.98), OUT, None),                       # the arm long over the head, the blade straight up: the wrist snaps it down to contact
@@ -702,7 +704,7 @@ class OneHand(Weapon):
 	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
 	FOLLOW = {
 		"l": ((-0.75, 0.13, 1.34), (-0.34, 0.93, -0.12), OUT),           # just past a T: the arm out level, a little behind the shoulder line, the blade trailing back (tip 133)
-		"r": ((0.18, -0.49, 1.26), (0.60, 0.53, 0.60), (-0.67, -0.66, -0.36)),     # Mark's frame 12 key: the fist in front of the left side, the blade up and back over the left shoulder
+		"r": ((0.18, -0.49, 1.26), (0.60, 0.53, 0.60), (-0.69, -0.62, -0.38)),     # Mark's frame 12 key: the fist in front of the left side, the blade up and back over the left shoulder
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.20, -0.32, 0.96), (0.58, -0.30, -0.76), LOW),
@@ -716,6 +718,14 @@ class OneHand(Weapon):
 	}
 	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip): the right cut lifts the blade up beside
 	# the right side of the head before laying it back behind the head (turned straight there it swept through the face)
+	# a hand-keyed swing: Mark's elbow handles (one per SWEEP row, then FOLLOW), as points the elbow leans toward
+	# (create_player_anims.weapon_hand hint_point, held at `elbow_weight` per degree in place of 0.6), and his edge
+	# at FOLLOW; the edge is filled in between his keyed edges (held at `edge_keys` per degree) in place of the cut's
+	# travelling edge. The wind-up's cocked frames take the first row's, so the strike starts where the wind-up ends.
+	KEYED = {"r": {"elbow_at": [(-0.31, 0.51, 1.50), (-0.41, 0.47, 1.23), (-0.38, 0.10, 1.82), (-0.36, 0.11, 1.78),
+								(-0.27, -0.32, 1.22), (-0.18, -0.44, 1.23), (-0.11, -0.61, 1.40), (-0.01, -0.49, 1.28)],
+				   "follow_elbow_at": (-0.06, -0.42, 1.28), "follow_edge": (-0.34, 0.85, -0.41),
+				   "elbow_weight": 1.5, "edge_keys": 2.0}}
 	WIND_VIA = {"r": ((-0.34, -0.04, 1.44), (-0.15, 0.30, 0.94), (-0.8, 0.2, 0.5))}
 	WIND_VIA_AT = 0.62
 	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
@@ -782,9 +792,17 @@ class OneHand(Weapon):
 				(length * LIGHT_AT, self.key_at(light, self.off_at(d, 0, light))), (length, self.key_at(heavy, self.off_at(d, 0, heavy)))]
 		sword = [self.row(0.0, CARRY), self.row(length * 0.5, self.guard_pose()),
 				self.row(length * LIGHT_AT, self.cocked_row(d, False), literal=True), self.row(length, self.cocked_row(d, True), literal=True)]
+		k = self.KEYED.get(d)
+		if k:                                                   # the cocked frames already hold the strike's first elbow and edge
+			for row in sword[2:]:
+				row[3]["elbow_at"] = k["elbow_at"][0]
+				row[3]["edge"] = self.SWEEP[d][0][4]
 		if d in self.WIND_VIA:
 			sword.insert(2, self.row(length * self.WIND_VIA_AT, self.WIND_VIA[d], literal=True))
-		return self.clip(body, sword)
+		c = self.clip(body, sword)
+		if k:
+			c["elbow_weight"], c["edge_keys"] = k["elbow_weight"], k["edge_keys"]
+		return c
 
 	def strike(self, d, heavy):
 		active = self.t["heavyActiveSeconds" if heavy else "activeSeconds"]
@@ -807,6 +825,15 @@ class OneHand(Weapon):
 		c = self.clip(body, sword, dense=(0.0, active + 0.035))
 		c["cut"] = True                                         # the edge leads the swing (the solver follows the blade's travel)
 		c["edge_until"] = hold                                  # ... and keeps that edge to the end of the follow-through, not into the RECOVER row
+		k = self.KEYED.get(d)
+		if k:                                                   # a hand-keyed swing: his elbows and edges, filled in between
+			n = len(self.SWEEP[d])
+			for i in range(n):
+				sword[i][3]["elbow_at"] = k["elbow_at"][i]
+				sword[i][3]["edge"] = self.SWEEP[d][i][4]
+			sword[n][3]["elbow_at"] = k["follow_elbow_at"]
+			sword[n][3]["edge"] = k["follow_edge"]
+			c["elbow_weight"], c["edge_keys"] = k["elbow_weight"], k["edge_keys"]
 		return c
 
 	def block(self, d):
@@ -1063,8 +1090,11 @@ class Fist:
 	# Every blow comes round from its side and lands on the side of the target: the fist goes out wide first (SWING), then
 	# in across the front (HIT), the elbow up level with it. up = an overhand right that comes down.
 	COCK = {
-		"l": dict(yaw=28, l=(0.46, 0.04, 1.30), le=(0.9, 0.4, 0.0)),
-		"r": dict(yaw=-32, r=(-0.48, 0.06, 1.30), re=(-0.9, 0.4, 0.0)),
+		# palm down from the start, as the swing carries it (the default thumb-up palm on an elbow raised out to the side was
+		# the forearm turned palm-up 100 degrees, past a real arm, and it snapped round 100 degrees in the first 30th of a
+		# second: the wrist check, 2026-12-16)
+		"l": dict(yaw=28, l=(0.46, 0.04, 1.30), le=(0.9, 0.4, 0.0), lp=(-0.3, 0.3, -1)),
+		"r": dict(yaw=-32, r=(-0.48, 0.06, 1.30), re=(-0.9, 0.4, 0.0), rp=(0.3, 0.3, -1)),
 		# the uppercut (Mark 2026-12-03): the right arm goes straight back behind the body, elbow fully out ...
 		"up": dict(yaw=-30, pitch=9, r=(-0.30, 0.42, 0.99), re=(-0.4, 0.9, -0.2), rp=(1, 0.2, 0)),
 	}

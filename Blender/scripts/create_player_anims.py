@@ -62,6 +62,32 @@ HAND_RADIUS = 0.07      # the fist (fingers and thumb stand out further than the
 ELBOW_RADIUS = 0.04     # the elbow and the upper arm above it, as balls, stay out of the body (a weapon arm only)
 HAND_LENGTH = 0.09     # wrist to the middle of the fist
 FOLDED = 0.24          # the closest a wrist comes to its own shoulder (an elbow bent to about 55 degrees)
+# How far a wrist and forearm go (degrees), as a person's do (Mark 2026-12-16: "go over the attack animations frame by
+# frame ... make sure it doesn't twist incorrectly ... needs to be PERFECT"). EASY is where a wrist sits without strain;
+# MAX is as far as it goes at all. flex = toward the palm, ext = bent back, radial = toward the thumb, ulnar = toward the
+# little finger, pron = forearm turned palm down, sup = palm up, both from thumb-up on the elbow's own hinge. The arm
+# solver keeps every frame inside MAX (the blade gives way first), and Tools/arm_audit.py checks an export the same way.
+WRIST_EASY = {"flex": 35.0, "ext": 30.0, "radial": 10.0, "ulnar": 20.0, "pron": 60.0, "sup": 60.0}
+WRIST_MAX = {"flex": 70.0, "ext": 60.0, "radial": 20.0, "ulnar": 35.0, "pron": 85.0, "sup": 85.0}
+BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blade to keep the wrist inside WRIST_MAX
+SHAFT_SLANT = 0.0      # degrees the left hand slants a two-handed shaft across the palm (the model slants grip_r the same)
+
+
+def wrist_over(flex, dev, turn):
+	"""Degrees past WRIST_MAX, summed over the three ways a wrist turns (0 = a wrist a person could hold)."""
+	return (max(0.0, flex - WRIST_MAX["flex"]) + max(0.0, -flex - WRIST_MAX["ext"]) + max(0.0, dev - WRIST_MAX["radial"])
+			+ max(0.0, -dev - WRIST_MAX["ulnar"]) + max(0.0, turn - WRIST_MAX["pron"]) + max(0.0, -turn - WRIST_MAX["sup"]))
+
+
+def wrist_cost(flex, dev, turn):
+	"""What a wrist pose costs the solver: a gentle pull toward a relaxed hammer grip, a firm push back past WRIST_EASY,
+	and a wall at WRIST_MAX (a degree past it costs what 8 degrees off the edge's wish does at weight 1)."""
+	val = (0.15 * flex) ** 2 + (0.15 * (dev + 10.0)) ** 2 + (0.05 * turn) ** 2
+	for v, pos_k, neg_k in ((flex, "flex", "ext"), (dev, "radial", "ulnar"), (turn, "pron", "sup")):
+		k = pos_k if v >= 0 else neg_k
+		a = abs(v)
+		val += (0.5 * max(0.0, a - WRIST_EASY[k])) ** 2 + (8.0 * max(0.0, a - WRIST_MAX[k])) ** 2
+	return val
 FIST = {"index": (70, 90, 55), "middle": (72, 92, 55), "ring": (75, 92, 55), "pinky": (78, 90, 55), "thumb": (18, 30, 45)}
 
 
@@ -84,6 +110,17 @@ class Poser:
 		self.body = max((o for o in bpy.data.objects if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)),
 						key=lambda o: len(o.data.vertices), default=None)
 		self.tree = None
+		# the hand's own axes, from its knuckles at rest (hand-local): along the fingers, toward the thumb, toward the palm
+		self.hand_axes = {}
+		for sn, s in pm.SIDES:
+			inv = self.rest[f"hand_{sn}"].inverted()
+			ix, pk = inv @ self.rest[f"index_01_{sn}"].translation, inv @ self.rest[f"pinky_01_{sn}"].translation
+			h = ((ix + pk) * 0.5).normalized()
+			t = ix - pk
+			t = (t - h * t.dot(h)).normalized()
+			p = t.cross(h).normalized() * (1.0 if sn == "r" else -1.0)
+			self.hand_axes[sn] = (h, t, p)
+		self.wrist_log = {}
 		if self.body is not None:
 			names = {g.index: g.name for g in self.body.vertex_groups}
 			arm = ("upperarm", "forearm", "hand", "grip", "shoulderfold", "elbowfold") + tuple(FIST)      # the fold bones are the arm's own skin
@@ -171,33 +208,84 @@ class Poser:
 		u = axis.orthogonal().normalized()
 		return sh + axis * x, u, axis.cross(u), rad, sh + axis * dist
 
-	def weapon_hand(self, sn, grip, blade, edge=None, hint=None, lean=15.0, edge_weight=0.5):
+	def wrist_angles(self, sn, R, w, elbow, out):
+		"""The wrist and forearm as a person feels them, in degrees: flex (+ toward the palm, - bent back), dev (+ toward
+		the thumb, - toward the little finger) and turn (+ palm down, - palm up, 0 = thumb along the way the elbow bends).
+		The turn is read against the elbow's own hinge (the side `out` the elbow stands to), so a nearly straight arm
+		reads the same as a bent one, and the wrist's bend is taken off first (a wrist bends, only the forearm turns).
+		Tools/arm_audit.py measures an exported clip the same way, from the knuckles."""
+		h_l, t_l, p_l = self.hand_axes[sn]
+		h, t, pn = (R @ h_l).normalized(), (R @ t_l).normalized(), (R @ p_l).normalized()
+		f = (w - elbow).normalized()
+		x = f.dot(h)
+		flex = -math.degrees(math.atan2(f.dot(pn), x))
+		dev = -math.degrees(math.atan2(f.dot(t), x))
+		fd = -(out - f * out.dot(f))
+		if fd.length < 1e-6:
+			return flex, dev, 0.0
+		fd.normalize()
+		rf = h.rotation_difference(f) @ t
+		turn = math.degrees(math.atan2(fd.cross(rf).dot(f), fd.dot(rf)))
+		return flex, dev, (-turn if sn == "r" else turn)
+
+	def weapon_hand(self, sn, grip, blade, edge=None, hint=None, lean=15.0, edge_weight=0.5, hint_point=None, hint_weight=0.6,
+					give=True):
 		"""Solves the hand from the weapon: the edge turns about the blade and the elbow swings round the
-		shoulder-wrist line until the wrist is as straight as it gets (a hammer grip: blade across the forearm).
-		`edge` is a wish, `hint` the direction the elbow should favour; both give way to a straight wrist
+		shoulder-wrist line until the wrist and forearm sit as a person's would (wrist_cost: relaxed near a hammer grip,
+		never past WRIST_MAX in any of bend, side bend or forearm turn).
+		`edge` is a wish, `hint` the direction the elbow should favour; both give way to the wrist
 		(`edge_weight` 0.5; a cut asks with 2.0 so the cutting edge leads the whole swing instead of rolling over).
+		When no edge and elbow keep the wrist inside WRIST_MAX, the blade itself tilts off the table's (up to BLADE_GIVE
+		degrees, a degree of tilt costing like a degree off the edge's wish at weight 1) - `give=False` holds it exactly
+		(the second hand on a shaft has to hold the shaft where it is).
 		Each frame starts from the last one's answer, so the arm never jumps between two placements.
-		`lean` = how far the forearm leans along the weapon at rest (degrees): 15 is a hammer grip on a hilt, a spear
-		shaft is held with the forearm much more in line behind it (or the elbow has to stand up like a wing)."""
+		`lean` is kept for the clip tables (the old hammer-grip lean); the wrist limits now do its work.
+		`hint_point` = a point the elbow should lean toward (a hand-keyed elbow handle), turned into the hint off the
+		shoulder-grip line on this frame; `hint_weight` = how hard the elbow is held to it (0.6 per degree by default)."""
 		s = 1.0 if sn == "l" else -1.0
-		blade = Vector(blade).normalized()
+		blade0 = Vector(blade).normalized()
 		grip = Vector(grip)
 		hint = Vector(hint if hint is not None else (0.5 * s, 0.6, -0.6)).normalized()
-		wish = None
+		if hint_point is not None:
+			sh0 = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
+			line = (grip - sh0).normalized()
+			off = Vector(hint_point) - sh0
+			off = off - line * off.dot(line)
+			if off.length > 1e-4:
+				hint = off.normalized()
+		wish0 = None
 		if edge is not None:
-			wish = Vector(edge)
-			wish = (wish - blade * wish.dot(blade)).normalized()
-		e1 = blade.orthogonal().normalized()
-		e2 = blade.cross(e1)
-		local_inv = (self.rest[f"hand_{sn}"].inverted() @ self.rest[f"grip_{sn}"]).inverted()
+			wish0 = Vector(edge)
+			wish0 = (wish0 - blade0 * wish0.dot(blade0)).normalized()
+		e1 = blade0.orthogonal().normalized()
+		e2 = blade0.cross(e1)
+		a1, a2 = e1.copy(), e2.copy()                              # the two ways the blade can tilt off the table's
+		in_hand = self.rest[f"hand_{sn}"].inverted() @ self.rest[f"grip_{sn}"]
+		if sn == "l" and not give and SHAFT_SLANT:              # the left grip bone stays square for the bow; a hand on a
+			gb = in_hand.to_3x3().col[1].normalized()           # shaft holds it at the right hand's slant across the palm
+			ax = gb.cross(Vector((0.0, 1.0, 0.0)))
+			if ax.length > 1e-6:
+				rot = Matrix.Rotation(math.radians(SHAFT_SLANT), 4, ax.normalized())
+				at = in_hand.translation.copy()
+				in_hand = rot @ in_hand
+				in_hand.translation = at
+		local_inv = in_hand.inverted()
 		prev = self.prev_arm.get(sn)
 		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
 		reach = UPPER + FORE - 0.004
 		asked = grip.copy()
+		limit = math.radians(BLADE_GIVE)
 
-		def hand_for(theta):
-			e = e1 * math.cos(theta) + e2 * math.sin(theta)
-			gd = Matrix((blade.cross(e), blade, e)).transposed().to_4x4()
+		def tilted(bx, by):
+			if bx == 0.0 and by == 0.0:
+				return blade0, Quaternion()
+			bl = (Matrix.Rotation(by, 3, a2) @ (Matrix.Rotation(bx, 3, a1) @ blade0)).normalized()
+			return bl, blade0.rotation_difference(bl)
+
+		def hand_for(theta, bx=0.0, by=0.0):
+			bl, q = tilted(bx, by)
+			e = (q @ e1) * math.cos(theta) + (q @ e2) * math.sin(theta)
+			gd = Matrix((bl.cross(e), bl, e)).transposed().to_4x4()
 			gd.translation = grip
 			m = gd @ local_inv
 			line = m.translation - sh
@@ -205,23 +293,19 @@ class Poser:
 				m.translation = sh + line.normalized() * reach
 			elif 1e-6 < line.length < FOLDED:                   # and an elbow folds no further than this
 				m.translation = sh + line.normalized() * FOLDED
-			return e, m
+			return e, m, bl, q
 
-		def cost(theta, phi, ring=None):
-			e, m = hand_for(theta)
+		def cost(theta, phi, bx=0.0, by=0.0, ring=None):
+			e, m, bl, q = hand_for(theta, bx, by)
 			c, u, v, rad, w = ring or self.elbow_ring(sn, m.translation)
 			out = u * math.cos(phi) + v * math.sin(phi)
 			elbow = c + out * rad
-			# the wrist: free to tilt the blade toward the forearm (a hammer grip sits near 75 degrees), stiff the other way
-			f = (w - elbow).normalized()
-			x = blade.cross(e)
-			off_plane = math.degrees(math.asin(max(-1.0, min(1.0, f.dot(x)))))
-			tilt = math.degrees(math.atan2(f.dot(blade), f.dot(e))) - lean
-			excess = max(0.0, abs(tilt) - 25.0)
-			bend = abs(off_plane) + excess
-			val = off_plane * off_plane + (0.25 * tilt) ** 2 + (2.0 * excess) ** 2 + (0.6 * math.degrees(out.angle(hint))) ** 2
-			if wish is not None:
-				val += (edge_weight * math.degrees(e.angle(wish))) ** 2
+			flex, dev, turn = self.wrist_angles(sn, m.to_3x3(), w, elbow, out)
+			val = wrist_cost(flex, dev, turn) + (hint_weight * math.degrees(out.angle(hint))) ** 2
+			if wish0 is not None:
+				val += (edge_weight * math.degrees(e.angle(q @ wish0))) ** 2
+			tilt = math.degrees(bl.angle(blade0)) if (bx or by) else 0.0
+			val += tilt * tilt
 			if prev is not None:
 				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
 			tip = w + m.to_3x3().col[1].normalized() * HAND_LENGTH
@@ -229,7 +313,7 @@ class Poser:
 			# the elbow and the lower upper arm too: a forehand's elbow dropped into the stomach as the arm crossed the body
 			# (Mark 2026-12-16: "the elbow clips the abs area during the attack")
 			val += (2500.0 * (self.inside(elbow, ELBOW_RADIUS)[0] + self.inside(sh.lerp(elbow, 0.7), ELBOW_RADIUS)[0])) ** 2
-			return val, e, m, elbow, out, bend, w, tip
+			return val, e, m, elbow, out, (flex, dev, turn), w, tip, tilt
 
 		def search():
 			best = None
@@ -237,21 +321,28 @@ class Poser:
 				theta = math.radians(ti * 10)
 				ring = self.elbow_ring(sn, hand_for(theta)[1].translation)
 				for pi in range(36):
-					r = cost(theta, math.radians(pi * 10), ring)
+					r = cost(theta, math.radians(pi * 10), ring=ring)
 					if best is None or r[0] < best[0][0]:
-						best = (r, theta, math.radians(pi * 10))
-			for step in (3.0, 1.0):
-				_, t0, p0 = best
-				for dt in range(-3, 4):
-					for dp in range(-3, 4):
-						th, ph = t0 + math.radians(dt * step), p0 + math.radians(dp * step)
-						r = cost(th, ph)
-						if r[0] < best[0][0]:
-							best = (r, th, ph)
-			return best[0]
+						best = (r, [theta, math.radians(pi * 10), 0.0, 0.0])
+			r, x = best
+			dims = 4 if give else 2
+			for step in (8.0, 4.0, 2.0, 1.0):                       # then walk downhill, the blade's tilt with it
+				moved = True
+				while moved:
+					moved = False
+					for i in range(dims):
+						for sg in (-1.0, 1.0):
+							y = list(x)
+							y[i] += sg * math.radians(step)
+							if i >= 2 and math.hypot(y[2], y[3]) > limit:
+								continue
+							c = cost(*y)
+							if c[0] < r[0]:
+								r, x, moved = c, y, True
+			return r
 
 		for _ in range(4):                                         # a hand that still sits in the body takes the weapon out with it
-			_, e, m, elbow, out, bend, w, tip = search()
+			_, e, m, elbow, out, angles, w, tip, tilt = search()
 			push = self.way_out(w, tip)
 			if push.length < 0.003:
 				break
@@ -259,10 +350,18 @@ class Poser:
 		self.prev_arm[sn] = (e, out)
 		self.control(f"ik_hand_{sn}", m)
 		self.settle_pole(sn, elbow, out)
-		gd = Matrix((blade.cross(e), blade, e)).transposed().to_4x4()
+		self.wrist_now = (angles, tilt)
+		log = self.wrist_log.setdefault(sn, {"flex": 0.0, "ext": 0.0, "radial": 0.0, "ulnar": 0.0, "pron": 0.0, "sup": 0.0,
+											"tilt": 0.0, "over": 0.0})
+		flex, dev, turn = angles
+		for k, v in (("flex", flex), ("ext", -flex), ("radial", dev), ("ulnar", -dev), ("pron", turn), ("sup", -turn),
+					("tilt", tilt), ("over", wrist_over(flex, dev, turn))):
+			log[k] = max(log[k], v)
+		bl = m.to_3x3() @ in_hand.to_3x3().col[1]                    # the blade as this hand holds it (slant included)
+		gd = Matrix((bl.cross(e), bl, e)).transposed().to_4x4()
 		gd.translation = asked
 		self.short = (gd @ local_inv).translation - m.translation      # how far the hand ended from the grip asked for
-		return bend
+		return wrist_over(flex, dev, turn)
 
 	def settle_pole(self, sn, elbow, out):
 		"""Puts the pole where the rig's own IK lands the elbow on `elbow` (the pole angle alone drifts a few
@@ -624,7 +723,7 @@ def blockout(rig, names, force):
 		action["loop"], action["fade"] = bool(loop), float(fade)
 		rig.animation_data.action = action
 		rig.animation_data.action_slot = action.slots.new(id_type="OBJECT", name=rig.name)
-		poser.prev_q, poser.prev_arm = {}, {}
+		poser.prev_q, poser.prev_arm, poser.wrist_log = {}, {}, {}
 		clip = keys()
 		side = clip.get("side", "r")
 		other = "l" if side == "r" else "r"
@@ -653,6 +752,10 @@ def blockout(rig, names, force):
 			loosen_body(action, loose_kind(name), arm(other) if (path and off is None) else set())
 		grips = [(t, Vector(g)) for t, g, _, _ in path]
 		blades = [(t, Vector(b).normalized()) for t, _, b, _ in path]
+		# a hand-keyed swing (Mark's Animation Stepper keys): the elbow leans toward his elbow handles and the edge turns
+		# the way his keys turn it, both filled in smoothly between the keys, in place of the cut's travelling edge
+		elbow_pts = [(t, Vector(o["elbow_at"])) for t, _, _, o in path if "elbow_at" in o]
+		keyed_edges = [(t, Vector(o["edge"]).normalized()) for t, _, _, o in path if "edge" in o] if clip.get("edge_keys") else []
 		first, last = 1, (1 + int(round(path[-1][0] * pm.FPS))) if path else 0
 		d0, d1 = clip.get("dense", (9e9, -9e9))
 		worst = 0.0
@@ -680,7 +783,16 @@ def blockout(rig, names, force):
 					led = going.copy()
 			elif clip.get("cut") and led is not None and t <= clip.get("edge_until", path[-2][0]) + 1e-6:
 				exact, firm = led, 2.0                             # the follow-through keeps the edge where the cut left it: no roll onto the flat
-			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm)
+			if len(keyed_edges) > 1 and keyed_edges[0][0] - 1e-6 <= t <= keyed_edges[-1][0] + 1e-6:
+				bl = hermite(blades, t).normalized()
+				ke = hermite(keyed_edges, t)
+				ke = ke - bl * ke.dot(bl)
+				if ke.length > 1e-4:
+					exact, firm = ke.normalized(), clip["edge_keys"]
+			pt = hermite(elbow_pts, t) if len(elbow_pts) > 1 and elbow_pts[0][0] - 1e-6 <= t <= elbow_pts[-1][0] + 1e-6 else None
+			hw = clip.get("elbow_weight", 0.6) if pt is not None else 0.6
+			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm,
+									hint_point=pt, hint_weight=hw)
 			worst = max(worst, bend)
 			poser.curl(side, 1.0)
 			if off is not None:                                # the other hand holds the shaft where the weapon really is
@@ -688,14 +800,17 @@ def blockout(rig, names, force):
 				g = poser.pb[f"grip_{side}"].matrix
 				shaft = g.to_3x3().col[1].normalized()
 				s = 1.0 if other == "l" else -1.0
-				poser.weapon_hand(other, g.translation + shaft * off_at(t), shaft, g.to_3x3().col[2], (s * 0.6, 0.4, -0.7), lean)
+				poser.weapon_hand(other, g.translation + shaft * off_at(t), shaft, g.to_3x3().col[2], (s * 0.6, 0.4, -0.7), lean,
+										give=False)
 				if poser.short.length > 0.002:                # the other arm is too short: the weapon comes over to it
 					pull = poser.short.copy()
-					poser.weapon_hand(side, hermite(grips, t) - pull, hermite(blades, t), exact, opts.get("elbow"), lean, firm)
+					poser.weapon_hand(side, hermite(grips, t) - pull, hermite(blades, t), exact, opts.get("elbow"), lean, firm,
+									hint_point=pt, hint_weight=hw)
 					bpy.context.view_layer.update()
 					g = poser.pb[f"grip_{side}"].matrix
 					shaft = g.to_3x3().col[1].normalized()
-					poser.weapon_hand(other, g.translation + shaft * off_at(t), shaft, g.to_3x3().col[2], (s * 0.6, 0.4, -0.7), lean)
+					poser.weapon_hand(other, g.translation + shaft * off_at(t), shaft, g.to_3x3().col[2], (s * 0.6, 0.4, -0.7), lean,
+										give=False)
 				poser.curl(other, 1.0)
 			poser.key(frame, only=weapon)
 		short = fix_hands(poser, action, weapon)
@@ -705,7 +820,12 @@ def blockout(rig, names, force):
 			for fc in channelbag(action).fcurves:
 				fc.modifiers.new("CYCLES")
 		print(f"[anims] {name}: blocked out, {len(clip['body'])} body keys, sword path {len(path)} rows, "
-			f"worst wrist bend at a key {worst:0.0f} deg")
+			f"wrist past its limit at a key by {worst:0.0f} deg at most")
+		for sn, log in sorted(poser.wrist_log.items()):
+			print(f"[wrist] {name} {sn}: flex {log['flex']:.0f}/{WRIST_MAX['flex']:.0f} back {log['ext']:.0f}/{WRIST_MAX['ext']:.0f} "
+				f"thumb-side {log['radial']:.0f}/{WRIST_MAX['radial']:.0f} pinky-side {log['ulnar']:.0f}/{WRIST_MAX['ulnar']:.0f} "
+				f"palm-down {log['pron']:.0f}/{WRIST_MAX['pron']:.0f} palm-up {log['sup']:.0f}/{WRIST_MAX['sup']:.0f} "
+				f"blade tilted {log['tilt']:.0f} deg, past a limit {log['over']:.0f} deg")
 	poser.reset()
 
 
@@ -790,7 +910,69 @@ def measure(rig, action):
 	print(f"[anims] {action.name}: frames {lo}-{hi}, worst hand reach error {worst * 100:0.1f} cm, "
 		f"forearm-to-blade {min(angles):0.0f}-{max(angles):0.0f} deg, wrist flexed up to {max(off):0.0f} deg")
 	print("         tip step per frame (cm): " + " ".join(f"{s:0.0f}" for s in steps))
+	wrist_check(rig, action)
 	return worst
+
+
+_WRIST = {}
+
+
+def wrist_check(rig, action):
+	"""Every quarter frame of the clip (a strike is baked at 120 keys a second), both arms: the wrist and forearm against
+	WRIST_MAX, as a person's would go (Poser.wrist_angles), and the forearm's turn between two quarter frames.
+	Prints one [wrist-check] line per clip and the worst moments; WRIST_FAILS collects the clips that fail."""
+	if "poser" not in _WRIST:
+		_WRIST["poser"] = Poser(rig)
+		_WRIST["hinge"] = {}
+		for sn, _ in pm.SIDES:                              # the elbow's hinge, fixed in the upper arm (the rig's IK keeps it)
+			r = _WRIST["poser"].rest
+			u = r[f"forearm_{sn}"].translation - r[f"upperarm_{sn}"].translation
+			f = r[f"hand_{sn}"].translation - r[f"forearm_{sn}"].translation
+			_WRIST["hinge"][sn] = (r[f"upperarm_{sn}"].to_3x3().inverted() @ u.cross(f)).normalized()
+		_WRIST["fails"] = []
+	poser, hinge = _WRIST["poser"], _WRIST["hinge"]
+	pb = rig.pose.bones
+	lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+	bad, total, worst, prev, jump, plane = 0, 0, {}, {}, (0.0, None, None), 0.0
+	for f in range(lo, hi + 1):
+		for q in ((0.0, 0.25, 0.5, 0.75) if f < hi else (0.0,)):
+			bpy.context.scene.frame_set(f, subframe=q)
+			bpy.context.view_layer.update()
+			for sn, _ in pm.SIDES:
+				sh, el, w = pb[f"upperarm_{sn}"].head, pb[f"forearm_{sn}"].head, pb[f"hand_{sn}"].head
+				fv = (w - el).normalized()
+				a = pb[f"upperarm_{sn}"].matrix.to_3x3() @ hinge[sn]
+				out = fv.cross(a).normalized()
+				axis = (w - sh).normalized()
+				o = (el - sh) - axis * (el - sh).dot(axis)
+				if o.length > 0.03:                            # a bent arm: the elbow's own side agrees with the hinge
+					plane = max(plane, math.degrees(o.normalized().angle(out - axis * out.dot(axis))))
+				flex, dev, turn = poser.wrist_angles(sn, pb[f"hand_{sn}"].matrix.to_3x3(), w, el, out)
+				over = wrist_over(flex, dev, turn)
+				total += 1
+				at = f + q
+				if over > 0.5:
+					bad += 1
+				for k, v in (("flex", flex), ("ext", -flex), ("radial", dev), ("ulnar", -dev), ("pron", turn), ("sup", -turn)):
+					if v > worst.get((sn, k), (-999.0,))[0]:
+						worst[(sn, k)] = (v, at)
+				if sn in prev:
+					step = abs((turn - prev[sn] + 180.0) % 360.0 - 180.0)
+					if step > jump[0]:
+						jump = (step, sn, at)
+				prev[sn] = turn
+	over_by = []
+	for (sn, k), (v, at) in sorted(worst.items()):
+		if v > WRIST_MAX[k] + 0.5:
+			over_by.append(f"{sn} {k} {v:0.0f} at frame {at:0.2f}")
+	ok = bad == 0 and jump[0] <= 15.0                       # 15 degrees in a 120th of a second: 1800 a second, a fast human forearm
+	print(f"[wrist-check] {action.name}: {'PASS' if ok else 'FAIL'} - {bad} of {total} arm samples past the limits; "
+		f"biggest forearm turn between quarter frames {jump[0]:0.0f} deg ({jump[1]} at {jump[2]}); hinge check {plane:0.1f} deg")
+	print("              worst: " + "  ".join(f"{sn} {k} {v:0.0f}" for (sn, k), (v, _) in sorted(worst.items())))
+	if over_by:
+		print("              past the limit: " + "; ".join(over_by))
+	if not ok:
+		_WRIST["fails"].append(action.name)
 
 
 WEAPONS = ("onehand", "dagger", "spear", "twohand", "fist", "bow")          # the graph's `weapon` value = position + 1
@@ -1454,6 +1636,71 @@ def render(rig, name, out, count, views=None):
 			views=views or (("front", V(0, -1, 0.05)), ("side", V(-1, 0, 0.05)), ("top", V(0, -0.02, 1))), scale=2.4)
 
 
+def previews(rig, out, rest):
+	"""Frames for phone previews of the attacks (Tools/swing_previews/make_gifs.py turns them into GIFs): every clip
+	named (a name, or a prefix ending in *; none = every strike) rendered at twice the clip's rate, front quarter and side,
+	to <out>/<clip>/<NNN>_<view>.png. Changes nothing in the rig file."""
+	names = [a.name for a in sorted(bpy.data.actions, key=lambda a: a.name)
+			if (not rest and is_strike(a.name)) or any(a.name == r or (r.endswith("*") and a.name.startswith(r[:-1])) for r in rest)]
+	sc = bpy.context.scene
+	sc.render.engine = "BLENDER_WORKBENCH"
+	sc.display.shading.light = "STUDIO"
+	sc.display.shading.color_type = "TEXTURE"
+	sc.display.shading.show_cavity = True
+	sc.render.resolution_x, sc.render.resolution_y = 360, 520
+	sc.render.film_transparent = False
+	if sc.world is None:
+		sc.world = bpy.data.worlds.new("w")
+	sc.world.color = (0.32, 0.34, 0.36)
+	cam_data = bpy.data.cameras.new("preview_cam")
+	cam_data.type = "ORTHO"
+	cam_data.ortho_scale = 2.6
+	cam = bpy.data.objects.new("preview_cam", cam_data)
+	sc.collection.objects.link(cam)
+	sc.camera = cam
+	target = V(0, 0, 1.0)
+	views = (("front", V(0.25, -1, 0.12)), ("side", V(-1, -0.1, 0.08)))
+	proxy = bpy.data.objects.get("sword_proxy")
+	reach = {"dagger": (0.08, 0.28), "onehand": (0.12, 0.75), "spear": (0.7, 1.3), "twohand": (0.25, 1.05)}
+	blades = {}
+	if proxy is None:                                   # no proxy in the file: a flat blade on grip_r for each weapon class,
+		for cls, (back, fwd) in reach.items():          # wide along the grip's Z (the edge), thin along X
+			ys, x, z = (-back, fwd), 0.006, 0.022
+			verts = [(sx * x, y - 0.05, sz * z) for y in ys for sx in (-1, 1) for sz in (-1, 1)]
+			faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+			me = bpy.data.meshes.new(f"preview_blade_{cls}")
+			me.from_pydata(verts, [], faces)
+			ob = bpy.data.objects.new(f"preview_blade_{cls}", me)
+			sc.collection.objects.link(ob)
+			ob.parent, ob.parent_type, ob.parent_bone = rig, "BONE", "grip_r"   # bone children sit at the tail: -0.05
+			ob.matrix_parent_inverse = Matrix.Identity(4)
+			ob.hide_render = True
+			blades[cls] = ob
+	for name in names:
+		use_action(rig, bpy.data.actions[name])
+		if proxy is not None:
+			proxy.hide_render = not name.startswith(("onehand", "dagger", "spear", "twohand"))
+		for cls, ob in blades.items():
+			ob.hide_render = not name.startswith(cls)
+		lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+		folder = os.path.join(out, name)
+		os.makedirs(folder, exist_ok=True)
+		steps = int(round((hi - lo) * 2))
+		for i in range(steps + 1):
+			f = lo + i * 0.5
+			sc.frame_set(int(math.floor(f)), subframe=f - math.floor(f))
+			for view, direction in views:
+				cam.location = target + direction.normalized() * 6.0
+				cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+				sc.render.filepath = os.path.join(folder, f"{i:03d}_{view}.png")
+				bpy.ops.render.render(write_still=True)
+		print(f"[previews] {name}: {steps + 1} frames, frames {lo}-{hi}")
+	bpy.data.objects.remove(cam, do_unlink=True)
+	for ob in blades.values():
+		bpy.data.objects.remove(ob, do_unlink=True)
+	print(f"[previews] {len(names)} clips: {' '.join(names)}")
+
+
 def main():
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["blockout"]
 	mode, rest = argv[0], argv[1:]
@@ -1482,12 +1729,16 @@ def main():
 		for a in bpy.data.actions:
 			if not rest or a.name in rest:
 				measure(rig, a)
+		fails = _WRIST.get("fails", [])
+		print(f"[wrist-check] {len(fails)} clips fail: {' '.join(fails) if fails else 'none'}")
 	elif mode == "export":
 		export(rig, rest)
 	elif mode == "strikeblade":
 		strike_blade(rig)
 	elif mode == "render":
 		render(rig, rest[0], rest[1], int(rest[2]) if len(rest) > 2 else 8)
+	elif mode == "previews":                               # previews <dir> [clip or prefix* ...]: frames for phone GIFs
+		previews(rig, rest[0], rest[1:])
 	elif mode == "sheet":                                  # sheet <dir> <n> <clip or prefix*> ...: n frames of each, front + side
 		for a in sorted(bpy.data.actions, key=lambda a: a.name):
 			if any(a.name == r or (r.endswith("*") and a.name.startswith(r[:-1])) for r in rest[2:]):

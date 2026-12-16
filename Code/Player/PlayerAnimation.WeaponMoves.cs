@@ -275,6 +275,15 @@ public sealed partial class PlayerAnimation
 	/// and they draw as it does (shadow only in first person). OnPreRender from <see cref="TickOwnModel"/>, after the grips
 	/// are final.
 	/// </summary>
+	/// <summary>Degrees the model's grip_r leans its blade off square toward the fingers (create_player_model GRIP_SLANT:
+	/// a hilt sits at a slant across the palm). grip_l stays square, for the bow.</summary>
+	const float OwnGripSlantDegrees = 0f;   // 35 with the diagonal grip, matching create_player_model GRIP_SLANT
+
+	/// <summary>Turns the slanted right grip back to square about its own X, so a wrap sits across the fist as before:
+	/// the square blade is Y cos - Z sin, the square edge Y sin + Z cos (grip-local).</summary>
+	static Rotation OwnWrapUnslant => Rotation.LookAt( new Vector3( 1f, 0f, 0f ),
+		new Vector3( 0f, MathF.Sin( OwnGripSlantDegrees * MathF.PI / 180f ), MathF.Cos( OwnGripSlantDegrees * MathF.PI / 180f ) ) );
+
 	void PlaceOwnHandWraps()
 	{
 		var profile = ResolvePresentationMainHandProfile();
@@ -316,8 +325,9 @@ public sealed partial class PlayerAnimation
 		{
 			var wrap = _ownWraps[side];
 			var grip = side == 0 ? _ownGripRWorld : _ownGripLWorld;
-			wrap.WorldRotation = grip.Rotation * localRot;
-			wrap.WorldPosition = grip.Position + grip.Rotation * localPos;
+			var turn = side == 0 ? grip.Rotation * OwnWrapUnslant : grip.Rotation;   // the right grip slants like a hilt; a wrap sits square
+			wrap.WorldRotation = turn * localRot;
+			wrap.WorldPosition = grip.Position + turn * localPos;
 			if ( wrap.Components.Get<ModelRenderer>() is { IsValid: true } renderer && renderer.RenderType != _ownModel.RenderType )
 				renderer.RenderType = _ownModel.RenderType;
 		}
