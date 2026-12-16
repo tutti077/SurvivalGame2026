@@ -103,6 +103,12 @@ def main():
     ap.add_argument("--retry", type=int, default=0, help="extra runs for a suite that did not pass")
     ap.add_argument("--keep", action="store_true", help="leave the play session this script started running")
     args = ap.parse_args()
+    # Suite lines carry arrows and dashes: a redirected Windows console defaults to cp1252 and crashed on "→" (2026-12-16)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     for name in args.suites:
         if name.split()[0] not in SUITES:
             ap.error(f"unknown suite '{name}'")
