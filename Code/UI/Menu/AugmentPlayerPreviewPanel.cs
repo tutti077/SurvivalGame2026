@@ -8,6 +8,9 @@ namespace Survival;
 /// Little standing citizen in the middle of the augment station: its own render scene with a
 /// camera, a sun and a dressed body (same pattern as the engine menu's avatar card). Presentation
 /// only — nothing here touches the pawn.
+/// <para>With <see cref="SetLook"/> (the main menu's characters, Settings → Character) it shows the player model the pawn
+/// is drawn with instead - body, skin tone, hair and hair colour (<see cref="CharacterLook"/>) - and the engine human and
+/// its suit stand aside.</para>
 /// </summary>
 public sealed class AugmentPlayerPreviewPanel : ScenePanel
 {
@@ -23,6 +26,13 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 	string _appliedClothingKey;
 	(string MaterialGroup, int Head)? _skin;
 	bool _built;
+
+	CharacterAppearance? _look;
+	GameObject _lookObject;
+	SkinnedModelRenderer _lookBody;
+	SkinnedModelRenderer _lookHair;
+	string _lookBodyPath;
+	string _lookHairStyle;
 
 	public AugmentPlayerPreviewPanel()
 	{
@@ -79,6 +89,58 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 			Dress( _appliedClothingKey );
 		else
 			ApplySkin();
+		if ( _look is not null )
+			ApplyLook();
+	}
+
+	/// <summary>Show the player model with this look (live: every change re-applies only what changed).</summary>
+	public void SetLook( CharacterAppearance look )
+	{
+		look = look.Validated();
+		if ( _look == look )
+			return;
+		_look = look;
+		if ( _built )
+			ApplyLook();
+	}
+
+	void ApplyLook()
+	{
+		var scene = RenderScene;
+		if ( scene is null || _look is not { } look )
+			return;
+
+		using ( scene.Push() )
+		{
+			// the engine human, its suit and clothing stand aside
+			if ( _bodyObject is not null && _bodyObject.IsValid() )
+				_bodyObject.Enabled = false;
+
+			var path = CharacterLook.BodyModelPath( look.Body );
+			if ( _lookBody is null || !_lookBody.IsValid() || !string.Equals( path, _lookBodyPath, StringComparison.Ordinal ) )
+			{
+				if ( _lookObject is not null && _lookObject.IsValid() )
+					_lookObject.Destroy();
+				_lookObject = new GameObject( true, "LookBody" );
+				_lookObject.WorldRotation = Rotation.FromYaw( _yaw );
+				_lookBody = _lookObject.AddComponent<SkinnedModelRenderer>();
+				_lookBody.Model = Model.Load( path );
+				_lookBodyPath = path;
+				_lookHair = null;
+				_lookHairStyle = null;
+			}
+
+			CharacterLook.ApplySkin( _lookBody, path, look.SkinTone );
+			if ( _lookHair is not null && _lookHair.IsValid() && string.Equals( _lookHairStyle, look.HairStyle, StringComparison.Ordinal ) )
+			{
+				CharacterLook.SetHairColor( _lookHair, look.HairColor );
+				return;
+			}
+			if ( _lookHair is not null && _lookHair.IsValid() )
+				_lookHair.GameObject.Destroy();
+			_lookHairStyle = look.HairStyle;
+			_lookHair = CharacterLook.CreateHair( _lookBody, look.HairStyle, look.HairColor );
+		}
 	}
 
 	/// <summary>Spin the body about its feet (click-drag on the frame). Degrees, positive = clockwise from above.</summary>
@@ -90,6 +152,8 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 		_yaw = (_yaw + degrees) % 360f;
 		if ( _bodyObject is not null && _bodyObject.IsValid() )
 			_bodyObject.WorldRotation = Rotation.FromYaw( _yaw );
+		if ( _lookObject is not null && _lookObject.IsValid() )
+			_lookObject.WorldRotation = Rotation.FromYaw( _yaw );
 	}
 
 	/// <summary>Mirror the pawn's skin (<see cref="PlayerAnimation.BodySkin"/>); null (pawn not dressed yet) leaves the body as it is.</summary>

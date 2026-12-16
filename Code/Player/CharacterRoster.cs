@@ -35,6 +35,8 @@ public static class CharacterRoster
 		public string Name { get; init; } = "";
 		public int Head { get; init; } = -1;
 		public int SuitColor { get; init; }
+		/// <summary>Body, skin tone, hair style and hair colour (<see cref="CharacterLook"/>); the default look when none is saved.</summary>
+		public CharacterAppearance Appearance { get; init; } = CharacterAppearance.Default;
 		public string LastWorld { get; init; } = "";
 		/// <summary>"This world only" (<see cref="CharacterWorldLock"/>): the lock id of the one world it may start or join ("" = none), and that world's name.</summary>
 		public string LockedWorldId { get; init; } = "";
@@ -175,6 +177,7 @@ public static class CharacterRoster
 			Name = look?.Name ?? "",
 			Head = look?.Head ?? -1,
 			SuitColor = look?.SuitColor ?? 0,
+			Appearance = look?.Appearance ?? CharacterAppearance.Default,
 			LastWorld = state?.LastWorld ?? "",
 			LockedWorldId = look?.LockedWorldId ?? "",
 			LockedWorldName = look?.LockedWorldName ?? "",
@@ -237,7 +240,7 @@ public static class CharacterRoster
 	}
 
 	/// <summary>A new character with this look, picked at once. Its folder starts with only <c>character.json</c>.</summary>
-	public static bool TryCreate( string name, int head, int suitColor, out string id, out string reason )
+	public static bool TryCreate( string name, int head, int suitColor, CharacterAppearance look, out string id, out string reason )
 	{
 		id = null;
 		reason = null;
@@ -269,7 +272,7 @@ public static class CharacterRoster
 			return false;
 		}
 
-		PlayerCharacter.SaveFor( KeyFor( account, id ), new PlayerCharacter.SaveFile { Name = name, Head = head, SuitColor = suitColor } );
+		PlayerCharacter.SaveFor( KeyFor( account, id ), new PlayerCharacter.SaveFile { Name = name, Head = head, SuitColor = suitColor }.WithAppearance( look ) );
 		if ( !TrySelect( id, out reason ) )
 			return false;
 		Log.Info( $"[Characters] made '{name}' ({KeyFor( account, id )})." );

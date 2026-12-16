@@ -137,13 +137,15 @@ public sealed partial class PlayerAnimation
 		if ( !body.IsValid() )
 			return;
 
-		// rumple_body switched the body: build it again from the other model
-		if ( _ownModelObject.IsValid() && !ReferenceEquals( _ownModelPath, PlayerModelDemo.ModelPath ) )
+		// rumple_body or the character's body (male / female, CharacterLook) switched the model: build it again from the other one
+		var wantPath = CharacterLook.BodyModelPath( Character?.Appearance.Body ?? CharacterLook.Male );
+		if ( _ownModelObject.IsValid() && !string.Equals( _ownModelPath, wantPath, StringComparison.Ordinal ) )
 			_ownModelObject.Destroy();
 
 		if ( !_ownModelObject.IsValid() )
-			CreateOwnModel( body );
+			CreateOwnModel( body, wantPath );
 
+		ApplyOwnLook();
 		HideEngineBody();
 		ApplyOwnSwingTilt();          // the swing's aim pitch on the upper body (PlayerAnimation.OwnModelTilt.cs)
 		ApplyOwnBolaArm();            // the right arm up over the head while a bola spins (PlayerAnimation.Bola.cs)
@@ -178,7 +180,7 @@ public sealed partial class PlayerAnimation
 
 	string _ownModelPath;
 
-	void CreateOwnModel( SkinnedModelRenderer body )
+	void CreateOwnModel( SkinnedModelRenderer body, string modelPath )
 	{
 		_ownModelObject = Scene.CreateObject();
 		_ownModelObject.Name = "OwnModelBody";
@@ -187,8 +189,10 @@ public sealed partial class PlayerAnimation
 		_ownModelObject.LocalPosition = Vector3.Zero;
 		_ownModelObject.LocalRotation = Rotation.Identity;
 		_ownModel = _ownModelObject.Components.Create<SkinnedModelRenderer>();
-		_ownModelPath = PlayerModelDemo.ModelPath;
+		_ownModelPath = modelPath;
 		_ownModel.Model = Model.Load( _ownModelPath );
+		_ownHair = null;              // a child of the old body object, gone with it
+		_ownLookKey = null;
 		_ownModel.CreateBoneObjects = true;
 		_ownWorn = null;
 		_ownWornKey = null;
@@ -284,6 +288,45 @@ public sealed partial class PlayerAnimation
 			foreach ( var worn in _ownWorn )
 				worn.RenderType = _ownModel.RenderType;
 		}
+		if ( _ownHair.IsValid() )
+			_ownHair.RenderType = _ownModel.RenderType;
+	}
+
+	SkinnedModelRenderer _ownHair;
+	string _ownLookKey;
+	string _ownHairStyle;
+
+	/// <summary>
+	/// The character's look on this body (<see cref="CharacterLook"/>): the skin tone's material (or its tint until the
+	/// generator has painted it) and the hair model, bone-merged and coloured. Re-applied only when the look, the model or
+	/// what is worn on the head changes; a cap or helmet hides the hair.
+	/// </summary>
+	void ApplyOwnLook()
+	{
+		if ( !_ownModel.IsValid() )
+			return;
+		var look = Character?.Appearance ?? CharacterAppearance.Default;
+		var worn = (_ownEquipment ??= Components.Get<PlayerEquipment>())?.NetworkedWornBodyModels ?? string.Empty;
+		var hairHidden = CharacterLook.HidesHair( worn );
+		var key = $"{_ownModelPath}#{look.Key}#{hairHidden}";
+		if ( string.Equals( key, _ownLookKey, StringComparison.Ordinal ) )
+			return;
+		_ownLookKey = key;
+
+		CharacterLook.ApplySkin( _ownModel, _ownModelPath, look.SkinTone );
+
+		var style = hairHidden ? CharacterLook.Bald : look.HairStyle;
+		if ( _ownHair.IsValid() && string.Equals( style, _ownHairStyle, StringComparison.Ordinal ) )
+		{
+			CharacterLook.SetHairColor( _ownHair, look.HairColor );
+			return;
+		}
+		if ( _ownHair.IsValid() )
+			_ownHair.GameObject.Destroy();
+		_ownHairStyle = style;
+		_ownHair = CharacterLook.CreateHair( _ownModel, style, look.HairColor );
+		if ( _ownHair.IsValid() )
+			_ownHair.RenderType = _ownModel.RenderType;
 	}
 
 	/// <summary>The body wears what the pawn's armor slots hold (each worn item's <c>ownBodyModel</c>, synced by the host);

@@ -108,6 +108,7 @@ GameMainMenu
 	{
 		width: 170px;
 		justify-content: center;
+		align-items: center;
 		text-align: center;
 	}
 
@@ -269,6 +270,36 @@ GameMainMenu
 		width: 260px;
 		height: 360px;
 		flex-shrink: 0;
+	}
+
+	// New Character (Mark 2026-12-16: "similar to valheims"): the character standing on the left, the choices beside it
+	.creator
+	{
+		flex-direction: row;
+		align-items: flex-start;
+		gap: 28px;
+	}
+
+	.preview-frame.tall
+	{
+		width: 320px;
+		height: 500px;
+	}
+
+	.creator-form
+	{
+		flex-grow: 1;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.setting-value .swatch
+	{
+		width: 22px;
+		height: 22px;
+		flex-shrink: 0;
+		margin-right: 8px;
+		border-radius: 4px;
 	}
 
 	// Worlds page: Start game | Join game

@@ -237,16 +237,68 @@ def face_relief(x, z):
 	# eye that slanted up "looks asian ... the eyesocket shape should change, slanted ... cheekbones higher").
 	brow = brow_line(x)
 	d += 0.008 * g(x, 0.028, 0.020) * g(z, brow - 0.017, 0.010)                   # the eye socket, under the brow
-	d -= 0.007 * g(z, brow + 0.003, 0.007) * min(max((0.062 - x) / 0.015, 0.0), 1.0)      # the brow ridge
+	d -= BROW_RIDGE * g(z, brow + 0.003, 0.007) * min(max((0.062 - x) / 0.015, 0.0), 1.0)      # the brow ridge
 	d -= 0.005 * g(x, 0.054, 0.016) * g(z, 1.618, 0.011)   # the cheekbone
 	lip = max(0.0, 1.0 - (x / 0.027) ** 2)
 	d -= 0.0045 * lip * g(z, 1.566, 0.005)                 # the upper lip
 	d -= 0.0040 * lip * g(z, 1.552, 0.005)                 # the lower lip
-	d -= 0.005 * max(0.0, 1.0 - (x / 0.024) ** 2) * g(z, 1.530, 0.010)            # the chin
+	d -= CHIN * max(0.0, 1.0 - (x / 0.024) ** 2) * g(z, 1.530, 0.010)            # the chin
 	return d
 
 
 MUSCLE = 1.0                       # every muscle's height is multiplied by this: 0 is the smooth body, 1 a soft one
+BROW_RIDGE = 0.007                 # m: how far the brow ridge stands out (face_relief)
+CHIN = 0.005                       # m: how far the chin stands out (face_relief)
+NIPPLES = True                     # paint() draws them
+TOP = None                         # (bottom, top) heights in m of a cloth band painted round the chest (paint), or None
+
+# ---- the body shapes (Mark 2026-12-16, the character creator: "a female player model ... same general size and shape of
+#      the male but more feminine features like bigger hips and big boobs"). use_shape("female") swaps these module values
+#      in before build() and paint(); use_shape("male") puts the man's back. Same skeleton, same rings, same piece seams,
+#      same weights per ring: only where the rings sit and the soft bumps change, so every clip plays on her unchanged.
+SHAPE = "male"
+BUST = 0.050                       # m: how far the breast stands out of the chest (her muscles() table)
+FEMALE = {
+	# narrower waist and chest, wider pelvis; the arm's opening (rings A..D) moves in only a little, so the shoulder joint fits
+	"TORSO": [
+		("P", 0.893, 0.176, 0.106, 0.128, 0.80),
+		("T1", 1.030, 0.174, 0.104, 0.120, 0.82),
+		("T2", 1.060, 0.160, 0.100, 0.100, 0.86),
+		("T3", 1.090, 0.146, 0.098, 0.092, 0.88),     # the waist
+		("T4", 1.150, 0.149, 0.102, 0.094, 0.88),
+		("T5", 1.210, 0.157, 0.110, 0.100, 0.88),
+		("T6", 1.270, 0.168, 0.118, 0.110, 0.88),
+		("A", 1.330, 0.180, 0.124, 0.120, 0.88),
+		("B", 1.385, 0.186, 0.126, 0.126, 0.90),
+		("C", 1.432, 0.185, 0.116, 0.124, 0.94),
+		("D", 1.476, 0.174, 0.104, 0.114, 1.0),
+		("E", 1.506, 0.118, 0.068, 0.092, 1.0),
+		("N0", 1.526, 0.068, 0.050, 0.072, 1.0),      # a slimmer neck
+	],
+	"THIGH": [(0.17, 0.094, 0.086, 0.098, 0.110), (0.42, 0.088, 0.080, 0.094, 0.090), (0.70, 0.072, 0.069, 0.080, 0.074),
+		(0.90, 0.064, 0.061, 0.067, 0.062)],
+	"PEC": 0.0,
+	"GLUTE": 0.034,
+	"BLADE": 0.010,
+	"BROW_RIDGE": 0.0035,
+	"CHIN": 0.0030,
+	"NIPPLES": False,
+	"TOP": (1.228, 1.372),          # a plain band top in the trunks' cloth
+}
+# her share of each entry of muscles() in order (0 drops it): no chest muscle or bulge in the trunks, a softer belly and arms
+FEMALE_MUSCLE = (0.0, 1.0, 0.0, 0.3, 0.3, 0.3, 0.4, 0.3, 0.6, 0.5, 1.5, 0.0, 1.0, 1.0, 0.6, 0.7, 0.7, 0.8, 0.5, 0.6, 1.0,
+	0.6, 0.6, 1.0, 1.0, 1.0, 0.8, 1.0)
+_MALE = {}
+
+
+def use_shape(name):
+	"""Swap the module's shape values: "male" (the values above) or "female" (FEMALE)."""
+	global SHAPE
+	g = globals()
+	if not _MALE:
+		_MALE.update({k: g[k] for k in FEMALE})
+	g.update(FEMALE if name == "female" else _MALE)
+	SHAPE = "female" if name == "female" else "male"
 
 
 def muscles(cpm):
@@ -259,7 +311,7 @@ def muscles(cpm):
 	a2, up2, back2 = frame(wr - el)
 	V = Vector
 	r = lambda k: (k, k, k)
-	return [
+	table = [
 		(V((0.090, -0.125, 1.335)), (0.080, 0.060, 0.055), 0.016),         # the chest muscle
 		(V((0.000, -0.130, 1.330)), (0.016, 0.060, 0.080), -0.009),        # the groove between the two
 		(V((0.090, -0.120, 1.262)), (0.090, 0.060, 0.018), -0.007),        # the crease under it
@@ -288,6 +340,18 @@ def muscles(cpm):
 		(kn + V((0.0, -0.062, 0.005)), r(0.032), 0.006),                                  # the knee cap
 		(kn.lerp(an, 0.27) + V((0.0, 0.080, 0.0)), (0.050, 0.045, 0.085), 0.012),         # the calf
 		(kn.lerp(an, 0.45) + V((0.0, -0.050, 0.0)), (0.025, 0.030, 0.150), 0.004),        # the shin bone's edge
+	]
+	if SHAPE != "female":
+		return table
+	assert len(table) == len(FEMALE_MUSCLE), "muscles() changed: update FEMALE_MUSCLE to match, entry by entry"
+	table = [(c, rad, h * k) for (c, rad, h), k in zip(table, FEMALE_MUSCLE) if k != 0.0]
+	# Her own shapes (left half; MUSCLE scales these too): the bust, a fuller hip, seat and outer thigh
+	return table + [
+		(V((0.084, -0.112, 1.300)), (0.066, 0.058, 0.060), BUST),                     # the breast
+		(V((0.086, -0.122, 1.262)), (0.058, 0.050, 0.032), BUST * 0.30),              # its lower curve, so it sits and hangs a little
+		(V((0.165, 0.000, 0.960)), (0.045, 0.085, 0.095), 0.020),                     # the hip, over the hip bone
+		(V((0.095, 0.118, 0.885)), (0.070, 0.050, 0.060), 0.012),                     # the lower seat
+		(hp.lerp(kn, 0.18) + V((0.070, 0.0, 0.0)), (0.050, 0.070, 0.100), 0.012),     # the top of the thigh, outside
 	]
 
 
@@ -1013,6 +1077,12 @@ def set_normals(me, k=None):
 
 # ------------------------------------------------------------------ texture
 SKIN = (0.77, 0.59, 0.46)
+# The character creator's skin tones, very fair Nordic to deep brown, in gamma (as painted). Must match SkinTones in
+# Code/Player/CharacterLook.cs, index by index; the entry equal to SKIN (index 4) is the body's own texture.
+SKIN_TONES = [
+	(0.97, 0.87, 0.82), (0.94, 0.80, 0.72), (0.89, 0.73, 0.62), (0.84, 0.67, 0.54), (0.77, 0.59, 0.46),
+	(0.69, 0.54, 0.38), (0.60, 0.43, 0.30), (0.48, 0.32, 0.21), (0.36, 0.23, 0.15), (0.25, 0.16, 0.11),
+]
 CLOTH = (0.30, 0.27, 0.24)
 LIP = (0.67, 0.46, 0.39)           # close to the skin: painted red lips on this face read as a doll
 AO_STRENGTH = 0.30
@@ -1038,9 +1108,23 @@ def _hash(ix, iy, iz):
 	return ((h ^ (h >> 16)) & 0xFFFF) / 65535.0
 
 
-def paint(cpm, name, ob):
+def _save_png(cpm, name, canvas):
+	import os
+	import numpy as np
+	TEX = canvas.shape[0]
+	out = np.concatenate([canvas, np.ones((TEX, TEX, 1))], axis=2).astype(np.float32)
+	img = bpy.data.images.new(name, TEX, TEX, alpha=False)
+	img.pixels.foreach_set(np.ascontiguousarray(out).ravel())
+	img.filepath_raw = os.path.join(cpm.MODEL_DIR, name + ".png")
+	img.file_format = "PNG"
+	img.save()
+	return img
+
+
+def paint(cpm, name, ob, tones=True):
 	"""The colour map, drawn here pixel by pixel from where each pixel sits on the body (nothing is carried over from a
-	painting): skin, shade where the body shades itself, briefs, lips, the eyes."""
+	painting): skin, shade where the body shades itself, briefs, lips, the eyes. With tones, also one copy per skin tone
+	of the character creator (SKIN_TONES): <name>_skinNN.png / .vmat beside it."""
 	import os
 	import numpy as np
 	from mathutils.bvhtree import BVHTree
@@ -1159,7 +1243,8 @@ def paint(cpm, name, ob):
 	chin = head & front & (z > 1.540) & (z < 1.546) & (x < 0.016)
 	col[chin] *= 0.93
 	nip = (np.linalg.norm(P[:, [0, 2]] - np.array([0.108, 1.305]), axis=1) < 0.009) & (y < -0.08) & (PC == 0)
-	col[nip] = (0.56, 0.37, 0.31)
+	if NIPPLES:
+		col[nip] = (0.56, 0.37, 0.31)
 	navel = (np.linalg.norm(P[:, [0, 2]] - np.array([0.0, 1.050]), axis=1) < 0.006) & (y < -0.08) & (PC == 0)
 	col[navel] = np.array(SKIN) * 0.6
 
@@ -1167,11 +1252,17 @@ def paint(cpm, name, ob):
 	cloth = (PC == 0) & (z < WAISTBAND)
 	col[cloth] = CLOTH
 	col[cloth & (z > WAISTBAND - 0.010)] = np.array(CLOTH) * 0.8
+	if TOP:                              # her band top: the torso piece between two heights, a darker hem at each edge
+		top = (PC == 0) & (z > TOP[0]) & (z < TOP[1])
+		col[top] = CLOTH
+		col[top & ((z < TOP[0] + 0.008) | (z > TOP[1] - 0.008))] = np.array(CLOTH) * 0.8
+		cloth = cloth | top
 
 	col *= (1.0 - AO_STRENGTH * ao)[:, None]
 	col *= (1.0 + GRAIN * 2.0 * grain)[:, None]
-	canvas = np.zeros((TEX, TEX, 3))
-	canvas[ys, xs] = np.clip(col, 0.0, 1.0)
+	canvas = np.zeros((TEX, TEX, 4))             # colour, and a fourth channel: 1 on skin (the skin tones recolour only that)
+	canvas[ys, xs, :3] = np.clip(col, 0.0, 1.0)
+	canvas[ys, xs, 3] = np.where(cloth, 0.0, 1.0)
 	print(f"[player] painted {len(P)} of {TEX * TEX} pixels")
 	covered = have.copy()
 	for _ in range(TEX):                                 # grow the pieces' edge colours into the gaps
@@ -1187,14 +1278,24 @@ def paint(cpm, name, ob):
 		grow = ~have & (num > 0)
 		canvas[grow] = tot[grow] / num[grow][:, None]
 		have = have | grow
+	skin = canvas[:, :, 3] > 0.5
+	canvas = np.ascontiguousarray(canvas[:, :, :3])
+	if tones:
+		# one texture per skin tone of the character creator (Code/Player/CharacterLook.cs SkinTones): the skin pixels scaled
+		# by tone / SKIN, so the shade, the warm spots and the lips keep their share; cloth and eyes keep their colour
+		for i, tone in enumerate(SKIN_TONES):
+			if tuple(tone) == tuple(SKIN):
+				continue                         # the painted tone: the game uses the body's own material for it
+			c = canvas.copy()
+			c[skin] *= np.array(tone) / np.array(SKIN)
+			np.clip(c, 0.0, 1.0, out=c)
+			cpm.draw_eyes(c, ys, xs, P)
+			tname = f"{name}_skin{i:02d}"
+			_save_png(cpm, tname, c)
+			cpm.write_vmat(tname)
+		print(f"[player] painted {len(SKIN_TONES) - 1} skin tone textures {name}_skinNN.png")
 	cpm.draw_eyes(canvas, ys, xs, P)
-	out = np.concatenate([canvas, np.ones((TEX, TEX, 1))], axis=2).astype(np.float32)
-	path = os.path.join(cpm.MODEL_DIR, name + ".png")
-	img = bpy.data.images.new(name, TEX, TEX, alpha=False)
-	img.pixels.foreach_set(np.ascontiguousarray(out).ravel())
-	img.filepath_raw = path
-	img.file_format = "PNG"
-	img.save()
+	img = _save_png(cpm, name, canvas)
 	mat = bpy.data.materials.new(name)
 	mat.use_nodes = True
 	bsdf = mat.node_tree.nodes["Principled BSDF"]

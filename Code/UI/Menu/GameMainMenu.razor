@@ -8,7 +8,7 @@
 	<div class="backdrop">
 		<div class="art" @ref="_art"></div>
 		<div class="vignette ui-backdrop"></div>
-		<div class="card ui-frame @(Page == MenuPage.Worlds ? "wide" : "")">
+		<div class="card ui-frame @(Page == MenuPage.Worlds || Page == MenuPage.NewCharacter ? "wide" : "")">
 			<div class="ui-corner tl"></div>
 			<div class="ui-corner tr"></div>
 			<div class="ui-corner br"></div>
@@ -65,6 +65,7 @@
 						<div class="menu-button ui-button step @(Characters.Count > 1 ? "" : "disabled")" onclick="@(() => StepCharacter( 1 ))">▶</div>
 					</div>
 					<div class="title ui-value">@ShownCharacter.DisplayName</div>
+					<div class="subtitle ui-secondary">@LookLine( ShownCharacter.Appearance )</div>
 					@if ( ShownCharacter.IsLocked )
 					{
 						<div class="lock-line" style="color: @LockColor">@CharacterWorldLock.LockedToText( ShownCharacter.LockedWorldName )</div>
@@ -98,22 +99,43 @@
 					<div class="subtitle ui-muted">For @PendingLaunchWorld (this world only)</div>
 				}
 				<div class="rule ui-divider"></div>
-				<div class="carousel">
-					<div class="preview-frame ui-sunken" @ref="_previewFrame"></div>
-				</div>
-				<div class="field-label ui-header">Name</div>
-				<TextEntry class="text-field ui-field" Value:bind="@NewCharacterName" Placeholder="Your character's name" />
-				<div class="setting-row">
-					<div class="setting-label ui-secondary">Head</div>
-					<div class="menu-button ui-button step" onclick="@(() => StepNewHead( -1 ))">◀</div>
-					<div class="setting-value ui-value">@PlayerCharacter.Heads[NewCharacterHead].Label</div>
-					<div class="menu-button ui-button step" onclick="@(() => StepNewHead( 1 ))">▶</div>
-				</div>
-				<div class="setting-row">
-					<div class="setting-label ui-secondary">Suit colour</div>
-					<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( -1 ))">◀</div>
-					<div class="setting-value ui-value">@PlayerCharacter.SuitColors[NewCharacterSuit].Label</div>
-					<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( 1 ))">▶</div>
+				<div class="creator">
+					<div class="preview-frame tall ui-sunken" @ref="_previewFrame"></div>
+					<div class="creator-form">
+						<div class="field-label ui-header">Name</div>
+						<TextEntry class="text-field ui-field" Value:bind="@NewCharacterName" Placeholder="Your character's name" />
+						<div class="field-label ui-header">Look</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Body</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewBody( -1 ))">◀</div>
+							<div class="setting-value ui-value">@CharacterLook.BodyLabels[NewCharacterBody]</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewBody( 1 ))">▶</div>
+						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Skin</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewSkin( -1 ))">◀</div>
+							<div class="setting-value ui-value"><div class="swatch" style="background-color: @SkinSwatch"></div>@CharacterLook.SkinLabel( NewCharacterSkin )</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewSkin( 1 ))">▶</div>
+						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Hair</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewHair( -1 ))">◀</div>
+							<div class="setting-value ui-value">@CharacterLook.HairLabel( NewCharacterHair )</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewHair( 1 ))">▶</div>
+						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Hair colour</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewHairColor( -1 ))">◀</div>
+							<div class="setting-value ui-value"><div class="swatch" style="background-color: @HairSwatch"></div>@CharacterLook.HairColorLabel( NewCharacterHairColor )</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewHairColor( 1 ))">▶</div>
+						</div>
+						<div class="setting-row">
+							<div class="setting-label ui-secondary">Suit colour</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( -1 ))">◀</div>
+							<div class="setting-value ui-value"><div class="swatch" style="background-color: @SuitSwatch"></div>@PlayerCharacter.SuitColors[NewCharacterSuit].Label</div>
+							<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( 1 ))">▶</div>
+						</div>
+					</div>
 				</div>
 				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 				{
@@ -462,8 +484,33 @@
 	public int DeleteCharacterStep { get; set; }
 	public int DeleteWorldStep { get; set; }
 	public string NewCharacterName { get; set; } = "";
-	public int NewCharacterHead { get; set; }
 	public int NewCharacterSuit { get; set; }
+	/// <summary>
+	/// The new character's look (<see cref="CharacterLook"/>, Mark 2026-12-16). The engine head the old Head row picked was a
+	/// stand-in for the skin (each head carried its own skin colour; the player model hides that body), so it is gone from the
+	/// page and follows the skin tone (<see cref="CharacterLook.EngineHeadFor"/>).
+	/// </summary>
+	public int NewCharacterBody { get; set; }
+	public int NewCharacterSkin { get; set; } = CharacterLook.DefaultSkinTone;
+	public string NewCharacterHair { get; set; } = CharacterLook.DefaultMaleHair;
+	public int NewCharacterHairColor { get; set; } = CharacterLook.DefaultHairColor;
+
+	CharacterAppearance NewCharacterLook => new CharacterAppearance( NewCharacterBody, NewCharacterSkin, NewCharacterHair, NewCharacterHairColor ).Validated();
+	string SkinSwatch => UiStyle.Css( CharacterLook.SkinTones[CharacterLook.ClampSkin( NewCharacterSkin )].Color );
+	string HairSwatch => UiStyle.Css( CharacterLook.HairColors[CharacterLook.ClampHairColor( NewCharacterHairColor )].Color );
+	/// <summary>The suit's grey fabric times the tint, as the in-game Settings → Character swatch shows it.</summary>
+	string SuitSwatch
+	{
+		get
+		{
+			var t = PlayerCharacter.SuitColors[Math.Clamp( NewCharacterSuit, 0, PlayerCharacter.SuitColors.Length - 1 )].Tint;
+			return UiStyle.Css( new Color( 0.62f * t.r, 0.62f * t.g, 0.62f * t.b, 1f ) );
+		}
+	}
+
+	static string LookLine( CharacterAppearance look )
+		=> $"{CharacterLook.BodyLabels[look.Body]} · {CharacterLook.SkinLabel( look.SkinTone )} skin · "
+			+ (look.HairStyle == CharacterLook.Bald ? "bald" : $"{CharacterLook.HairLabel( look.HairStyle )}, {CharacterLook.HairColorLabel( look.HairColor ).ToLowerInvariant()}");
 
 	public List<LobbyInformation> JoinEntries { get; set; } = new();
 	public bool JoinLoading { get; set; }
@@ -591,7 +638,7 @@
 		_art.Style.Set( "background-size", "cover" );
 	}
 
-	/// <summary>The standing character in the carousel / new character page: the shown character's head and suit, or the new one's.</summary>
+	/// <summary>The standing character in the carousel / new character page: the shown character's look, or the new one's (live).</summary>
 	void SyncPreview()
 	{
 		if ( _previewFrame is null || !_previewFrame.IsValid() )
@@ -605,22 +652,21 @@
 			_preview.Style.Height = Length.Percent( 100 );
 		}
 
-		int head, suit;
+		int suit;
+		CharacterAppearance look;
 		if ( Page == MenuPage.NewCharacter )
 		{
-			head = NewCharacterHead;
 			suit = NewCharacterSuit;
+			look = NewCharacterLook;
 		}
 		else
 		{
-			head = ShownCharacter.Head;
 			suit = ShownCharacter.SuitColor;
+			look = ShownCharacter.Appearance;
 		}
 
-		_preview.SetSkin( head >= 0 && head < PlayerCharacter.Heads.Length
-			? (PlayerCharacter.Heads[head].MaterialGroup, PlayerCharacter.Heads[head].Head)
-			: null );
 		_preview.SetSuitTint( PlayerCharacter.SuitColors[Math.Clamp( suit, 0, PlayerCharacter.SuitColors.Length - 1 )].Tint );
+		_preview.SetLook( look );
 	}
 
 	Vector2 _syncedScreenSize;
@@ -778,17 +824,41 @@
 	void OpenNewCharacterPage()
 	{
 		NewCharacterName = "";
-		NewCharacterHead = 0;
 		NewCharacterSuit = 0;
+		NewCharacterBody = CharacterLook.Male;
+		NewCharacterSkin = CharacterLook.DefaultSkinTone;
+		NewCharacterHair = CharacterLook.DefaultMaleHair;
+		NewCharacterHairColor = CharacterLook.DefaultHairColor;
 		Page = MenuPage.NewCharacter;
 		ResetTransient();
 		Changed();
 	}
 
-	void StepNewHead( int direction )
+	void StepNewBody( int direction )
 	{
-		var n = PlayerCharacter.Heads.Length;
-		NewCharacterHead = ((NewCharacterHead + direction) % n + n) % n;
+		var n = CharacterLook.BodyLabels.Length;
+		NewCharacterBody = ((NewCharacterBody + direction) % n + n) % n;
+		NewCharacterHair = CharacterLook.HairForNewBody( NewCharacterBody, NewCharacterHair );
+		Changed();
+	}
+
+	void StepNewSkin( int direction )
+	{
+		var n = CharacterLook.SkinTones.Length;
+		NewCharacterSkin = ((NewCharacterSkin + direction) % n + n) % n;
+		Changed();
+	}
+
+	void StepNewHair( int direction )
+	{
+		NewCharacterHair = CharacterLook.StepHair( NewCharacterBody, NewCharacterHair, direction );
+		Changed();
+	}
+
+	void StepNewHairColor( int direction )
+	{
+		var n = CharacterLook.HairColors.Length;
+		NewCharacterHairColor = ((NewCharacterHairColor + direction) % n + n) % n;
 		Changed();
 	}
 
@@ -801,7 +871,8 @@
 
 	void CreateCharacter()
 	{
-		if ( !CharacterRoster.TryCreate( NewCharacterName, NewCharacterHead, NewCharacterSuit, out var id, out var reason ) )
+		var look = NewCharacterLook;
+		if ( !CharacterRoster.TryCreate( NewCharacterName, CharacterLook.EngineHeadFor( look.SkinTone ), NewCharacterSuit, look, out var id, out var reason ) )
 		{
 			StatusText = reason;
 			Changed();

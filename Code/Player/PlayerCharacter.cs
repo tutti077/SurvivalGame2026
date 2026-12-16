@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,7 +9,10 @@ namespace Survival;
 
 /// <summary>
 /// Who the pawn is (Mark 2026-12-02, T-023): the character name over their head (<see cref="OverheadNameplateHud"/>), the
-/// head + skin pair and the stasis suit colour (applied by <see cref="PlayerAnimation"/> after every dress). Host-synced, so
+/// head + skin pair and the stasis suit colour (applied by <see cref="PlayerAnimation"/> after every dress), and since
+/// 2026-12-16 the look (<see cref="CharacterAppearance"/>: body, skin tone, hair style, hair colour; drawn on the player model
+/// by <see cref="CharacterLook"/>). The engine head is no longer picked by hand: it follows the skin tone
+/// (<see cref="CharacterLook.EngineHeadFor"/>) for the hidden engine body and the first-person arms. Host-synced, so
 /// every peer draws the same look; the owner sends its choice once and the host validates it (<see cref="RpcHostSetCharacter"/>).
 /// <para>The choice is player-scoped: <c>FileSystem.Data/2Tgames/players/&lt;steamid&gt;/character.json</c>, sent on every join.
 /// With no save and the host-wide <see cref="DevToolsSettings.CharacterCreatorOnJoin"/> on, the owner's HUD opens
@@ -51,6 +55,21 @@ public sealed class PlayerCharacter : Component
 	/// <summary>Host-synced: index into <see cref="SuitColors"/>.</summary>
 	[Sync( SyncFlags.FromHost )] public int SuitColorIndex { get; private set; }
 
+	/// <summary>Host-synced: <see cref="CharacterLook.Male"/> or <see cref="CharacterLook.Female"/>.</summary>
+	[Sync( SyncFlags.FromHost )] public int Body { get; private set; } = CharacterLook.Male;
+
+	/// <summary>Host-synced: index into <see cref="CharacterLook.SkinTones"/>.</summary>
+	[Sync( SyncFlags.FromHost )] public int SkinTone { get; private set; } = CharacterLook.DefaultSkinTone;
+
+	/// <summary>Host-synced: a style id on the body's list (<see cref="CharacterLook.HairStylesFor"/>), e.g. "short_crop" or "bald".</summary>
+	[Sync( SyncFlags.FromHost )] public string HairStyle { get; private set; } = CharacterLook.DefaultMaleHair;
+
+	/// <summary>Host-synced: index into <see cref="CharacterLook.HairColors"/>.</summary>
+	[Sync( SyncFlags.FromHost )] public int HairColor { get; private set; } = CharacterLook.DefaultHairColor;
+
+	/// <summary>The synced look, validated (a value still in flight from the host may be out of range for a frame).</summary>
+	public CharacterAppearance Appearance => new CharacterAppearance( Body, SkinTone, HairStyle, HairColor ).Validated();
+
 	/// <summary>The name shown over the pawn: the chosen one, else the owner's Steam name, else the object name.</summary>
 	public string DisplayName => !string.IsNullOrEmpty( CharacterName )
 		? CharacterName
@@ -63,7 +82,7 @@ public sealed class PlayerCharacter : Component
 	public Color SuitTint => SuitColors[Math.Clamp( SuitColorIndex, 0, SuitColors.Length - 1 )].Tint;
 
 	/// <summary>Bumped when a synced field changes on this peer (the HUD / preview compare it).</summary>
-	public string LookKey => $"{HeadIndex}|{SuitColorIndex}";
+	public string LookKey => $"{HeadIndex}|{SuitColorIndex}|{Appearance.Key}";
 
 	bool _ownerSent;
 	RealTimeSince _sinceStart;
@@ -97,7 +116,7 @@ public sealed class PlayerCharacter : Component
 		var saved = LoadLocal();
 		if ( saved is not null )
 		{
-			Submit( saved.Name, saved.Head, saved.SuitColor, save: false );
+			Submit( saved.Name, saved.Head, saved.SuitColor, saved.Appearance, save: false );
 			return;
 		}
 
@@ -109,37 +128,43 @@ public sealed class PlayerCharacter : Component
 	public bool CreatorRequested { get; set; }
 
 	/// <summary>Owner: commit a choice — saved to <c>character.json</c> and sent to the host.</summary>
-	public void Submit( string name, int head, int suitColor, bool save = true )
+	public void Submit( string name, int head, int suitColor, CharacterAppearance look, bool save = true )
 	{
 		name = SanitizeName( name );
 		head = Math.Clamp( head, -1, Heads.Length - 1 );
 		suitColor = Math.Clamp( suitColor, 0, SuitColors.Length - 1 );
+		look = look.Validated();
 		if ( save )
-			SaveLocal( new SaveFile { Name = name, Head = head, SuitColor = suitColor } );
+			SaveLocal( new SaveFile { Name = name, Head = head, SuitColor = suitColor }.WithAppearance( look ) );
 
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
-			RpcHostSetCharacter( name, head, suitColor );
+			RpcHostSetCharacter( name, head, suitColor, look.Body, look.SkinTone, look.HairStyle, look.HairColor );
 		else
-			HostApply( name, head, suitColor );
+			HostApply( name, head, suitColor, look );
 	}
 
 	[Rpc.Host( NetFlags.Reliable )]
-	void RpcHostSetCharacter( string name, int head, int suitColor )
+	void RpcHostSetCharacter( string name, int head, int suitColor, int body, int skinTone, string hairStyle, int hairColor )
 	{
 		if ( !Networking.IsHost || !GameObject.IsValid() )
 			return;
 		// Only the pawn's own client names it.
 		if ( GameObject.Network is { Active: true, Owner: { } owner } && Rpc.Caller is { } caller && !ConnectionIdentity.SameClient( caller, owner ) )
 			return;
-		HostApply( name, head, suitColor );
+		HostApply( name, head, suitColor, new CharacterAppearance( body, skinTone, hairStyle, hairColor ) );
 	}
 
-	/// <summary>Host: the one validation (length, characters, table ranges); the owner's file is never trusted.</summary>
-	void HostApply( string name, int head, int suitColor )
+	/// <summary>Host: the one validation (length, characters, table ranges, the hair on the body's list); the owner's file is never trusted.</summary>
+	void HostApply( string name, int head, int suitColor, CharacterAppearance look )
 	{
 		CharacterName = SanitizeName( name );
 		HeadIndex = Math.Clamp( head, -1, Heads.Length - 1 );
 		SuitColorIndex = Math.Clamp( suitColor, 0, SuitColors.Length - 1 );
+		look = look.Validated();
+		Body = look.Body;
+		SkinTone = look.SkinTone;
+		HairStyle = look.HairStyle;
+		HairColor = look.HairColor;
 	}
 
 	/// <summary>Letters, digits, space, - _ ' . only; runs of spaces collapse; 2–20 characters, else empty (the Steam name).</summary>
@@ -177,6 +202,11 @@ public sealed class PlayerCharacter : Component
 		[JsonPropertyName( "name" )] public string Name { get; set; } = string.Empty;
 		[JsonPropertyName( "head" )] public int Head { get; set; } = -1;
 		[JsonPropertyName( "suitColor" )] public int SuitColor { get; set; }
+		/// <summary>The look (2026-12-16). A file written before it has none of these: male, the painted (middle) tone, short crop, medium brown.</summary>
+		[JsonPropertyName( "body" )] public int Body { get; set; } = CharacterLook.Male;
+		[JsonPropertyName( "skinTone" )] public int SkinTone { get; set; } = CharacterLook.DefaultSkinTone;
+		[JsonPropertyName( "hairStyle" )] public string HairStyle { get; set; } = CharacterLook.DefaultMaleHair;
+		[JsonPropertyName( "hairColor" )] public int HairColor { get; set; } = CharacterLook.DefaultHairColor;
 		/// <summary>"This world only" (<see cref="CharacterWorldLock"/>): the lock id of the one world this character may start or join; "" = none.</summary>
 		[JsonPropertyName( "lockedWorldId" )] public string LockedWorldId { get; set; } = string.Empty;
 		/// <summary>That world's name when the lock was written (for "Locked to ..." on the menu).</summary>
@@ -184,6 +214,20 @@ public sealed class PlayerCharacter : Component
 		/// <summary>The back door (<c>character_unlock</c>): the lock id it was freed from. Coming back to that world is announced to everyone there.</summary>
 		[JsonPropertyName( "leftLockedWorldId" )] public string LeftLockedWorldId { get; set; } = string.Empty;
 		[JsonPropertyName( "leftLockedWorldName" )] public string LeftLockedWorldName { get; set; } = string.Empty;
+
+		/// <summary>The file's look, validated.</summary>
+		[JsonIgnore] public CharacterAppearance Appearance => new CharacterAppearance( Body, SkinTone, HairStyle, HairColor ).Validated();
+
+		/// <summary>Set the look fields (validated); returns this file.</summary>
+		public SaveFile WithAppearance( CharacterAppearance look )
+		{
+			look = look.Validated();
+			Body = look.Body;
+			SkinTone = look.SkinTone;
+			HairStyle = look.HairStyle;
+			HairColor = look.HairColor;
+			return this;
+		}
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -206,7 +250,8 @@ public sealed class PlayerCharacter : Component
 		{
 			if ( !FileSystem.Data.FileExists( path ) )
 				return null;
-			return JsonSerializer.Deserialize<SaveFile>( FileSystem.Data.ReadAllText( path ), JsonOptions );
+			var file = JsonSerializer.Deserialize<SaveFile>( FileSystem.Data.ReadAllText( path ), JsonOptions );
+			return file?.WithAppearance( file.Appearance );     // out of range or a hair of the other body: clamped on load
 		}
 		catch ( Exception ex )
 		{
@@ -256,6 +301,7 @@ public sealed class PlayerCharacter : Component
 			file.Name = SanitizeName( file.Name );
 			file.Head = Math.Clamp( file.Head, -1, Heads.Length - 1 );
 			file.SuitColor = Math.Clamp( file.SuitColor, 0, SuitColors.Length - 1 );
+			file.WithAppearance( file.Appearance );
 			file.LockedWorldId ??= string.Empty;
 			file.LockedWorldName ??= string.Empty;
 			file.LeftLockedWorldId ??= string.Empty;
@@ -286,7 +332,7 @@ public sealed class PlayerCharacter : Component
 		return null;
 	}
 
-	[ConCmd( "character_edit", Help = "Open Settings → Character: name, head and suit colour of your character." )]
+	[ConCmd( "character_edit", Help = "Open Settings → Character: name, body, skin tone, hair, hair colour and suit colour of your character." )]
 	public static void ConCmdEdit()
 	{
 		if ( FindLocal( Sandbox.Game.ActiveScene ) is not { } c )
@@ -317,13 +363,48 @@ public sealed class PlayerCharacter : Component
 		Log.Info( $"[Character] {path} removed." );
 	}
 
-	[ConCmd( "character_info", Help = "Every player pawn's synced character: name, head, suit colour." )]
+	[ConCmd( "character_info", Help = "Every player pawn's synced character: name, body, skin tone, hair, hair colour, engine head, suit colour." )]
 	public static void ConCmdInfo()
 	{
 		var scene = Sandbox.Game.ActiveScene;
 		if ( scene is null )
 			return;
 		foreach ( var c in scene.GetAllComponents<PlayerCharacter>() )
-			Log.Info( $"[Character] {c.GameObject.Name}: name '{c.DisplayName}' (chosen '{c.CharacterName}'), head {c.HeadIndex}, suit {c.SuitColorIndex} {SuitColors[Math.Clamp( c.SuitColorIndex, 0, SuitColors.Length - 1 )].Label}" );
+		{
+			var look = c.Appearance;
+			Log.Info( $"[Character] {c.GameObject.Name}: name '{c.DisplayName}' (chosen '{c.CharacterName}'), {CharacterLook.BodyLabels[look.Body]}, skin {look.SkinTone} {CharacterLook.SkinLabel( look.SkinTone )}, "
+				+ $"hair {look.HairStyle} {CharacterLook.HairColorLabel( look.HairColor )}, head {c.HeadIndex}, suit {c.SuitColorIndex} {SuitColors[Math.Clamp( c.SuitColorIndex, 0, SuitColors.Length - 1 )].Label}" );
+		}
+	}
+
+	/// <summary>
+	/// Try a look on your own pawn without the menu (saved like Settings → Character's Done). Arguments left out keep what
+	/// the character has; the hair is an id (short_crop, buzz_cut, shaggy, long_tied_back, long_loose, ponytail, braid, bob, bald).
+	/// </summary>
+	[ConCmd( "character_look", Help = "Set your character's look: character_look [body 0|1] [skin 0-9] [hair id] [hair colour 0-9]. No argument prints the lists." )]
+	public static void ConCmdLook( string body = "", string skin = "", string hair = "", string hairColor = "" )
+	{
+		if ( string.IsNullOrWhiteSpace( body ) )
+		{
+			Log.Info( "[Character] body: 0 Male, 1 Female" );
+			Log.Info( "[Character] skin: " + string.Join( ", ", CharacterLook.SkinTones.Select( ( t, i ) => $"{i} {t.Label}" ) ) );
+			Log.Info( "[Character] hair (male): " + string.Join( ", ", CharacterLook.HairStylesFor( CharacterLook.Male ).Select( h => h.Id ) ) );
+			Log.Info( "[Character] hair (female): " + string.Join( ", ", CharacterLook.HairStylesFor( CharacterLook.Female ).Select( h => h.Id ) ) );
+			Log.Info( "[Character] hair colour: " + string.Join( ", ", CharacterLook.HairColors.Select( ( t, i ) => $"{i} {t.Label}" ) ) );
+			return;
+		}
+		if ( FindLocal( Sandbox.Game.ActiveScene ) is not { } c )
+		{
+			Log.Warning( "[Character] no local player pawn." );
+			return;
+		}
+		var look = c.Appearance;
+		var newBody = int.TryParse( body, out var b ) ? CharacterLook.ClampBody( b ) : look.Body;
+		var newSkin = int.TryParse( skin, out var s ) ? s : look.SkinTone;
+		var newHair = string.IsNullOrWhiteSpace( hair ) ? CharacterLook.HairForNewBody( newBody, look.HairStyle ) : hair;
+		var newColor = int.TryParse( hairColor, out var h ) ? h : look.HairColor;
+		look = new CharacterAppearance( newBody, newSkin, newHair, newColor ).Validated();
+		c.Submit( c.CharacterName, CharacterLook.EngineHeadFor( look.SkinTone ), c.SuitColorIndex, look );
+		Log.Info( $"[Character] look: {CharacterLook.BodyLabels[look.Body]}, {CharacterLook.SkinLabel( look.SkinTone )}, {CharacterLook.HairLabel( look.HairStyle )}, {CharacterLook.HairColorLabel( look.HairColor )}." );
 	}
 }

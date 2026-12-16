@@ -6,8 +6,9 @@ using Sandbox.UI;
 namespace Survival;
 
 /// <summary>
-/// Settings → Character (Mark 2026-12-02, T-023): the character's name, head (each engine head with its own skin) and stasis
-/// suit colour, with a live preview body. Opened by itself at a first join when the host's
+/// Settings → Character (Mark 2026-12-02, T-023): the character's name, look (2026-12-16: body, skin tone, hair style, hair
+/// colour - <see cref="CharacterLook"/>) and stasis suit colour, with a live preview of the player model. The engine head
+/// row is gone: it follows the skin tone (<see cref="CharacterLook.EngineHeadFor"/>). Opened by itself at a first join when the host's
 /// <see cref="DevToolsSettings.CharacterCreatorOnJoin"/> is on and the player has no saved character
 /// (<see cref="PlayerCharacter"/>); always reachable from the Settings root. Done saves <c>character.json</c>, sends the choice
 /// to the host and closes the menu. Built once with fixed sizes (nothing reflows); clicks are soft-cursor hit tests from
@@ -18,8 +19,8 @@ public sealed class CharacterCreatorPage
 	const float PreviewWidth = 300f;
 	const float PreviewHeight = 470f;
 	const float FormWidth = 520f;
-	const float ChoiceSize = 52f;
-	const float ChoiceGap = 8f;
+	const float ChoiceSize = 42f;
+	const float ChoiceGap = 6f;
 	const float DoneWidth = 200f;
 
 	static float BodySize => CraftingMenuSection.SectionEntryFontSize;
@@ -30,15 +31,26 @@ public sealed class CharacterCreatorPage
 
 	AugmentPlayerPreviewPanel _preview;
 	TextEntry _name;
-	readonly List<Panel> _headButtons = new();
+	readonly List<Panel> _bodyButtons = new();
+	readonly List<Panel> _skinButtons = new();
+	readonly List<Panel> _hairButtons = new();
+	readonly List<Label> _hairLabels = new();
+	readonly List<Panel> _hairColorButtons = new();
 	readonly List<Panel> _colorButtons = new();
-	Label _colorName;
+	Label _skinHeader;
+	Label _hairColorHeader;
+	Label _colorHeader;
 	Panel _doneButton;
 	Label _status;
 	Panel _hovered;
 
-	int _head;
 	int _color;
+	int _body;
+	int _skin = CharacterLook.DefaultSkinTone;
+	string _hair = CharacterLook.DefaultMaleHair;
+	int _hairColor = CharacterLook.DefaultHairColor;
+
+	CharacterAppearance Look => new CharacterAppearance( _body, _skin, _hair, _hairColor ).Validated();
 
 	public void Build( Panel body )
 	{
@@ -77,32 +89,32 @@ public sealed class CharacterCreatorPage
 		UiStyle.Text( nameHint, UiText.Muted, BodySize );
 		nameHint.Style.Set( "margin-top", "4px" );
 
-		AddFieldLabel( form, "Head" );
-		var heads = AddChoiceRow( form );
-		for ( var i = 0; i < PlayerCharacter.Heads.Length; i++ )
-		{
-			var button = AddChoice( heads, _headButtons );
-			var label = new Label { Parent = button, Text = PlayerCharacter.Heads[i].Label };
-			UiStyle.ButtonLabel( label, UiButton.Ghost, HeaderSize );
-		}
+		AddFieldLabel( form, "Body" );
+		var bodies = AddChoiceRow( form );
+		for ( var i = 0; i < CharacterLook.BodyLabels.Length; i++ )
+			AddTextChoice( bodies, _bodyButtons, CharacterLook.BodyLabels[i], 120f );
 
-		AddFieldLabel( form, "Suit colour" );
+		_skinHeader = AddFieldLabel( form, "Skin" );
+		var skins = AddChoiceRow( form );
+		for ( var i = 0; i < CharacterLook.SkinTones.Length; i++ )
+			AddSwatch( skins, _skinButtons, CharacterLook.SkinTones[i].Color );
+
+		AddFieldLabel( form, "Hair" );
+		var hairs = AddChoiceRow( form );
+		var hairCount = Math.Max( CharacterLook.HairStylesFor( CharacterLook.Male ).Count, CharacterLook.HairStylesFor( CharacterLook.Female ).Count );
+		var hairWidth = (FormWidth - ChoiceGap * (hairCount - 1)) / hairCount;
+		for ( var i = 0; i < hairCount; i++ )
+			_hairLabels.Add( AddTextChoice( hairs, _hairButtons, "", hairWidth ) );
+
+		_hairColorHeader = AddFieldLabel( form, "Hair colour" );
+		var hairColors = AddChoiceRow( form );
+		for ( var i = 0; i < CharacterLook.HairColors.Length; i++ )
+			AddSwatch( hairColors, _hairColorButtons, CharacterLook.HairColors[i].Color );
+
+		_colorHeader = AddFieldLabel( form, "Suit colour" );
 		var colors = AddChoiceRow( form );
 		for ( var i = 0; i < PlayerCharacter.SuitColors.Length; i++ )
-		{
-			var button = AddChoice( colors, _colorButtons );
-			var swatch = new Panel { Parent = button };
-			swatch.Style.Width = Length.Pixels( ChoiceSize - 16f );
-			swatch.Style.Height = Length.Pixels( ChoiceSize - 16f );
-			swatch.Style.Set( "border-radius", "4px" );
-			swatch.Style.Set( "pointer-events", "none" );
-			swatch.Style.Set( "background-color", UiStyle.Css( SwatchColor( PlayerCharacter.SuitColors[i].Tint ) ) );
-		}
-
-		_colorName = new Label { Parent = form, Text = "" };
-		UiStyle.Text( _colorName, UiText.Secondary, BodySize );
-		_colorName.Style.Height = Length.Pixels( 24f );
-		_colorName.Style.Set( "margin-top", "6px" );
+			AddSwatch( colors, _colorButtons, SwatchColor( PlayerCharacter.SuitColors[i].Tint ) );
 
 		var footer = new Panel { Parent = form };
 		footer.Style.Set( "flex-direction", "row" );
@@ -134,12 +146,33 @@ public sealed class CharacterCreatorPage
 	/// <summary>The suit's grey fabric times the tint: what the swatch should read as on the body.</summary>
 	static Color SwatchColor( Color tint ) => new( 0.62f * tint.r, 0.62f * tint.g, 0.62f * tint.b, 1f );
 
-	static void AddFieldLabel( Panel form, string text, bool first = false )
+	static Label AddFieldLabel( Panel form, string text, bool first = false )
 	{
 		var label = new Label { Parent = form, Text = text };
 		UiStyle.Text( label, UiText.Header, HeaderSize );
-		label.Style.Set( "margin-top", first ? "0px" : "18px" );
-		label.Style.Set( "margin-bottom", "6px" );
+		label.Style.Set( "margin-top", first ? "0px" : "12px" );
+		label.Style.Set( "margin-bottom", "5px" );
+		return label;
+	}
+
+	static void AddSwatch( Panel row, List<Panel> into, Color color )
+	{
+		var button = AddChoice( row, into );
+		var swatch = new Panel { Parent = button };
+		swatch.Style.Width = Length.Pixels( ChoiceSize - 14f );
+		swatch.Style.Height = Length.Pixels( ChoiceSize - 14f );
+		swatch.Style.Set( "border-radius", "4px" );
+		swatch.Style.Set( "pointer-events", "none" );
+		swatch.Style.Set( "background-color", UiStyle.Css( color ) );
+	}
+
+	static Label AddTextChoice( Panel row, List<Panel> into, string text, float width )
+	{
+		var button = AddChoice( row, into );
+		button.Style.Width = Length.Pixels( width );
+		var label = new Label { Parent = button, Text = text };
+		UiStyle.ButtonLabel( label, UiButton.Ghost, BodySize );
+		return label;
 	}
 
 	static Panel AddChoiceRow( Panel form )
@@ -169,15 +202,18 @@ public sealed class CharacterCreatorPage
 
 	PlayerCharacter LocalCharacter => PlayerCharacter.FindLocal( Sandbox.Game.ActiveScene );
 
-	/// <summary>The page became visible: start from the pawn's current character (else the save, else head 3 / grey).</summary>
+	/// <summary>The page became visible: start from the pawn's current character (else the save, else the default look / grey).</summary>
 	public void OnShown()
 	{
 		var c = LocalCharacter;
 		var saved = PlayerCharacter.LoadLocal();
-		_head = c is not null && c.HeadIndex >= 0 ? c.HeadIndex : saved is { Head: >= 0 } ? saved.Head : 2;
 		_color = c?.SuitColorIndex ?? saved?.SuitColor ?? 0;
-		_head = Math.Clamp( _head, 0, PlayerCharacter.Heads.Length - 1 );
 		_color = Math.Clamp( _color, 0, PlayerCharacter.SuitColors.Length - 1 );
+		var look = c?.Appearance ?? saved?.Appearance ?? CharacterAppearance.Default;
+		_body = look.Body;
+		_skin = look.SkinTone;
+		_hair = look.HairStyle;
+		_hairColor = look.HairColor;
 		if ( _name is not null && _name.IsValid() )
 			_name.Text = !string.IsNullOrEmpty( c?.CharacterName ) ? c.CharacterName : saved?.Name ?? "";
 
@@ -213,20 +249,36 @@ public sealed class CharacterCreatorPage
 			return true;
 		}
 
-		for ( var i = 0; i < _headButtons.Count; i++ )
+		if ( HitIndex( _bodyButtons, screenPos ) is { } body )
 		{
-			if ( !InventoryScreenPointer.PanelBoxContainsScreen( _headButtons[i], screenPos ) )
-				continue;
-			_head = i;
+			_body = body;
+			_hair = CharacterLook.HairForNewBody( _body, _hair );
 			RefreshChoices();
 			return true;
 		}
-
-		for ( var i = 0; i < _colorButtons.Count; i++ )
+		if ( HitIndex( _skinButtons, screenPos ) is { } skin )
 		{
-			if ( !InventoryScreenPointer.PanelBoxContainsScreen( _colorButtons[i], screenPos ) )
-				continue;
-			_color = i;
+			_skin = skin;
+			RefreshChoices();
+			return true;
+		}
+		if ( HitIndex( _hairButtons, screenPos ) is { } hair )
+		{
+			var styles = CharacterLook.HairStylesFor( _body );
+			if ( hair < styles.Count )
+				_hair = styles[hair].Id;
+			RefreshChoices();
+			return true;
+		}
+		if ( HitIndex( _hairColorButtons, screenPos ) is { } hairColor )
+		{
+			_hairColor = hairColor;
+			RefreshChoices();
+			return true;
+		}
+		if ( HitIndex( _colorButtons, screenPos ) is { } color )
+		{
+			_color = color;
 			RefreshChoices();
 			return true;
 		}
@@ -260,24 +312,30 @@ public sealed class CharacterCreatorPage
 			return;
 		}
 
-		c.Submit( clean, _head, _color );
+		var look = Look;
+		c.Submit( clean, CharacterLook.EngineHeadFor( look.SkinTone ), _color, look );
 		OnHidden();
 		Finished?.Invoke();
 	}
 
 	// ------------------------------------------------------------------ styling
 
+	static int? HitIndex( List<Panel> buttons, Vector2 screenPos )
+	{
+		for ( var i = 0; i < buttons.Count; i++ )
+		{
+			if ( InventoryScreenPointer.PanelBoxContainsScreen( buttons[i], screenPos ) )
+				return i;
+		}
+		return null;
+	}
+
 	Panel FindClickable( Vector2 screenPos )
 	{
-		foreach ( var b in _headButtons )
+		foreach ( var list in new[] { _bodyButtons, _skinButtons, _hairButtons, _hairColorButtons, _colorButtons } )
 		{
-			if ( InventoryScreenPointer.PanelBoxContainsScreen( b, screenPos ) )
-				return b;
-		}
-		foreach ( var b in _colorButtons )
-		{
-			if ( InventoryScreenPointer.PanelBoxContainsScreen( b, screenPos ) )
-				return b;
+			if ( HitIndex( list, screenPos ) is { } i )
+				return list[i];
 		}
 		return InventoryScreenPointer.PanelBoxContainsScreen( _doneButton, screenPos ) ? _doneButton : null;
 	}
@@ -292,16 +350,39 @@ public sealed class CharacterCreatorPage
 
 	void RefreshChoices()
 	{
-		StyleChoices( _headButtons, _head );
+		var look = Look;
+		_body = look.Body;
+		_hair = look.HairStyle;
+		var styles = CharacterLook.HairStylesFor( _body );
+		var hairIndex = 0;
+		for ( var i = 0; i < _hairLabels.Count; i++ )
+		{
+			if ( _hairLabels[i] is { } label && label.IsValid() )
+				label.Text = i < styles.Count ? styles[i].Label : "";
+			if ( i < styles.Count && styles[i].Id == _hair )
+				hairIndex = i;
+		}
+
+		StyleChoices( _bodyButtons, _body );
+		StyleChoices( _skinButtons, look.SkinTone );
+		StyleChoices( _hairButtons, hairIndex );
+		StyleChoices( _hairColorButtons, look.HairColor );
 		StyleChoices( _colorButtons, _color );
-		if ( _colorName is not null && _colorName.IsValid() )
-			_colorName.Text = PlayerCharacter.SuitColors[Math.Clamp( _color, 0, PlayerCharacter.SuitColors.Length - 1 )].Label;
+		SetHeader( _skinHeader, $"Skin: {CharacterLook.SkinLabel( look.SkinTone )}" );
+		SetHeader( _hairColorHeader, $"Hair colour: {CharacterLook.HairColorLabel( look.HairColor )}" );
+		SetHeader( _colorHeader, $"Suit colour: {PlayerCharacter.SuitColors[Math.Clamp( _color, 0, PlayerCharacter.SuitColors.Length - 1 )].Label}" );
 		if ( _doneButton is not null && _doneButton.IsValid() )
 			UiStyle.SetButtonState( _doneButton, UiButton.Primary, hovered: ReferenceEquals( _hovered, _doneButton ), pressed: false, disabled: false );
 
-		var head = PlayerCharacter.Heads[Math.Clamp( _head, 0, PlayerCharacter.Heads.Length - 1 )];
-		_preview?.SetSkin( (head.MaterialGroup, head.Head) );
+		_preview?.SetSkin( (PlayerCharacter.Heads[CharacterLook.EngineHeadFor( look.SkinTone )].MaterialGroup, PlayerCharacter.Heads[CharacterLook.EngineHeadFor( look.SkinTone )].Head) );
 		_preview?.SetSuitTint( PlayerCharacter.SuitColors[Math.Clamp( _color, 0, PlayerCharacter.SuitColors.Length - 1 )].Tint );
+		_preview?.SetLook( look );
+	}
+
+	static void SetHeader( Label label, string text )
+	{
+		if ( label is not null && label.IsValid() )
+			label.Text = text;
 	}
 
 	void StyleChoices( List<Panel> buttons, int selected )

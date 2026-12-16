@@ -8,6 +8,8 @@ Writes into Assets/models/player/body/:
 
 	player_body_v3
 	  .fbx / .blend               the skinned body (LOD0-3) on the export skeleton
+	  _skinNN.png / .vmat         the same texture once per skin tone of the character creator (player_body_build.SKIN_TONES,
+	                              Code/Player/CharacterLook.cs): the skin recoloured, cloth and eyes kept; NN = the tone's index
 	  .png / .vmat                512 px colour texture at the game's 256 px/m (lay_uvs: upright pieces on whole pixels,
 	                              the right half the mirror image of the left; player_body_build.paint draws it), pixel_lit,
 	                              normals half way between flat and smooth
