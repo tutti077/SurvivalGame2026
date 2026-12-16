@@ -1,5 +1,6 @@
 @using Sandbox
 @using Sandbox.UI
+@using Sandbox.Network
 @namespace Survival
 @inherits PanelComponent
 
@@ -7,7 +8,7 @@
 	<div class="backdrop">
 		<div class="art" @ref="_art"></div>
 		<div class="vignette ui-backdrop"></div>
-		<div class="card ui-frame @(Page == MenuPage.Load ? "wide" : "")">
+		<div class="card ui-frame @(Page == MenuPage.Worlds ? "wide" : "")">
 			<div class="ui-corner tl"></div>
 			<div class="ui-corner tr"></div>
 			<div class="ui-corner br"></div>
@@ -18,150 +19,263 @@
 				<div class="subtitle ui-muted">Survive · Build · Augment</div>
 				<div class="rule ui-divider"></div>
 				<div class="button-row">
-					<div class="menu-button ui-button primary" onclick="@(() => ShowModePage( false ))">Single player</div>
-					<div class="menu-button ui-button" onclick="@(() => ShowModePage( true ))">Multiplayer</div>
+					<div class="menu-button ui-button primary" onclick="@ShowCharactersPage">Start Game</div>
+					<div class="menu-button ui-button" onclick="@ShowSettingsPage">Settings</div>
+					<div class="menu-button ui-button ghost" onclick="@Quit">Quit</div>
 				</div>
 			}
-			else if ( Page == MenuPage.Mode )
+			else if ( Page == MenuPage.Settings )
 			{
-				<div class="title ui-title">@(Multiplayer ? "Multiplayer" : "Single player")</div>
-				<div class="subtitle ui-muted">@(Multiplayer ? "Others can join once you're in the world" : "Just you")</div>
+				<div class="title ui-title">Settings</div>
 				<div class="rule ui-divider"></div>
-				<div class="button-row">
-					<div class="menu-button ui-button primary" onclick="@ShowLoadPage">Load World</div>
-					<div class="menu-button ui-button" onclick="@ShowCreatePage">Create World</div>
+				<div class="setting-row">
+					<div class="setting-label ui-secondary">Music</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepVolume( true, -1 ))">-</div>
+					<div class="setting-value ui-value">@VolumePercent( true )</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepVolume( true, 1 ))">+</div>
 				</div>
+				<div class="setting-row">
+					<div class="setting-label ui-secondary">Sound effects</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepVolume( false, -1 ))">-</div>
+					<div class="setting-value ui-value">@VolumePercent( false )</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepVolume( false, 1 ))">+</div>
+				</div>
+				<div class="setting-row">
+					<div class="setting-label ui-secondary">Theme</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepTheme( -1 ))">◀</div>
+					<div class="setting-value ui-value">@UiTheme.Current.DisplayName</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepTheme( 1 ))">▶</div>
+				</div>
+				<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
+			}
+			else if ( Page == MenuPage.Characters )
+			{
+				<div class="title ui-title">Characters</div>
+				<div class="rule ui-divider"></div>
+				@if ( Characters.Count == 0 )
+				{
+					<div class="hint ui-secondary">No characters yet. Make one to start.</div>
+					<div class="menu-button ui-button primary" onclick="@ShowNewCharacterPage">New character</div>
+				}
+				else
+				{
+					<div class="carousel">
+						<div class="menu-button ui-button step @(Characters.Count > 1 ? "" : "disabled")" onclick="@(() => StepCharacter( -1 ))">◀</div>
+						<div class="preview-frame ui-sunken" @ref="_previewFrame"></div>
+						<div class="menu-button ui-button step @(Characters.Count > 1 ? "" : "disabled")" onclick="@(() => StepCharacter( 1 ))">▶</div>
+					</div>
+					<div class="title ui-value">@ShownCharacter.DisplayName</div>
+					<div class="subtitle ui-muted">@CharacterSubtitle</div>
+					<div class="menu-button ui-button primary" onclick="@ContinueWithCharacter">Continue</div>
+					<div class="load-actions-secondary">
+						<div class="menu-button ui-button action-small" onclick="@ShowNewCharacterPage">New character</div>
+						<div class="menu-button ui-button danger action-small" onclick="@StepDeleteCharacter">@ConfirmLabel( "Delete character", DeleteCharacterStep )</div>
+					</div>
+				}
 				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 				{
 					<div class="hint ui-secondary">@StatusText</div>
 				}
 				<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
 			}
-			else if ( Page == MenuPage.Load )
+			else if ( Page == MenuPage.NewCharacter )
 			{
-				<div class="title ui-title">Load World</div>
+				<div class="title ui-title">New Character</div>
 				<div class="rule ui-divider"></div>
-				<div class="load-columns">
-					<div class="load-column">
-						<div class="field-label ui-header">Saves</div>
-						@if ( SaveEntries.Count == 0 )
-						{
-							<div class="hint ui-secondary">No saves in WorldSaves yet — create a world first.</div>
-						}
-						else
-						{
-							<div class="save-list">
-								@foreach ( var save in SaveEntries )
-								{
-									<div class="save-row ui-row @(IsSelected(save.WorldName) ? "selected" : "")"
-										 onclick="@(() => SelectWorld(save.WorldName))">
-										<div class="save-name ui-value">@save.WorldName</div>
-										<div class="save-meta ui-secondary">Seed @save.WorldSeed</div>
-										<div class="save-meta ui-muted">First generated: @FormatTimestamp( save.FirstGeneratedUtc )</div>
-										<div class="save-meta ui-muted">Last loaded: @FormatTimestamp( save.LastLoadedUtc )</div>
-									</div>
-								}
-							</div>
-						}
-					</div>
-					<div class="load-column">
-						<div class="field-label ui-header">Save files</div>
-						<div class="slot-list">
-							@if ( HasSelection )
-							{
-								<div class="slot-row ui-row @(IsSlotSelected("") ? "selected" : "")" onclick="@(() => SelectSlot(""))">
-									<div class="save-name ui-value">Continue</div>
-									<div class="save-meta ui-muted">Where you left off</div>
-								</div>
-								@foreach ( var slot in SlotEntries )
-								{
-									<div class="slot-row ui-row @(IsSlotSelected(slot.FileName) ? "selected" : "")" onclick="@(() => SelectSlot(slot.FileName))">
-										<div class="save-name ui-value">@slot.Label</div>
-									</div>
-								}
-							}
-						</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Autosave every</div>
-							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosaveMinutes(-1))">-</div>
-							<div class="setting-value ui-value">@(HasSelection ? WorldSaveSlots.DescribeMinutes( AutosaveMinutes ) : "—")</div>
-							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosaveMinutes(1))">+</div>
-						</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Autosaves kept</div>
-							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosavesKept(-1))">-</div>
-							<div class="setting-value ui-value">@(HasSelection ? AutosavesKept.ToString() : "—")</div>
-							<div class="menu-button ui-button step @(HasSelection ? "" : "disabled")" onclick="@(() => StepAutosavesKept(1))">+</div>
-						</div>
-						@if ( Multiplayer )
-						{
-							<div class="setting-row">
-								<div class="setting-label ui-secondary">Who can join</div>
-								<div class="menu-button ui-button toggle @(HasSelection ? "" : "disabled")" onclick="@ToggleJoinPrivate">@JoinAccessLabel</div>
-							</div>
-						}
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Password protect</div>
-							<div class="menu-button ui-button toggle @(HasSelection ? "" : "disabled")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
-						</div>
-						<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
-					</div>
+				<div class="carousel">
+					<div class="preview-frame ui-sunken" @ref="_previewFrame"></div>
 				</div>
-
+				<div class="field-label ui-header">Name</div>
+				<TextEntry class="text-field ui-field" Value:bind="@NewCharacterName" Placeholder="Your character's name" />
+				<div class="setting-row">
+					<div class="setting-label ui-secondary">Head</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepNewHead( -1 ))">◀</div>
+					<div class="setting-value ui-value">@PlayerCharacter.Heads[NewCharacterHead].Label</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepNewHead( 1 ))">▶</div>
+				</div>
+				<div class="setting-row">
+					<div class="setting-label ui-secondary">Suit colour</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( -1 ))">◀</div>
+					<div class="setting-value ui-value">@PlayerCharacter.SuitColors[NewCharacterSuit].Label</div>
+					<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( 1 ))">▶</div>
+				</div>
 				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 				{
 					<div class="hint ui-secondary">@StatusText</div>
 				}
-
-				@if ( LoadPrompt != LoadPromptKind.None )
-				{
-					<div class="prompt-panel ui-raised">
-						<div class="field-label ui-header">@PromptTitle</div>
-						<TextEntry class="text-field ui-field" Value:bind="@PromptWorldName" Placeholder="Save name" />
-						<div class="prompt-actions">
-							<div class="menu-button ui-button primary" onclick="@ConfirmPrompt">Confirm</div>
-							<div class="menu-button ui-button" onclick="@CancelPrompt">Cancel</div>
-						</div>
-					</div>
-				}
-
-				<div class="load-actions">
-					<div class="menu-button ui-button primary load-primary @(HasSelection ? "" : "disabled")" onclick="@TryLoadSelected">Load</div>
-					<div class="load-actions-secondary">
-						<div class="menu-button ui-button danger action-small @(HasSelection ? "" : "disabled")" onclick="@TryDeleteSelected">Delete</div>
-						<div class="menu-button ui-button action-small @(HasSelection ? "" : "disabled")" onclick="@BeginCopyPrompt">Copy</div>
-						<div class="menu-button ui-button action-small @(HasSelection ? "" : "disabled")" onclick="@BeginRenamePrompt">Rename</div>
-					</div>
-					<div class="menu-button ui-button ghost" onclick="@ShowModePageAgain">Back</div>
-				</div>
+				<div class="menu-button ui-button primary" onclick="@CreateCharacter">Create</div>
+				<div class="menu-button ui-button ghost" onclick="@ShowCharactersPage">Back</div>
 			}
 			else
 			{
-				<div class="title ui-title">Create World</div>
+				<div class="title ui-title">@ShownCharacter.DisplayName</div>
+				<div class="tabs">
+					<div class="menu-button ui-button tab @(Tab == WorldsTab.Start ? "primary" : "")" onclick="@(() => ShowTab( WorldsTab.Start ))">Start game</div>
+					<div class="menu-button ui-button tab @(Tab == WorldsTab.Join ? "primary" : "")" onclick="@(() => ShowTab( WorldsTab.Join ))">Join game</div>
+				</div>
 				<div class="rule ui-divider"></div>
-				<div class="field-label ui-header">Save name</div>
-				<div class="hint-left ui-secondary">Name your save. Every save file of this world - its autosaves and the saves you make from the pause menu - is named after it.</div>
-				<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My Save" />
-				<div class="field-label ui-header">Seed</div>
-				<TextEntry class="text-field ui-field" Value:bind="@NewWorldSeedText" Placeholder="1337" />
-				@if ( Multiplayer )
+				@if ( Tab == WorldsTab.Join )
 				{
-					<div class="setting-row">
-						<div class="setting-label ui-header">Who can join</div>
-						<div class="menu-button ui-button toggle" onclick="@ToggleJoinPrivate">@JoinAccessLabel</div>
+					<div class="field-label ui-header">Friends' games</div>
+					<div class="save-list">
+						@if ( JoinLoading )
+						{
+							<div class="hint ui-secondary">Looking for your friends' games…</div>
+						}
+						else if ( JoinEntries.Count == 0 )
+						{
+							<div class="hint ui-secondary">None of your Steam friends is hosting a world right now.</div>
+						}
+						else
+						{
+							@foreach ( var lobby in JoinEntries )
+							{
+								<div class="save-row ui-row @(lobby.LobbyId == SelectedLobbyId ? "selected" : "")" onclick="@(() => SelectLobby( lobby.LobbyId ))">
+									<div class="save-name ui-value">@LobbyTitle( lobby )</div>
+									<div class="save-meta ui-secondary">Host @LobbyHost( lobby )</div>
+									<div class="save-meta ui-muted">@lobby.Members / @lobby.MaxMembers players</div>
+								</div>
+							}
+						}
+					</div>
+					@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+					{
+						<div class="hint ui-secondary">@StatusText</div>
+					}
+					<div class="load-actions">
+						<div class="menu-button ui-button primary load-primary @(SelectedLobbyId != 0UL ? "" : "disabled")" onclick="@JoinSelected">Join</div>
+						<div class="load-actions-secondary">
+							<div class="menu-button ui-button action-small" onclick="@RefreshJoinList">Refresh</div>
+							<div class="menu-button ui-button ghost action-small" onclick="@ShowCharactersPage">Back</div>
+						</div>
 					</div>
 				}
-				<div class="setting-row">
-					<div class="setting-label ui-header">Password protect</div>
-					<div class="menu-button ui-button toggle" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
-				</div>
-				<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
-				@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+				else if ( View == WorldsView.New )
 				{
-					<div class="hint ui-secondary">@StatusText</div>
+					<div class="field-label ui-header">Save name</div>
+					<div class="hint-left ui-secondary">Name your world. Every save file of it - its autosaves and the saves you make from the pause menu - is named after it.</div>
+					<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My World" />
+					<div class="field-label ui-header">Seed</div>
+					<TextEntry class="text-field ui-field" Value:bind="@NewWorldSeedText" Placeholder="1337" />
+					<div class="setting-row">
+						<div class="setting-label ui-header">Who can join</div>
+						<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
+					</div>
+					<div class="setting-row">
+						<div class="setting-label ui-header">Password protect</div>
+						<div class="menu-button ui-button toggle @(JoinAccess == WorldJoinAccess.OnlyMe ? "disabled" : "")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
+					</div>
+					@if ( PasswordProtect && JoinAccess != WorldJoinAccess.OnlyMe )
+					{
+						<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
+					}
+					@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+					{
+						<div class="hint ui-secondary">@StatusText</div>
+					}
+					<div class="menu-button ui-button primary" onclick="@CreateWorld">Create</div>
+					<div class="menu-button ui-button ghost" onclick="@ShowWorldList">Back</div>
 				}
-				<div class="menu-button ui-button primary" onclick="@CreateWorld">Create</div>
-				<div class="menu-button ui-button ghost" onclick="@ShowModePageAgain">Back</div>
+				else
+				{
+					<div class="load-columns">
+						<div class="load-column">
+							<div class="field-label ui-header">Worlds</div>
+							@if ( SaveEntries.Count == 0 )
+							{
+								<div class="hint ui-secondary">No worlds yet. Press New to make one.</div>
+							}
+							else
+							{
+								<div class="save-list">
+									@foreach ( var save in SaveEntries )
+									{
+										<div class="save-row ui-row @(IsSelected(save.WorldName) ? "selected" : "")"
+											 onclick="@(() => SelectWorld(save.WorldName))">
+											<div class="save-name ui-value">@save.WorldName</div>
+											<div class="save-meta ui-secondary">Seed @save.WorldSeed</div>
+											<div class="save-meta ui-muted">Last played: @FormatTimestamp( save.LastLoadedUtc )</div>
+										</div>
+									}
+								</div>
+							}
+						</div>
+						@if ( View == WorldsView.Modifiers && HasSelection )
+						{
+							<div class="load-column">
+								<div class="field-label ui-header">Modifiers: @SelectedWorldName</div>
+								<div class="setting-row">
+									<div class="setting-label ui-secondary">Who can join</div>
+									<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
+								</div>
+								<div class="setting-row">
+									<div class="setting-label ui-secondary">Password protect</div>
+									<div class="menu-button ui-button toggle @(JoinAccess == WorldJoinAccess.OnlyMe ? "disabled" : "")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
+								</div>
+								@if ( PasswordProtect && JoinAccess != WorldJoinAccess.OnlyMe )
+								{
+									<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
+								}
+								<div class="setting-row">
+									<div class="setting-label ui-secondary">Autosave every</div>
+									<div class="menu-button ui-button step" onclick="@(() => StepAutosaveMinutes(-1))">-</div>
+									<div class="setting-value ui-value">@WorldSaveSlots.DescribeMinutes( AutosaveMinutes )</div>
+									<div class="menu-button ui-button step" onclick="@(() => StepAutosaveMinutes(1))">+</div>
+								</div>
+								<div class="setting-row">
+									<div class="setting-label ui-secondary">Autosaves kept</div>
+									<div class="menu-button ui-button step" onclick="@(() => StepAutosavesKept(-1))">-</div>
+									<div class="setting-value ui-value">@AutosavesKept</div>
+									<div class="menu-button ui-button step" onclick="@(() => StepAutosavesKept(1))">+</div>
+								</div>
+								<div class="field-label ui-header">Start from</div>
+								<div class="slot-list">
+									<div class="slot-row ui-row @(IsSlotSelected("") ? "selected" : "")" onclick="@(() => SelectSlot(""))">
+										<div class="save-name ui-value">Continue</div>
+										<div class="save-meta ui-muted">Where you left off</div>
+									</div>
+									@foreach ( var slot in SlotEntries )
+									{
+										<div class="slot-row ui-row @(IsSlotSelected(slot.FileName) ? "selected" : "")" onclick="@(() => SelectSlot(slot.FileName))">
+											<div class="save-name ui-value">@slot.Label</div>
+										</div>
+									}
+								</div>
+								@if ( LoadPrompt != LoadPromptKind.None )
+								{
+									<div class="prompt-panel ui-raised">
+										<div class="field-label ui-header">@PromptTitle</div>
+										<TextEntry class="text-field ui-field" Value:bind="@PromptWorldName" Placeholder="World name" />
+										<div class="prompt-actions">
+											<div class="menu-button ui-button primary" onclick="@ConfirmPrompt">Confirm</div>
+											<div class="menu-button ui-button" onclick="@CancelPrompt">Cancel</div>
+										</div>
+									</div>
+								}
+								<div class="load-actions-secondary">
+									<div class="menu-button ui-button action-small" onclick="@BeginCopyPrompt">Copy</div>
+									<div class="menu-button ui-button action-small" onclick="@BeginRenamePrompt">Rename</div>
+									<div class="menu-button ui-button ghost action-small" onclick="@ShowWorldList">Done</div>
+								</div>
+							</div>
+						}
+					</div>
+
+					@if ( !string.IsNullOrWhiteSpace( StatusText ) )
+					{
+						<div class="hint ui-secondary">@StatusText</div>
+					}
+
+					<div class="load-actions">
+						<div class="menu-button ui-button primary load-primary @(HasSelection ? "" : "disabled")" onclick="@TryLoadSelected">Start</div>
+						<div class="load-actions-secondary">
+							<div class="menu-button ui-button action-small @(HasSelection ? "" : "disabled")" onclick="@ShowModifiers">Modifiers</div>
+							<div class="menu-button ui-button action-small" onclick="@ShowNewWorld">New</div>
+							<div class="menu-button ui-button danger action-small @(HasSelection ? "" : "disabled")" onclick="@StepDeleteWorld">@ConfirmLabel( "Delete", DeleteWorldStep )</div>
+						</div>
+						<div class="menu-button ui-button ghost" onclick="@ShowCharactersPage">Back</div>
+					</div>
+				}
 			}
 			<div class="footer">
 				<div class="ui-muted">Theme @UiTheme.Current.DisplayName</div>
@@ -172,13 +286,32 @@
 
 @code
 {
+	/// <summary>
+	/// Mark 2026-12-16 (Game doc prompt, then "Maybe you just design it"): Start Game / Settings / Quit; Start Game shows your
+	/// characters (left / right, new, delete), then a character's worlds on two tabs - Start game (your worlds: Start,
+	/// Modifiers, New, Delete) and Join game (friends' games, the first step towards a server browser). Single player and
+	/// Multiplayer are gone: a world's Who can join (Only me / Steam friends / Private) decides whether it opens a lobby.
+	/// </summary>
 	public enum MenuPage
 	{
 		Main,
-		/// <summary>Single player or Multiplayer was picked: Load World / Create World (<see cref="Multiplayer"/>).</summary>
-		Mode,
-		Load,
-		Create,
+		Settings,
+		Characters,
+		NewCharacter,
+		Worlds,
+	}
+
+	public enum WorldsTab
+	{
+		Start,
+		Join,
+	}
+
+	public enum WorldsView
+	{
+		List,
+		Modifiers,
+		New,
 	}
 
 	public enum LoadPromptKind
@@ -188,13 +321,12 @@
 		Copy,
 	}
 
+	/// <summary>Delete asks three times (Mark: "are you sure, are you sure sure, are you sure sure sure").</summary>
+	static readonly string[] ConfirmTexts = { "Are you sure?", "Are you sure sure?", "Are you sure sure sure?" };
+
 	public MenuPage Page { get; set; } = MenuPage.Main;
-	/// <summary>
-	/// Picked on the first page (Mark 2026-12-15: "From the main menu you either click single player then load the world or
-	/// click multiplayer and load the world"). Multiplayer loads the world with no lobby and opens one once the host is out in
-	/// it (MultiplayerLobby, WorldPlayerSpawn.JoinGate.cs).
-	/// </summary>
-	public bool Multiplayer { get; set; }
+	public WorldsTab Tab { get; set; } = WorldsTab.Start;
+	public WorldsView View { get; set; } = WorldsView.List;
 	public LoadPromptKind LoadPrompt { get; set; } = LoadPromptKind.None;
 	public List<WorldSaveEntry> SaveEntries { get; set; } = new();
 	public string SelectedWorldName { get; set; } = "";
@@ -203,23 +335,38 @@
 	public string NewWorldSeedText { get; set; } = "1337";
 	/// <summary>The selected world's save files, newest first (<see cref="WorldSaveSlots"/>), filled by the host.</summary>
 	public List<WorldSaveSlot> SlotEntries { get; set; } = new();
-	/// <summary>The save file Load opens; "" = Continue (the world's live save, as before save files).</summary>
+	/// <summary>The save file Start opens; "" = Continue (the world's live save).</summary>
 	public string SelectedSlotFile { get; set; } = "";
 	/// <summary>The selected world's autosave settings (world.json), filled by the host.</summary>
 	public float AutosaveMinutes { get; set; } = WorldSaveSlots.DefaultAutosaveMinutes;
 	public int AutosavesKept { get; set; } = WorldSaveSlots.DefaultAutosavesKept;
-	/// <summary>
-	/// The world's join password, set each time it is launched (Load / Create; WorldPlayerSpawn.Password.cs). The Load page
-	/// prefills it from the selected world's world.json; the host writes it back when Load / Create is pressed.
-	/// </summary>
+	/// <summary>The world's join password, prefilled from world.json and written back when the world starts (WorldPlayerSpawn.Password.cs).</summary>
 	public bool PasswordProtect { get; set; }
-	/// <summary>Multiplayer's Who can join: true = Private (invited through Steam only), false = Steam friends. Prefilled per world by the host.</summary>
-	public bool JoinPrivate { get; set; }
-	string JoinAccessLabel => JoinPrivate ? "Private" : "Steam friends";
 	/// <summary>Plain text, kept exactly as typed (case, spaces and symbols count).</summary>
 	public string PasswordText { get; set; } = "";
-	/// <summary>One line under the lists (a save file that could not be read, a save name already taken).</summary>
+	/// <summary>The world's Who can join, prefilled per world by the host; new worlds start on Steam friends (Mark 2026-12-15).</summary>
+	public WorldJoinAccess JoinAccess { get; set; } = WorldJoinAccess.SteamFriends;
+	string JoinAccessLabel => JoinAccess switch
+	{
+		WorldJoinAccess.OnlyMe => "Only me",
+		WorldJoinAccess.Private => "Private",
+		_ => "Steam friends",
+	};
+	/// <summary>One line under the lists (a save file that could not be read, a name already taken).</summary>
 	public string StatusText { get; set; } = "";
+
+	/// <summary>This account's characters (<see cref="CharacterRoster"/>), and the one shown in the carousel.</summary>
+	public List<CharacterRoster.Entry> Characters { get; set; } = new();
+	public int CharacterIndex { get; set; }
+	public int DeleteCharacterStep { get; set; }
+	public int DeleteWorldStep { get; set; }
+	public string NewCharacterName { get; set; } = "";
+	public int NewCharacterHead { get; set; }
+	public int NewCharacterSuit { get; set; }
+
+	public List<LobbyInformation> JoinEntries { get; set; } = new();
+	public bool JoinLoading { get; set; }
+	public ulong SelectedLobbyId { get; set; }
 
 	/// <summary>World name, save file ("" = Continue).</summary>
 	public Action<string, string> OnLoadWorld { get; set; }
@@ -233,11 +380,30 @@
 	public Action<string, string> OnRenameWorld { get; set; }
 	public Action<string, int> OnCreateWorld { get; set; }
 	public Action OnRefreshSaves { get; set; }
+	/// <summary>Join game tab: the lobby to join.</summary>
+	public Action<ulong> OnJoinLobby { get; set; }
 
 	Panel _art;
+	Panel _previewFrame;
+	AugmentPlayerPreviewPanel _preview;
 	bool _themeHooked;
+	int _rev;
 
 	bool HasSelection => !string.IsNullOrWhiteSpace( SelectedWorldName );
+
+	CharacterRoster.Entry ShownCharacter => Characters.Count > 0
+		? Characters[Math.Clamp( CharacterIndex, 0, Characters.Count - 1 )]
+		: new CharacterRoster.Entry();
+
+	string CharacterSubtitle
+	{
+		get
+		{
+			var c = ShownCharacter;
+			var where = string.IsNullOrWhiteSpace( c.LastWorld ) ? "Not played yet" : $"Last in {c.LastWorld}";
+			return Characters.Count > 1 ? $"{where} · {CharacterIndex + 1} of {Characters.Count}" : where;
+		}
+	}
 
 	string PromptTitle => LoadPrompt switch
 	{
@@ -245,6 +411,8 @@
 		LoadPromptKind.Copy => $"Copy \"{SelectedWorldName}\" to",
 		_ => "",
 	};
+
+	static string ConfirmLabel( string label, int step ) => step <= 0 ? label : ConfirmTexts[Math.Min( step, ConfirmTexts.Length ) - 1];
 
 	protected override void OnTreeFirstBuilt()
 	{
@@ -258,11 +426,12 @@
 		}
 	}
 
-	/// <summary>The art panel is rebuilt with the tree, so the background image is re-applied after every render.</summary>
+	/// <summary>The art panel and the preview frame are rebuilt with the tree, so the background and the preview are re-applied after every render.</summary>
 	protected override void OnTreeBuilt()
 	{
 		base.OnTreeBuilt();
 		ApplyMenuBackground();
+		SyncPreview();
 	}
 
 	protected override void OnDestroy()
@@ -279,7 +448,7 @@
 	void OnThemeChanged()
 	{
 		ApplyTheme();
-		StateHasChanged();
+		Changed();
 	}
 
 	/// <summary>Theme classes (ui-frame, ui-title, ui-button …) resolve against the generated sheet on this root.</summary>
@@ -319,6 +488,38 @@
 		_art.Style.Set( "background-size", "cover" );
 	}
 
+	/// <summary>The standing character in the carousel / new character page: the shown character's head and suit, or the new one's.</summary>
+	void SyncPreview()
+	{
+		if ( _previewFrame is null || !_previewFrame.IsValid() )
+			return;
+
+		if ( _preview is null || !_preview.IsValid() || _preview.Parent != _previewFrame )
+		{
+			_preview?.Delete( true );
+			_preview = new AugmentPlayerPreviewPanel { Parent = _previewFrame };
+			_preview.Style.Width = Length.Percent( 100 );
+			_preview.Style.Height = Length.Percent( 100 );
+		}
+
+		int head, suit;
+		if ( Page == MenuPage.NewCharacter )
+		{
+			head = NewCharacterHead;
+			suit = NewCharacterSuit;
+		}
+		else
+		{
+			head = ShownCharacter.Head;
+			suit = ShownCharacter.SuitColor;
+		}
+
+		_preview.SetSkin( head >= 0 && head < PlayerCharacter.Heads.Length
+			? (PlayerCharacter.Heads[head].MaterialGroup, PlayerCharacter.Heads[head].Head)
+			: null );
+		_preview.SetSuitTint( PlayerCharacter.SuitColors[Math.Clamp( suit, 0, PlayerCharacter.SuitColors.Length - 1 )].Tint );
+	}
+
 	Vector2 _syncedScreenSize;
 
 	/// <summary>Root bounds are set by hand, so they must follow window/viewport resizes.</summary>
@@ -336,56 +537,230 @@
 			root.PanelBounds = new Rect( 0, 0, Screen.Width, Screen.Height );
 	}
 
+	void Changed()
+	{
+		_rev++;
+		StateHasChanged();
+	}
+
+	void ResetTransient()
+	{
+		LoadPrompt = LoadPromptKind.None;
+		StatusText = "";
+		DeleteCharacterStep = 0;
+		DeleteWorldStep = 0;
+	}
+
+	// ---- main / settings ----
+
 	void ShowMainPage()
 	{
 		Page = MenuPage.Main;
-		LoadPrompt = LoadPromptKind.None;
-		StatusText = "";
-		StateHasChanged();
+		ResetTransient();
+		Changed();
 	}
 
-	void ShowModePage( bool multiplayer )
+	void ShowSettingsPage()
 	{
-		Multiplayer = multiplayer;
-		ShowModePageAgain();
+		AudioVolumeSettings.EnsureLoaded();
+		Page = MenuPage.Settings;
+		ResetTransient();
+		Changed();
 	}
 
-	void ShowModePageAgain()
+	void Quit() => Sandbox.Game.Close();
+
+	const float VolumeStep = 0.05f;
+
+	static string VolumePercent( bool music )
 	{
-		Page = MenuPage.Mode;
-		LoadPrompt = LoadPromptKind.None;
-		StatusText = "";
-		StateHasChanged();
+		var v = music ? AudioVolumeSettings.MusicVolume : AudioVolumeSettings.SfxVolume;
+		return $"{MathF.Round( v * 100f )}%";
+	}
+
+	void StepVolume( bool music, int direction )
+	{
+		var v = music ? AudioVolumeSettings.MusicVolume : AudioVolumeSettings.SfxVolume;
+		v = Math.Clamp( MathF.Round( (v + direction * VolumeStep) / VolumeStep ) * VolumeStep, 0f, 1f );
+		if ( music )
+			AudioVolumeSettings.SetMusicVolume( v );
+		else
+			AudioVolumeSettings.SetSfxVolume( v );
+		AudioVolumeSettings.Save();
+		Changed();
+	}
+
+	void StepTheme( int direction )
+	{
+		var all = UiTheme.All;
+		if ( all is null || all.Count < 2 )
+			return;
+		var i = 0;
+		for ( var k = 0; k < all.Count; k++ )
+		{
+			if ( string.Equals( all[k].Id, UiTheme.Current.Id, StringComparison.OrdinalIgnoreCase ) )
+				i = k;
+		}
+		UiTheme.TrySet( all[((i + direction) % all.Count + all.Count) % all.Count].Id );
+		Changed();
+	}
+
+	// ---- characters ----
+
+	void ShowCharactersPage()
+	{
+		Characters = CharacterRoster.List();
+		var selected = CharacterRoster.SelectedId;
+		CharacterIndex = Math.Max( 0, Characters.FindIndex( c => c.Id == selected ) );
+		Page = MenuPage.Characters;
+		ResetTransient();
+		Changed();
+	}
+
+	void StepCharacter( int direction )
+	{
+		if ( Characters.Count < 2 )
+			return;
+		CharacterIndex = ((CharacterIndex + direction) % Characters.Count + Characters.Count) % Characters.Count;
+		ResetTransient();
+		Changed();
+	}
+
+	void ContinueWithCharacter()
+	{
+		if ( Characters.Count == 0 )
+			return;
+		if ( !CharacterRoster.TrySelect( ShownCharacter.Id, out var reason ) )
+		{
+			StatusText = reason;
+			Changed();
+			return;
+		}
+		ShowWorldsPage();
+	}
+
+	void StepDeleteCharacter()
+	{
+		if ( Characters.Count == 0 )
+			return;
+		DeleteCharacterStep++;
+		if ( DeleteCharacterStep <= ConfirmTexts.Length )
+		{
+			Changed();
+			return;
+		}
+
+		var name = ShownCharacter.DisplayName;
+		if ( CharacterRoster.TryDelete( ShownCharacter.Id, out var reason ) )
+		{
+			ShowCharactersPage();
+			StatusText = $"{name} was deleted.";
+		}
+		else
+		{
+			DeleteCharacterStep = 0;
+			StatusText = reason;
+		}
+		Changed();
+	}
+
+	void ShowNewCharacterPage()
+	{
+		NewCharacterName = "";
+		NewCharacterHead = 0;
+		NewCharacterSuit = 0;
+		Page = MenuPage.NewCharacter;
+		ResetTransient();
+		Changed();
+	}
+
+	void StepNewHead( int direction )
+	{
+		var n = PlayerCharacter.Heads.Length;
+		NewCharacterHead = ((NewCharacterHead + direction) % n + n) % n;
+		Changed();
+	}
+
+	void StepNewSuit( int direction )
+	{
+		var n = PlayerCharacter.SuitColors.Length;
+		NewCharacterSuit = ((NewCharacterSuit + direction) % n + n) % n;
+		Changed();
+	}
+
+	void CreateCharacter()
+	{
+		if ( !CharacterRoster.TryCreate( NewCharacterName, NewCharacterHead, NewCharacterSuit, out var id, out var reason ) )
+		{
+			StatusText = reason;
+			Changed();
+			return;
+		}
+		ShowCharactersPage();
+		CharacterIndex = Math.Max( 0, Characters.FindIndex( c => c.Id == id ) );
+		Changed();
+	}
+
+	// ---- worlds ----
+
+	void ShowWorldsPage()
+	{
+		Page = MenuPage.Worlds;
+		ShowTab( WorldsTab.Start );
+	}
+
+	void ShowTab( WorldsTab tab )
+	{
+		Tab = tab;
+		View = WorldsView.List;
+		ResetTransient();
+		if ( tab == WorldsTab.Start )
+		{
+			OnRefreshSaves?.Invoke();
+			EnsureSelection();
+			OnWorldSelected?.Invoke( SelectedWorldName );
+		}
+		else
+			RefreshJoinList();
+		Changed();
+	}
+
+	void ShowWorldList()
+	{
+		View = WorldsView.List;
+		ResetTransient();
+		OnWorldSelected?.Invoke( SelectedWorldName );
+		Changed();
+	}
+
+	void ShowModifiers()
+	{
+		if ( !HasSelection )
+			return;
+		View = WorldsView.Modifiers;
+		ResetTransient();
+		Changed();
+	}
+
+	void ShowNewWorld()
+	{
+		View = WorldsView.New;
+		ResetTransient();
+		// A new world starts open to Steam friends with no password (Mark 2026-12-15); the list's prefill belongs to the selected world
+		PasswordProtect = false;
+		PasswordText = "";
+		JoinAccess = WorldJoinAccess.SteamFriends;
+		Changed();
 	}
 
 	/// <summary>The host shows why a launch stopped (a lobby that would not open) on the page it was launched from.</summary>
 	public void ShowLaunchFailure( string message )
 	{
 		StatusText = message;
-		StateHasChanged();
+		Changed();
 	}
 
-	void ShowLoadPage()
-	{
-		OnRefreshSaves?.Invoke();
-		LoadPrompt = LoadPromptKind.None;
-		StatusText = "";
-		Page = MenuPage.Load;
-		EnsureSelection();
-		OnWorldSelected?.Invoke( SelectedWorldName );
-		StateHasChanged();
-	}
-
-	void ShowCreatePage()
-	{
-		Page = MenuPage.Create;
-		StatusText = "";
-		// A new world starts open; the Load page's prefill belongs to the world selected there
-		PasswordProtect = false;
-		PasswordText = "";
-		JoinPrivate = false;   // new worlds start on Steam friends (Mark 2026-12-15)
-		StateHasChanged();
-	}
+	public void Refresh() => Changed();
 
 	void EnsureSelection()
 	{
@@ -402,10 +777,9 @@
 	{
 		SelectedWorldName = worldName;
 		SelectedSlotFile = "";
-		StatusText = "";
-		LoadPrompt = LoadPromptKind.None;
+		ResetTransient();
 		OnWorldSelected?.Invoke( worldName );
-		StateHasChanged();
+		Changed();
 	}
 
 	bool IsSlotSelected( string fileName )
@@ -415,7 +789,7 @@
 	{
 		SelectedSlotFile = fileName ?? "";
 		StatusText = "";
-		StateHasChanged();
+		Changed();
 	}
 
 	void StepAutosaveMinutes( int direction )
@@ -430,22 +804,25 @@
 			OnStepAutosavesKept?.Invoke( SelectedWorldName, direction );
 	}
 
-	void ToggleJoinPrivate()
+	void StepJoinAccess()
 	{
-		if ( Page == MenuPage.Load && !HasSelection )
-			return;
-		JoinPrivate = !JoinPrivate;
+		JoinAccess = JoinAccess switch
+		{
+			WorldJoinAccess.OnlyMe => WorldJoinAccess.SteamFriends,
+			WorldJoinAccess.SteamFriends => WorldJoinAccess.Private,
+			_ => WorldJoinAccess.OnlyMe,
+		};
 		StatusText = "";
-		StateHasChanged();
+		Changed();
 	}
 
 	void TogglePassword()
 	{
-		if ( Page == MenuPage.Load && !HasSelection )
+		if ( JoinAccess == WorldJoinAccess.OnlyMe )
 			return;
 		PasswordProtect = !PasswordProtect;
 		StatusText = "";
-		StateHasChanged();
+		Changed();
 	}
 
 	void TryLoadSelected()
@@ -456,12 +833,21 @@
 		OnLoadWorld?.Invoke( SelectedWorldName, SelectedSlotFile );
 	}
 
-	void TryDeleteSelected()
+	void StepDeleteWorld()
 	{
 		if ( !HasSelection )
 			return;
+		DeleteWorldStep++;
+		if ( DeleteWorldStep <= ConfirmTexts.Length )
+		{
+			Changed();
+			return;
+		}
 
+		DeleteWorldStep = 0;
+		View = WorldsView.List;
 		OnDeleteWorld?.Invoke( SelectedWorldName );
+		Changed();
 	}
 
 	void BeginRenamePrompt()
@@ -471,7 +857,7 @@
 
 		LoadPrompt = LoadPromptKind.Rename;
 		PromptWorldName = SelectedWorldName;
-		StateHasChanged();
+		Changed();
 	}
 
 	void BeginCopyPrompt()
@@ -481,14 +867,14 @@
 
 		LoadPrompt = LoadPromptKind.Copy;
 		PromptWorldName = $"{SelectedWorldName} Copy";
-		StateHasChanged();
+		Changed();
 	}
 
 	void CancelPrompt()
 	{
 		LoadPrompt = LoadPromptKind.None;
 		PromptWorldName = "";
-		StateHasChanged();
+		Changed();
 	}
 
 	void ConfirmPrompt()
@@ -509,6 +895,7 @@
 
 		LoadPrompt = LoadPromptKind.None;
 		PromptWorldName = "";
+		Changed();
 	}
 
 	void CreateWorld()
@@ -518,6 +905,61 @@
 			seed = 1337;
 
 		OnCreateWorld?.Invoke( name, seed );
+	}
+
+	// ---- join game ----
+
+	async void RefreshJoinList()
+	{
+		if ( JoinLoading )
+			return;
+		JoinLoading = true;
+		SelectedLobbyId = 0UL;
+		StatusText = "";
+		Changed();
+		var found = await MultiplayerLobby.QueryFriendLobbies();
+		JoinLoading = false;
+		if ( !this.IsValid() )
+			return;
+		JoinEntries = found;
+		Changed();
+	}
+
+	void SelectLobby( ulong lobbyId )
+	{
+		SelectedLobbyId = lobbyId;
+		StatusText = "";
+		Changed();
+	}
+
+	void JoinSelected()
+	{
+		if ( SelectedLobbyId == 0UL )
+			return;
+		StatusText = "Joining…";
+		Changed();
+		OnJoinLobby?.Invoke( SelectedLobbyId );
+	}
+
+	static string LobbyTitle( LobbyInformation lobby )
+	{
+		var world = lobby.Get( MultiplayerLobby.WorldNameKey, "" );
+		if ( !string.IsNullOrWhiteSpace( world ) )
+			return world;
+		return string.IsNullOrWhiteSpace( lobby.Name ) ? "A world" : lobby.Name;
+	}
+
+	static string LobbyHost( LobbyInformation lobby )
+	{
+		try
+		{
+			var owner = new Friend( lobby.OwnerId );
+			return owner.IsMe ? $"{owner.Name} (you)" : owner.Name;
+		}
+		catch
+		{
+			return "a friend";
+		}
 	}
 
 	static string FormatTimestamp( string utc )
@@ -533,7 +975,7 @@
 
 	protected override int BuildHash()
 		=> HashCode.Combine(
-			HashCode.Combine( (int)Page, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, NewWorldName, NewWorldSeedText, UiTheme.Version ),
+			HashCode.Combine( (int)Page, (int)Tab, (int)View, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, UiTheme.Version ),
 			HashCode.Combine( SlotEntries.Count, SlotEntries.Count > 0 ? SlotEntries[0].FileName : "", SelectedSlotFile, AutosaveMinutes, AutosavesKept, StatusText ),
-			HashCode.Combine( PasswordProtect, PasswordText ) );
+			HashCode.Combine( PasswordProtect, (int)JoinAccess, CharacterIndex, Characters.Count, JoinEntries.Count, SelectedLobbyId, JoinLoading, _rev ) );
 }

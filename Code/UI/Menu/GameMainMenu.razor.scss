@@ -245,6 +245,41 @@ GameMainMenu
 		}
 	}
 
+	// Characters page: ◀ standing character ▶
+	.carousel
+	{
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		gap: 18px;
+	}
+
+	.preview-frame
+	{
+		width: 260px;
+		height: 360px;
+		flex-shrink: 0;
+	}
+
+	// Worlds page: Start game | Join game
+	.tabs
+	{
+		flex-direction: row;
+		gap: 10px;
+	}
+
+	.menu-button.tab
+	{
+		flex: 1;
+		justify-content: center;
+		text-align: center;
+	}
+
+	.menu-button.toggle.wide-toggle
+	{
+		width: 170px;
+	}
+
 	.footer
 	{
 		flex-direction: row;

@@ -47,6 +47,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		_menu.OnWorldSelected = SelectWorld;
 		_menu.OnStepAutosaveMinutes = StepAutosaveMinutes;
 		_menu.OnStepAutosavesKept = StepAutosavesKept;
+		_menu.OnJoinLobby = JoinLobby;
 		RefreshSaveList();
 	}
 
@@ -77,7 +78,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		var (protect, password) = string.IsNullOrWhiteSpace( worldName ) ? (false, "") : WorldSaveIO.ReadJoinPassword( worldName );
 		_menu.PasswordProtect = protect;
 		_menu.PasswordText = password;
-		_menu.JoinPrivate = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadJoinPrivate( worldName );
+		_menu.JoinAccess = string.IsNullOrWhiteSpace( worldName ) ? WorldJoinAccess.SteamFriends : WorldSaveIO.ReadJoinAccess( worldName );
 		RefreshSlots( worldName );
 	}
 
@@ -87,11 +88,10 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	/// </summary>
 	bool CheckJoinPassword()
 	{
-		if ( !_menu.PasswordProtect || !string.IsNullOrEmpty( _menu.PasswordText ) )
+		if ( _menu.JoinAccess == WorldJoinAccess.OnlyMe || !_menu.PasswordProtect || !string.IsNullOrEmpty( _menu.PasswordText ) )
 			return true;
 
-		_menu.StatusText = "Type a password, or turn Password protect off.";
-		_menu.StateHasChanged();
+		_menu.ShowLaunchFailure( "Type a password, or turn Password protect off." );
 		return false;
 	}
 
@@ -122,7 +122,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 			_menu.AutosavesKept = kept;
 		}
 
-		_menu.StateHasChanged();
+		_menu.Refresh();
 	}
 
 	void StepAutosaveMinutes( string worldName, int direction )
@@ -207,8 +207,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		// The save name names the world folder and every save file in it: a taken name would mix two worlds' files
 		if ( WorldSaveIO.WorldExists( worldName ) )
 		{
-			_menu.StatusText = $"A save named \"{WorldSaveIO.SanitizeWorldName( worldName )}\" already exists. Pick another name.";
-			_menu.StateHasChanged();
+			_menu.ShowLaunchFailure( $"A world named \"{WorldSaveIO.SanitizeWorldName( worldName )}\" already exists. Pick another name." );
 			return;
 		}
 
@@ -221,20 +220,31 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	}
 
 	/// <summary>
-	/// Single player leaves any network game; Multiplayer builds the world as a networked one and opens the lobby once the
-	/// host is in it (MultiplayerLobby).
+	/// Only me leaves any network game and stays offline; Steam friends / Private build the world as a networked one and open
+	/// the lobby once the host is in it (MultiplayerLobby).
 	/// </summary>
 	bool PrepareNetwork()
 	{
-		MultiplayerLobby.PrepareLaunch( _menu.Multiplayer, _menu.JoinPrivate );
+		MultiplayerLobby.PrepareLaunch( _menu.JoinAccess );
 		return true;
 	}
 
-	/// <summary>Multiplayer launch: the world remembers who can join (world.json), prefilled next time it is loaded.</summary>
+	/// <summary>The world remembers who can join (world.json), prefilled next time it is picked.</summary>
 	void WriteJoinPrivate( string worldName )
+		=> WorldSaveIO.TryWriteJoinAccess( worldName, _menu.JoinAccess );
+
+	/// <summary>Join game tab: the picked character goes with the join request (CharacterRoster); the host's world follows (WorldPlayerSpawn.Join.cs).</summary>
+	void JoinLobby( ulong lobbyId )
 	{
-		if ( _menu.Multiplayer )
-			WorldSaveIO.TryWriteJoinPrivate( worldName, _menu.JoinPrivate );
+		try
+		{
+			MultiplayerLobby.Join( lobbyId );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[MainMenu] could not join lobby {lobbyId}: {e.Message}" );
+			_menu.ShowLaunchFailure( "Could not join that game. Press Refresh and try again." );
+		}
 	}
 
 	static void LoadGameScene()

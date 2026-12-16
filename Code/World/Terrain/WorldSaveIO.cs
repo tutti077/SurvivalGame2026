@@ -43,6 +43,11 @@ public sealed class WorldSaveRecipe
 	/// menu's Multiplayer Load / Create pages; read when the lobby opens (MultiplayerLobby).
 	/// </summary>
 	public bool JoinPrivate { get; set; }
+	/// <summary>
+	/// Who can join "Only me" (Mark 2026-12-16, main menu: Single player / Multiplayer gave way to a world's Who can join): the
+	/// world loads offline and no lobby opens. Wins over <see cref="JoinPrivate"/>. Older saves have none (Steam friends).
+	/// </summary>
+	public bool JoinOnlyMe { get; set; }
 	public TerrainPreviewSettings PreviewSettings { get; set; } = new();
 
 	[JsonIgnore]
@@ -52,6 +57,14 @@ public sealed class WorldSaveRecipe
 		PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
 		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
 	};
+}
+
+/// <summary>A world's Who can join (main menu, Mark 2026-12-16): Only me = single player, Steam friends, or Private (Steam invites only).</summary>
+public enum WorldJoinAccess
+{
+	OnlyMe,
+	SteamFriends,
+	Private,
 }
 
 public sealed class WorldSaveEntry
@@ -169,6 +182,36 @@ public static class WorldSaveIO
 		recipe.JoinPrivate = isPrivate;
 		WriteRecipe( recipe );
 		return true;
+	}
+
+	/// <summary>Main menu, launching a world: its Who can join (<see cref="WorldJoinAccess"/>), kept in world.json. False when it has no world.json.</summary>
+	public static bool TryWriteJoinAccess( string worldName, WorldJoinAccess access )
+	{
+		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+		if ( recipe is null )
+			return false;
+
+		recipe.JoinOnlyMe = access == WorldJoinAccess.OnlyMe;
+		recipe.JoinPrivate = access == WorldJoinAccess.Private;
+		WriteRecipe( recipe );
+		return true;
+	}
+
+	/// <summary>A world's Who can join for the main menu's prefill (Steam friends when it has no world.json or an older one).</summary>
+	public static WorldJoinAccess ReadJoinAccess( string worldName )
+	{
+		try
+		{
+			var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+			if ( recipe is null )
+				return WorldJoinAccess.SteamFriends;
+			return recipe.JoinOnlyMe ? WorldJoinAccess.OnlyMe : recipe.JoinPrivate ? WorldJoinAccess.Private : WorldJoinAccess.SteamFriends;
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[WorldSaveIO] could not read world.json of '{worldName}': {e.Message} - Who can join shows Steam friends." );
+			return WorldJoinAccess.SteamFriends;
+		}
 	}
 
 	/// <summary>A world's who-can-join setting for the main menu's prefill (false = Steam friends, also when it has no world.json).</summary>

@@ -437,11 +437,8 @@ public static class QuestTracker
 		return copy;
 	}
 
-	static string ResolvePlayerKey()
-	{
-		var steam = Connection.Local?.SteamId.ValueUnsigned ?? 0UL;
-		return steam != 0UL ? steam.ToString() : "local";
-	}
+	/// <summary>The picked character's key (<see cref="CharacterRoster"/>: the Steam id for the original character).</summary>
+	static string ResolvePlayerKey() => CharacterRoster.LocalKey;
 
 	[ConCmd( "quests_reset" )]
 	public static void ConCmdReset()

@@ -57,6 +57,12 @@ public sealed partial class WorldPlayerSpawn : Component.INetworkListener
 	{
 		if ( Connection.Local is { } local && channel.Id == local.Id )
 			return true;
+		if ( !MultiplayerLobby.AllowsJoiner( channel, out var notFriend ) )
+		{
+			reason = notFriend;
+			Log.Info( $"[WorldPlayerSpawn] refused {channel.DisplayName}: not a Steam friend of the host" );
+			return false;
+		}
 		_manager ??= Scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault();
 		if ( _manager is not null && _manager.IsValid() && _manager.IsWorldReady )
 			return true;

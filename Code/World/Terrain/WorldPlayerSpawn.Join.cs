@@ -94,7 +94,7 @@ public sealed partial class WorldPlayerSpawn
 		if ( _joinStage is not (JoinStage.Asking or JoinStage.PasswordSent) || _sinceJoinAsk < JoinRetrySeconds )
 			return;
 		_sinceJoinAsk = 0f;
-		RpcHostJoinRequest();
+		RpcHostJoinRequest( CharacterRoster.SelectedId );
 	}
 
 	/// <summary>Client: the host's whole answer is in - take the world once (the terrain then loads it).</summary>
@@ -176,11 +176,15 @@ public sealed partial class WorldPlayerSpawn
 	// ---- host ----
 
 	/// <summary>Client → host: send me your world (answered once per connection, when the host's world is ready).</summary>
+	/// <summary>Host: each joiner's picked character (<see cref="CharacterRoster"/> id, "" = their original), from their join request.</summary>
+	static readonly Dictionary<Guid, string> _joinCharacterIds = new();
+
 	[Rpc.Host( NetFlags.Reliable )]
-	static void RpcHostJoinRequest()
+	static void RpcHostJoinRequest( string characterId )
 	{
 		if ( !Networking.IsHost || Rpc.Caller is not { } caller )
 			return;
+		_joinCharacterIds[caller.Id] = CharacterRoster.SanitizeId( characterId );
 		Current?.HostAnswerJoin( caller );
 	}
 
@@ -251,14 +255,16 @@ public sealed partial class WorldPlayerSpawn
 	}
 
 	/// <summary>
-	/// The joiner's <see cref="PlayerWorldSave"/> key: their Steam id. Two connections on one Steam account (local test
+	/// The joiner's <see cref="PlayerWorldSave"/> key: their Steam id, plus <c>-&lt;id&gt;</c> for a character other than their original
+	/// (<see cref="CharacterRoster.KeyFor"/>, sent in the join request). Two connections on one Steam account (local test
 	/// clients share the host's) cannot share one file - the later one plays this session under a key of its own and its
 	/// position is not kept (<paramref name="persist"/> false: no file is read or written).
 	/// </summary>
 	string HostKeyFor( Connection caller, out bool persist )
 	{
 		var steam = caller.SteamId.ValueUnsigned;
-		var key = steam != 0UL ? steam.ToString() : "local";
+		// Each of a joiner's characters keeps its own spot and carried character (CharacterRoster, Mark 2026-12-16)
+		var key = CharacterRoster.KeyFor( steam != 0UL ? steam.ToString() : "local", _joinCharacterIds.GetValueOrDefault( caller.Id, "" ) );
 		persist = true;
 		foreach ( var other in _players.Values )
 		{

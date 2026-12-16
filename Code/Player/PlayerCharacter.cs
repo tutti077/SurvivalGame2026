@@ -20,7 +20,7 @@ public sealed class PlayerCharacter : Component
 {
 	public const int NameMaxLength = 20;
 	public const int NameMinLength = 2;
-	const string FileName = "character.json";
+	public const string FileName = "character.json";
 
 	/// <summary>The engine human's seven heads, each with the body material it pairs with (KNOWLEDGE [model]: head choice i = head_0(i+1), group body_0(i+1)).</summary>
 	public static readonly (string Label, int Head, string MaterialGroup)[] Heads =
@@ -181,18 +181,20 @@ public sealed class PlayerCharacter : Component
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-	static string LocalPlayerKey()
-	{
-		var steam = Connection.Local?.SteamId.ValueUnsigned ?? 0UL;
-		return steam != 0UL ? steam.ToString() : "local";
-	}
+	/// <summary>The picked character's key (<see cref="CharacterRoster"/>: the Steam id for the original character).</summary>
+	static string LocalPlayerKey() => CharacterRoster.LocalKey;
 
-	static string LocalFilePath => $"{QuestSaveStore.GetPlayerFolder( LocalPlayerKey() )}/{FileName}";
+	static string FilePathFor( string playerKey ) => $"{QuestSaveStore.GetPlayerFolder( playerKey )}/{FileName}";
+
+	static string LocalFilePath => FilePathFor( LocalPlayerKey() );
 
 	/// <summary>This machine's player's saved character; null = none yet.</summary>
-	public static SaveFile LoadLocal()
+	public static SaveFile LoadLocal() => LoadFor( LocalPlayerKey() );
+
+	/// <summary>The saved look of character <paramref name="playerKey"/>; null = none (the main menu's character list reads every character's).</summary>
+	public static SaveFile LoadFor( string playerKey )
 	{
-		var path = LocalFilePath;
+		var path = FilePathFor( playerKey );
 		try
 		{
 			if ( !FileSystem.Data.FileExists( path ) )
@@ -206,12 +208,18 @@ public sealed class PlayerCharacter : Component
 		}
 	}
 
-	static void SaveLocal( SaveFile file )
+	static void SaveLocal( SaveFile file ) => SaveFor( LocalPlayerKey(), file );
+
+	/// <summary>Write character <paramref name="playerKey"/>'s look (sanitized here).</summary>
+	public static void SaveFor( string playerKey, SaveFile file )
 	{
-		var path = LocalFilePath;
+		var path = FilePathFor( playerKey );
 		try
 		{
-			var folder = QuestSaveStore.GetPlayerFolder( LocalPlayerKey() );
+			file.Name = SanitizeName( file.Name );
+			file.Head = Math.Clamp( file.Head, -1, Heads.Length - 1 );
+			file.SuitColor = Math.Clamp( file.SuitColor, 0, SuitColors.Length - 1 );
+			var folder = QuestSaveStore.GetPlayerFolder( playerKey );
 			if ( !FileSystem.Data.DirectoryExists( folder ) )
 				FileSystem.Data.CreateDirectory( folder );
 			FileSystem.Data.WriteAllText( path, JsonSerializer.Serialize( file, JsonOptions ) );
