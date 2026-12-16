@@ -16,6 +16,15 @@ controls, so a pose corrected by hand in Blender is what gets exported. This scr
 
 	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_player_anims.py -- blockout
 
+Re-blocking the one-handed swings and guards (player_clip_tables.OneHand: the 180-degree side cuts, the right-head to
+left-hip overhead, shoulder-driven through the clavicle keys, Mark 2026-12-16) - blockout overwrites the stored actions,
+`cock` lines the wind-ups up with the new cocked frames, export bakes them and rewrites the host's hit path
+(data/player_strike_blade.json follows the new blade). Close any Blender that has the rig file open first:
+
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_player_anims.py -- blockout onehand_wind_l onehand_wind_r onehand_wind_up onehand_light_l onehand_light_r onehand_light_up onehand_heavy_l onehand_heavy_r onehand_heavy_up onehand_block_l onehand_block_r onehand_block_up --force
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_player_anims.py -- cock onehand_wind_l onehand_wind_r onehand_wind_up
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_player_anims.py -- export
+
 Directions in the key tables are character space in metres: the character faces -Y, its RIGHT is -X, up is +Z.
 A clip's loop flag and blend time live on its action as custom properties (`loop`, `fade`).
 
@@ -432,8 +441,10 @@ def fix_hands(poser, action, weapon):
 #   a wind-up: the game moves this clip's playhead, so its ends stay exact; each part runs on its own share of the
 #             clip's time (playhead ** gamma): the hips go first, the chest, the head and the empty hand arrive in turn.
 LOOSE_STRIKE = {"hips": (22, 0.42, 1.2), "spine_01": (20, 0.40, 1.0), "spine_02": (19, 0.40, 1.0), "chest": (18, 0.40, 1.0),
-				"neck": (24, 0.55, 0.3), "head": (20, 0.50, 0.2), "hand": (14, 0.45, 0.0)}
-LOOSE_WIND = {"hips": 0.70, "spine_01": 0.85, "spine_02": 1.0, "chest": 1.20, "neck": 1.30, "head": 1.50, "hand": 1.80}
+				"neck": (24, 0.55, 0.3), "head": (20, 0.50, 0.2), "hand": (14, 0.45, 0.0),
+				"clavicle_r": (20, 0.42, 1.0), "clavicle_l": (16, 0.45, 0.6)}      # the shoulders ride the chest (the one-handed set keys them)
+LOOSE_WIND = {"hips": 0.70, "spine_01": 0.85, "spine_02": 1.0, "chest": 1.20, "neck": 1.30, "head": 1.50, "hand": 1.80,
+			"clavicle_r": 1.10, "clavicle_l": 1.40}
 LOOSE_TAIL = 5               # frames over which a strike eases back onto its authored end pose
 LOOSE_SUBSTEPS = 8
 
@@ -663,7 +674,7 @@ def blockout(rig, names, force):
 				if going.length > 0.004:
 					exact, firm = going, 2.0
 					led = going.copy()
-			elif clip.get("cut") and led is not None and t <= path[-2][0] + 1e-6:
+			elif clip.get("cut") and led is not None and t <= clip.get("edge_until", path[-2][0]) + 1e-6:
 				exact, firm = led, 2.0                             # the follow-through keeps the edge where the cut left it: no roll onto the flat
 			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm)
 			worst = max(worst, bend)

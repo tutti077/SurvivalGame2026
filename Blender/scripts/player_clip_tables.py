@@ -21,6 +21,10 @@ Weapon sets (one per class: onehand, dagger, spear, twohand, fist) follow the ga
 	<class>_heavy_<l|r|up>   the same from the cocked frame, with the body behind it (heavyActiveSeconds)
 	<class>_block_<l|r|up>   the guard                          loop
 Phase lengths come from combat_timings.csv at the repo root.
+
+A body key may also carry `clavicle_r` / `clavicle_l` = {"pitch", "yaw", "roll"} (degrees, Poser.fk): the shoulder joint
+moves and the arm is solved from where it went. The one-handed set (OneHand, 2026-12-16) keys them on every swing and guard;
+the other classes leave the clavicles at rest.
 """
 
 import csv
@@ -492,6 +496,213 @@ class Weapon:
 			out[f"{n}_heavy_{d}"] = ((lambda d=d: self.strike(d, True)), False, 0.05)
 			out[f"{n}_block_{d}"] = ((lambda d=d: self.block(d)), True, 0.15)
 		return out
+
+
+# ------------------------------------------------------------------ the one-handed weapon (sword, club): its own swings
+# Mark 2026-12-16: "The attack patterns for the 1 handed weapons are very stiff now. The swords should basically sweep 180
+# degrees for left/right attacks. For the left attack the player should go just past T posing with their right arm extended
+# just slightly behind them at the end of the attack. The right attack should also kinda tuck behind the players head
+# because it goes so far around. Make sure to use the players shoulder bones for the animation, super important. Player
+# should also kind lean into attacks so the range goes out a little further. For overhead attacks ... the sword goes from
+# the right side of the players head to the left side of the players hip ... The blocks should also look the same as well,
+# right now very stiff and the sword doesnt go to the left/right enough." (Matched by feel to Last Oasis footage he
+# recorded; nothing is taken from that game's files.)
+# The shared tables above (STRIKE / WIND / TWIST / BLOCK) stay as they were: the dagger's slash and the two-hander still
+# use them. The one-handed set is cut here instead:
+#   - every key also turns the CLAVICLES (`clavicle_r` / `clavicle_l`, Poser.apply): the shoulder joint itself travels -
+#     forward across the chest when the arm reaches across (protraction, + yaw on the right), back and up when the arm
+#     goes out wide or high (- yaw / + roll on the right). The arm is solved from wherever the clavicle put the shoulder.
+#   - the trunk winds further and turns through further (the hips lead, the chest follows, loosen_body springs both),
+#     and leans into the blow: the hips slide forward and drop over the planted feet and the spine pitches over, so the
+#     contact frame reaches ~10 cm further out than the shared tables.
+#   - grips are LITERAL character-space points, set for the body of the same key (the shoulder of each station is
+#     printed beside it below, worked out offline from the joint table; Weapon.row(literal=True), no hips shift).
+# Same clip names, lengths and key times as before (light: active 0.2 s, held to 0.34 s, on guard at 0.7 s).
+def clav(yaw=0.0, roll=0.0, pitch=0.0):
+	"""A clavicle key (degrees, Poser.fk): on the RIGHT + yaw = shoulder forward, + roll = shoulder up; the left mirrors
+	(+ yaw = back, - roll = up)."""
+	return {"pitch": pitch, "yaw": yaw, "roll": roll}
+
+
+def station(st, cr=None, cl=None):
+	"""Where the body is at one moment of a swing: a body set and the two clavicles."""
+	return {"set": st, "clav_r": cr or clav(), "clav_l": cl or clav()}
+
+
+def station_mix(a, b, t, trunk=None):
+	"""`t` of the way from station a to b; `trunk` = the spine's own share (the hips lead)."""
+	mix = lambda x, y: {k: x[k] + (y[k] - x[k]) * t for k in ("pitch", "yaw", "roll")}
+	return {"set": body_mix(a["set"], b["set"], t, trunk=trunk), "clav_r": mix(a["clav_r"], b["clav_r"]),
+			"clav_l": mix(a["clav_l"], b["clav_l"])}
+
+
+ONE_HEAVY_COCK = 1.25        # a heavy's cocked trunk turn (the shared HEAVY_COCK 1.45 wound the chest ~60 deg with the clavicles on top)
+
+
+class OneHand(Weapon):
+	"""Swords and clubs (class oneHanded). Left = a backhand, left to right; right = a forehand, right to left; overhead =
+	a diagonal chop from beside the right side of the head down across the front to the left hip. Each side cut sweeps
+	about 180 degrees in front of the body (and more counting the wind-up behind the shoulder)."""
+
+	# ---- the body at the four stations of a cut: cocked, contact (0.56 of the active phase), through (the end of the
+	# active phase), follow (held, hold = active + 0.14 s). Comments: the right shoulder joint there and the chest's facing.
+	SWEEP_BODY = {
+		# left: wound to the left (right shoulder forward under the chin), unwinding all the way round to face a little
+		# right, the right shoulder drawn back and up as the arm goes out to the side
+		"l": (station(body_set(move=(0.04, 0.05, -0.04), hips=(-2, 14, 0), spine=(-4, 34, 6)), clav(22, 6), clav(8, 0)),          # sh (-0.07 -0.07 1.38), chest 38 left
+			station(body_set(move=(-0.02, -0.12, -0.08), hips=(6, 4, 0), spine=(12, 10, -2)), clav(4, 0), clav(0, 0)),           # sh (-0.22 -0.21 1.28), leaning 17 deg
+			station(body_set(move=(-0.04, -0.10, -0.07), hips=(5, -4, 0), spine=(10, -2, -5)), clav(-18, 8), clav(10, -4)),      # sh (-0.23 -0.06 1.33), chest 16 right
+			station(body_set(move=(-0.04, -0.09, -0.06), hips=(5, -8, 0), spine=(9, -4, -6)), clav(-24, 10), clav(14, -6))),     # sh (-0.21 -0.01 1.35)
+		# right: wound far to the right (the sword behind the head), the shoulder back and up; through, the right shoulder
+		# is carried forward across the chest so the arm can wrap round to the left shoulder
+		"r": (station(body_set(move=(-0.04, 0.05, -0.04), hips=(-2, -16, 0), spine=(-4, -30, -6)), clav(-18, 14), clav(-10, 0)),  # sh (-0.08 0.27 1.35), chest 56 right
+			station(body_set(move=(0.02, -0.12, -0.08), hips=(6, -4, 0), spine=(12, -6, 2)), clav(6, 4), clav(0, 0)),            # sh (-0.17 -0.14 1.31), leaning 17 deg
+			station(body_set(move=(0.03, -0.10, -0.07), hips=(5, 8, 0), spine=(10, 22, 5)), clav(20, 8), clav(8, 0)),            # sh (-0.11 -0.28 1.32), chest 20 left
+			station(body_set(move=(0.03, -0.09, -0.06), hips=(5, 10, 0), spine=(9, 26, 6)), clav(22, 14), clav(12, 0))),         # sh (-0.08 -0.28 1.35)
+		# overhead: leaning back with the right shoulder raised (the fist up beside the head), then down over the front
+		# with a deep lean, the chest turning left as the arm crosses to the left hip
+		"up": (station(body_set(move=(0.0, 0.05, 0.01), hips=(-3, -10, 0), spine=(-10, -16, 4)), clav(-10, 22), clav(-6, 0)),     # sh (-0.08 0.25 1.44), leaning back 11 deg
+			station(body_set(move=(0.0, -0.12, -0.10), hips=(7, -2, 0), spine=(16, 0, 0)), clav(8, 8), clav(0, 0)),              # sh (-0.21 -0.20 1.29), leaning 21 deg
+			station(body_set(move=(0.01, -0.12, -0.13), hips=(8, 6, 0), spine=(19, 14, -4)), clav(18, -4), clav(8, 0)),          # sh (-0.18 -0.29 1.19), leaning 27 deg
+			station(body_set(move=(0.01, -0.11, -0.12), hips=(8, 8, 0), spine=(19, 18, -5)), clav(20, -6), clav(10, 0))),
+	}
+	# ---- the weapon hand: (share of the active phase, grip, blade, elbow hint, edge). Tip azimuths for a 0.9 m blade
+	# (0 = ahead, + right) in the comments.
+	SWEEP = {
+		"l": [(0.00, (0.17, -0.25, 1.30), (0.52, 0.82, 0.24), (-0.4, -0.2, -0.9), None),        # fist under the chin, blade back over the left shoulder: -131
+			(0.25, (0.24, -0.40, 1.30), (0.90, 0.42, 0.10), (-0.4, -0.2, -0.9), None),          # out to the left: -95
+			(0.44, (0.14, -0.56, 1.28), (0.82, -0.57, 0.0), LOW, None),                         # -45
+			(0.56, (-0.08, -0.66, 1.26), (-0.05, -0.99, -0.06), LOW, (-1, 0, -0.12)),           # contact, the arm long: 4
+			(0.72, (-0.42, -0.52, 1.28), (-0.84, -0.54, 0.0), OUT, None),                       # 50
+			(1.00, (-0.77, -0.10, 1.30), (-0.64, 0.75, -0.15), OUT, None)],                     # the arm straight out to the side: 110
+		"r": [(0.00, (-0.32, 0.12, 1.50), (0.60, 0.70, 0.40), (-0.9, 0.2, 0.1), None),          # fist by the right ear, the blade tucked behind the head, point back-left: 200
+			(0.12, (-0.44, 0.06, 1.44), (0.10, 0.93, 0.35), (-0.9, 0.2, 0.1), None),            # unwinding: the point straight back
+			(0.25, (-0.52, -0.08, 1.36), (-0.62, 0.76, 0.18), OUT, None),                       # 120
+			(0.44, (-0.40, -0.42, 1.30), (-0.90, -0.43, 0.02), OUT, None),                      # 56
+			(0.56, (-0.02, -0.64, 1.26), (0.05, -0.99, -0.06), LOW, (1, 0, -0.12)),             # contact: 0
+			(0.72, (0.20, -0.54, 1.27), (0.78, -0.62, 0.0), LOW, None),                         # -42
+			(1.00, (0.28, -0.40, 1.30), (0.88, 0.42, 0.22), LOW, None)],                        # across the chest, pointing left: -91
+		"up": [(0.00, (-0.26, 0.06, 1.72), (-0.20, 0.80, 0.56), HIGH, None),                    # fist above the right ear, blade back and up
+			(0.25, (-0.26, -0.16, 1.80), (-0.22, 0.22, 0.95), HIGH, None),                      # straight up over the right side of the head
+			(0.44, (-0.20, -0.44, 1.62), (-0.15, -0.50, 0.85), OUT, None),
+			(0.56, (-0.10, -0.60, 1.38), (0.12, -0.95, 0.28), LOW, (0.3, 0.3, -1)),              # contact in front of the face
+			(0.72, (0.02, -0.54, 1.16), (0.42, -0.82, -0.38), LOW, None),
+			(1.00, (0.14, -0.38, 0.98), (0.55, -0.35, -0.76), LOW, None)],                      # down in front of the left hip
+	}
+	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
+	FOLLOW = {
+		"l": ((-0.75, 0.13, 1.34), (-0.34, 0.93, -0.12), OUT),           # just past a T: the arm out level, a little behind the shoulder line, the blade trailing back (tip 133)
+		"r": ((0.25, -0.30, 1.40), (0.36, 0.80, 0.47), LOW),             # the fist at the left shoulder, the blade tucked back behind the head (tip -133)
+		"up": ((0.17, -0.26, 0.95), (0.52, 0.32, -0.79), LOW),           # the blade carried on down past the outside of the left hip, pointing back
+	}
+	# on the way back to on guard (0.4 of the way from `hold` to the end): the blade swung out in front first, so it does not
+	# turn back over the top through the head (the guard's blade points forward and up)
+	RECOVER = {
+		"l": ((-0.46, -0.34, 1.16), (-0.62, -0.50, 0.60), OUT),
+		"r": ((0.10, -0.44, 1.20), (0.72, -0.58, 0.38), LOW),
+		"up": ((0.02, -0.40, 1.04), (0.80, -0.55, 0.20), LOW),
+	}
+	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip): the right cut lifts the blade up beside
+	# the right side of the head before laying it back behind the head (turned straight there it swept through the face)
+	WIND_VIA = {"r": ((-0.34, -0.04, 1.42), (-0.15, 0.30, 0.94), (-0.9, 0.2, 0.1))}
+	WIND_VIA_AT = 0.62
+	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
+	HEAVY_BACK = {"l": ((0.07, 0.03, 0.0), (0.40, 0.89, 0.22)), "r": ((0.02, 0.05, 0.02), (0.66, 0.64, 0.40)),
+				"up": ((-0.01, 0.08, 0.02), (-0.18, 0.90, 0.40))}
+	# the empty left hand (wrist, before the hips' travel) at the four stations
+	OFF = {
+		"l": ((0.30, -0.10, 1.06), (0.32, -0.24, 1.12), (0.40, -0.06, 1.16), (0.46, 0.08, 1.18)),     # clear of the blade, then out to the left as the sword arm opens the other way
+		"r": ((0.24, -0.44, 1.26), (0.34, -0.10, 1.14), (0.36, 0.06, 1.04), (0.36, 0.10, 1.02)),      # out in front, then whipped back past the hip under the sword arm
+		"up": ((0.22, -0.38, 1.36), (0.28, -0.18, 1.12), (0.36, 0.02, 1.06), (0.38, 0.10, 1.08)),     # up with the blade, then out of its way behind the left hip
+	}
+	# ---- the guards: the sword further out to the side it covers, the chest turned to meet it, the shoulder behind it
+	# (grip, blade, elbow hint), the spine (pitch, yaw, roll) over the on-guard hips, the right clavicle, the empty hand
+	BLOCKS = {
+		"r": (((-0.48, -0.16, 1.20), (-0.32, -0.22, 0.92), (-0.7, 0.4, -0.6)), (3, -20, -4), clav(-6, 6), None),
+		"l": (((0.20, -0.36, 1.18), (0.34, -0.16, 0.93), (-0.4, 0.1, -0.9)), (4, 32, 4), clav(22, 4),
+			{"wrist": (0.30, -0.06, 1.04), "palm": (-1, 0.3, 0.1), "curl": 0.55, "elbow": (0.6, 0.5, -0.6)}),     # the empty hand low, out of the crossing sword's way
+		"up": (((-0.30, -0.28, 1.68), (0.95, -0.20, 0.24), (-0.9, 0.3, 0.0)), (-4, -2, 2), clav(4, 20), None),
+	}
+
+	# ---- stations -> body keys
+	def deep(self, s):
+		"""A heavy's cocked station: wound further, the weight further back, the shoulder further round."""
+		k = ONE_HEAVY_COCK
+		st = s["set"]
+		cap = lambda v: max(-32.0, min(32.0, v))
+		return {"set": body_set(move=tuple(x * 1.3 for x in st["move"]), hips=tuple(x * k for x in st["hips"]),
+								spine=tuple(x * k for x in st["spine"]), fl=st["fl"], fr=st["fr"]),
+				"clav_r": {a: cap(v * k) for a, v in s["clav_r"].items()}, "clav_l": dict(s["clav_l"])}
+
+	def harder(self, s):
+		"""A heavy's stations after the cocked one: further over the front foot, turned a little further through."""
+		st = s["set"]
+		return dict(s, set=body_set(move=tuple(x * 1.25 for x in st["move"]), hips=(st["hips"][0] * 1.15, st["hips"][1] * 1.1, st["hips"][2]),
+									spine=(st["spine"][0] * 1.15, st["spine"][1] * 1.1, st["spine"][2]), fl=st["fl"], fr=st["fr"]))
+
+	def key_at(self, s, hand=None):
+		k = self.left(planted(s["set"]), hand)
+		k["clavicle_r"], k["clavicle_l"] = dict(s["clav_r"]), dict(s["clav_l"])
+		return k
+
+	def off_at(self, d, i, s):
+		return with_body({"wrist": self.OFF[d][i], "palm": (-1, 0.3, 0.1), "curl": 0.55, "elbow": (0.6, 0.5, -0.6)}, s["set"])
+
+	def stations(self, d, heavy):
+		cock, contact, through, follow = self.SWEEP_BODY[d]
+		if heavy:
+			return self.deep(cock), self.harder(contact), self.harder(through), self.harder(follow)
+		return cock, contact, through, follow
+
+	def cocked_row(self, d, heavy):
+		_, g, b, e, _ = self.SWEEP[d][0]
+		if heavy:
+			back, tilt = self.HEAVY_BACK[d]
+			return (tuple(Vector(g) + Vector(back)), tilt, e)
+		return (g, b, e)
+
+	# ---- the clips
+	def wind(self, d):
+		"""Carry -> on guard (half way) -> the light's cocked frame (LIGHT_AT) -> the heavy's (the end); the clavicles wind with the trunk."""
+		length = self.t["heavyWindupSeconds"]
+		light, heavy = self.stations(d, False)[0], self.stations(d, True)[0]
+		body = [(0.0, self.left(planted(body_set()))), (length * 0.5, self.left(on_guard(self.ON_GUARD))),
+				(length * LIGHT_AT, self.key_at(light, self.off_at(d, 0, light))), (length, self.key_at(heavy, self.off_at(d, 0, heavy)))]
+		sword = [self.row(0.0, CARRY), self.row(length * 0.5, self.guard_pose()),
+				self.row(length * LIGHT_AT, self.cocked_row(d, False), literal=True), self.row(length, self.cocked_row(d, True), literal=True)]
+		if d in self.WIND_VIA:
+			sword.insert(2, self.row(length * self.WIND_VIA_AT, self.WIND_VIA[d], literal=True))
+		return self.clip(body, sword)
+
+	def strike(self, d, heavy):
+		active = self.t["heavyActiveSeconds" if heavy else "activeSeconds"]
+		recover = self.t["heavyRecoverySeconds" if heavy else "recoverySeconds"]
+		hold = active + min(0.14, recover * 0.3)
+		end = active + recover
+		cock, contact, through, follow = self.stations(d, heavy)
+		lead = station_mix(cock, contact, 0.5, trunk=0.2)            # a quarter of the way in: the hips half way there, the chest barely started
+		off_lead = {"wrist": tuple(Vector(self.OFF[d][0]).lerp(Vector(self.OFF[d][1]), 0.4)), "palm": (-1, 0.3, 0.1), "curl": 0.55, "elbow": (0.6, 0.5, -0.6)}
+		body = [(0.0, self.key_at(cock, self.off_at(d, 0, cock))), (active * 0.25, self.key_at(lead, with_body(off_lead, lead["set"]))),
+				(active * 0.56, self.key_at(contact, self.off_at(d, 1, contact))), (active, self.key_at(through, self.off_at(d, 2, through))),
+				(hold, self.key_at(follow, self.off_at(d, 3, follow))), (end, self.left(on_guard(self.ON_GUARD)))]
+		sword = [self.row(active * u, (g, b, e), edge, literal=True) for u, g, b, e, edge in self.SWEEP[d]]
+		sword[0] = self.row(0.0, self.cocked_row(d, heavy), literal=True)
+		sword.append(self.row(hold, self.FOLLOW[d], literal=True))
+		sword.append(self.row(hold + (end - hold) * 0.4, self.RECOVER[d], literal=True))
+		sword.append(self.row(end, self.guard_pose()))
+		c = self.clip(body, sword, dense=(0.0, active + 0.035))
+		c["cut"] = True                                         # the edge leads the swing (the solver follows the blade's travel)
+		c["edge_until"] = hold                                  # ... and keeps that edge to the end of the follow-through, not into the RECOVER row
+		return c
+
+	def block(self, d):
+		pose, spine, cr, hand = self.BLOCKS[d]
+		def make(b):
+			k = self.left(on_guard(body_set(hips=GUARD_SET["hips"], spine=spine), breath=b), dict(hand) if hand else None)
+			k["clavicle_r"] = dict(cr)
+			return k
+		return self.clip(breathe(make, 2.0), [self.row(0.0, pose, literal=True), self.row(1.0, pose, breath=1.0, literal=True),
+											self.row(2.0, pose, literal=True)])
 
 
 class Dagger(Weapon):
@@ -1121,7 +1332,7 @@ def crouch_idle():
 	return {"body": breathe(crouched, 3.6)}
 
 
-WEAPONS = [Weapon("onehand", stabs=False), Dagger("dagger", reach=0.88), Spear("spear", off=0.36),
+WEAPONS = [OneHand("onehand", stabs=False), Dagger("dagger", reach=0.88), Spear("spear", off=0.36),
 		Weapon("twohand", reach=0.92, narrow=0.62, off=-0.17, shift=(0.0, -0.03, 0.0), front=-0.10, stabs=False), Fist()]
 
 CLIPS = {
