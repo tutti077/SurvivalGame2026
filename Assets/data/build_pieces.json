@@ -193,6 +193,19 @@
       "costs": []
     },
     {
+      "id": "build_wood_windowWall",
+      "tab": "building",
+      "displayName": "Wood Window Wall",
+      "icon": "ui/build/build_wood_windowWall.png",
+      "prefab": "prefabs/build/build_wood_windowWall.prefab",
+      "fallbackColor": "1,1,1,1",
+      "materialId": "wood",
+      "halfWidth": 40,
+      "halfHeight": 5,
+      "halfDepth": 40,
+      "costs": []
+    },
+    {
       "id": "build_wood_triangleFloor",
       "tab": "building",
       "displayName": "Wood Triangle Floor",

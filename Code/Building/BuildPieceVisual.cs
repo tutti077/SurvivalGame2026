@@ -4,8 +4,8 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Wires kit vmdls onto build instances at authored scale. The door leaf is not made here — it is
-/// authored on the door prefab and driven by <see cref="BuildDoor"/>.
+/// Wires kit vmdls onto build instances at authored scale. The door leaf and the window shutters
+/// are not made here — they are authored on their prefabs and driven by <see cref="BuildDoor"/>.
 /// </summary>
 static class BuildPieceVisual
 {
@@ -23,6 +23,12 @@ static class BuildPieceVisual
 		var visualRotation = Rotation.Identity;
 		if ( model is null || !model.IsValid() || model.IsError )
 		{
+			if ( BuildPieceFamily.IsWindow( pieceId ) )
+			{
+				EnsureWindowFrameStandIn( instance, pieceId );
+				return;
+			}
+
 			if ( !TryGetStandInModel( pieceId, out model, out visualRotation ) )
 				return;
 		}
@@ -86,6 +92,58 @@ static class BuildPieceVisual
 		return true;
 	}
 
+	/// <summary>Plain wall vmdl the window wall's stand-in frame is cut from.</summary>
+	const string WindowStandInSourceId = "build_wood_wall";
+
+	/// <summary>
+	/// The window wall (2026-12-16) before create_build_kit.py + split_build_kit.py have made its
+	/// vmdl on Mark's PC. The plain wall would read wrong (no hole), so the frame is drawn as four
+	/// copies of the plain wall squeezed into <see cref="BuildModuleDimensions.WindowFrameBlocks"/>
+	/// — two posts, the header and the wall under the sill — which keeps the kit's planks and
+	/// texture and leaves the hole open. The shutters are stood in for by <see cref="BuildDoor"/>.
+	/// Children are found by name, so calling this again only re-lays them out.
+	/// </summary>
+	static void EnsureWindowFrameStandIn( GameObject instance, string pieceId )
+	{
+		if ( !TryGetModelPath( WindowStandInSourceId, out var sourcePath ) )
+			return;
+
+		var source = Model.Load( sourcePath );
+		if ( source is null || !source.IsValid() || source.IsError )
+			return;
+
+		var sourceSize = source.Bounds.Size;
+		if ( sourceSize.x < 0.01f || sourceSize.y < 0.01f || sourceSize.z < 0.01f )
+			return;
+
+		RemoveDevBoxRenderer( instance );
+		var rootRenderer = instance.Components.Get<ModelRenderer>();
+		if ( rootRenderer is not null )
+			rootRenderer.Destroy();
+
+		var visual = FindOrCreateChild( instance, VisualChildName );
+		visual.LocalPosition = Vector3.Zero;
+		visual.LocalScale = Vector3.One;
+		visual.LocalRotation = Rotation.Identity;
+		visual.Components.Get<ModelRenderer>()?.Destroy();
+
+		var blocks = BuildModuleDimensions.WindowFrameBlocks;
+		for ( var i = 0; i < blocks.Count; i++ )
+		{
+			var ( center, size ) = blocks[i];
+			var part = FindOrCreateChild( visual, $"FrameStandIn{i}" );
+			part.LocalPosition = center;
+			part.LocalRotation = Rotation.Identity;
+			// The wall vmdl is centred, so a per-axis scale of block / wall fills the block exactly.
+			part.LocalScale = new Vector3( size.x / sourceSize.x, size.y / sourceSize.y, size.z / sourceSize.z );
+
+			var renderer = part.Components.Get<ModelRenderer>() ?? part.Components.Create<ModelRenderer>();
+			renderer.Model = source;
+			renderer.RenderType = ModelRenderer.ShadowRenderType.On;
+			ApplyCatalogTint( renderer, pieceId );
+		}
+	}
+
 	/// <summary>
 	/// Pieces whose solid is not an axis-aligned box in the root frame, so a <see cref="BoxCollider"/>
 	/// cannot describe them:
@@ -101,6 +159,9 @@ static class BuildPieceVisual
 	/// <item>the door — the frame is two jambs and a header around a hole. A module box fills the
 	/// doorway in, which turns the piece back into a wall; the mesh keeps the opening. The leaf is
 	/// its own keyframed box on the hinge child (see <see cref="BuildDoor"/>).</item>
+	/// <item>the window wall — the same reason: a frame round a 1.6 x 1.0 m hole, two keyframed
+	/// shutter boxes on their own hinges. Until its vmdl exists the collider falls back to the
+	/// frame's four blocks (<see cref="BuildPieceCollider"/>), not a full wall box.</item>
 	/// </list>
 	/// All of these vmdls declare PhysicsMeshFromRender, which is what gets used.
 	/// </summary>
@@ -108,6 +169,7 @@ static class BuildPieceVisual
 		BuildPieceFamily.IsRoof( pieceId )
 		|| BuildPieceFamily.IsStairs( pieceId )
 		|| BuildPieceFamily.IsDoor( pieceId )
+		|| BuildPieceFamily.IsWindow( pieceId )
 		|| BuildSnapLayout.GetKind( pieceId ) == BuildSnapLayoutKind.TriangleCorners;
 
 	/// <summary>Pitch is baked into the FBX — root stays yaw-only; snap math adds prefab pitch.</summary>

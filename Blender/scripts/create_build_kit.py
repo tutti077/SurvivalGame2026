@@ -13,12 +13,13 @@ LOOK (2026-11-16, Mark: "wood slats and a horizontal beam that holds them togeth
 valheim style. 128 texels per meter and low poly"): every piece is built from real boards —
   walls / gables / door   vertical slats (varied widths, small gaps, ragged tops on full walls)
                           held by chamfered cross beams on one face
+  window wall             posts, header and sill timbers round a 1.6 x 1.0 m hole, slats below
+  door leaf / shutters    slats, two battens and a Z brace
   floors                  planks on top, chamfered joists underneath
   roofs + hip / valley    thatch: four stepped courses of straw bundles (ragged butts) on two
                           purlins; the corners are the same courses mitred at the fold
                           (Mark 2026-11-16: thatch "will help them seem less like a wood box")
   stairs                  open plank treads between two stringers; winders hang on a newel post
-  door leaf               slats, two battens and a Z brace
   beams / posts           chamfered square timber
 Three materials: build_wood_plank (boards), build_wood_beam (timber) and build_roof_thatch
 (straw), 256 x 256 tiling textures at 128 texels per metre (one tile = 2 m). Each board is UV'd
@@ -39,8 +40,8 @@ snap corners and the stacking maths are untouched by the new look.
 STAIRS climb 1 m per piece over a 2 m footprint, so two pieces make one 2 m storey and a
 flight can turn part way up. Three pieces share that rise: the straight run, and a left and
 right quarter-turn winder that both keep the straight run's -X entry face. Stairs, roofs, the
-door frame and the triangles collide with their LOD0 mesh (PhysicsMeshFile), so tread gaps and
-the doorway are real.
+door frame, the window wall frame and the triangles collide with their LOD0 mesh
+(PhysicsMeshFile), so tread gaps, the doorway and the window hole are real.
 
 ORIENTATION AND ORIGIN — this is what makes the pieces drop into the prefabs:
   * Z up, meters, 1 unit = 1 m.
@@ -91,6 +92,14 @@ STAIR_STEP_COUNT = 4              # 4 steps over a 1 m rise = 0.25 m rise / 0.5 
 STAIR_PLATE = 0.1                 # LOD1 tread / riser plate thickness
 SPIRAL_STEP_COUNT = 4             # same rise per step as the straight run, so they read as one flight
 DOOR_LEAF_THICKNESS = 0.08        # the swinging leaf; a THIN leaf is a slab, not a door
+# Window wall (Mark 2026-12-16: "Wide window, should be almost the whole width of the wall is window.
+# Should have 2 shutters"). Mirrors the Window* constants in BuildModuleDimensions.cs.
+WINDOW_OPENING_WIDTH = 1.6        # hole, centred on the wall: a 0.2 m post each side (10 % of the wall each)
+WINDOW_SILL_HEIGHT = 0.8          # hole bottom (top of the sill) measured up from the wall bottom (m)
+WINDOW_OPENING_HEIGHT = 1.0       # hole height (m); the header fills the last 0.2 m to the wall top
+WINDOW_SILL = 0.12                # sill timber height under the hole; slats fill the wall below it
+WINDOW_SHUTTER_THICKNESS = 0.06   # each of the two swinging shutters
+WINDOW_SHUTTER_GAP = 0.01         # shutter to frame on the hinge side, top and bottom; twice this where they meet
 SPIRAL_TURN_DEGREES = 90.0        # quarter turn inside the 2 x 2 footprint
 BUILD_DOOR_LEAF = True            # extra loose leaf to sit in the doorway; not a catalog id
 BUILD_REFERENCE = True            # assembled seam checks, in their own collection
@@ -157,6 +166,7 @@ EXPECTED_SIZES = {
 	"build_wood_45wallRight": ( MODULE, THIN, MODULE ),
 	"build_wood_45wallLeftInverted": ( MODULE, THIN, MODULE ),
 	"build_wood_45wallRightInverted": ( MODULE, THIN, MODULE ),
+	"build_wood_windowWall": ( MODULE, THIN, MODULE ),
 	"build_wood_45roof": None,
 	"build_wood_45roofInsideCorner": None,    # straw hangs under its surface, like the panel's
 	"build_wood_45roofOutsideCorner": None,
@@ -517,6 +527,85 @@ def door_parts( rng ):
 
 	lintel = _chamfer_rect( half - lintel_bottom, THIN, CHAMFER * 0.6, ( ( half + lintel_bottom ) * 0.5, 0.0 ) )
 	parts.append( _prism_x( lintel, -post_outer, post_outer, TIMBER ) )
+	return _stand_up( parts )
+
+
+def window_wall_parts( rng ):
+	"""
+	Wall with a wide window framed in (Mark 2026-12-16): a chamfered post either side of the
+	hole running from the wall bottom up to the header, a header timber the full width over it,
+	a sill timber under it, and the slat panel below the sill with its cross beam on the shared
+	lattice (the 1.5 m beam would cross the hole, so only the 0.5 m one is there). The hole stays
+	exactly WINDOW_OPENING_WIDTH x WINDOW_OPENING_HEIGHT, its bottom WINDOW_SILL_HEIGHT above the
+	wall bottom - the shutters and BuildModuleDimensions.WindowFrameBlocks need it.
+	"""
+	half = MODULE * 0.5
+	opening_half = WINDOW_OPENING_WIDTH * 0.5
+	hole_bottom = -half + WINDOW_SILL_HEIGHT
+	hole_top = hole_bottom + WINDOW_OPENING_HEIGHT
+	sill_bottom = hole_bottom - WINDOW_SILL
+
+	parts = []
+	for side in ( -1.0, 1.0 ):
+		post_center_x = side * ( opening_half + half ) * 0.5
+		post = _chamfer_rect( THIN, half - opening_half, CHAMFER, ( 0.0, post_center_x ) )
+		parts.append( _prism_y( post, -half, hole_top, TIMBER ) )
+
+	header = _chamfer_rect( half - hole_top, THIN, CHAMFER * 0.6, ( ( half + hole_top ) * 0.5, 0.0 ) )
+	parts.append( _prism_x( header, -half, half, TIMBER ) )
+
+	sill = _chamfer_rect( WINDOW_SILL, THIN, CHAMFER * 0.6, ( ( hole_bottom + sill_bottom ) * 0.5, 0.0 ) )
+	parts.append( _prism_x( sill, -opening_half, opening_half, TIMBER ) )
+
+	parts += _slats( -opening_half, opening_half, -half, sill_bottom, rng )
+	for y in _beam_heights( MODULE ):
+		if y + CROSS_HEIGHT * 0.5 <= sill_bottom:
+			parts.append( _cross_beam( -opening_half, opening_half, y ) )
+	return _stand_up( parts )
+
+
+def window_shutter_size():
+	"""( width, height ) of one shutter: half the hole less its gaps."""
+	width = ( WINDOW_OPENING_WIDTH - 4.0 * WINDOW_SHUTTER_GAP ) * 0.5
+	height = WINDOW_OPENING_HEIGHT - 2.0 * WINDOW_SHUTTER_GAP
+	return width, height
+
+
+def window_shutter_parts( rng, hinge_on_left: bool ):
+	"""
+	One shutter, centred on its own origin like the door leaf: vertical boards on the face, two
+	battens and a Z brace on the back, the brace rising from the hinge side. The left shutter
+	hangs on its -X edge (the hole's left side); the right one is its mirror, hinged on +X.
+	"""
+	width, height = window_shutter_size()
+	hw = width * 0.5
+	hh = height * 0.5
+	face = ( -WINDOW_SHUTTER_THICKNESS * 0.5, 0.004 )
+	back = ( 0.004, WINDOW_SHUTTER_THICKNESS * 0.5 )
+
+	parts = []
+	for a, b in _split_widths( width, rng, target=0.2 ):
+		parts.append( _prism_z( _span_rect( -hw + a, -hw + b, -hh, hh ), face[0], face[1], PLANK ) )
+
+	batten = 0.1
+	inset = 0.03
+	batten_y = ( -hh + 0.16, hh - 0.16 )
+	for y in batten_y:
+		parts.append( _prism_z( _span_rect( -hw + inset, hw - inset, y - batten * 0.5, y + batten * 0.5 ), back[0], back[1], TIMBER ) )
+
+	p0 = ( -hw + inset + 0.05, batten_y[0] + batten * 0.5 )
+	p1 = ( hw - inset - 0.05, batten_y[1] - batten * 0.5 )
+	direction = _normalize( ( p1[0] - p0[0], p1[1] - p0[1], 0.0 ) )
+	normal = ( -direction[1] * 0.045, direction[0] * 0.045 )
+	brace = [
+		( p0[0] - normal[0], p0[1] - normal[1] ),
+		( p1[0] - normal[0], p1[1] - normal[1] ),
+		( p1[0] + normal[0], p1[1] + normal[1] ),
+		( p0[0] + normal[0], p0[1] + normal[1] ),
+	]
+	parts.append( _prism_z( brace, back[0], back[1] - 0.005, TIMBER ) )
+	if not hinge_on_left:
+		parts = _mirror_x_face( parts )
 	return _stand_up( parts )
 
 
@@ -939,6 +1028,27 @@ def _lod1_door():
 	return _stand_up( parts )
 
 
+def _lod1_window_wall():
+	half = MODULE * 0.5
+	opening_half = WINDOW_OPENING_WIDTH * 0.5
+	post = half - opening_half
+	hole_bottom = -half + WINDOW_SILL_HEIGHT
+	hole_top = hole_bottom + WINDOW_OPENING_HEIGHT
+	post_height = hole_top + half
+	parts = [
+		_prism_z( _rect( post, post_height, ( -( half - post * 0.5 ), ( -half + hole_top ) * 0.5 ) ), -THIN * 0.5, THIN * 0.5, PLANK ),
+		_prism_z( _rect( post, post_height, ( half - post * 0.5, ( -half + hole_top ) * 0.5 ) ), -THIN * 0.5, THIN * 0.5, PLANK ),
+		_prism_z( _rect( MODULE, half - hole_top, ( 0.0, ( half + hole_top ) * 0.5 ) ), -THIN * 0.5, THIN * 0.5, PLANK ),
+		_prism_z( _rect( WINDOW_OPENING_WIDTH, hole_bottom + half, ( 0.0, ( -half + hole_bottom ) * 0.5 ) ), -THIN * 0.5, THIN * 0.5, PLANK ),
+	]
+	return _stand_up( parts )
+
+
+def _lod1_window_shutter():
+	width, height = window_shutter_size()
+	return _slab_wall( _rect( width, height ), WINDOW_SHUTTER_THICKNESS )
+
+
 def _lod1_gable( tall_on_right, inverted=False ):
 	half = MODULE * 0.5
 	if inverted:
@@ -1112,6 +1222,7 @@ def _kit_rows():
 			( "build_wood_wall_2m1m", wall_parts( MODULE, HALF_MODULE, r( "wall_2m1m" ) ), _slab_wall( _rect( MODULE, HALF_MODULE ) ) ),
 			( "build_wood_wall_1m1m", wall_parts( HALF_MODULE, HALF_MODULE, r( "wall_1m1m" ) ), _slab_wall( _rect( HALF_MODULE, HALF_MODULE ) ) ),
 			( "build_wood_door", door_parts( r( "door" ) ), _lod1_door() ),
+			( "build_wood_windowWall", window_wall_parts( r( "windowWall" ) ), _lod1_window_wall() ),
 			( "build_wood_45wallLeft", gable_parts( True, r( "45wallLeft" ) ), _lod1_gable( True ) ),
 			( "build_wood_45wallRight", gable_parts( False, r( "45wallRight" ) ), _lod1_gable( False ) ),
 			( "build_wood_45wallLeftInverted", gable_parts( True, r( "45wallLeftInverted" ), inverted=True ), _lod1_gable( True, inverted=True ) ),
@@ -1152,6 +1263,12 @@ def piece_definitions():
 		leaf_lod1 = _slab_wall( _rect( DOOR_OPENING_WIDTH - 0.04, DOOR_OPENING_HEIGHT - 0.02 ), DOOR_LEAF_THICKNESS )
 		definitions.append( ( "build_wood_door_leaf", EXTRA_COLLECTION, door_leaf_parts( _rng_for( "door_leaf" ) ), leaf_lod1 ) )
 
+	# The window wall's two shutters: loose leaves BuildDoor hangs on the prefab's shutter hinges.
+	definitions.append( ( "build_wood_windowWall_shutterLeft", EXTRA_COLLECTION,
+		window_shutter_parts( _rng_for( "windowWall_shutterLeft" ), True ), _lod1_window_shutter() ) )
+	definitions.append( ( "build_wood_windowWall_shutterRight", EXTRA_COLLECTION,
+		window_shutter_parts( _rng_for( "windowWall_shutterRight" ), False ), _lod1_window_shutter() ) )
+
 	return definitions
 
 
@@ -1175,6 +1292,21 @@ def _reference_geometry():
 		# Plain Left + upside-down Right on one spot close a 2 x 2 square along the shared slope.
 		( "reference_square_gable_left", gable_parts( True, _rng_for( "45wallLeft" ) ), ( 3.0 * MODULE, 6.0, 0.0 ) ),
 		( "reference_square_inverted_right", gable_parts( False, _rng_for( "45wallRightInverted" ), inverted=True ), ( 3.0 * MODULE, 6.0, 0.0 ) ),
+	] + _reference_window( ( 6.0 * MODULE, 6.0, 0.0 ) )
+
+
+def _reference_window( origin ):
+	"""The window wall with both shutters shut in the hole, where BuildDoor hangs them."""
+	shutter_width, _height = window_shutter_size()
+	hole_center_z = -MODULE * 0.5 + WINDOW_SILL_HEIGHT + WINDOW_OPENING_HEIGHT * 0.5
+	hinge_x = WINDOW_OPENING_WIDTH * 0.5 - WINDOW_SHUTTER_GAP
+	ox, oy, oz = origin
+	return [
+		( "reference_window_wall", window_wall_parts( _rng_for( "windowWall" ) ), origin ),
+		( "reference_window_shutter_left", window_shutter_parts( _rng_for( "windowWall_shutterLeft" ), True ),
+			( ox - hinge_x + shutter_width * 0.5, oy, oz + hole_center_z ) ),
+		( "reference_window_shutter_right", window_shutter_parts( _rng_for( "windowWall_shutterRight" ), False ),
+			( ox + hinge_x - shutter_width * 0.5, oy, oz + hole_center_z ) ),
 	]
 
 
@@ -1395,11 +1527,12 @@ def create_build_kit():
 			location = ( column * LAYOUT_SPACING, -row_index * LAYOUT_SPACING, 0.0 )
 			pieces.append( build_piece( name, lod0, lod1, collection, location ) )
 
-	if BUILD_DOOR_LEAF:
-		extra = _get_collection( EXTRA_COLLECTION )
-		for name, _col, lod0, lod1 in piece_definitions():
-			if name == "build_wood_door_leaf":
-				build_piece( name, lod0, lod1, extra, ( 0.0, LAYOUT_SPACING, 0.0 ) )
+	extra = _get_collection( EXTRA_COLLECTION )
+	column = 0
+	for name, collection_name, lod0, lod1 in piece_definitions():
+		if collection_name == EXTRA_COLLECTION:
+			build_piece( name, lod0, lod1, extra, ( column * LAYOUT_SPACING, LAYOUT_SPACING, 0.0 ) )
+			column += 1
 
 	if BUILD_REFERENCE:
 		reference = _get_collection( REFERENCE_COLLECTION )

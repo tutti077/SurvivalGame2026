@@ -40,7 +40,7 @@
         "build_wood_floor", "build_wood_floor_2m1m", "build_wood_floor_1m1m", "build_wood_triangleFloor",
         "build_wood_45roof", "build_wood_45roofInsideCorner", "build_wood_45roofOutsideCorner",
         "build_wood_45wallLeft", "build_wood_45wallRight", "build_wood_door",
-        "build_wood_45wallLeftInverted", "build_wood_45wallRightInverted",
+        "build_wood_45wallLeftInverted", "build_wood_45wallRightInverted", "build_wood_windowWall",
         "build_wood_stairs", "build_wood_stairsSpiralLeft", "build_wood_stairsSpiralRight",
         "build_wood_horizontalBeam_1m", "build_wood_verticalBeam_1m", "build_wood_45Beam_1m",
         "build_wood_horizontalBeam_2m", "build_wood_verticalBeam_2m", "build_wood_45Beam_2m"

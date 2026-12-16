@@ -15,8 +15,10 @@ world origin with no object transform, then written as:
 
 The vmdl imports at 0.4 (Blender metres export as 100 u/m; the kit is 40 u/m), switches to LOD1
 at 100 m (switch_threshold 400), and builds its physics from the LOD0 mesh only — stairs, roofs,
-the door frame and the triangles collide with that mesh (BuildPieceVisual.UsesMeshCollision);
-every other piece is boxed by BuildPieceCollider and ignores it.
+the door frame, the window wall frame and the triangles collide with that mesh
+(BuildPieceVisual.UsesMeshCollision); every other piece is boxed by BuildPieceCollider and ignores
+it. The loose leaves (build_wood_door_leaf, build_wood_windowWall_shutterLeft / Right) are drawn
+on their prefab hinges; BuildDoor gives each its own keyframed box.
 
 Rebuilding rather than copying out of buildKit.blend is deliberate: the combined file spreads
 the kit out on a grid using object locations, and FBX bakes the object transform.

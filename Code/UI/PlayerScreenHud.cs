@@ -1547,7 +1547,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			}
 			else if ( showDoor )
 			{
-				_promptLabel.Text = focusedDoor.IsOpen ? "Close Door" : "Open Door";
+				_promptLabel.Text = focusedDoor.PromptText;
 			}
 			else if ( showTrap )
 			{

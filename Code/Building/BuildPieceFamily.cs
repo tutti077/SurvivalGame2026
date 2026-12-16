@@ -59,6 +59,12 @@ public static class BuildPieceFamily
 
 	public static bool IsDoor( string pieceId ) => Has( pieceId, "door" );
 
+	/// <summary>
+	/// Window wall (<c>build_wood_windowWall</c>): a wall-family piece (the id holds "wall") with a
+	/// hole and two shutters on <see cref="BuildDoor"/>.
+	/// </summary>
+	public static bool IsWindow( string pieceId ) => Has( pieceId, "window" );
+
 	/// <summary>Half-module pieces (triangle floor) — the useful seam is the diagonal.</summary>
 	public static bool IsTriangle( string pieceId ) => Has( pieceId, "triangle" );
 

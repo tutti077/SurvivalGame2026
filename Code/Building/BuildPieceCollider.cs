@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Sandbox;
 
 namespace Survival;
@@ -38,6 +39,14 @@ static class BuildPieceCollider
 
 		if ( BuildPieceVisual.UsesMeshCollision( pieceId ) && TryApplyMeshCollider( instance, pieceId, !deckMounted ) )
 			return;
+
+		// Window wall before its vmdl exists: one wall box would fill the hole in, so the frame's
+		// four blocks stand in for the mesh until the Blender run.
+		if ( BuildPieceFamily.IsWindow( pieceId ) )
+		{
+			ApplyBoxBlocks( instance, BuildModuleDimensions.WindowFrameBlocks, !deckMounted );
+			return;
+		}
 
 		// Same extents the snap corners use, turned into the frame the mesh occupies, so the solid
 		// and the seams can never disagree.
@@ -85,6 +94,46 @@ static class BuildPieceCollider
 		mesh.IsTrigger = false;
 		mesh.Enabled = true;
 		return true;
+	}
+
+	/// <summary>
+	/// One root <see cref="BoxCollider"/> per block (centre, size in the mesh frame, final units),
+	/// reusing the boxes already there so a second call only re-lays them out. Extra boxes and any
+	/// mesh collider are switched off. Children (a door leaf, the shutters) are left alone.
+	/// </summary>
+	static void ApplyBoxBlocks( GameObject instance, IReadOnlyList<(Vector3 Center, Vector3 Size)> blocks, bool isStatic )
+	{
+		foreach ( var col in instance.Components.GetAll<ModelCollider>( FindMode.EverythingInSelf ) )
+		{
+			if ( col is not null )
+				col.Enabled = false;
+		}
+
+		var boxes = new List<BoxCollider>();
+		foreach ( var existing in instance.Components.GetAll<BoxCollider>( FindMode.EverythingInSelf ) )
+		{
+			if ( existing is not null )
+				boxes.Add( existing );
+		}
+
+		while ( boxes.Count < blocks.Count )
+			boxes.Add( instance.Components.Create<BoxCollider>() );
+
+		for ( var i = 0; i < boxes.Count; i++ )
+		{
+			var box = boxes[i];
+			if ( i >= blocks.Count )
+			{
+				box.Enabled = false;
+				continue;
+			}
+
+			box.Center = blocks[i].Center;
+			box.Scale = blocks[i].Size;
+			box.Static = isStatic;
+			box.IsTrigger = false;
+			box.Enabled = true;
+		}
 	}
 
 	static void DisableAll( GameObject root )

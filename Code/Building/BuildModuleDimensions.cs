@@ -29,6 +29,62 @@ public static class BuildModuleDimensions
 	/// 1.8 m: at 40 u/m a 1.8 m hole is exactly his 72-unit hull and he jams in it.
 	/// </summary>
 	public const float DoorOpeningHeightMeters = 1.9f;
+
+	// Window wall (build_wood_windowWall, Mark 2026-12-16: "Wide window, should be almost the whole
+	// width of the wall is window. Should have 2 shutters"). Mirrors the WINDOW_* constants in
+	// Blender/scripts/create_build_kit.py. A 0.2 m post each side (10 % of the wall each), a 0.2 m
+	// header on top and the wall below the sill, so the hole is 1.6 x 1.0 m and runs 0.8 - 1.8 m
+	// up the wall: the pawn's eye (about 1.6 m) looks out through its upper half.
+
+	/// <summary>Window hole width (m), centred on the wall: <see cref="ModuleMeters"/> less a 0.2 m post each side.</summary>
+	public const float WindowOpeningWidthMeters = 1.6f;
+	/// <summary>Window hole bottom (m) measured up from the wall bottom — the top of the sill.</summary>
+	public const float WindowSillHeightMeters = 0.8f;
+	/// <summary>Window hole height (m); the header fills the remaining 0.2 m to the wall top.</summary>
+	public const float WindowOpeningHeightMeters = 1.0f;
+	/// <summary>Shutter board thickness (m) — lighter than the 0.08 m door leaf.</summary>
+	public const float WindowShutterThicknessMeters = 0.06f;
+	/// <summary>Gap (m) between a shutter and the frame on its hinge side, top and bottom; twice this where the two meet.</summary>
+	public const float WindowShutterGapMeters = 0.01f;
+
+	/// <summary>One shutter (width, thickness, height) in meters: half the hole less its gaps.</summary>
+	public static Vector3 WindowShutterSizeMeters => new(
+		( WindowOpeningWidthMeters - 4f * WindowShutterGapMeters ) * 0.5f,
+		WindowShutterThicknessMeters,
+		WindowOpeningHeightMeters - 2f * WindowShutterGapMeters );
+
+	/// <summary>
+	/// The window wall's solid frame as boxes (centre, size) in engine units, in the frame the kit
+	/// mesh occupies (thin on X, width on Y, height on Z, origin at the wall centre —
+	/// <see cref="BuildColliderSnap.KitMeshYaw"/>): left post, right post, header, and the wall below
+	/// the hole. The real vmdl collides with its own mesh; these stand in for it until the Blender
+	/// run makes it (<see cref="BuildPieceCollider"/>, <see cref="BuildPieceVisual"/>).
+	/// </summary>
+	public static IReadOnlyList<(Vector3 Center, Vector3 Size)> WindowFrameBlocks { get; } = BuildWindowFrameBlocks();
+
+	static (Vector3 Center, Vector3 Size)[] BuildWindowFrameBlocks()
+	{
+		var u = UnitsPerMeter;
+		var half = ModuleMeters * 0.5f * u;
+		var thin = ThinMeters * u;
+		var openHalf = WindowOpeningWidthMeters * 0.5f * u;
+		var postWidth = half - openHalf;
+		var openBottom = -half + WindowSillHeightMeters * u;
+		var openTop = openBottom + WindowOpeningHeightMeters * u;
+
+		var postHeight = openTop + half;
+		var postCenterZ = ( -half + openTop ) * 0.5f;
+		var headerHeight = half - openTop;
+		var lowerHeight = openBottom + half;
+
+		return
+		[
+			( new Vector3( 0f, -( openHalf + postWidth * 0.5f ), postCenterZ ), new Vector3( thin, postWidth, postHeight ) ),
+			( new Vector3( 0f, openHalf + postWidth * 0.5f, postCenterZ ), new Vector3( thin, postWidth, postHeight ) ),
+			( new Vector3( 0f, 0f, ( openTop + half ) * 0.5f ), new Vector3( thin, half * 2f, headerHeight ) ),
+			( new Vector3( 0f, 0f, ( -half + openBottom ) * 0.5f ), new Vector3( thin, openHalf * 2f, lowerHeight ) ),
+		];
+	}
 	/// <summary>
 	/// 45° roof slope length (m): √(Module²+Module²) so one roof covers the run+rise of a module
 	/// and two roofs meet in the middle across a 2-module span. Width stays <see cref="ModuleMeters"/>.
@@ -96,6 +152,8 @@ public static class BuildModuleDimensions
 		// Upside-down gables (Mark 2026-12-16): the same box, full-width edge on top.
 		["build_wood_45wallLeftInverted"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
 		["build_wood_45wallRightInverted"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
+		// Window wall (Mark 2026-12-16): a plain wall's box with a 1.6 x 1.0 m hole and two shutters.
+		["build_wood_windowWall"] = new( ModuleMeters, ThinMeters, ModuleMeters ),
 
 		// Roofs — width on X, slope on Y, thin on Z, pitched by RoofPrefabLocalRotation.
 		["build_wood_45roof"] = new( ModuleMeters, RoofSlopeMeters, ThinMeters ),

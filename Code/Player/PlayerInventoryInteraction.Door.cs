@@ -15,7 +15,7 @@ public sealed partial class PlayerInventoryInteraction
 	[Property, Group( "Door" ), Title( "Focus Scan Interval (seconds)" )]
 	public float DoorFocusScanIntervalSeconds { get; set; } = 0.15f;
 
-	/// <summary>Door under the crosshair (drives the "E — Open Door / Close Door" HUD prompt).</summary>
+	/// <summary>Door or window shutters under the crosshair (drives the "E — Open Door / Close Shutters" HUD prompt, <see cref="BuildDoor.PromptText"/>).</summary>
 	public BuildDoor FocusedDoor { get; private set; }
 
 	public event Action FocusedDoorChanged;
