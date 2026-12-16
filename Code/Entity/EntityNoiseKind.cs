@@ -2,8 +2,9 @@ namespace Survival;
 
 /// <summary>
 /// Player-made noises that can alert entities. Animals hear each kind out to its distance in <c>data/action_noise.json</c>
-/// (<see cref="ActionNoiseCatalog"/>); ferals and ascended use their perception JSON ranges and ignore the kinds from
-/// <see cref="Swim"/> on (they already hear the swing behind a chop, and sprint through their own polling).
+/// (<see cref="ActionNoiseCatalog"/>); ferals and ascended use their perception JSON ranges, hear walk/sneak steps only
+/// through this bus (a <see cref="Swim"/> counts as a walk step), and ignore the kinds after <see cref="Swim"/> (they already
+/// hear the swing behind a chop, and sprint through their own polling).
 /// </summary>
 public enum EntityNoiseKind : byte
 {

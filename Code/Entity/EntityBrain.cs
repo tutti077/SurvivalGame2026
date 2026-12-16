@@ -336,7 +336,7 @@ public sealed partial class EntityBrain : Component
 		if ( _state is EnemyAiState.Searching or EnemyAiState.Chasing or EnemyAiState.Breaching )
 		{
 			if ( TryAcceptNoiseForRetarget( noiseWorldPos, kind, out var heardAt ) )
-				RetargetInvestigationFromNoise( heardAt, source );
+				RetargetInvestigationFromNoise( heardAt, source, IsFootstepNoise( kind ) );
 			return;
 		}
 
@@ -366,7 +366,8 @@ public sealed partial class EntityBrain : Component
 			return;
 		}
 
-		if ( kind == EntityNoiseKind.Footstep )
+		// A swimmer's strokes carry like a walk to ferals (the per-frame poll used to count swimming as walking).
+		if ( kind is EntityNoiseKind.Footstep or EntityNoiseKind.Swim )
 		{
 			var walkRange = _perception.WalkAlertRange;
 			var dist = Vector3.DistanceBetween( GameObject.WorldPosition, noiseWorldPos );
@@ -404,7 +405,7 @@ public sealed partial class EntityBrain : Component
 		var maxRange = kind switch
 		{
 			EntityNoiseKind.Run => _perception.SprintIgnoreBeyond,
-			EntityNoiseKind.Footstep => _perception.WalkAlertRange,
+			EntityNoiseKind.Footstep or EntityNoiseKind.Swim => _perception.WalkAlertRange,
 			EntityNoiseKind.SneakFootstep => _perception.SneakAlertRange,
 			EntityNoiseKind.ChopTree or EntityNoiseKind.Swing => _perception.ToolAlertRange,
 			_ => 0f
@@ -416,11 +417,15 @@ public sealed partial class EntityBrain : Component
 		return true;
 	}
 
+	/// <summary>Walk / sneak / swim steps — the movement noises ferals hear only through the bus (never the poll).</summary>
+	static bool IsFootstepNoise( EntityNoiseKind kind )
+		=> kind is EntityNoiseKind.Footstep or EntityNoiseKind.SneakFootstep or EntityNoiseKind.Swim;
+
 	/// <summary>
 	/// Alerted hunt: lock onto the noisy player and chase them.
 	/// Already chasing/attacking: only refresh target — do not re-enter state (that rebakes nav).
 	/// </summary>
-	void RetargetInvestigationFromNoise( Vector3 noiseWorldPos, GameObject source )
+	void RetargetInvestigationFromNoise( Vector3 noiseWorldPos, GameObject source, bool footstep = false )
 	{
 		RememberStimulus( noiseWorldPos, source );
 		_lastAlertFillReason = "hear:retarget";
@@ -434,6 +439,9 @@ public sealed partial class EntityBrain : Component
 		{
 			if ( _target.IsValid() )
 				RememberLastKnown( _target.WorldPosition );
+			// Chasing out of sight: their steps keep the trail on them and the hunt alive (was the walk/sneak poll).
+			if ( footstep && _state == EnemyAiState.Chasing && _target.IsValid() && _target == source )
+				KeepChaseAliveFromHeardTarget( _target );
 			return;
 		}
 
@@ -799,7 +807,7 @@ public sealed partial class EntityBrain : Component
 		if ( dt <= 0f || !Scene.IsValid() )
 			return;
 
-		// Alerted: meter stays locked, but walk/sprint noise still retargets investigate / last-known.
+		// Alerted: meter stays locked, but sprint (polled here) and walk/sneak steps (bus) still retarget investigate / last-known.
 		if ( _state is EnemyAiState.Searching or EnemyAiState.Chasing or EnemyAiState.Breaching )
 		{
 			TickHuntNoiseRetarget();
@@ -845,9 +853,9 @@ public sealed partial class EntityBrain : Component
 				anyFill = true;
 			}
 
+			// Walk and sneak steps are heard once each through EntityNoiseBus (TryHearNoise); polling them here as well
+			// counted every step twice. Only sprint stays polled (the bus Run noise does not fill the meter).
 			var sprinting = move is not null && move.IsSprintingForNoise();
-			var sneaking = move is not null && move.IsSneakingForNoise();
-			var walking = move is not null && move.IsWalkingForNoise();
 
 			if ( sprinting )
 			{
@@ -885,27 +893,6 @@ public sealed partial class EntityBrain : Component
 
 				AddAlertMeter( rate * loud * dt, reason );
 				anyFill = true;
-				continue;
-			}
-
-			if ( sneaking )
-			{
-				if ( _perception.SneakAlertRange <= 1e-3f || dist > _perception.SneakAlertRange )
-					continue;
-
-				RememberStimulus( go.WorldPosition, go );
-				var sneakProx = WalkLoudness01( dist, _perception.SneakAlertRange );
-				AddAlertMeter( _perception.SneakFillPerSecond * sneakProx * dt, "sneak" );
-				anyFill = true;
-				continue;
-			}
-
-			if ( walking && dist <= _perception.WalkAlertRange )
-			{
-				RememberStimulus( go.WorldPosition, go );
-				var prox = WalkLoudness01( dist, _perception.WalkAlertRange );
-				AddAlertMeter( _perception.WalkFillPerSecond * prox * dt, "walk" );
-				anyFill = true;
 			}
 		}
 
@@ -920,7 +907,7 @@ public sealed partial class EntityBrain : Component
 		TryEnterChaseFromMeter();
 	}
 
-	/// <summary>While Searching/Chasing: keep the live player target from audible movement.</summary>
+	/// <summary>While Searching/Chasing: keep the live player target from sprinting (walk/sneak steps arrive via the bus).</summary>
 	void TickHuntNoiseRetarget()
 	{
 		if ( !Scene.IsValid() || Time.NowDouble < _nextNoiseRetargetAt )
@@ -939,15 +926,7 @@ public sealed partial class EntityBrain : Component
 				continue;
 
 			var dist = Vector3.DistanceBetween( GameObject.WorldPosition, go.WorldPosition );
-			var audible = false;
-			if ( move.IsSprintingForNoise() && dist <= _perception.SprintIgnoreBeyond )
-				audible = true;
-			else if ( move.IsWalkingForNoise() && dist <= _perception.WalkAlertRange )
-				audible = true;
-			else if ( move.IsSneakingForNoise() && _perception.SneakAlertRange > 1e-3f && dist <= _perception.SneakAlertRange )
-				audible = true;
-
-			if ( !audible )
+			if ( !move.IsSprintingForNoise() || dist > _perception.SprintIgnoreBeyond )
 				continue;
 
 			_target = go;
@@ -958,19 +937,24 @@ public sealed partial class EntityBrain : Component
 				return;
 			}
 
-			// Chasing out of sight: footsteps tell it where they are now — the trail moves there and the hunt does not
-			// time out while they stay audible (it still has to see them to hunt the live position).
 			if ( _state == EnemyAiState.Chasing && go == _target )
-			{
-				_trailGoal = ProjectSearchPointToNav( go.WorldPosition );
-				_trailGoalSet = true;
-				RememberLastKnown( go.WorldPosition );
-				var heardFloor = Time.NowDouble - _perception.ChaseCommitLosSeconds - 0.05;
-				if ( _chaseLastSeenAt < heardFloor )
-					_chaseLastSeenAt = heardFloor;
-			}
+				KeepChaseAliveFromHeardTarget( go );
 			return;
 		}
+	}
+
+	/// <summary>
+	/// Chasing out of sight: hearing the target tells it where they are now — the trail moves there and the hunt does not
+	/// time out while they stay audible (it still has to see them to hunt the live position).
+	/// </summary>
+	void KeepChaseAliveFromHeardTarget( GameObject go )
+	{
+		_trailGoal = ProjectSearchPointToNav( go.WorldPosition );
+		_trailGoalSet = true;
+		RememberLastKnown( go.WorldPosition );
+		var heardFloor = Time.NowDouble - _perception.ChaseCommitLosSeconds - 0.05;
+		if ( _chaseLastSeenAt < heardFloor )
+			_chaseLastSeenAt = heardFloor;
 	}
 
 	void AddAlertMeter( float amount, string reason )
