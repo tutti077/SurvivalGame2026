@@ -84,6 +84,10 @@ public sealed class AnimStepperWindow : BaseWindow
 	/// <summary>clip -> (time in KeyRate ticks -> key).</summary>
 	readonly Dictionary<string, SortedDictionary<int, ArmKey>> _keys = new( StringComparer.OrdinalIgnoreCase );
 	bool _dirty;
+	/// <summary>Clips he changed in this window: a save writes only these and keeps every other clip as the file has it, so a
+	/// window that lost its keys (a hot reload while it was open wrote an empty file on 2026-12-16) never wipes the file.</summary>
+	HashSet<string> _touchedSet;
+	HashSet<string> Touched => _touchedSet ??= new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 	string _clip;
 	float _time;
 	float _duration;
@@ -433,6 +437,7 @@ public sealed class AnimStepperWindow : BaseWindow
 		}
 		_dirty = true;
 		_sinceEdit = 0;
+		Touched.Add( _clip );
 		return key;
 	}
 
@@ -510,6 +515,7 @@ public sealed class AnimStepperWindow : BaseWindow
 		{
 			_dirty = true;
 			_sinceEdit = 0;
+			Touched.Add( _clip );
 			SetStatus( "Removed your key on this frame." );
 		}
 		else
@@ -790,6 +796,26 @@ public sealed class AnimStepperWindow : BaseWindow
 	{
 		try
 		{
+			var path = KeysPath();
+			if ( Touched.Count == 0 )
+			{
+				// nothing of his changed here: never rewrite the file from this window
+				_dirty = false;
+				if ( !auto )
+					SetStatus( $"Nothing changed since the last save; {path} is as it was." );
+				return;
+			}
+
+			// the clips he did not change here keep what the file has; keep a copy of the file before writing over it
+			var onDisk = File.Exists( path ) ? ReadKeysFile( path ) : new Dictionary<string, SortedDictionary<int, ArmKey>>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var pair in onDisk )
+			{
+				if ( !Touched.Contains( pair.Key ) )
+					_keys[pair.Key] = pair.Value;
+			}
+			if ( onDisk.Values.Any( k => k.Count > 0 ) )
+				File.Copy( path, path + ".bak", true );
+
 			var clips = new Dictionary<string, object>();
 			foreach ( var pair in _keys.OrderBy( k => k.Key, StringComparer.OrdinalIgnoreCase ) )
 			{
@@ -818,7 +844,6 @@ public sealed class AnimStepperWindow : BaseWindow
 				["_note"] = "Keys Mark set in the editor's Animation Stepper (Editor/AnimStepperWindow.cs): per clip, the right grip, blade (grip +Y), edge (grip +Z) and right elbow at a time, in the clip tables' space (metres; the character faces -Y, right is -X, up is +Z). Folded into Blender/scripts/player_clip_tables.py by hand; the clips do not read this file.",
 				["clips"] = clips,
 			};
-			var path = KeysPath();
 			Directory.CreateDirectory( Path.GetDirectoryName( path ) );
 			File.WriteAllText( path, JsonSerializer.Serialize( file, new JsonSerializerOptions { WriteIndented = true } ) );
 
@@ -837,6 +862,7 @@ public sealed class AnimStepperWindow : BaseWindow
 			}
 
 			_dirty = false;
+			Touched.Clear();
 			var here = _clip is not null && _keys.TryGetValue( _clip, out var ks ) ? ks.Count : 0;
 			SetStatus( $"{(auto ? "Saved by itself" : "Saved")} at {DateTime.Now:h:mm:ss tt}: {here} key(s) on {_clip}, {wanted} on {clips.Count} clip(s) in all, checked in {path}" );
 		}
@@ -863,9 +889,23 @@ public sealed class AnimStepperWindow : BaseWindow
 		try
 		{
 			var path = KeysPath();
-			if ( !File.Exists( path ) )
-				return;
+			if ( File.Exists( path ) )
+			{
+				foreach ( var pair in ReadKeysFile( path ) )
+					_keys[pair.Key] = pair.Value;
+			}
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[anim stepper] could not read {KeysFile}: {e.Message}" );
+		}
+	}
 
+	/// <summary>Every clip's keys in a keys file (throws if the file cannot be read, so a save never writes over one it could not read).</summary>
+	static Dictionary<string, SortedDictionary<int, ArmKey>> ReadKeysFile( string path )
+	{
+		var result = new Dictionary<string, SortedDictionary<int, ArmKey>>( StringComparer.OrdinalIgnoreCase );
+		{
 			using var doc = JsonDocument.Parse( File.ReadAllText( path ) );
 			foreach ( var clip in doc.RootElement.GetProperty( "clips" ).EnumerateObject() )
 			{
@@ -890,13 +930,10 @@ public sealed class AnimStepperWindow : BaseWindow
 					}
 					keys[TickAt( k.GetProperty( "time" ).GetSingle() )] = key;
 				}
-				_keys[clip.Name] = keys;
+				result[clip.Name] = keys;
 			}
 		}
-		catch ( Exception e )
-		{
-			Log.Warning( $"[anim stepper] could not read {KeysFile}: {e.Message}" );
-		}
+		return result;
 	}
 
 	public override void OnDestroyed()
