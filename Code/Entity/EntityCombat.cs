@@ -23,6 +23,12 @@ namespace Survival;
 	/// windup), a heavy, a feint into another side, a riposte after blocking a light; it steps out of reach between
 	/// sequences and to catch its breath below its stamina reserve.</item>
 	/// <item><b>Stun</b> — a landed hit cuts its swing and drops its guard (<see cref="HostOnStunned"/>).</item>
+	/// <item><b>Ferals</b> (<see cref="ChargesAttacks"/>, Mark 2026-12-16: "charge attacks as they move forward and release
+	/// them when theyre in range. Just attack more!!") — the opener is pressed and held (a charge) while it still runs in,
+	/// inside its reach plus one windup's run; the body keeps turning after the target and the charge is let go once the
+	/// target, led to the blade's contact, is in reach (held at most <see cref="FeralChargeHoldMaxSeconds"/> past the windup,
+	/// then let go anyway). No guard or step back while it charges, no spacing step after its attacks or a hit, no
+	/// stamina reserve, and its pauses are <see cref="FeralPauseScale"/> of the level's.</item>
 	/// </list>
 	/// Backsteps are carried out by the brain (<see cref="IsBackingOff"/>, <see cref="BackstepDistanceUnits"/>). Yaw locks
 	/// from the click through the release; the body turns toward the target between swings and in the recovery. Against a
@@ -61,6 +67,22 @@ public sealed partial class EntityCombat : Component
 	const float ThreatConeDegrees = 75f;
 	/// <summary>Extra reach (units) on top of the opponent's weapon reach before its swing counts as a threat.</summary>
 	const float ThreatReachSlackUnits = 24f;
+
+	// ---- ferals: charged attacks on the move (Mark 2026-12-16: "they should kinda charge attacks as they move forward and
+	// release them when theyre in range. Just attack more!!"). Gated by ChargesAttacks; robots keep the duel as it was.
+	/// <summary>The charge (its opener, held) starts this far past its reach: what it runs in one light windup, at most this (m).</summary>
+	const float FeralChargeLeadMaxMeters = 2.5f;
+	/// <summary>Held past the light windup at most this long while it closes; then it lets go (a whiff if the target got away).</summary>
+	const float FeralChargeHoldMaxSeconds = 0.6f;
+	/// <summary>Turn rate while charging: the body (and the pinned swing) follows a target that keeps moving.</summary>
+	const float FeralChargeTurnDegreesPerSecond = 360f;
+	/// <summary>A charge may start with the target this far off its facing (it keeps turning while it charges).</summary>
+	const float FeralChargeStartDegrees = 45f;
+	/// <summary>The release check leads both bodies to the blade's contact: the release opens, then this long (about half the active).</summary>
+	const float FeralContactLeadSeconds = PlayerCombat.ChamberContactLeadSeconds + 0.1f;
+	/// <summary>Ferals' think pause, takeover pause and defensive wait are the difficulty level's x this (the ladder still
+	/// orders them: a higher level pauses less).</summary>
+	const float FeralPauseScale = 0.3f;
 
 	/// <summary>Log every duel decision to the console (<c>[Duel]</c>: guard / chamber / opener / chain / feint / heavy / riposte / stun).</summary>
 	[Property, Group( "Debug" ), Title( "Log duel decisions" )]
@@ -163,10 +185,11 @@ public sealed partial class EntityCombat : Component
 		Duel( $"backstep {seconds:0.00}s to {BackstepDistanceUnits / 40f:0.0} m ({why})" );
 	}
 
-	/// <summary>Host: it took a hit — a short step back out of reach (Mark 2026-12-01). The brain calls it after the hit's state change.</summary>
+	/// <summary>Host: it took a hit — a short step back out of reach (Mark 2026-12-01). The brain calls it after the hit's state change.
+	/// A feral presses on instead (Mark 2026-12-16: no walking backward and forward); the hit's stun still holds it.</summary>
 	internal void HostBackstepFromHit()
 	{
-		if ( Combat is null || IsMovementLocked )
+		if ( Combat is null || IsMovementLocked || ChargesAttacks )
 			return;
 
 		BeginBackstep( Style.BackstepSeconds, "hit" );
@@ -179,8 +202,33 @@ public sealed partial class EntityCombat : Component
 	internal float RollTakeoverPause()
 	{
 		var st = Style;
-		return RandRange( st.TakeoverPauseMinSeconds, Math.Max( st.TakeoverPauseMinSeconds, st.TakeoverPauseMaxSeconds ) );
+		var pause = RandRange( st.TakeoverPauseMinSeconds, Math.Max( st.TakeoverPauseMinSeconds, st.TakeoverPauseMaxSeconds ) );
+		return ChargesAttacks ? pause * FeralPauseScale : pause;
 	}
+
+	/// <summary>
+	/// A feral (<see cref="EntityKind.Feral"/>): it charges its openers while it runs in and lets them go in reach, keeps no
+	/// spacing after its attacks or a hit, ignores the stamina reserve and pauses <see cref="FeralPauseScale"/> as long
+	/// between attacks. Robots (and anything without vitals) keep the plain duel.
+	/// </summary>
+	public bool ChargesAttacks => (_vitals ??= Components.Get<EntityVitals>()) is { Kind: EntityKind.Feral };
+
+	/// <summary>Light windup of its weapon (engine seconds, the stagger scale included) - how long a tapped swing takes to strike.</summary>
+	float LightWindupSeconds() => Combat is null ? 0.6f : Combat.GetMeleeWeaponTimings().WindupSeconds * Combat.AttackWindupScale;
+
+	/// <summary>How far past its reach a feral starts the charge at <paramref name="moveSpeed"/> (units): the run of one light
+	/// windup, capped at <see cref="FeralChargeLeadMaxMeters"/>. The brain hands Chasing to Attacking inside it.</summary>
+	public float ChargeLeadUnits( float moveSpeed ) =>
+		Math.Clamp( moveSpeed * LightWindupSeconds(), 0f, TerrainWorldUnits.MetersToEngine( FeralChargeLeadMaxMeters ) );
+
+	// ---- host: the charge (ferals)
+	/// <summary>The opener now winding up is a feral charge (sequence <see cref="_planSeq"/>): it tracks the target and is let go here.</summary>
+	bool _chargePlanned;
+	Vector3 _selfVelocity;
+	Vector3 _selfSamplePos;
+	double _selfSampleAt;
+	/// <summary>The charging swing's light windup as the host scheduled it (read at its first tick, before a charge grows it).</summary>
+	float _chargeWindupSeconds;
 
 	/// <summary>Free for the next opener (the think pause after its last sequence has run out).</summary>
 	public bool IsReadyToSwing => Time.NowDouble >= _nextOffenseAt && !IsMovementLocked && Time.NowDouble >= _stunnedUntil;
@@ -316,6 +364,7 @@ public sealed partial class EntityCombat : Component
 	/// <summary>Out of the fight (state change): drop the guard and every plan; a swing in flight finishes on its own.</summary>
 	public void ResetCycle()
 	{
+		CancelHeldCharge( "out of the fight" );
 		_backstepUntil = 0;
 		_defensiveUntil = 0;
 		_wantGuard = false;
@@ -348,7 +397,7 @@ public sealed partial class EntityCombat : Component
 		if ( Combat is not null && _guardSent )
 			SendGuard( false );
 		_nextOffenseAt = Math.Max( _nextOffenseAt, _stunnedUntil + RandRange( 0.06f, 0.31f ) );
-		var defensive = Style.DefensiveSeconds;
+		var defensive = Style.DefensiveSeconds * (ChargesAttacks ? FeralPauseScale : 1f);
 		if ( defensive > 0f )
 			_defensiveUntil = Math.Max( _defensiveUntil, _stunnedUntil + defensive );
 		Duel( $"stunned {seconds:0.00}s{(defensive > 0f ? $", defensive {defensive:0.0}s" : "")}" );
@@ -382,6 +431,8 @@ public sealed partial class EntityCombat : Component
 
 		if ( !_engaged || _attackTarget is not { IsValid: true } )
 		{
+			// A held charge never strikes by itself: with nobody to swing at it is dropped, not left cocked.
+			CancelHeldCharge( "no target" );
 			if ( _guardSent && !IsAttackCommitted )
 				ResetCycle();
 			return;
@@ -389,6 +440,9 @@ public sealed partial class EntityCombat : Component
 
 		UpdateAttackRotation();
 		SampleTargetVelocity();
+		SampleSelfVelocity();
+		if ( ownActive && own.Phase == MeleeSwingPhase.Windup && IsChargeSwing( in own ) )
+			TrackChargeAim();
 		if ( !ownActive || own.Phase == MeleeSwingPhase.Recovery )
 		{
 			if ( _wantGuard && _threatFoe is not null && _threatFoe != _foe && _threatFoe.IsValid() )
@@ -451,6 +505,7 @@ public sealed partial class EntityCombat : Component
 		_ownWasActive = false;
 		_heavyPlanned = false;
 		_releaseSent = false;
+		_chargePlanned = false;
 		if ( _feintPlanned || _riposteArmed )
 			return;   // the feint's follow-up / the riposte is part of the same sequence
 
@@ -459,10 +514,14 @@ public sealed partial class EntityCombat : Component
 			_sequenceActive = false;
 			var st = Style;
 			var gap = _foe is not null ? RandRange( st.ThinkMinSeconds, st.ThinkMaxSeconds ) : st.BreachSwingGapSeconds * RandRange( 0.6f, 1.4f );
+			var feral = _foe is not null && ChargesAttacks;
+			if ( feral )
+				gap *= FeralPauseScale;
 			_nextOffenseAt = Math.Max( _nextOffenseAt, now + gap );
 			// Every sequence ends with a short step back out of reach (Mark 2026-12-01: "back up a little bit after every
-			// time they attack"); the brain circles out there until the think pause lets it back in.
-			if ( _foe is not null )
+			// time they attack"); the brain circles out there until the think pause lets it back in. Not a feral: it presses
+			// straight back in (Mark 2026-12-16: "Instead of like walking backward and forward ... Just attack more!!").
+			if ( _foe is not null && !feral )
 				BeginBackstep( Math.Min( gap, RandRange( 0.4f, 0.8f ) ), "spacing" );
 			AttackCycleFinished?.Invoke();
 		}
@@ -541,6 +600,12 @@ public sealed partial class EntityCombat : Component
 					_response = ThreatResponse.None;
 					Duel( "its own swing lands first - keeps swinging" );
 				}
+				else if ( _response != ThreatResponse.None && IsChargeWindingUp() )
+				{
+					// A feral's charge is committed: no guard (it would feint the charge away), no step back - it trades.
+					_response = ThreatResponse.None;
+					Duel( "charging - presses on" );
+				}
 			}
 
 			Duel( $"foe swing {(_threatFoe == _foe ? "" : $"({_threatFoe.GameObject.Name}, not its target) ")}seq={sw.Sequence} {MeleeAttackTypes.Label( sw.AttackType )} step={sw.ComboStep} -> {_response}{(_wrongSide ? " (wrong side)" : "")} react {(_reactAt - now):0.00}s{(IsThreatening( _threatFoe, in sw ) ? "" : $" (not aimed at it: {ThreatReason( _threatFoe, in sw )})")}" );
@@ -588,6 +653,14 @@ public sealed partial class EntityCombat : Component
 
 		if ( _response != ThreatResponse.Block || now < _reactAt || sw.Phase == MeleeSwingPhase.Recovery )
 			return;
+
+		// A guard read before a feral pressed its charge: the charge goes on (the guard press would feint it away).
+		if ( IsChargeWindingUp() )
+		{
+			_response = ThreatResponse.None;
+			Duel( "charging - lets the guard go" );
+			return;
+		}
 
 		// The side is fixed by the attacker's basis at its click: read it once per swing.
 		if ( !_guardSideChosen )
@@ -797,7 +870,9 @@ public sealed partial class EntityCombat : Component
 		     || _response == ThreatResponse.Backstep )
 			return;
 
-		if ( _foe is not null && IsCatchingBreath() )
+		// A feral does not hold back for its stamina reserve (the higher levels' reserve made them the least aggressive):
+		// the bar itself still refuses a swing it cannot pay for.
+		if ( _foe is not null && !ChargesAttacks && IsCatchingBreath() )
 		{
 			_riposteArmed = false;
 			_feintPlanned = false;
@@ -825,15 +900,19 @@ public sealed partial class EntityCombat : Component
 		var feintFollowUp = _feintPlanned;
 		var opener = riposte || feintFollowUp || (AttackPermitted && now >= _nextOffenseAt);
 		var fights = _foe is not null;
+		// A feral's plain opener is a charge: pressed (and held) while it still runs in, inside the reach plus one windup's run.
+		var charge = fights && !riposte && !feintFollowUp && ChargesAttacks;
 		// A wall it breaches: the brain already stands it in reach (its bounds centre can be far off).
-		if ( !opener || (fights && !InReach()) || (!riposte && !feintFollowUp && !IsFacingAttackAim()) )
+		if ( !opener || (fights && !(charge ? InChargeReach() : InReach()))
+		     || (!riposte && !feintFollowUp && !IsFacingAttackAim( charge ? FeralChargeStartDegrees : SwingStartDegrees )) )
 			return;
 
 		var heavy = fights && !riposte && !feintFollowUp
 		            && Roll( _foe.IsAuthoritativeMeleeBlocking ? Math.Min( 1f, Style.HeavyChance * 2f ) : Style.HeavyChance );
 		var dir = ChooseSwingDir( avoid: feintFollowUp ? _lastSwingDir : byte.MaxValue );
 		var planFeint = fights && !heavy && !riposte && !feintFollowUp && Roll( Style.FeintChance );
-		if ( !PressAttack( dir, comboStep: 1, heavy: heavy && !planFeint, note: riposte ? "riposte" : feintFollowUp ? "after feint" : "opener" ) )
+		if ( !PressAttack( dir, comboStep: 1, heavy: heavy && !planFeint, note: riposte ? "riposte" : feintFollowUp ? "after feint" : charge ? "charge" : "opener",
+			    hold: charge ) )
 			return;
 
 		_riposteArmed = false;
@@ -849,7 +928,9 @@ public sealed partial class EntityCombat : Component
 		_feintAfter = t.WindupSeconds * RandRange( 0.3f, 0.6f );
 		if ( planFeint )
 			_comboPlanned = 1;
-		Duel( $"{(riposte ? "riposte" : feintFollowUp ? "after-feint" : "opener")} {SwingDirs.Letter( dir )} seq={_ownSeq} heavy={_heavyPlanned} feint={_feintPlanned} combo={_comboPlanned}" );
+		_chargePlanned = charge;
+		_chargeWindupSeconds = 0f;
+		Duel( $"{(riposte ? "riposte" : feintFollowUp ? "after-feint" : charge ? "charge" : "opener")} {SwingDirs.Letter( dir )} seq={_ownSeq} heavy={_heavyPlanned} feint={_feintPlanned} combo={_comboPlanned}" );
 	}
 
 	/// <summary>Host: its swing in flight — release a heavy when charged, feint when planned, press the chained follow-up in the recovery.</summary>
@@ -857,7 +938,7 @@ public sealed partial class EntityCombat : Component
 	{
 		var elapsed = now - own.StartedAt;
 
-		if ( own.Sequence == _planSeq && _heavyPlanned && !_releaseSent && own.Phase == MeleeSwingPhase.Windup
+		if ( own.Sequence == _planSeq && _heavyPlanned && !_chargePlanned && !_releaseSent && own.Phase == MeleeSwingPhase.Windup
 		     && elapsed >= _heavyReleaseAfter )
 		{
 			_releaseSent = true;
@@ -877,6 +958,12 @@ public sealed partial class EntityCombat : Component
 			return;
 		}
 
+		if ( own.Sequence == _planSeq && _chargePlanned && !_feintPlanned && !_releaseSent && own.Phase == MeleeSwingPhase.Windup )
+		{
+			TickChargeRelease( now, elapsed, in own );
+			return;
+		}
+
 		if ( own.Phase != MeleeSwingPhase.Recovery || own.ComboStep >= _comboPlanned || _chainPressedAfterStep == own.ComboStep
 		     || double.IsNaN( own.RecoveryEndAt ) || own.RecoveryEndAt - now > ChainPressLeadSeconds )
 			return;
@@ -891,7 +978,7 @@ public sealed partial class EntityCombat : Component
 	}
 
 	/// <summary>Host: click like a player (the host intake picks the windup: class or riposte); a light lets go at once.</summary>
-	bool PressAttack( byte swingDir, int comboStep, bool heavy, string note )
+	bool PressAttack( byte swingDir, int comboStep, bool heavy, string note, bool hold = false )
 	{
 		var t = Combat.GetMeleeWeaponTimings();
 		var windupGuess = (heavy ? t.HeavyWindupSeconds : t.WindupSeconds)
@@ -938,8 +1025,10 @@ public sealed partial class EntityCombat : Component
 
 		_ownSeq = _intentSequence;
 		_lastSwingDir = swingDir;
-		_releaseSent = !heavy;
-		if ( !heavy )
+		// Heavy, or a feral's charge: the button stays down (the windup holds) until the offense lets it go.
+		var held = heavy || hold;
+		_releaseSent = !held;
+		if ( !held )
 			Combat.HostNotePrimaryAttackReleased( _intentSequence );
 		return true;
 	}
@@ -1015,6 +1104,156 @@ public sealed partial class EntityCombat : Component
 		var reach = Combat.GetMeleeAttackRangeUnits( MeleeAttackTypes.Right );
 		var flat = (GetTargetAimPoint( _attackTarget ) - GameObject.WorldPosition).WithZ( 0f ).Length;
 		return flat <= reach + 12f;
+	}
+
+	// ------------------------------------------------------------------ host: the feral charge
+
+	/// <summary>Root-to-aim flat distance a swing connects at (as <see cref="InReach"/>).</summary>
+	float StrikeReachUnits() => Combat.GetMeleeAttackRangeUnits( MeleeAttackTypes.Right ) + 12f;
+
+	/// <summary>A feral may start its charge: inside its reach plus the run of one windup (<see cref="ChargeLeadUnits"/>).</summary>
+	bool InChargeReach()
+	{
+		_brain ??= Components.Get<EntityBrain>();
+		var lead = ChargeLeadUnits( _brain?.ChaseMoveSpeed ?? 220f );
+		var flat = (GetTargetAimPoint( _attackTarget ) - GameObject.WorldPosition).WithZ( 0f ).Length;
+		return flat <= StrikeReachUnits() + lead;
+	}
+
+	/// <summary>Flat distance between it and the target's aim point <paramref name="seconds"/> from now, both led by how they move.</summary>
+	float PredictedFlatGap( float seconds )
+	{
+		var aim = GetTargetAimPoint( _attackTarget ) + _targetVelocity * seconds;
+		var self = GameObject.WorldPosition + _selfVelocity * seconds;
+		return (aim - self).WithZ( 0f ).Length;
+	}
+
+	bool IsChargeSwing( in HostSwingView own ) => _chargePlanned && own.Sequence == _planSeq;
+
+	/// <summary>Its feral charge is still winding up (held, or let go and about to strike).</summary>
+	bool IsChargeWindingUp() =>
+		_chargePlanned && Combat is not null && Combat.TryGetHostSwing( out var own ) && IsChargeSwing( in own )
+		&& own.Phase == MeleeSwingPhase.Windup;
+
+	/// <summary>Seconds from now to the blade's contact if the charge were let go now: the rest of the light windup (a
+	/// charge past it strikes at once), then the release's lead to contact.</summary>
+	float ChargeContactLead( double now, in HostSwingView own )
+	{
+		var windup = _chargeWindupSeconds > 0f ? _chargeWindupSeconds : own.WindupSeconds;
+		var toStrike = Math.Max( 0.0, own.StartedAt + windup - now );
+		return (float)toStrike + FeralContactLeadSeconds;
+	}
+
+	/// <summary>
+	/// Host, a feral's charge winding up (Mark 2026-12-16: "charge attacks as they move forward and release them when
+	/// theyre in range"): let go as soon as the target, led by both bodies' motion to the blade's contact, is in reach and
+	/// in sight (a held heavy not before its planned charge). Out of reach at the end of the windup it holds on while the
+	/// brain runs it in, at most <see cref="FeralChargeHoldMaxSeconds"/>, then lets go anyway - a whiff keeps the pressure
+	/// on. A target in reach but behind cover then is not struck through it: the charge is dropped.
+	/// </summary>
+	void TickChargeRelease( double now, double elapsed, in HostSwingView own )
+	{
+		if ( _chargeWindupSeconds <= 0f )
+			_chargeWindupSeconds = Math.Max( 0.05f, own.WindupSeconds );
+
+		var minHold = _heavyPlanned ? _heavyReleaseAfter : 0.0;
+		if ( elapsed < minHold || _attackTarget is not { IsValid: true } )
+			return;
+
+		_brain ??= Components.Get<EntityBrain>();
+		var inSight = _brain is null || _brain.HasStrikeLos( _attackTarget );
+		if ( inSight && PredictedFlatGap( ChargeContactLead( now, in own ) ) <= StrikeReachUnits() )
+		{
+			LetGoOfCharge( own.Sequence, elapsed, "in reach" );
+			return;
+		}
+
+		var maxHold = Math.Max( minHold, _chargeWindupSeconds ) + FeralChargeHoldMaxSeconds;
+		if ( elapsed < maxHold )
+			return;
+
+		if ( !inSight && InReach() )
+		{
+			CancelHeldCharge( "target behind cover" );
+			return;
+		}
+
+		LetGoOfCharge( own.Sequence, elapsed, "held out - lets go anyway" );
+	}
+
+	void LetGoOfCharge( ushort seq, double elapsed, string why )
+	{
+		_releaseSent = true;
+		Combat.HostNotePrimaryAttackReleased( seq );
+		Duel( $"charge let go after {elapsed:0.00}s ({why}, gap {PredictedFlatGap( FeralContactLeadSeconds ) / 40f:0.00} m)" );
+	}
+
+	/// <summary>Host: a feral charge still held (never let go) is dropped - feinted, as a player lets go into the guard - so
+	/// it never hangs cocked once the fight is over. A charge already let go strikes as usual.</summary>
+	void CancelHeldCharge( string why )
+	{
+		if ( !_chargePlanned )
+			return;
+
+		var held = !_releaseSent && Combat is not null && !IsProxy && Combat.TryGetHostSwing( out var own )
+		           && IsChargeSwing( in own ) && own.Phase == MeleeSwingPhase.Windup;
+		_chargePlanned = false;
+		if ( !held )
+			return;
+
+		_releaseSent = true;
+		if ( Combat.HostTryFeint( _planSeq ) )
+			Duel( $"charge dropped ({why})" );
+		else
+			Combat.HostNotePrimaryAttackReleased( _planSeq );
+	}
+
+	/// <summary>
+	/// Host, a feral's charge winding up: the body keeps turning toward where the target will be at the blade's contact
+	/// (led by both bodies' motion) and the pinned swing basis turns with it; the release locks the last facing.
+	/// </summary>
+	void TrackChargeAim()
+	{
+		if ( Combat is null || !Combat.TryGetHostSwing( out var own ) || _attackTarget is not { IsValid: true } )
+			return;
+
+		var lead = ChargeContactLead( Time.NowDouble, in own );
+		var aim = GetTargetAimPoint( _attackTarget ) + _targetVelocity * lead;
+		var to = (aim - (GameObject.WorldPosition + _selfVelocity * lead)).WithZ( 0f );
+		if ( to.LengthSquared < 1f )
+			return;
+
+		const float hitchCapSeconds = 0.05f;
+		var currentYaw = _lockedAttackRotation.Angles().yaw;
+		var wanted = Rotation.LookAt( to.Normal, Vector3.Up ).Angles().yaw;
+		var budget = FeralChargeTurnDegreesPerSecond * Math.Min( Math.Max( Time.Delta, 1e-4f ), hitchCapSeconds );
+		var yaw = currentYaw + Math.Clamp( Angles.NormalizeAngle( wanted - currentYaw ), -budget, budget );
+		_lockedAttackRotation = Rotation.FromYaw( yaw );
+		GameObject.WorldRotation = _lockedAttackRotation;
+		Combat.HostRepinEntitySwingYaw( yaw );
+	}
+
+	/// <summary>Smoothed flat velocity of its own body (the charge leads its own run as well as the target's).</summary>
+	void SampleSelfVelocity()
+	{
+		var now = Time.NowDouble;
+		var pos = GameObject.WorldPosition;
+		if ( _selfSampleAt <= 0d || now - _selfSampleAt > 0.5 )
+		{
+			_selfSamplePos = pos;
+			_selfSampleAt = now;
+			_selfVelocity = Vector3.Zero;
+			return;
+		}
+
+		var dt = (float)(now - _selfSampleAt);
+		if ( dt < 0.05f )
+			return;
+
+		var v = ((pos - _selfSamplePos) / dt).WithZ( 0f );
+		_selfVelocity = Vector3.Lerp( _selfVelocity, v, 0.5f );
+		_selfSamplePos = pos;
+		_selfSampleAt = now;
 	}
 
 	// ------------------------------------------------------------------ host: guard output
@@ -1179,11 +1418,11 @@ public sealed partial class EntityCombat : Component
 		GameObject.WorldRotation = Rotation.FromYaw( currentYaw + step );
 	}
 
-	bool IsFacingAttackAim()
+	bool IsFacingAttackAim( float degrees )
 	{
 		var delta = Angles.NormalizeAngle(
 			_attackRotation.Angles().yaw - GameObject.WorldRotation.Angles().yaw );
-		return MathF.Abs( delta ) <= SwingStartDegrees;
+		return MathF.Abs( delta ) <= degrees;
 	}
 
 	void Duel( string what )

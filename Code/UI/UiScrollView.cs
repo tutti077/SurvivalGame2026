@@ -18,8 +18,10 @@ namespace Survival;
 /// - soft-cursor menus (OS mouse hidden): the owner forwards <see cref="ApplyWheel"/> and
 ///   <see cref="TryHandlePointer"/> with the soft-cursor screen position, and checks
 ///   <see cref="ViewContains"/> before picking a row (rows scrolled out keep a Box.Rect).
-/// - OS-cursor pickers (<see cref="OsCursor"/>, the build menu): the panel's own wheel / mouse-down
-///   events drive it, and a thumb drag follows <see cref="Mouse.Position"/> until mouse-up.
+/// - OS-cursor pickers (<see cref="OsCursor"/>, the build menu): the panel's own mouse-down events drive
+///   the bar, and a thumb drag follows <see cref="Mouse.Position"/> until mouse-up. The engine does not
+///   reliably deliver the wheel to panels with the OS cursor up, so the owner also polls it and forwards
+///   <see cref="ApplyWheel"/> (<see cref="PanelWheelHandler"/> lets it keep one notch to one route).
 /// </summary>
 public sealed class UiScrollView : Panel
 {
@@ -59,6 +61,12 @@ public sealed class UiScrollView : Panel
 
 	/// <summary>Fired when the scroll offset changes (owners refresh which rows are hittable).</summary>
 	public Action Scrolled;
+
+	/// <summary>
+	/// Optional: this view's own panel wheel events (the view, its viewport and rows' parent, the bar) go here instead of
+	/// <see cref="ApplyWheel"/>, for an owner that also polls the wheel and keeps one notch to one route (the build picker).
+	/// </summary>
+	public Action<Vector2> PanelWheelHandler;
 
 	public float ScrollY => _scrollY;
 	public bool CanScroll => MaxScrollY > 1f;
@@ -365,7 +373,15 @@ public sealed class UiScrollView : Panel
 
 	// ---- OS-cursor events ----
 
-	public override void OnMouseWheel( Vector2 value ) => ApplyWheel( value );
+	public override void OnMouseWheel( Vector2 value ) => OnPanelWheel( value );
+
+	void OnPanelWheel( Vector2 value )
+	{
+		if ( PanelWheelHandler is not null )
+			PanelWheelHandler( value );
+		else
+			ApplyWheel( value );
+	}
 
 	void OnBarMouseDown( MousePanelEvent e )
 	{
@@ -381,7 +397,7 @@ public sealed class UiScrollView : Panel
 	{
 		public UiScrollView View { get; init; }
 
-		public override void OnMouseWheel( Vector2 value ) => View?.ApplyWheel( value );
+		public override void OnMouseWheel( Vector2 value ) => View?.OnPanelWheel( value );
 	}
 
 	sealed class BarPanel : Panel
@@ -389,7 +405,7 @@ public sealed class UiScrollView : Panel
 		public UiScrollView View { get; init; }
 		public bool IsThumb { get; init; }
 
-		public override void OnMouseWheel( Vector2 value ) => View?.ApplyWheel( value );
+		public override void OnMouseWheel( Vector2 value ) => View?.OnPanelWheel( value );
 
 		protected override void OnMouseDown( MousePanelEvent e )
 		{

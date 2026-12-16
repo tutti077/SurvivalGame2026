@@ -1226,7 +1226,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		var hammer = Components.Get<PlayerEquipment>()?.GetActiveTool<ToolBuildHammer>();
-		var buildOwnsWheel = (hammer is not null && hammer.IsPreviewingPlacePiece) || GrappleOwnsMouseWheel;
+		// Previewing: the wheel turns the piece. Picker open: the wheel scrolls the piece grid.
+		var buildOwnsWheel = (hammer is not null && (hammer.IsPreviewingPlacePiece || hammer.IsBuildMenuOpen)) || GrappleOwnsMouseWheel;
 
 		var min = MathF.Min( CameraZoomMinDistance, CameraZoomMaxDistance );
 		var max = MathF.Max( CameraZoomMinDistance, CameraZoomMaxDistance );

@@ -37,6 +37,16 @@ public sealed partial class EntityBrain : Component
 	/// </summary>
 	public float AttackRange => SwingReachUnits() + TargetBodyRadiusUnits;
 
+	/// <summary>
+	/// Chasing hands over to Attacking inside this: the attack range, and for a feral (<see cref="EntityCombat.ChargesAttacks"/>)
+	/// also the run of one windup, so it starts charging its swing while it still closes in (Mark 2026-12-16).
+	/// </summary>
+	public float EngageRange =>
+		EntityCombat is { ChargesAttacks: true } combat ? AttackRange + combat.ChargeLeadUnits( ChaseMoveSpeed ) : AttackRange;
+
+	/// <summary>Host: clear line of sight to <paramref name="target"/> (a feral's charge is never let go into cover).</summary>
+	internal bool HasStrikeLos( GameObject target ) => HasGeometricLos( target );
+
 	[Property, Group( "Ranges" ), Title( "Breaching: give up beyond (units)" )]
 	public float ChaseAbandonRange { get; set; } = 2400f;
 
@@ -118,6 +128,8 @@ public sealed partial class EntityBrain : Component
 	const float TargetBodyRadiusUnits = 12f;
 	/// <summary>Attacking hands back to Chasing past this many swing ranges (hysteresis; stepping in closes the gap first).</summary>
 	const float LeaveAttackRangeFactor = 1.6f;
+	/// <summary>A feral hands Attacking back to Chasing past this many engage ranges (<see cref="EngageRange"/>).</summary>
+	const float FeralLeaveEngageFactor = 1.25f;
 	/// <summary>Attack-token holders close to this fraction of the blade reach; waiters hold just outside it.</summary>
 	const float StrikeRingFraction = 0.7f, WaitRingFraction = 1.35f;
 	/// <summary>Inside this the chase goal is the attacker's ring slot, not the player's feet (meters).</summary>
@@ -1331,7 +1343,7 @@ public sealed partial class EntityBrain : Component
 
 		var dist = Vector3.DistanceBetween( GameObject.WorldPosition, _target.WorldPosition );
 		// A player a floor above is "in range" by distance but out of reach — never attack the air under them.
-		if ( dist <= AttackRange && hasLos && IsWithinMeleeVertical( _target ) )
+		if ( dist <= EngageRange && hasLos && IsWithinMeleeVertical( _target ) )
 		{
 			EnterState( EnemyAiState.Attacking, _target );
 			return;
@@ -1657,7 +1669,7 @@ public sealed partial class EntityBrain : Component
 			return false;
 
 		var dist = Vector3.DistanceBetween( GameObject.WorldPosition, _target.WorldPosition );
-		if ( dist > AttackRange || !IsWithinMeleeVertical( _target ) || !IsSwimLevelWith( _target, SwimStrikeLevelUnits ) )
+		if ( dist > EngageRange || !IsWithinMeleeVertical( _target ) || !IsSwimLevelWith( _target, SwimStrikeLevelUnits ) )
 			return false;
 
 		EnterState( EnemyAiState.Attacking, _target );
@@ -1690,11 +1702,17 @@ public sealed partial class EntityBrain : Component
 		if ( hasLos )
 			NoteSighting( _target );
 
+		// A feral charges on the move (Mark 2026-12-16: "charge attacks as they move forward and release them when theyre
+		// in range"): it keeps running in through its windup and the release, and presses straight back in in the recovery.
+		var charges = EntityCombat.ChargesAttacks;
+
 		// Released swing: feet planted, yaw locked by the combat cycle. In the recovery the body re-aims, so it is
 		// already weaving again on the strike ring (a chained swing still starts in reach).
 		if ( EntityCombat.IsSwingInFlight )
 		{
-			if ( EntityCombat.IsRecovering )
+			if ( charges )
+				StepInToRing( dist, StrikeRingFraction, run: true );
+			else if ( EntityCombat.IsRecovering )
 				CircleOnRing( dist, SwingReachUnits() * StrikeRingFraction );
 			else
 				Agent?.Stop();
@@ -1702,10 +1720,11 @@ public sealed partial class EntityBrain : Component
 			return;
 		}
 
-		// Windup: keep stepping in at a walk so the swing lands where the player is now, not where they stood.
+		// Windup: keep stepping in at a walk so the swing lands where the player is now, not where they stood (a feral
+		// runs: its charge started out of reach).
 		if ( EntityCombat.IsWindingUp )
 		{
-			StepInToRing( dist, StrikeRingFraction, run: false );
+			StepInToRing( dist, StrikeRingFraction, run: charges );
 			EntityCombat.TickCombat( _target );
 			return;
 		}
@@ -1727,6 +1746,8 @@ public sealed partial class EntityBrain : Component
 		// A backstep that carried it a little past the leave range is still this fight (it walks back in, facing in).
 		var leaveAt = Math.Max( AttackRange * LeaveAttackRangeFactor,
 			EntityCombat.BackstepDistanceUnits + TargetBodyRadiusUnits + TerrainWorldUnits.MetersToEngine( 1f ) );
+		if ( charges )
+			leaveAt = Math.Max( leaveAt, EngageRange * FeralLeaveEngageFactor );
 		if ( dist > leaveAt || !hasLos || !IsWithinMeleeVertical( _target ) )
 		{
 			EnterState( EnemyAiState.Chasing, _target );
@@ -1739,7 +1760,9 @@ public sealed partial class EntityBrain : Component
 		var ready = EntityCombat.IsReadyToSwing;
 		var hasToken = ready && EntityAttackSlots.TryTakeToken( _target, this );
 		EntityCombat.AttackPermitted = hasToken;
-		CircleOnRing( dist, SwingReachUnits() * (hasToken ? StrikeRingFraction : WaitRingFraction) );
+		// A feral in its own (short) pause between attacks keeps to the strike ring instead of dropping back to wait.
+		var strikeRing = hasToken || (charges && !ready);
+		CircleOnRing( dist, SwingReachUnits() * (strikeRing ? StrikeRingFraction : WaitRingFraction) );
 		EntityCombat.TickCombat( _target );
 	}
 
@@ -2133,7 +2156,9 @@ public sealed partial class EntityBrain : Component
 			case EnemyAiState.Attacking:
 				EntityCombat?.SetEngaged( true );
 				ApplyAgentSpeed( run: true );
-				Agent?.Stop();
+				// A feral engages while still running in (EngageRange): no stop on the way into its charge.
+				if ( EntityCombat is not { ChargesAttacks: true } )
+					Agent?.Stop();
 				Locomotion?.SetLookTarget( null );
 				Locomotion?.SetPreferAimOverVelocity( false );
 				break;

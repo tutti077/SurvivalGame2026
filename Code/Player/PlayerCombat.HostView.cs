@@ -99,4 +99,17 @@ public partial class PlayerCombat
 
 		HostAcceptBlockState( active, direction, basisYaw );
 	}
+
+	/// <summary>
+	/// Host: a feral charging its swing turns after the moving target (<see cref="EntityCombat"/>). Its pawn has no body
+	/// tracker, so the swing basis pinned at the click is moved to the body's yaw here and the arc and the damage leave
+	/// where the body faces at the release. Only an entity fighter with a pinned swing.
+	/// </summary>
+	internal void HostRepinEntitySwingYaw( float yawDegrees )
+	{
+		if ( !IsEntityFighter || _meleeIntentBasisYawOverride is null )
+			return;
+
+		_meleeIntentBasisYawOverride = yawDegrees;
+	}
 }

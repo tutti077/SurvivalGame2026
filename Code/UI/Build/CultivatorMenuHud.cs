@@ -42,6 +42,12 @@ public sealed class CultivatorMenuHud
 	string _hoveredSeedId;
 	int _builtVersion = -1;
 	double _nextCountRefresh;
+	/// <summary>Polled wheel carried between frames (smooth wheels spread one notch over several frames).</summary>
+	float _wheelAccumulator;
+	float _lastPanelWheelTime = -1f;
+	float _lastPolledWheelTime = -1f;
+	/// <summary>A notch that reached the grid by one route keeps the other route out this long.</summary>
+	const float WheelRouteHoldSeconds = 0.1f;
 
 	public CultivatorMenuHud( PlayerEquipment equipment ) => _equipment = equipment;
 
@@ -49,7 +55,10 @@ public sealed class CultivatorMenuHud
 	{
 		var tool = ResolveTool();
 		if ( tool is null || !tool.IsMenuOpen || _grid is null )
+		{
+			_wheelAccumulator = 0f;
 			return;
+		}
 
 		if ( _builtVersion != ListVersion )
 			RebuildSlots();
@@ -58,6 +67,51 @@ public sealed class CultivatorMenuHud
 			RefreshCounts();
 
 		PollHoveredSlot();
+		PollMouseWheel();
+	}
+
+	/// <summary>
+	/// Same as <see cref="BuildMenuHud"/>: the picker runs on the OS cursor (MouseVisibility.Auto), where the wheel never
+	/// reaches the tiles' OnMouseWheel, so it is read here every frame the menu is open: gameplay Input.MouseWheel, else
+	/// the MenuScrollUp / MenuScrollDown bindings.
+	/// </summary>
+	void PollMouseWheel()
+	{
+		if ( _scroll is null )
+			return;
+
+		var wheel = Input.MouseWheel.y;
+		var step = 0;
+		_wheelAccumulator += wheel;
+		var notches = (int)MathF.Truncate( _wheelAccumulator );
+		if ( notches != 0 )
+		{
+			_wheelAccumulator -= notches;
+			step = Math.Sign( notches );
+		}
+		else if ( MathF.Abs( wheel ) < 0.01f )
+		{
+			if ( GameInput.Pressed( "MenuScrollUp" ) )
+				step = 1;
+			else if ( GameInput.Pressed( "MenuScrollDown" ) )
+				step = -1;
+		}
+
+		if ( step == 0 || RealTime.Now - _lastPanelWheelTime < WheelRouteHoldSeconds )
+			return;
+
+		_lastPolledWheelTime = RealTime.Now;
+		_scroll.ApplyWheel( new Vector2( 0f, -step ) );
+	}
+
+	/// <summary>Panel wheel event over the picker (tiles, frame, grid window, bar).</summary>
+	void OnPanelWheel( Vector2 value )
+	{
+		if ( _scroll is null || RealTime.Now - _lastPolledWheelTime < WheelRouteHoldSeconds )
+			return;
+
+		_lastPanelWheelTime = RealTime.Now;
+		_scroll.ApplyWheel( value );
 	}
 
 	/// <summary>Rebuilds when the resource catalog or the player's item history (or Show all recipes) changes.</summary>
@@ -111,6 +165,7 @@ public sealed class CultivatorMenuHud
 		_scroll.Style.MinHeight = Length.Pixels( GridViewHeight );
 		_scroll.Style.MaxHeight = Length.Pixels( GridViewHeight );
 		_scroll.Scrolled = UpdateSlotHittability;
+		_scroll.PanelWheelHandler = OnPanelWheel;
 
 		_grid = _scroll.Content;
 		_grid.Style.Set( "flex-direction", "column" );
@@ -386,7 +441,7 @@ public sealed class CultivatorMenuHud
 	{
 		public CultivatorMenuHud Owner { get; init; }
 
-		public override void OnMouseWheel( Vector2 value ) => Owner?._scroll?.ApplyWheel( value );
+		public override void OnMouseWheel( Vector2 value ) => Owner?.OnPanelWheel( value );
 	}
 
 	sealed class SeedSlotUi

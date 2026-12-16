@@ -58,6 +58,12 @@ public sealed class BuildMenuHud
 	Panel _tabRow;
 	readonly List<(string Id, Panel Button)> _tabButtons = new();
 	string _activeTab = BuildMenuTabs.All;
+	/// <summary>Polled wheel carried between frames: smooth / high-resolution wheels spread one notch over several frames.</summary>
+	float _wheelAccumulator;
+	float _lastPanelWheelTime = -1f;
+	float _lastPolledWheelTime = -1f;
+	/// <summary>A notch that reached the grid by one route keeps the other route out this long (same notch, two routes).</summary>
+	const float WheelRouteHoldSeconds = 0.1f;
 
 	public BuildMenuHud( PlayerEquipment equipment ) => _equipment = equipment;
 
@@ -65,6 +71,67 @@ public sealed class BuildMenuHud
 	{
 		EnsureSlotsMatchCatalog();
 		PollHoveredSlot();
+		PollMouseWheel();
+	}
+
+	/// <summary>
+	/// The picker runs on the OS cursor (<see cref="BuildMenuInputOverlay"/> sets <see cref="MouseVisibility.Auto"/>), and in
+	/// that mode the wheel never reached the tiles' <c>OnMouseWheel</c> — the game menu went Hidden + soft cursor for the same
+	/// reason — so only the drag bar moved the grid. The wheel is read here every frame the picker is open, the game menu's
+	/// way (<see cref="PlayerGameMenuController.FlushCapturedMenuMouseWheel"/>): gameplay <see cref="Input.MouseWheel"/>, else
+	/// the MenuScrollUp / MenuScrollDown bindings (the wheel by default). The hotbar, the hammer's rotation and the camera
+	/// zoom leave the wheel alone while the picker is open.
+	/// </summary>
+	void PollMouseWheel()
+	{
+		if ( _scroll is null )
+			return;
+
+		var hammer = ResolveBuildHammer();
+		if ( hammer is null || !hammer.IsBuildMenuOpen )
+		{
+			_wheelAccumulator = 0f;
+			return;
+		}
+
+		// Gameplay convention: positive y = wheel up. One detent = one step, the remainder carried (the hammer's rule).
+		var wheel = Input.MouseWheel.y;
+		var step = 0;
+		_wheelAccumulator += wheel;
+		var notches = (int)MathF.Truncate( _wheelAccumulator );
+		if ( notches != 0 )
+		{
+			_wheelAccumulator -= notches;
+			step = Math.Sign( notches );
+		}
+		else if ( MathF.Abs( wheel ) < 0.01f )
+		{
+			if ( GameInput.Pressed( "MenuScrollUp" ) )
+				step = 1;
+			else if ( GameInput.Pressed( "MenuScrollDown" ) )
+				step = -1;
+		}
+
+		if ( step == 0 )
+			return;
+
+		// The same notch may also arrive as a panel wheel event: the route that took it first keeps it.
+		if ( RealTime.Now - _lastPanelWheelTime < WheelRouteHoldSeconds )
+			return;
+
+		_lastPolledWheelTime = RealTime.Now;
+		// Panel convention: positive = down, so wheel up scrolls toward the first rows. A notch moves whole rows (RowPitch).
+		_scroll.ApplyWheel( new Vector2( 0f, -step ) );
+	}
+
+	/// <summary>Panel wheel event over the picker (tiles, frame, grid window, bar).</summary>
+	void OnPanelWheel( Vector2 value )
+	{
+		if ( _scroll is null || RealTime.Now - _lastPolledWheelTime < WheelRouteHoldSeconds )
+			return;
+
+		_lastPanelWheelTime = RealTime.Now;
+		_scroll.ApplyWheel( value );
 	}
 
 	/// <summary>
@@ -180,14 +247,15 @@ public sealed class BuildMenuHud
 		_blueprintToggleLabel = new Label { Parent = _blueprintToggleRow, Text = "Blueprint mode: ON" };
 		UiStyle.Text( _blueprintToggleLabel, UiText.Body, BodyFontSize );
 
-		// Fixed grid window (VisibleRows high) with the theme scrollbar: the OS cursor is live here, so
-		// the wheel and the bar take real mouse events; rows outside the window are made unhittable.
+		// Fixed grid window (VisibleRows high) with the theme scrollbar: the OS cursor is live here, so the bar
+		// takes real mouse events; the wheel is polled in Tick (PollMouseWheel); rows outside the window are made unhittable.
 		_scroll = new UiScrollView { Parent = _panelRoot, OsCursor = true, RowPitch = RowPitch };
 		_scroll.Style.Set( "width", "100%" );
 		_scroll.Style.Height = Length.Pixels( GridViewHeight );
 		_scroll.Style.MinHeight = Length.Pixels( GridViewHeight );
 		_scroll.Style.MaxHeight = Length.Pixels( GridViewHeight );
 		_scroll.Scrolled = UpdateSlotHittability;
+		_scroll.PanelWheelHandler = OnPanelWheel;
 
 		// Explicit rows of Columns tiles (no flex-wrap): with pixel rounding a wrapped row dropped to seven.
 		_grid = _scroll.Content;
@@ -580,7 +648,7 @@ public sealed class BuildMenuHud
 	{
 		public BuildMenuHud Owner { get; init; }
 
-		public override void OnMouseWheel( Vector2 value ) => Owner?._scroll?.ApplyWheel( value );
+		public override void OnMouseWheel( Vector2 value ) => Owner?.OnPanelWheel( value );
 	}
 
 	sealed class PieceSlotUi
