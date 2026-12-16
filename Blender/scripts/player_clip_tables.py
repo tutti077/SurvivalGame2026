@@ -679,18 +679,19 @@ class OneHand(Weapon):
 			(0.56, (-0.08, -0.66, 1.26), (-0.05, -0.99, -0.06), LOW, (-1, 0, -0.12)),           # contact, the arm long: 4
 			(0.72, (-0.42, -0.52, 1.28), (-0.84, -0.54, 0.0), OUT, None),                       # 50
 			(1.00, (-0.77, -0.10, 1.30), (-0.64, 0.75, -0.15), OUT, None)],                     # the arm straight out to the side: 110
-		# (Mark 2026-12-16: "the elbow needs to lift up more, expose more armpit. Also the elbow clips the abs area during the
-		# attack" and, of every swing in slow motion: "the wrist drives the attack, it should be the shoulder, then elbow
-		# extending THEN the wrist for the final bit"): the elbow stays up at shoulder height the whole way (ELBOW_UP), the
-		# chest and shoulder carry the bent arm round first with the blade still laid back, the elbow then straightens, and
-		# the blade only whips round to the front in the last stretch before contact
-		"r": [(0.00, (-0.32, 0.12, 1.52), (0.60, 0.70, 0.40), (-0.70, 0.25, 0.65), None),       # fist by the right ear, the elbow up and out, the blade tucked behind the head: 200
-			(0.12, (-0.36, 0.04, 1.52), (0.52, 0.76, 0.38), (-0.55, -0.35, 0.75), None),        # the shoulder turns: the arm is carried round as it was, the elbow leading forward: 196
-			(0.25, (-0.42, -0.08, 1.48), (0.24, 0.92, 0.30), (-0.45, -0.65, 0.60), None),       # the elbow points at the target, the hand still back by the head: 166
-			(0.44, (-0.40, -0.40, 1.38), (-0.97, 0.20, 0.10), (-0.55, -0.45, 0.70), None),      # the elbow straightens, the blade still out to the right: 102
-			(0.56, (-0.02, -0.64, 1.28), (0.05, -0.99, -0.06), (-0.60, -0.10, 0.80), (1, 0, -0.12)),   # contact: the wrist has whipped the blade round: 0
-			(0.72, (0.20, -0.54, 1.30), (0.78, -0.62, 0.0), ELBOW_UP, None),                    # -42
-			(1.00, (0.28, -0.40, 1.34), (0.88, 0.42, 0.22), ELBOW_UP, None)],                   # across the chest, pointing left, the elbow up in front of the chin: -91
+		# (Mark 2026-12-16, keyed by hand in the editor's Animation Stepper on onehand_light_r, Assets/data/anim_keys.json):
+		# the fist up by the right ear with the elbow back, swung out wide to the right with the elbow high over the
+		# shoulder, round through contact in front and across to the left. His keys as they are, but for the two at
+		# frames 1.5 and 1.75, which jerked the fist 24 cm out in a quarter frame (the curve through the rest passes within
+		# 4 cm of every other key of his). Times are his (activeSeconds 0.2); the elbow hints point from the shoulder-to-fist
+		# line toward his elbow handle. The heavy plays the same shares over its own active phase.
+		"r": [(0.000, (-0.29, 0.27, 1.67), (0.60, 0.70, 0.40), (-0.38, 0.89, -0.26), None),      # frame 1: fist by the right ear, blade back over the head
+			(0.333, (-0.71, -0.05, 1.59), (-0.53, 0.78, 0.34), (0.38, 0.36, 0.85), None),         # frame 3: swung out wide right, the elbow high
+			(0.416, (-0.69, -0.23, 1.53), (-0.97, 0.18, 0.17), (0.14, 0.58, 0.80), None),         # frame 3.5: the blade out to the right
+			(0.583, (-0.29, -0.65, 1.25), (0.05, -1.00, -0.06), (-0.63, 0.24, -0.74), (0.99, 0.06, -0.13)),   # frame 4.5: contact, the blade ahead
+			(0.708, (-0.03, -0.69, 1.26), (0.68, -0.73, -0.02), (-0.82, -0.14, -0.55), None),     # frame 5.25
+			(0.833, (0.23, -0.65, 1.26), (0.99, -0.13, 0.10), (-0.57, -0.57, 0.59), None),        # frame 6: pointing left
+			(1.000, (0.25, -0.58, 1.20), (0.90, 0.37, 0.21), (-0.60, -0.78, 0.17), None)],        # frame 7: across the front, pointing back left
 		"up": [(0.00, (-0.26, 0.06, 1.72), (-0.20, 0.80, 0.56), HIGH, None),                    # fist above the right ear, blade back and up
 			(0.25, (-0.26, -0.10, 1.78), (-0.20, 0.62, 0.76), (-0.6, -0.5, 0.6), None),         # the elbow comes forward and up, the blade still back behind the head
 			(0.44, (-0.20, -0.42, 1.66), (-0.18, 0.05, 0.98), OUT, None),                       # the arm long over the head, the blade straight up: the wrist snaps it down to contact
@@ -701,7 +702,7 @@ class OneHand(Weapon):
 	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
 	FOLLOW = {
 		"l": ((-0.75, 0.13, 1.34), (-0.34, 0.93, -0.12), OUT),           # just past a T: the arm out level, a little behind the shoulder line, the blade trailing back (tip 133)
-		"r": ((0.25, -0.30, 1.42), (0.36, 0.80, 0.47), ELBOW_UP),        # the fist at the left shoulder, the blade tucked back behind the head (tip -133), the elbow up
+		"r": ((0.18, -0.49, 1.26), (0.60, 0.53, 0.60), (-0.67, -0.66, -0.36)),     # Mark's frame 12 key: the fist in front of the left side, the blade up and back over the left shoulder
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.20, -0.32, 0.96), (0.58, -0.30, -0.76), LOW),
