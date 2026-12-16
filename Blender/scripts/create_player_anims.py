@@ -81,6 +81,22 @@ ELBOW_ROLL = 35.0
 WRIST_EASY = {"flex": 35.0, "ext": 30.0, "radial": 10.0, "ulnar": 20.0, "pron": 60.0, "sup": 60.0}
 WRIST_MAX = {"flex": 70.0, "ext": 60.0, "radial": 20.0, "ulnar": 35.0, "pron": 85.0, "sup": 85.0}
 BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blade to keep the wrist inside WRIST_MAX
+# A one-handed blade's strike arm (sword or dagger, the hand that holds it): how the solver weighs it, worked out frame by frame
+# on Tools/arm_audit/solve_replica.py (an offline copy of this solver run on the 0.8.3794 export) until every quarter frame of
+# all 20 sword and dagger clips sat inside WRIST_MAX with no forearm turn over 15 deg a quarter frame. The 0.8.3794 round
+# still failed 41 of 49 wrist checks: the strike's forearm rolled 100+ deg between neighbouring quarter frames.
+#   aim, wall    the wrist's wall starts `aim` degrees inside WRIST_MAX and costs `wall` per degree (8 at MAX before)
+#   roll_w       the elbow's roll past ELBOW_ROLL per frame costs this per degree (3 before)
+#   turn_step    the forearm turns no more than this per frame (degrees) without costing turn_w per degree past it
+#   give         the most the blade tilts off the table's to keep the wrist inside (BLADE_GIVE before)
+#   give_after   from after_lag frames after the blow on, the blade may lag this far (the follow-through is the arm's, not the
+#                table's), and a cut's edge wish eases to firm_after
+#   tilt_w       a degree of tilt costs this squared-weight (1 before): the blade gives way before the wrist strains
+#   plane_w      a degree of the blade rising out of its own swing plane costs this: it may lag in the swing, never lift out
+#   held_l       the backhand's arm is kept at least this far from its shoulder from the blow on (HELD_FOLDED elsewhere):
+#                Mark 2026-12-16, the backhand ends "like a ... salute": the arm straight and raised, carrying on behind
+STRIKE_TUNE = {"aim": 8.0, "wall": 12.0, "roll_w": 8.0, "turn_step": 48.0, "turn_w": 10.0, "give": 60.0, "give_after": 90.0,
+				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.50}
 SHAFT_SLANT = 35.0     # degrees the left hand slants a two-handed shaft across the palm (the model slants grip_r the same; Mark picked diagonal 2026-12-16)
 
 
@@ -90,14 +106,14 @@ def wrist_over(flex, dev, turn):
 			+ max(0.0, -dev - WRIST_MAX["ulnar"]) + max(0.0, turn - WRIST_MAX["pron"]) + max(0.0, -turn - WRIST_MAX["sup"]))
 
 
-def wrist_cost(flex, dev, turn):
+def wrist_cost(flex, dev, turn, aim=0.0, wall=8.0):
 	"""What a wrist pose costs the solver: a gentle pull toward a relaxed hammer grip, a firm push back past WRIST_EASY,
-	and a wall at WRIST_MAX (a degree past it costs what 8 degrees off the edge's wish does at weight 1)."""
+	and a wall `aim` degrees inside WRIST_MAX (a degree past it costs what `wall` degrees off the edge's wish does at weight 1)."""
 	val = (0.15 * flex) ** 2 + (0.15 * (dev + 10.0)) ** 2 + (0.05 * turn) ** 2
 	for v, pos_k, neg_k in ((flex, "flex", "ext"), (dev, "radial", "ulnar"), (turn, "pron", "sup")):
 		k = pos_k if v >= 0 else neg_k
 		a = abs(v)
-		val += (0.5 * max(0.0, a - WRIST_EASY[k])) ** 2 + (8.0 * max(0.0, a - WRIST_MAX[k])) ** 2
+		val += (0.5 * max(0.0, a - WRIST_EASY[k])) ** 2 + (wall * max(0.0, a - (WRIST_MAX[k] - aim))) ** 2
 	return val
 FIST = {"index": (70, 90, 55), "middle": (72, 92, 55), "ring": (75, 92, 55), "pinky": (78, 90, 55), "thumb": (18, 30, 45)}
 
@@ -116,6 +132,7 @@ class Poser:
 		self.rest = {b.name: b.bone.matrix_local.copy() for b in self.pb}
 		self.prev_q = {}
 		self.prev_arm = {}
+		self.tune = None                                       # STRIKE_TUNE while a one-handed blade strike arm is solved
 		self.curl_sign = {}
 		# the body the arms must stay out of: every face of the mesh that is not an arm's (torso, head, legs)
 		self.body = max((o for o in bpy.data.objects if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)),
@@ -258,7 +275,7 @@ class Poser:
 		return flex, dev, (-turn if sn == "r" else turn)
 
 	def weapon_hand(self, sn, grip, blade, edge=None, hint=None, lean=15.0, edge_weight=0.5, hint_point=None, hint_weight=0.6,
-					give=True):
+					give=True, give_deg=None, plane=None):
 		"""Solves the hand from the weapon: the edge turns about the blade and the elbow swings round the
 		shoulder-wrist line until the wrist and forearm sit as a person's would (wrist_cost: relaxed near a hammer grip,
 		never past WRIST_MAX in any of bend, side bend or forearm turn).
@@ -270,7 +287,10 @@ class Poser:
 		Each frame starts from the last one's answer, so the arm never jumps between two placements.
 		`lean` is kept for the clip tables (the old hammer-grip lean); the wrist limits now do its work.
 		`hint_point` = a point the elbow should lean toward (a hand-keyed elbow handle), turned into the hint off the
-		shoulder-grip line on this frame; `hint_weight` = how hard the elbow is held to it (0.6 per degree by default)."""
+		shoulder-grip line on this frame; `hint_weight` = how hard the elbow is held to it (0.6 per degree by default).
+		While self.tune is set (STRIKE_TUNE, a one-handed blade's strike arm) its weights replace the defaults; `give_deg`
+		overrides how far the blade may tilt, and `plane` is the swing plane's normal the blade should not rise out of."""
+		T = self.tune if give else None
 		s = 1.0 if sn == "l" else -1.0
 		blade0 = Vector(blade).normalized()
 		grip = Vector(grip)
@@ -303,11 +323,11 @@ class Poser:
 		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
 		now = bpy.context.scene.frame_current_final       # a quarter frame in a strike's fast stretch
 		roll_from = None                                       # the last frame's elbow, carried by the shoulder-wrist line's own turn
-		if prev is not None and len(prev) > 3 and 0 < now - prev[3] <= 3:
-			roll_from = (prev[1], prev[2], ELBOW_ROLL * (now - prev[3]))
+		if prev is not None and len(prev) > 4 and 0 < now - prev[3] <= 3:
+			roll_from = (prev[1], prev[2], ELBOW_ROLL * (now - prev[3]), prev[4], now - prev[3])
 		reach = UPPER + FORE - 0.004
 		asked = grip.copy()
-		limit = math.radians(BLADE_GIVE)
+		limit = math.radians(give_deg if give_deg is not None else (T["give"] if T else BLADE_GIVE))
 
 		def tilted(bx, by):
 			if bx == 0.0 and by == 0.0:
@@ -334,18 +354,26 @@ class Poser:
 			out = u * math.cos(phi) + v * math.sin(phi)
 			elbow = c + out * rad
 			flex, dev, turn = self.wrist_angles(sn, m.to_3x3(), w, elbow, out)
-			val = wrist_cost(flex, dev, turn) + (hint_weight * math.degrees(out.angle(hint))) ** 2
+			val = (wrist_cost(flex, dev, turn, T["aim"], T["wall"]) if T else wrist_cost(flex, dev, turn)) \
+				+ (hint_weight * math.degrees(out.angle(hint))) ** 2
 			if wish0 is not None:
 				val += (edge_weight * math.degrees(e.angle(q @ wish0))) ** 2
 			tilt = math.degrees(bl.angle(blade0)) if (bx or by) else 0.0
-			val += tilt * tilt
+			val += (T["tilt_w"] if T else 1.0) * tilt * tilt
+			if T and plane is not None and (bx or by):         # the blade may lag in its swing, not rise out of it
+				lift = math.degrees(math.asin(max(-1.0, min(1.0, bl.dot(plane)))))
+				val += T["plane_w"] * lift * lift
 			if prev is not None:
 				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
 			if roll_from is not None:
 				was = roll_from[1].rotation_difference((w - sh).normalized()) @ roll_from[0]
 				jump = math.degrees(out.angle(was)) - roll_from[2]
 				if jump > 0.0:
-					val += (3.0 * jump) ** 2
+					val += ((T["roll_w"] if T else 3.0) * jump) ** 2
+				if T:                                          # and the forearm turns smoothly from the last frame's turn
+					step = abs((turn - roll_from[3] + 180.0) % 360.0 - 180.0) - T["turn_step"] * roll_from[4]
+					if step > 0.0:
+						val += (T["turn_w"] * step) ** 2
 			tip = w + m.to_3x3().col[1].normalized() * HAND_LENGTH
 			val += (2500.0 * self.arm_inside(elbow, w, tip)) ** 2         # a centimetre inside the body costs like 25 degrees
 			# the elbow and the lower upper arm too: a forehand's elbow dropped into the stomach as the arm crossed the body
@@ -356,18 +384,9 @@ class Poser:
 			val += (4000.0 * (self.inside(elbow, clear)[0] + self.inside(sh.lerp(elbow, 0.7), clear)[0])) ** 2
 			return val, e, m, elbow, out, (flex, dev, turn), w, tip, tilt
 
-		def search():
-			best = None
-			for ti in range(36):
-				theta = math.radians(ti * 10)
-				ring = self.elbow_ring(sn, hand_for(theta)[1].translation)
-				for pi in range(36):
-					r = cost(theta, math.radians(pi * 10), ring=ring)
-					if best is None or r[0] < best[0][0]:
-						best = (r, [theta, math.radians(pi * 10), 0.0, 0.0])
-			r, x = best
+		def descend(r, x):
 			dims = 4 if give else 2
-			for step in (8.0, 4.0, 2.0, 1.0):                       # then walk downhill, the blade's tilt with it
+			for step in (8.0, 4.0, 2.0, 1.0):                       # walk downhill, the blade's tilt with it
 				moved = True
 				while moved:
 					moved = False
@@ -380,6 +399,41 @@ class Poser:
 							c = cost(*y)
 							if c[0] < r[0]:
 								r, x, moved = c, y, True
+			return r, x
+
+		def from_last():
+			"""The last frame's hand and elbow in this frame's terms: a second start for the walk downhill, so a strike
+			keeps the forearm turn it had instead of jumping to the grid's other answer."""
+			if prev is None or len(prev) < 6:
+				return None
+			d = prev[5]
+			ca = max(1e-6, d.dot(blade0))
+			bx, by = math.atan2(-d.dot(e2), ca), math.atan2(d.dot(e1), ca)
+			mag = math.hypot(bx, by)
+			if mag > limit:
+				bx, by = bx * limit / mag, by * limit / mag
+			bl, q = tilted(bx, by)
+			theta = math.atan2(prev[0].dot(q @ e2), prev[0].dot(q @ e1))
+			_, u, v, _, _ = self.elbow_ring(sn, hand_for(theta, bx, by)[1].translation)
+			phi = math.atan2(prev[1].dot(v), prev[1].dot(u))
+			return [theta, phi, bx, by]
+
+		def search():
+			best = None
+			for ti in range(36):
+				theta = math.radians(ti * 10)
+				ring = self.elbow_ring(sn, hand_for(theta)[1].translation)
+				for pi in range(36):
+					r = cost(theta, math.radians(pi * 10), ring=ring)
+					if best is None or r[0] < best[0][0]:
+						best = (r, [theta, math.radians(pi * 10), 0.0, 0.0])
+			r, x = descend(*best)
+			if T:
+				x0 = from_last()
+				if x0 is not None:
+					r2, _ = descend(cost(*x0), x0)
+					if r2[0] < r[0]:
+						r = r2
 			return r
 
 		for _ in range(4):                                         # a hand that still sits in the body takes the weapon out with it
@@ -388,7 +442,8 @@ class Poser:
 			if push.length < 0.003:
 				break
 			grip = grip + push * 1.1
-		self.prev_arm[sn] = (e, out, (w - sh).normalized(), now)
+		self.prev_arm[sn] = (e, out, (w - sh).normalized(), now, angles[2],
+							(m.to_3x3() @ in_hand.to_3x3().col[1]).normalized())
 		self.control(f"ik_hand_{sn}", m)
 		self.settle_pole(sn, elbow, out)
 		self.wrist_now = (angles, tilt)
@@ -745,6 +800,20 @@ def use_action(rig, action):
 	bpy.context.scene.frame_start, bpy.context.scene.frame_end = int(round(lo)), int(round(hi))
 
 
+def strike_blow(grips, blades, last):
+	"""The frame a strike's blow lands on: where the blade tip's fast stretch ends (each thirtieth at least 60% of the
+	fastest one), the frame after that stretch's last step. elbow_check reads the blow the same way from the export."""
+	tips = [hermite(grips, (f - 1) / pm.FPS) + hermite(blades, (f - 1) / pm.FPS).normalized() * 0.8 for f in range(1, last + 1)]
+	sp = [(tips[i + 1] - tips[i]).length for i in range(len(tips) - 1)]
+	if not sp:
+		return None
+	i = max(range(len(sp)), key=lambda i: sp[i])
+	peak = sp[i]
+	while i + 1 < len(sp) and sp[i + 1] >= 0.6 * peak:
+		i += 1
+	return i + 2
+
+
 def blockout(rig, names, force):
 	poser = Poser(rig)
 	for name in RETIRED:
@@ -807,6 +876,12 @@ def blockout(rig, names, force):
 		led = None                                             # the way a cut's edge last led
 		# a one-handed blade's strike (sword or dagger, not a fist or a two-handed shaft): every frame after the blow keyed, the arm kept long
 		after_blow = off is None and d1 > 0 and name.split("_")[0] in ("onehand", "dagger")
+		T = STRIKE_TUNE if after_blow else None
+		poser.tune = T
+		blow = strike_blow(grips, blades, last) if T else None
+		# from two frames before the blow the arm is kept long (HELD_FOLDED; the backhand longer, STRIKE_TUNE held_l)
+		floor_from = (blow - 2) / pm.FPS if blow else d1
+		held = T["held_l"] if (T and name.startswith("onehand_") and name.endswith("_l")) else HELD_FOLDED
 		# a strike's fast stretch is solved and keyed every quarter frame: the game bakes strikes at STRIKE_BAKE_FPS (120), and
 		# between whole-frame keys the hand control turned 100+ deg while the arm's IK swung the elbow round with it (the
 		# 0.8.3793 wrist check: forearm 110 deg palm-down to 175 palm-up between frames 4.25 and 4.75 of the left cut)
@@ -847,17 +922,31 @@ def blockout(rig, names, force):
 					exact, firm = ke.normalized(), clip["edge_keys"]
 			pt = hermite(elbow_pts, t) if len(elbow_pts) > 1 and elbow_pts[0][0] - 1e-6 <= t <= elbow_pts[-1][0] + 1e-6 else None
 			hw = clip.get("elbow_weight", 0.6) if pt is not None else 0.6
+			give_deg, plane = None, None
+			if T and blow and t > (blow - 1 + T["after_lag"]) / pm.FPS:
+				give_deg = T["give_after"]                       # past the blow the blade may lag further: the follow-through is the arm's
+				if exact is not None:
+					firm = min(firm, T["firm_after"])
+			if T:                                              # the swing's plane: the blade's own sweep, or the cut's lead
+				h = 0.5 / pm.FPS
+				b0 = hermite(blades, t).normalized()
+				dv = hermite(blades, t + h).normalized() - hermite(blades, t - h).normalized()
+				n = b0.cross(dv) if dv.length > 0.02 else (b0.cross(led) if (clip.get("cut") and led is not None) else None)
+				plane = n.normalized() if (n is not None and n.length > 1e-4) else None
+			before = poser.prev_arm.get(side)
 			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm,
-									hint_point=pt, hint_weight=hw)
-			if after_blow and t > d1 + 1e-6:
+									hint_point=pt, hint_weight=hw, give_deg=give_deg, plane=plane)
+			if after_blow and t > floor_from + 1e-6:
 				# the sword arm stays long enough on the way back: the grip moves out along the shoulder-wrist line
 				bpy.context.view_layer.update()
 				sh = poser.pb[f"upperarm_{side}"].head
 				wr = poser.pb[f"hand_{side}"].head
-				if 1e-6 < (wr - sh).length < HELD_FOLDED - 0.004:
-					push = (wr - sh).normalized() * (HELD_FOLDED - (wr - sh).length)
+				if 1e-6 < (wr - sh).length < held - 0.004:
+					push = (wr - sh).normalized() * (held - (wr - sh).length)
+					if before is not None:                     # the second solve turns on from the last frame, not the first try
+						poser.prev_arm[side] = before
 					bend = poser.weapon_hand(side, hermite(grips, t) + push, hermite(blades, t), exact, opts.get("elbow"), lean,
-											firm, hint_point=pt, hint_weight=hw)
+											firm, hint_point=pt, hint_weight=hw, give_deg=give_deg, plane=plane)
 			worst = max(worst, bend)
 			poser.curl(side, 1.0)
 			if off is not None:                                # the other hand holds the shaft where the weapon really is
@@ -878,6 +967,7 @@ def blockout(rig, names, force):
 										give=False)
 				poser.curl(other, 1.0)
 			poser.key(frame, only=weapon)
+		poser.tune = None
 		short = fix_hands(poser, action, weapon, floor=(other,) if (path and off is None) else ())
 		if short:
 			print(f"[anims] {name}: {short} hand keys added between the keys (arm too short, or a hand passing through the body)")
@@ -1086,7 +1176,13 @@ def elbow_check(rig, action):
 					"inside": max(poser.inside(el, ELBOW_RADIUS)[0], poser.inside(sh.lerp(el, 0.7), ELBOW_RADIUS)[0])}
 		rows.append(row)
 	speed = [(rows[i + 1]["tip"] - rows[i]["tip"]).length for i in range(len(rows) - 1)] + [0.0]
-	peak = len(rows) if loose_kind(name) == "wind" else max(range(len(rows)), key=lambda i: speed[i])
+	peak = len(rows)
+	if loose_kind(name) != "wind":                       # the blow lands where the tip's fast stretch ends (strike_blow)
+		i = max(range(len(rows)), key=lambda i: speed[i])
+		top = speed[i]
+		while i + 1 < len(speed) - 1 and speed[i + 1] >= 0.6 * top:
+			i += 1
+		peak = min(i + 1, len(rows) - 1)
 	fails, most = [], {}
 	for sn in ("l", "r"):
 		limit = max(ELBOW_FOLD_AFTER, rows[-1][sn]["bend"] + 15.0)

@@ -79,6 +79,11 @@ def check(name, clip, sides="lr"):
 	tips = [pos(f["bones"], "grip_r") + np.array(f["bones"]["grip_r"])[:3, 1] * 0.8 for f in frames]
 	speed = [np.linalg.norm(tips[i + 1] - tips[i]) for i in range(len(tips) - 1)] + [0.0]
 	peak = int(np.argmax(speed)) if len(frames) > 1 else 0
+	if len(frames) > 1:                                      # the blow lands where the tip's fast stretch ends (as the blockout reads it)
+		top = speed[peak]
+		while peak + 1 < len(speed) - 1 and speed[peak + 1] >= 0.6 * top:
+			peak += 1
+		peak = min(peak + 1, len(frames) - 1)
 	if "_wind_" in name:                                    # a wind-up lands no blow: it ends cocked, the arm bent
 		peak = len(frames)
 	fails = []

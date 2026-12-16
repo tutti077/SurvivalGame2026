@@ -675,10 +675,16 @@ class OneHand(Weapon):
 	SWEEP = {
 		"l": [(0.00, (0.14, -0.36, 1.31), (0.50, 0.83, 0.24), (-0.55, -0.75, -0.35), None),    # fist in front of the left shoulder, the elbow out in front of the right side, blade back over the left shoulder: -131
 			(0.25, (0.20, -0.42, 1.31), (0.76, 0.63, 0.14), (-0.5, -0.7, -0.4), None),          # the shoulder carries the arm round, the blade still back: -129
-			(0.44, (0.12, -0.58, 1.28), (0.99, -0.09, 0.02), (-0.5, -0.4, -0.6), None),         # the elbow straightens, the blade out to the left: -85
-			(0.56, (-0.08, -0.66, 1.26), (-0.05, -0.99, -0.06), LOW, (-1, 0, -0.12)),           # contact, the arm long: 4
-			(0.72, (-0.42, -0.52, 1.28), (-0.84, -0.54, 0.0), OUT, None),                       # 50
-			(1.00, (-0.77, -0.10, 1.30), (-0.64, 0.75, -0.15), OUT, None)],                     # the arm straight out to the side: 110
+			# (Mark 2026-12-16: the backhand finishes with the arm fully straight and raised, like a straight-armed salute,
+			# carried on behind by the swing instead of stopping dead at 180 deg; "before it was a good path, elbows and wrists
+			# looked janky"): from here on the blade runs along the arm's line from the shoulder through the fist, so the arm's
+			# own swing turns it. With the diagonal handle the old blade (out to the left, then forward, then trailing back
+			# over the shoulder) needed the forearm to roll from palm-down to palm-up inside a frame at contact. The fist
+			# also reaches out to a long arm at contact (the shoulder lunges about 19 cm forward there).
+			(0.44, (0.12, -0.58, 1.28), (0.421, -0.905, -0.062), (-0.5, -0.4, -0.6), None),     # the elbow straightens, the blade along the arm
+			(0.56, (-0.18, -0.80, 1.22), (-0.037, -0.992, -0.124), LOW, (-1, 0, -0.12)),        # contact, the arm long, the blade ahead
+			(0.72, (-0.52, -0.66, 1.28), (-0.489, -0.872, 0.0), OUT, None),
+			(1.00, (-0.74, -0.12, 1.36), (-0.971, -0.198, 0.132), OUT, None)],                  # the arm straight out to the side, rising
 		# (Mark 2026-12-16, keyed by hand in the editor's Animation Stepper on onehand_light_r as a guide to the look,
 		# Assets/data/anim_keys.json, the 01:55 save): the fist up behind the right ear with the elbow back and out, swung
 		# out wide to the right with the elbow lifted high over the shoulder (the armpit open), round through contact in
@@ -707,7 +713,7 @@ class OneHand(Weapon):
 	}
 	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
 	FOLLOW = {
-		"l": ((-0.75, 0.13, 1.34), (-0.34, 0.93, -0.12), OUT),           # just past a T: the arm out level, a little behind the shoulder line, the blade trailing back (tip 133)
+		"l": ((-0.64, 0.24, 1.58), (-0.799, 0.391, 0.457), OUT),        # past a T and raised: the arm straight up and behind the shoulder line, the blade along it
 		"r": ((0.18, -0.49, 1.26), (0.60, 0.53, 0.60), (-0.69, -0.62, -0.38)),     # Mark's frame 12 key: the fist in front of the left side, the blade up and back over the left shoulder
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
