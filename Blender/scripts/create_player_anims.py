@@ -301,7 +301,7 @@ class Poser:
 		local_inv = in_hand.inverted()
 		prev = self.prev_arm.get(sn)
 		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
-		now = bpy.context.scene.frame_current
+		now = bpy.context.scene.frame_current_final       # a quarter frame in a strike's fast stretch
 		roll_from = None                                       # the last frame's elbow, carried by the shoulder-wrist line's own turn
 		if prev is not None and len(prev) > 3 and 0 < now - prev[3] <= 3:
 			roll_from = (prev[1], prev[2], ELBOW_ROLL * (now - prev[3]))
@@ -350,7 +350,10 @@ class Poser:
 			val += (2500.0 * self.arm_inside(elbow, w, tip)) ** 2         # a centimetre inside the body costs like 25 degrees
 			# the elbow and the lower upper arm too: a forehand's elbow dropped into the stomach as the arm crossed the body
 			# (Mark 2026-12-16: "the elbow clips the abs area during the attack")
-			val += (2500.0 * (self.inside(elbow, ELBOW_RADIUS)[0] + self.inside(sh.lerp(elbow, 0.7), ELBOW_RADIUS)[0])) ** 2
+			# aimed 1 cm clear of the body (the check allows 1 cm in): on the spear and two-hander shafts the left elbow sat
+			# 1.2-1.8 cm in on most frames after the diagonal handle turned that forearm (0.8.3793)
+			clear = ELBOW_RADIUS + 0.01
+			val += (4000.0 * (self.inside(elbow, clear)[0] + self.inside(sh.lerp(elbow, 0.7), clear)[0])) ** 2
 			return val, e, m, elbow, out, (flex, dev, turn), w, tip, tilt
 
 		def search():
@@ -804,11 +807,20 @@ def blockout(rig, names, force):
 		led = None                                             # the way a cut's edge last led
 		# a one-handed blade's strike (sword or dagger, not a fist or a two-handed shaft): every frame after the blow keyed, the arm kept long
 		after_blow = off is None and d1 > 0 and name.split("_")[0] in ("onehand", "dagger")
+		# a strike's fast stretch is solved and keyed every quarter frame: the game bakes strikes at STRIKE_BAKE_FPS (120), and
+		# between whole-frame keys the hand control turned 100+ deg while the arm's IK swung the elbow round with it (the
+		# 0.8.3793 wrist check: forearm 110 deg palm-down to 175 palm-up between frames 4.25 and 4.75 of the left cut)
+		steps = []
 		for frame in range(first, last + 1):
+			steps.append(float(frame))
+			if frame < last and d0 - 1e-6 <= (frame - 1) / pm.FPS <= d1 + 1e-6:
+				steps += [frame + 0.25, frame + 0.5, frame + 0.75]
+		for frame in steps:
 			t = (frame - 1) / pm.FPS
-			bpy.context.scene.frame_set(frame)
+			whole = int(frame)
+			bpy.context.scene.frame_set(whole, subframe=frame - whole)
 			bpy.context.view_layer.update()
-			if not (d0 - 1e-6 <= t <= d1 + 1e-6) and (frame - first) % 3 and frame != last and not (after_blow and t > d1):
+			if not (d0 - 1e-6 <= t <= d1 + 1e-6) and (whole - first) % 3 and frame != last and not (after_blow and t > d1):
 				# between the keyed frames the controls glide; a nearly straight arm needs its own key or it falls short
 				far = (hermite(grips, t) - poser.pb[f"upperarm_{side}"].head).length > 0.86 * (UPPER + FORE)
 				if not far and off is None:
