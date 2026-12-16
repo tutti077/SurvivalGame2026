@@ -3115,6 +3115,8 @@ public sealed partial class TerrainWorldManager : Component
 			JoinPrivate = existing?.JoinPrivate ?? false,
 			JoinOnlyMe = existing?.JoinOnlyMe ?? false,
 			JoinHidden = existing?.JoinHidden ?? false,
+			// "This world only" (CharacterWorldLock): losing it here would free the world for every character
+			CharacterLockId = existing?.CharacterLockId ?? "",
 			PreviewSettings = BuildGenerationSettings(),
 		};
 	}

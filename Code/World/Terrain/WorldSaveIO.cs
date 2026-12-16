@@ -53,6 +53,14 @@ public sealed class WorldSaveRecipe
 	/// browser manually"): its lobby is hidden and friends-only, so friends join through Steam (the friends list or an invite).
 	/// </summary>
 	public bool JoinHidden { get; set; }
+	/// <summary>
+	/// "This world only" (Mark 2026-12-16, Game doc: "a flag on the world save that makes it so that they need to make a new
+	/// character to join that world for the first time and that character cannot join any other worlds"): a lock id (a GUID
+	/// string, made once when the host turns it on) that a character must carry to start or join this world
+	/// (<see cref="CharacterWorldLock"/>). Empty = any character. Its own id, not <see cref="WorldId"/>: turning the setting off
+	/// and on again starts a new lock. A copy of the world gets a new one. Older saves have none (any character).
+	/// </summary>
+	public string CharacterLockId { get; set; } = "";
 	public TerrainPreviewSettings PreviewSettings { get; set; } = new();
 
 	[JsonIgnore]
@@ -213,6 +221,49 @@ public static class WorldSaveIO
 		WriteRecipe( recipe );
 		return true;
 	}
+
+	/// <summary>
+	/// Main menu, launching a world: its Characters row ("This world only" = <paramref name="thisWorldOnly"/>). Turning it on makes
+	/// a lock id once and keeps it (a later launch with it still on keeps the same id, so characters locked to it still qualify);
+	/// turning it off clears it. Turning it off frees nobody's character: every character locked to the old id stays locked to it
+	/// (and so can no longer start or join any world but this one under that id, which is now gone) until its player runs
+	/// <c>character_unlock</c>. False when it has no world.json.
+	/// </summary>
+	public static bool TryWriteCharacterLock( string worldName, bool thisWorldOnly )
+	{
+		var recipe = TryReadRecipe( SanitizeWorldName( worldName ) );
+		if ( recipe is null )
+			return false;
+
+		var had = recipe.CharacterLockId ?? "";
+		if ( thisWorldOnly && had.Length > 0 )
+			return true;
+		if ( !thisWorldOnly && had.Length == 0 )
+			return true;
+		recipe.CharacterLockId = thisWorldOnly ? NewWorldId() : "";
+		WriteRecipe( recipe );
+		Log.Info( thisWorldOnly
+			? $"[CharacterLock] '{recipe.WorldName}' is now this world only (new lock {recipe.CharacterLockId})."
+			: $"[CharacterLock] '{recipe.WorldName}' takes any character again (lock {had} dropped; characters locked to it stay locked until character_unlock)." );
+		return true;
+	}
+
+	/// <summary>A world's character lock id ("" = any character, also when it has no world.json).</summary>
+	public static string ReadCharacterLockId( string worldName )
+	{
+		try
+		{
+			return TryReadRecipe( SanitizeWorldName( worldName ) )?.CharacterLockId ?? "";
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[WorldSaveIO] could not read world.json of '{worldName}': {e.Message} - Characters shows Any." );
+			return "";
+		}
+	}
+
+	/// <summary>Whether a world is "this world only" (<see cref="WorldSaveRecipe.CharacterLockId"/> set).</summary>
+	public static bool ReadCharacterLocked( string worldName ) => ReadCharacterLockId( worldName ).Length > 0;
 
 	/// <summary>Whether a world hides from the Join game list (false when it has no world.json).</summary>
 	public static bool ReadJoinHidden( string worldName )
@@ -642,6 +693,9 @@ public static class WorldSaveIO
 		{
 			recipe.WorldName = sanitizedDest;
 			recipe.WorldId = NewWorldId();
+			// A copy is another world: characters locked to the original are not locked to it (Mark's "this world only")
+			if ( !string.IsNullOrEmpty( recipe.CharacterLockId ) )
+				recipe.CharacterLockId = NewWorldId();
 			WriteRecipe( recipe );
 		}
 		else

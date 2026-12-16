@@ -36,6 +36,17 @@ public static class CharacterRoster
 		public int Head { get; init; } = -1;
 		public int SuitColor { get; init; }
 		public string LastWorld { get; init; } = "";
+		/// <summary>"This world only" (<see cref="CharacterWorldLock"/>): the lock id of the one world it may start or join ("" = none), and that world's name.</summary>
+		public string LockedWorldId { get; init; } = "";
+		public string LockedWorldName { get; init; } = "";
+		/// <summary>Freed from this lock with <c>character_unlock</c> ("" = never): coming back to that world is announced.</summary>
+		public string LeftLockedWorldId { get; init; } = "";
+		public string LeftLockedWorldName { get; init; } = "";
+		/// <summary>Has been in a world: it has a carried character (character_state.json, or its temp copy) or a spot in some world (worlds/).</summary>
+		public bool HasPlayed { get; init; }
+		/// <summary>Never in any world and never locked: may start or join a "this world only" world for the first time (and gets locked to it).</summary>
+		public bool IsFresh => !HasPlayed && string.IsNullOrEmpty( LockedWorldId ) && string.IsNullOrEmpty( LeftLockedWorldId );
+		public bool IsLocked => !string.IsNullOrEmpty( LockedWorldId );
 		public string DisplayName => !string.IsNullOrEmpty( Name ) ? Name : AccountDisplayName;
 	}
 
@@ -131,23 +142,8 @@ public static class CharacterRoster
 					else
 						continue;
 
-					var key = KeyFor( account, id );
-					var path = $"{QuestSaveStore.PlayersFolder}/{folder}";
-					var hasLook = FileSystem.Data.FileExists( $"{path}/{PlayerCharacter.FileName}" );
-					var hasState = FileSystem.Data.FileExists( $"{path}/{PlayerCharacterState.FileName}" );
-					if ( !hasLook && !hasState )
-						continue;
-					var look = hasLook ? PlayerCharacter.LoadFor( key ) : null;
-					var state = hasState ? PlayerCharacterState.Load( key, out _ ) : null;
-					list.Add( new Entry
-					{
-						Id = id,
-						Key = key,
-						Name = look?.Name ?? "",
-						Head = look?.Head ?? -1,
-						SuitColor = look?.SuitColor ?? 0,
-						LastWorld = state?.LastWorld ?? "",
-					} );
+					if ( BuildEntry( account, id, $"{QuestSaveStore.PlayersFolder}/{folder}" ) is { } entry )
+						list.Add( entry );
 				}
 			}
 		}
@@ -161,6 +157,62 @@ public static class CharacterRoster
 			.ThenBy( e => e.DisplayName, StringComparer.OrdinalIgnoreCase )
 			.ToList();
 	}
+
+	/// <summary>One character's entry from its folder; null when the folder holds neither character.json nor character_state.json.</summary>
+	static Entry BuildEntry( string account, string id, string path )
+	{
+		var key = KeyFor( account, id );
+		var hasLook = FileSystem.Data.FileExists( $"{path}/{PlayerCharacter.FileName}" );
+		var hasState = FileSystem.Data.FileExists( $"{path}/{PlayerCharacterState.FileName}" );
+		if ( !hasLook && !hasState )
+			return null;
+		var look = hasLook ? PlayerCharacter.LoadFor( key ) : null;
+		var state = hasState ? PlayerCharacterState.Load( key, out _ ) : null;
+		return new Entry
+		{
+			Id = id,
+			Key = key,
+			Name = look?.Name ?? "",
+			Head = look?.Head ?? -1,
+			SuitColor = look?.SuitColor ?? 0,
+			LastWorld = state?.LastWorld ?? "",
+			LockedWorldId = look?.LockedWorldId ?? "",
+			LockedWorldName = look?.LockedWorldName ?? "",
+			LeftLockedWorldId = look?.LeftLockedWorldId ?? "",
+			LeftLockedWorldName = look?.LeftLockedWorldName ?? "",
+			HasPlayed = HasPlayedIn( path ),
+		};
+	}
+
+	/// <summary>Has the character in player folder <paramref name="path"/> been in a world: a carried character (or its temp copy) or a spot in some world.</summary>
+	static bool HasPlayedIn( string path )
+		=> FileSystem.Data.FileExists( $"{path}/{PlayerCharacterState.FileName}" )
+			|| FileSystem.Data.FileExists( $"{path}/{PlayerCharacterState.TempFileName}" )
+			|| (FileSystem.Data.DirectoryExists( $"{path}/{PlayerWorldSave.WorldsFolder}" )
+				&& FileSystem.Data.FindFile( $"{path}/{PlayerWorldSave.WorldsFolder}", "*.json" ).Any());
+
+	/// <summary>This account's character <paramref name="id"/> as it is on disk now; an empty entry (fresh, no name) when it has no files yet.</summary>
+	public static Entry EntryFor( string id )
+	{
+		id = SanitizeId( id );
+		var account = AccountKey;
+		var played = false;
+		try
+		{
+			var path = QuestSaveStore.GetPlayerFolder( KeyFor( account, id ) );
+			if ( BuildEntry( account, id, path ) is { } entry )
+				return entry;
+			played = HasPlayedIn( path );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"[Characters] could not read character '{id}': {e.Message}" );
+		}
+		return new Entry { Id = id, Key = KeyFor( account, id ), HasPlayed = played };
+	}
+
+	/// <summary>The picked character as it is on disk now.</summary>
+	public static Entry Selected => EntryFor( SelectedId );
 
 	/// <summary>Pick a character for the next world. Refused while a world is running (it would save one character's world over another's).</summary>
 	public static bool TrySelect( string id, out string reason )
@@ -278,7 +330,7 @@ public static class CharacterRoster
 		return true;
 	}
 
-	static bool IsWorldRunning()
+	internal static bool IsWorldRunning()
 		=> Game.ActiveScene is { IsValid: true } scene && scene.GetAllComponents<WorldPlayerSpawn>().Any();
 
 	static void EnsureLoaded()
@@ -312,7 +364,7 @@ public static class CharacterRoster
 		}
 	}
 
-	[ConCmd( "character_list", Help = "This account's characters on this machine (* = picked for the next world)." )]
+	[ConCmd( "character_list", Help = "This account's characters on this machine (* = picked for the next world), with any world lock and left-world flag." )]
 	public static void ConCmdList()
 	{
 		var list = List();
@@ -322,7 +374,11 @@ public static class CharacterRoster
 			return;
 		}
 		foreach ( var e in list )
-			Log.Info( $"[Characters] {(e.Id == SelectedId ? "*" : " ")} {e.DisplayName}  id '{(e.Id.Length == 0 ? "original" : e.Id)}'  key {e.Key}  last world '{e.LastWorld}'" );
+		{
+			var locked = e.IsLocked ? $"  LOCKED to '{e.LockedWorldName}' ({e.LockedWorldId})" : e.IsFresh ? "  fresh" : "";
+			var left = string.IsNullOrEmpty( e.LeftLockedWorldId ) ? "" : $"  left '{e.LeftLockedWorldName}' ({e.LeftLockedWorldId})";
+			Log.Info( $"[Characters] {(e.Id == SelectedId ? "*" : " ")} {e.DisplayName}  id '{(e.Id.Length == 0 ? "original" : e.Id)}'  key {e.Key}  last world '{e.LastWorld}'{locked}{left}" );
+		}
 	}
 
 	[ConCmd( "character_select", Help = "Pick the character for the next world by id (\"original\" or empty for the first one). Main menu only." )]

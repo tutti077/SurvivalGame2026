@@ -165,6 +165,10 @@ public static class MultiplayerLobby
 			try
 			{
 				Networking.SetData( WorldNameKey, WorldSave.LoadedWorld ?? "" );
+				// "This world only": the Join game tab shows "New character only" and checks the picked character before joining
+				var lockId = WorldSaveIO.ReadCharacterLockId( WorldSave.LoadedWorld ?? "" );
+				if ( lockId.Length > 0 )
+					Networking.SetData( CharacterWorldLock.LobbyKey, lockId );
 			}
 			catch ( System.Exception e )
 			{

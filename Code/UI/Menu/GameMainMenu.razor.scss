@@ -164,6 +164,16 @@ GameMainMenu
 		white-space: normal;
 	}
 
+	// "Locked to <world>" / "This world needs a new character." (CharacterWorldLock): its red is the theme's negative colour, set inline
+	.lock-line
+	{
+		width: 100%;
+		justify-content: center;
+		text-align: center;
+		white-space: normal;
+		font-weight: 600;
+	}
+
 	.button-row
 	{
 		flex-direction: column;

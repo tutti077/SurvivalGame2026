@@ -177,6 +177,13 @@ public sealed class PlayerCharacter : Component
 		[JsonPropertyName( "name" )] public string Name { get; set; } = string.Empty;
 		[JsonPropertyName( "head" )] public int Head { get; set; } = -1;
 		[JsonPropertyName( "suitColor" )] public int SuitColor { get; set; }
+		/// <summary>"This world only" (<see cref="CharacterWorldLock"/>): the lock id of the one world this character may start or join; "" = none.</summary>
+		[JsonPropertyName( "lockedWorldId" )] public string LockedWorldId { get; set; } = string.Empty;
+		/// <summary>That world's name when the lock was written (for "Locked to ..." on the menu).</summary>
+		[JsonPropertyName( "lockedWorldName" )] public string LockedWorldName { get; set; } = string.Empty;
+		/// <summary>The back door (<c>character_unlock</c>): the lock id it was freed from. Coming back to that world is announced to everyone there.</summary>
+		[JsonPropertyName( "leftLockedWorldId" )] public string LeftLockedWorldId { get; set; } = string.Empty;
+		[JsonPropertyName( "leftLockedWorldName" )] public string LeftLockedWorldName { get; set; } = string.Empty;
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -210,8 +217,38 @@ public sealed class PlayerCharacter : Component
 
 	static void SaveLocal( SaveFile file ) => SaveFor( LocalPlayerKey(), file );
 
-	/// <summary>Write character <paramref name="playerKey"/>'s look (sanitized here).</summary>
+	/// <summary>
+	/// Write character <paramref name="playerKey"/>'s look (sanitized here). The world lock fields already in the file are kept
+	/// (a look edit never frees or locks a character); <see cref="WriteLockFor"/> is the one writer of those.
+	/// </summary>
 	public static void SaveFor( string playerKey, SaveFile file )
+	{
+		if ( LoadFor( playerKey ) is { } existing )
+		{
+			file.LockedWorldId = existing.LockedWorldId ?? string.Empty;
+			file.LockedWorldName = existing.LockedWorldName ?? string.Empty;
+			file.LeftLockedWorldId = existing.LeftLockedWorldId ?? string.Empty;
+			file.LeftLockedWorldName = existing.LeftLockedWorldName ?? string.Empty;
+		}
+		else
+		{
+			file.LockedWorldId = file.LockedWorldName = file.LeftLockedWorldId = file.LeftLockedWorldName = string.Empty;
+		}
+		WriteFile( playerKey, file );
+	}
+
+	/// <summary>Write character <paramref name="playerKey"/>'s world lock fields (<see cref="CharacterWorldLock"/>), keeping its look (a blank look when it has no character.json yet).</summary>
+	public static bool WriteLockFor( string playerKey, string lockedId, string lockedName, string leftId, string leftName )
+	{
+		var file = LoadFor( playerKey ) ?? new SaveFile();
+		file.LockedWorldId = lockedId ?? string.Empty;
+		file.LockedWorldName = lockedName ?? string.Empty;
+		file.LeftLockedWorldId = leftId ?? string.Empty;
+		file.LeftLockedWorldName = leftName ?? string.Empty;
+		return WriteFile( playerKey, file );
+	}
+
+	static bool WriteFile( string playerKey, SaveFile file )
 	{
 		var path = FilePathFor( playerKey );
 		try
@@ -219,14 +256,20 @@ public sealed class PlayerCharacter : Component
 			file.Name = SanitizeName( file.Name );
 			file.Head = Math.Clamp( file.Head, -1, Heads.Length - 1 );
 			file.SuitColor = Math.Clamp( file.SuitColor, 0, SuitColors.Length - 1 );
+			file.LockedWorldId ??= string.Empty;
+			file.LockedWorldName ??= string.Empty;
+			file.LeftLockedWorldId ??= string.Empty;
+			file.LeftLockedWorldName ??= string.Empty;
 			var folder = QuestSaveStore.GetPlayerFolder( playerKey );
 			if ( !FileSystem.Data.DirectoryExists( folder ) )
 				FileSystem.Data.CreateDirectory( folder );
 			FileSystem.Data.WriteAllText( path, JsonSerializer.Serialize( file, JsonOptions ) );
+			return true;
 		}
 		catch ( Exception ex )
 		{
 			Log.Warning( $"[Character] could not save '{path}': {ex.Message}" );
+			return false;
 		}
 	}
 
@@ -258,6 +301,17 @@ public sealed class PlayerCharacter : Component
 	public static void ConCmdReset()
 	{
 		var path = LocalFilePath;
+		// A "this world only" lock lives in this file too: it is not a back door (character_unlock is), so it stays, with a blank look
+		if ( LoadLocal() is { } saved && (!string.IsNullOrEmpty( saved.LockedWorldId ) || !string.IsNullOrEmpty( saved.LeftLockedWorldId )) )
+		{
+			WriteFile( LocalPlayerKey(), new SaveFile
+			{
+				LockedWorldId = saved.LockedWorldId, LockedWorldName = saved.LockedWorldName,
+				LeftLockedWorldId = saved.LeftLockedWorldId, LeftLockedWorldName = saved.LeftLockedWorldName,
+			} );
+			Log.Info( $"[Character] {path}: look cleared; its world lock kept (character_unlock frees it)." );
+			return;
+		}
 		if ( FileSystem.Data.FileExists( path ) )
 			FileSystem.Data.DeleteFile( path );
 		Log.Info( $"[Character] {path} removed." );

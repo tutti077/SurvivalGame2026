@@ -49,6 +49,10 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		_menu.OnStepAutosavesKept = StepAutosavesKept;
 		_menu.OnJoinLobby = JoinLobby;
 		RefreshSaveList();
+
+		// Back from a world that turned the picked character away (a host's refusal, or the host's own world start)
+		if ( CharacterWorldLock.TakeMenuMessage() is { Length: > 0 } refusal )
+			_menu.ShowCharacterRefusalOnCharacters( refusal );
 	}
 
 	void RefreshSaveList()
@@ -80,6 +84,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		_menu.PasswordText = password;
 		_menu.JoinAccess = string.IsNullOrWhiteSpace( worldName ) ? WorldJoinAccess.SteamFriends : WorldSaveIO.ReadJoinAccess( worldName );
 		_menu.HideFromJoinList = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadJoinHidden( worldName );
+		_menu.CharacterLockOn = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadCharacterLocked( worldName );
 		RefreshSlots( worldName );
 	}
 
@@ -94,6 +99,40 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 
 		_menu.ShowLaunchFailure( "Type a password, or turn Password protect off." );
 		return false;
+	}
+
+	/// <summary>
+	/// "This world only" (<see cref="CharacterWorldLock"/>): may the picked character start / create / join a world whose lock is
+	/// <paramref name="worldLockId"/> ("" = any character)? This holds for the host's own character too - nobody, host included,
+	/// brings an over-levelled character into such a world (Mark 2026-12-16: "it only takes 1 to ruin it!"). Refused: the red
+	/// line, and "New character for this world" (going on to <paramref name="launch"/>) when the world is locked.
+	/// </summary>
+	bool CheckCharacterLock( string worldLockId, GameMainMenu.PendingLaunch launch )
+	{
+		var character = CharacterRoster.Selected;
+		var verdict = CharacterWorldLock.Check( worldLockId, character );
+		if ( CharacterWorldLock.Allowed( verdict ) )
+			return true;
+
+		var text = CharacterWorldLock.RefusalText( verdict, character.LockedWorldName );
+		_menu.ShowCharacterLockRefusal( text, string.IsNullOrEmpty( worldLockId ) ? null : launch );
+		Log.Info( $"[CharacterLock] {character.DisplayName} may not go into '{launch?.Label}': {verdict} ({text})." );
+		return false;
+	}
+
+	/// <summary>The lock a launch of <paramref name="worldName"/> runs under: the Characters row on = its lock id (a new one is made at launch when it has none).</summary>
+	string LaunchLockId( string worldName )
+	{
+		if ( !_menu.CharacterLockOn )
+			return "";
+		var existing = string.IsNullOrWhiteSpace( worldName ) ? "" : WorldSaveIO.ReadCharacterLockId( worldName );
+		return existing.Length > 0 ? existing : CharacterWorldLock.NewLockPlaceholder;
+	}
+
+	void WriteCharacterLock( string worldName )
+	{
+		if ( !WorldSaveIO.TryWriteCharacterLock( worldName, _menu.CharacterLockOn ) )
+			Log.Warning( $"[CharacterLock] '{worldName}' has no world.json: the Characters setting was not kept (any character)." );
 	}
 
 	void WriteJoinPassword( string worldName )
@@ -151,6 +190,11 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	{
 		if ( !CheckJoinPassword() )
 			return;
+		if ( !CheckCharacterLock( LaunchLockId( worldName ), new GameMainMenu.PendingLaunch
+		{
+			Tab = GameMainMenu.WorldsTab.Start, View = _menu.View, WorldName = worldName, SlotFile = slotFile ?? "", Label = worldName,
+		} ) )
+			return;
 
 		Dictionary<string, byte[]> sections = null;
 		string label = null;
@@ -171,6 +215,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		WorldSessionState.BeginLoadWorld( worldName, sections, label );
 		WriteJoinPassword( worldName );
 		WriteJoinPrivate( worldName );
+		WriteCharacterLock( worldName );
 		LoadGameScene();
 	}
 
@@ -211,12 +256,19 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 			_menu.ShowLaunchFailure( $"A world named \"{WorldSaveIO.SanitizeWorldName( worldName )}\" already exists. Pick another name." );
 			return;
 		}
+		if ( !CheckCharacterLock( _menu.CharacterLockOn ? CharacterWorldLock.NewLockPlaceholder : "", new GameMainMenu.PendingLaunch
+		{
+			Tab = GameMainMenu.WorldsTab.Start, View = GameMainMenu.WorldsView.New, Create = true, WorldName = worldName, Seed = worldSeed,
+			Label = WorldSaveIO.SanitizeWorldName( worldName ),
+		} ) )
+			return;
 
 		if ( !PrepareNetwork() )
 			return;
 		WorldSessionState.BeginNewWorld( worldName, worldSeed );
 		WriteJoinPassword( worldName );
 		WriteJoinPrivate( worldName );
+		WriteCharacterLock( worldName );
 		LoadGameScene();
 	}
 
@@ -240,6 +292,25 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	/// <summary>Join game tab: the picked character goes with the join request (CharacterRoster); the host's world follows (WorldPlayerSpawn.Join.cs).</summary>
 	void JoinLobby( ulong lobbyId )
 	{
+		// "This world only" lobbies carry their lock id (CharacterWorldLock.LobbyKey); the host checks again on arrival
+		var lockId = "";
+		var worldLabel = "this world";
+		foreach ( var lobby in _menu.JoinEntries )
+		{
+			if ( lobby.LobbyId != lobbyId )
+				continue;
+			lockId = lobby.Get( CharacterWorldLock.LobbyKey, "" ) ?? "";
+			var world = lobby.Get( MultiplayerLobby.WorldNameKey, "" );
+			if ( !string.IsNullOrWhiteSpace( world ) )
+				worldLabel = world;
+			break;
+		}
+		if ( !CheckCharacterLock( lockId, new GameMainMenu.PendingLaunch
+		{
+			Tab = GameMainMenu.WorldsTab.Join, View = GameMainMenu.WorldsView.List, LobbyId = lobbyId, Label = worldLabel,
+		} ) )
+			return;
+
 		try
 		{
 			MultiplayerLobby.Join( lobbyId );

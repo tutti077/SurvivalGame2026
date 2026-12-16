@@ -84,17 +84,20 @@ public sealed partial class WorldPlayerSpawn
 		_joinEditsExpected = _joinEditsGot = _joinScatterExpected = _joinScatterGot = 0;
 		ClientCharacterReset();
 		ClientPasswordReset();
+		ClientCharacterLockReset();
 	}
 
 	/// <summary>Client, every frame while its terrain waits: ask the host for its world until the answer starts arriving (not while the password prompt is up).</summary>
 	public static void ClientTickJoinRequest()
 	{
-		if ( ClientTickPasswordFailed() )
+		if ( ClientTickPasswordFailed() || _characterRefused )
 			return;
 		if ( _joinStage is not (JoinStage.Asking or JoinStage.PasswordSent) || _sinceJoinAsk < JoinRetrySeconds )
 			return;
 		_sinceJoinAsk = 0f;
-		RpcHostJoinRequest( CharacterRoster.SelectedId );
+		// The character's "this world only" state goes along: the host checks it before anything of the world is sent (WorldPlayerSpawn.CharacterLock.cs)
+		var character = CharacterRoster.Selected;
+		RpcHostJoinRequest( character.Id, character.DisplayName, character.LockedWorldId, character.LockedWorldName, character.LeftLockedWorldId, character.IsFresh );
 	}
 
 	/// <summary>Client: the host's whole answer is in - take the world once (the terrain then loads it).</summary>
@@ -175,16 +178,24 @@ public sealed partial class WorldPlayerSpawn
 
 	// ---- host ----
 
-	/// <summary>Client → host: send me your world (answered once per connection, when the host's world is ready).</summary>
 	/// <summary>Host: each joiner's picked character (<see cref="CharacterRoster"/> id, "" = their original), from their join request.</summary>
 	static readonly Dictionary<Guid, string> _joinCharacterIds = new();
 
+	/// <summary>Client → host: send me your world (answered once per connection, when the host's world is ready), with the picked character and its "this world only" state.</summary>
 	[Rpc.Host( NetFlags.Reliable )]
-	static void RpcHostJoinRequest( string characterId )
+	static void RpcHostJoinRequest( string characterId, string characterName, string lockId, string lockName, string leftLockId, bool fresh )
 	{
 		if ( !Networking.IsHost || Rpc.Caller is not { } caller )
 			return;
 		_joinCharacterIds[caller.Id] = CharacterRoster.SanitizeId( characterId );
+		_joinCharacterLocks[caller.Id] = new JoinCharacterLock
+		{
+			Name = PlayerCharacter.SanitizeName( characterName ),
+			LockId = lockId ?? "",
+			LockName = lockName ?? "",
+			LeftLockId = leftLockId ?? "",
+			Fresh = fresh,
+		};
 		Current?.HostAnswerJoin( caller );
 	}
 
@@ -208,10 +219,14 @@ public sealed partial class WorldPlayerSpawn
 			return;   // answered already (a repeat sent before the answer landed)
 		if ( !HostJoinAllowed( caller ) )
 			return;   // a password-protected world: nothing of it goes out before the right password (WorldPlayerSpawn.Password.cs)
+		if ( !HostCharacterLockAllows( caller, out var lockVerdict ) )
+			return;   // "this world only": a character not made for this world, or one locked to another (WorldPlayerSpawn.CharacterLock.cs)
 
 		var key = HostKeyFor( caller, out var persist );
 		var saved = persist ? PlayerWorldSave.Load( key, _manager.WorldId ) : null;
 		var player = new PlayerRecord { Connection = caller, Key = key, Persist = persist, Saved = saved };
+		if ( lockVerdict == CharacterWorldLock.Verdict.Return )
+			player.AnnounceAfterSpawn = CharacterWorldLock.ReturnAnnouncement( _joinCharacterLocks.GetValueOrDefault( caller.Id )?.Name );
 		_players[caller.Id] = player;
 		ReadLanding( player );
 		ReadPartyRaid( player );
@@ -231,8 +246,12 @@ public sealed partial class WorldPlayerSpawn
 
 		var edits = _manager.HostVoxelEditsForJoin();
 		var scatter = HostScatterRows();
+		var worldLockId = HostWorldCharacterLockId();
 		using ( Rpc.FilterInclude( caller ) )
 		{
+			// Accepted into a "this world only" world: the joiner's character is locked to it from now on (written on the joiner's machine)
+			if ( worldLockId.Length > 0 )
+				RpcJoinCharacterLock( worldLockId, _manager.WorldName );
 			RpcJoinBegin( _manager.WorldName, _manager.WorldSeed, _manager.WorldId, settingsJson, start, saved is not null, edits.Count, scatter.Count );
 			for ( var i = 0; i < edits.Count; i += JoinEditBatch )
 				RpcJoinVoxelEdits( JsonSerializer.Serialize( edits.GetRange( i, Math.Min( JoinEditBatch, edits.Count - i ) ), WireJson ) );

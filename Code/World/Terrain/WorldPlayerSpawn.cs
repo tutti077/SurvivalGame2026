@@ -85,6 +85,8 @@ public sealed partial class WorldPlayerSpawn : Component
 		/// <summary>The pawn's character at the last capture (every position-save tick and every save): what a leave or the scene end writes once the pawn is gone.</summary>
 		public PlayerCharacterState CharacterLive;
 		public RealTimeSince SinceSpawn;
+		/// <summary>Host: said to everyone a moment after the pawn spawns (a "this world only" character back after <c>character_unlock</c>, WorldPlayerSpawn.CharacterLock.cs); null = nothing.</summary>
+		public string AnnounceAfterSpawn;
 	}
 
 	/// <summary>Host / offline: every player, by connection id (<see cref="Guid.Empty"/> offline).</summary>
@@ -221,6 +223,7 @@ public sealed partial class WorldPlayerSpawn : Component
 		}
 
 		HostTickPasswordKicks();   // refused password: still connected after the refusal (WorldPlayerSpawn.Password.cs)
+		HostTickCharacterLockKicks();   // refused "this world only" character: still connected after the refusal (WorldPlayerSpawn.CharacterLock.cs)
 		if ( _manager is null || !_manager.IsValid() || !_manager.IsWorldReady )
 			return;
 
@@ -236,6 +239,7 @@ public sealed partial class WorldPlayerSpawn : Component
 		{
 			TrackPawn( player );
 			TickApplyCharacter( player );
+			TickAnnounceAfterSpawn( player );
 		}
 
 		if ( _nextSave <= 0f )
@@ -351,6 +355,9 @@ public sealed partial class WorldPlayerSpawn : Component
 	/// <summary>Host / offline: the local player's pawn, once this machine's world is ready.</summary>
 	void SpawnLocal( TerrainWorldManager manager )
 	{
+		// "This world only": the host's own character must qualify too (refused: back to the main menu, no pawn)
+		if ( !HostLocalCharacterLockAllows( manager, out var announce ) )
+			return;
 		var local = MultiplayerLobby.WorldIsNetworked ? Connection.Local : null;
 		var player = new PlayerRecord
 		{
@@ -358,6 +365,7 @@ public sealed partial class WorldPlayerSpawn : Component
 			IsLocal = true,
 			Key = QuestTracker.PlayerKey,
 			Saved = ResolveLocalSaved( manager ),
+			AnnounceAfterSpawn = announce,
 		};
 		_players[local?.Id ?? Guid.Empty] = player;
 		ReadLanding( player );

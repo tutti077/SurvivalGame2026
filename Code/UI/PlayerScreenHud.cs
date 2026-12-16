@@ -396,6 +396,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		if ( _farming is not null )
 			_farming.PromptChanged -= OnInteractionPromptChanged;
 		ArenaSession.LocalArenaTextChanged -= OnTimeTrialBanner;
+		WorldPlayerSpawn.WorldAnnouncement -= OnTimeTrialBanner;
 		TimeTrialSession.LocalCountdownTextChanged -= OnTimeTrialCountdown;
 		TimeTrialSession.LocalRaceElapsedChanged -= OnTimeTrialElapsed;
 		TimeTrialSession.LocalFinishBannerChanged -= OnTimeTrialBanner;
@@ -882,6 +883,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		}
 
 		ArenaSession.LocalArenaTextChanged += OnTimeTrialBanner;
+		// The host's lines to everyone in the world ("<name> left this world and came back.", WorldPlayerSpawn.CharacterLock.cs) use the same banner
+		WorldPlayerSpawn.WorldAnnouncement += OnTimeTrialBanner;
 		TimeTrialSession.LocalCountdownTextChanged += OnTimeTrialCountdown;
 		TimeTrialSession.LocalRaceElapsedChanged += OnTimeTrialElapsed;
 		TimeTrialSession.LocalFinishBannerChanged += OnTimeTrialBanner;
