@@ -78,6 +78,24 @@ def follow(log_path, offset, tag, timeout):
         return None, fails, f.tell()
 
 
+def wait_joined(log_path, offset, timeout):
+    """True once the editor log shows a player joining after offset."""
+    end = time.time() + timeout
+    buf = b""
+    with open(log_path, "rb") as f:
+        f.seek(offset)
+        while time.time() < end:
+            chunk = f.read()
+            if not chunk:
+                time.sleep(0.25)
+                continue
+            buf += chunk
+            if b"has joined the game" in buf:
+                return True
+            buf = buf[-200:]
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("suites", nargs="+", help="console commands: " + ", ".join(SUITES))
@@ -102,9 +120,14 @@ def main():
         # land in the character that every world carries (Mark 2026-12-16: "Tests use their own character").
         mcp.tool("console_command", {"command": "test_character 1"})
         if not s.get("IsPlaying"):
+            join_offset = os.path.getsize(log_path)
             mcp.tool("play_start")
             started_play = True
-            time.sleep(4.0)   # the pawn spawns and the first frames settle
+            # Wait for the local player to join, not a fixed time: a 4.8 s scene load once started combat_test before
+            # the pawn existed ("could not equip club_wood from the hotbar", 2026-12-16).
+            if not wait_joined(log_path, join_offset, 45.0):
+                print("no 'has joined the game' line within 45 s - running anyway")
+            time.sleep(2.0)   # the pawn spawns and the first frames settle
         print(f"scene {s.get('ActiveScene')}, play session {'started here' if started_play else 'was already running'}")
 
         for name in args.suites:
