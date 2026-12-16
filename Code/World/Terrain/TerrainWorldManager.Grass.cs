@@ -92,6 +92,8 @@ public sealed partial class TerrainWorldManager
 	/// <summary>Create (or drop) the world grass to match the Scatter Grass flag. Cheap when nothing changes — called every update after load.</summary>
 	void EnsureWorldGrass()
 	{
+		EnsureWorldGroundCover();   // the tiny meadow plants ride the grass's ground and tiles (TerrainWorldManager.GroundCover.cs)
+
 		var want = VegetationGrassEnabled && !_vegetationHidden && !_isWorldLoading && _loadSettings is not null;
 		var has = _worldGrass is not null && _worldGrass.IsValid();
 		if ( want == has )
@@ -99,7 +101,7 @@ public sealed partial class TerrainWorldManager
 
 		if ( !want )
 		{
-			DestroyWorldGrass();
+			DestroyGrassRings();
 			return;
 		}
 
@@ -190,7 +192,15 @@ public sealed partial class TerrainWorldManager
 		return clutter;
 	}
 
+	/// <summary>The grass rings and the ground cover (the world unloads).</summary>
 	void DestroyWorldGrass()
+	{
+		DestroyWorldGroundCover();
+		DestroyGrassRings();
+	}
+
+	/// <summary>The grass rings only (Scatter Grass switched off): the ground cover has its own switch.</summary>
+	void DestroyGrassRings()
 	{
 		if ( _worldGrass is not null && _worldGrass.IsValid() )
 			_worldGrass.Destroy();
@@ -228,6 +238,8 @@ public sealed partial class TerrainWorldManager
 			_worldGrassClutter.InvalidateTilesInBounds( bounds );
 		if ( _worldGrassFarClutter is not null && _worldGrassFarClutter.IsValid() )
 			_worldGrassFarClutter.InvalidateTilesInBounds( bounds );
+		if ( _worldGroundCoverClutter is not null && _worldGroundCoverClutter.IsValid() )
+			_worldGroundCoverClutter.InvalidateTilesInBounds( bounds );
 	}
 
 	/// <summary>Suffix of a clump model's far twin: grass_clump1_v2.vmdl → grass_clump1_v2_far.vmdl (Blender/scripts/create_grass_clump.py writes both).</summary>

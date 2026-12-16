@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Sandbox;
 
 namespace Survival;
@@ -287,6 +288,46 @@ public static partial class VehicleDevCommands
 
 		interaction.DevOpenContainer( storage );
 		Log.Info( "[Vehicle] storage opened." );
+	}
+
+	/// <summary>
+	/// Usage: <c>vehicle_hullnet [slots]</c> — host: the nearest vehicle's hull-net state (slots taken, crates shown); with a
+	/// number, its storage is REPLACED by that many slots holding one stone each (the rest emptied), to step through the
+	/// crate counts (Mark 2026-12-16: one crate per 20 % of the slots taken).
+	/// </summary>
+	[ConCmd( "vehicle_hullnet" )]
+	public static void ConCmdHullNet( int slots = -1 )
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+		{
+			Log.Warning( "[Vehicle] vehicle_hullnet: host only." );
+			return;
+		}
+
+		var vehicle = FindNearestVehicle( FindLocalPawn() );
+		var storage = vehicle?.Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
+		if ( storage is null || !vehicle.HasHullNet )
+		{
+			Log.Warning( "[Vehicle] vehicle_hullnet: no vehicle with a hull net nearby." );
+			return;
+		}
+
+		if ( slots >= 0 )
+		{
+			var fill = new List<InventorySlot>();
+			for ( var i = 0; i < Math.Min( slots, storage.SlotCount ); i++ )
+				fill.Add( new InventorySlot { ResourceId = "resource_stone", Count = 1 } );
+			storage.HostLoadSlots( fill );
+		}
+
+		var used = 0;
+		for ( var i = 0; i < storage.SlotCount; i++ )
+		{
+			if ( !storage.GetSlot( i ).IsEmpty )
+				used++;
+		}
+
+		Log.Info( $"[Vehicle] hull net: {used} / {storage.SlotCount} slots taken -> {vehicle.HullNetCrates} crates." );
 	}
 
 	/// <summary>Usage: <c>vehicle_damage [amount]</c> — hits the nearest vehicle through its DamageReceiver (the melee / arrow path).</summary>

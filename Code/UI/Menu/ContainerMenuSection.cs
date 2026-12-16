@@ -9,6 +9,9 @@ namespace Survival;
 /// Left-column grid for the currently opened world container (chest, etc.) — mirrors
 /// <see cref="InventoryMenuSection"/>. Slots render from the interaction's shared
 /// <see cref="ContainerInventoryGridHost"/>, so all click modifiers work unchanged.
+/// A vehicle with a hull net (<see cref="Vehicle.HasHullNet"/>, the Skiff) gets two tabs at the top, "Hull Inventory" (the
+/// slots) and "Upgrades" (Mark 2026-12-16: "when you open the ship inventory it should have a tabs at the top for 'Hull
+/// Inventory' and 'Upgrades'"). Tabs are soft-cursor hit rects (<see cref="TryPressAtScreen"/>), like the controls page.
 /// </summary>
 public sealed class ContainerMenuSection : IPlayerMenuSection
 {
@@ -25,6 +28,14 @@ public sealed class ContainerMenuSection : IPlayerMenuSection
 	int _builtSlotCount = -1;
 	int _builtColumns = -1;
 	ContainerInventory _boundContainer;
+	Panel _tabRow;
+	Panel _hullTab;
+	Panel _upgradesTab;
+	Panel _upgradesPanel;
+	bool _hasShipTabs;
+	bool _showingUpgrades;
+
+	const float TabHeight = 34f * InventoryMenuSection.Scale;
 
 	public ContainerMenuSection( PlayerInventoryInteraction interaction )
 	{
@@ -44,11 +55,99 @@ public sealed class ContainerMenuSection : IPlayerMenuSection
 
 		_title = UiStyle.AddTitle( _sectionRoot, "Chest", InventoryMenuSection.TitleFontSize );
 
+		_tabRow = new Panel { Parent = _sectionRoot };
+		_tabRow.Style.Set( "flex-direction", "row" );
+		_tabRow.Style.Set( "gap", $"{InventoryMenuSection.SlotGap}px" );
+		_tabRow.Style.Set( "flex-shrink", "0" );
+		_hullTab = AddTab( _tabRow, "Hull Inventory" );
+		_upgradesTab = AddTab( _tabRow, "Upgrades" );
+
 		_grid = new Panel { Parent = _sectionRoot };
 		_grid.Style.Set( "flex-direction", "column" );
 		_grid.Style.Set( "gap", $"{InventoryMenuSection.SlotGap}px" );
 
+		BuildUpgradesPanel();
+		ApplyTabs();
 		UpdateVisibility();
+	}
+
+	static Panel AddTab( Panel row, string title )
+	{
+		var box = new Panel { Parent = row };
+		box.Style.Height = Length.Pixels( TabHeight );
+		box.Style.Set( "align-items", "center" );
+		box.Style.Set( "justify-content", "center" );
+		box.Style.Set( "flex-shrink", "0" );
+		box.Style.Set( "pointer-events", "none" );
+		var label = new Label { Parent = box, Text = title };
+		UiStyle.Text( label, UiText.Body, CraftingMenuSection.SectionEntryFontSize );
+		return box;
+	}
+
+	/// <summary>
+	/// The Upgrades tab: Mark's five functional ship upgrades (2026-12-16), greyed out with "Coming soon". Their costs,
+	/// looks and effects wait on Mark, so there is no cost line, no buy button and nothing happens yet.
+	/// </summary>
+	void BuildUpgradesPanel()
+	{
+		_upgradesPanel = new Panel { Parent = _sectionRoot };
+		_upgradesPanel.Style.Set( "flex-direction", "column" );
+		_upgradesPanel.Style.Set( "gap", $"{InventoryMenuSection.SlotGap}px" );
+		_upgradesPanel.Style.Set( "flex-shrink", "0" );
+
+		var note = new Label { Parent = _upgradesPanel, Text = "Coming soon" };
+		UiStyle.Text( note, UiText.Accent, CraftingMenuSection.SectionEntryFontSize );
+		note.Style.Set( "align-self", "center" );
+
+		foreach ( var name in Vehicle.ShipUpgradeNames )
+		{
+			var row = new Panel { Parent = _upgradesPanel };
+			row.Style.Set( "flex-direction", "row" );
+			row.Style.Set( "align-items", "center" );
+			row.Style.Set( "justify-content", "space-between" );
+			row.Style.Height = Length.Pixels( TabHeight );
+			row.Style.Set( "padding-left", "10px" );
+			row.Style.Set( "padding-right", "10px" );
+			row.Style.Set( "opacity", "0.5" );
+			row.Style.Set( "pointer-events", "none" );
+			UiStyle.Slot( row );
+			UiStyle.SetSlotState( row, UiSlotState.Locked );
+
+			var label = new Label { Parent = row, Text = name };
+			UiStyle.Text( label, UiText.Muted, CraftingMenuSection.SectionEntryFontSize );
+			var soon = new Label { Parent = row, Text = "Coming soon" };
+			UiStyle.Text( soon, UiText.Muted, InventoryMenuSection.CountFontSize );
+		}
+	}
+
+	void ApplyTabs()
+	{
+		if ( _tabRow is null )
+			return;
+
+		var upgrades = _hasShipTabs && _showingUpgrades;
+		_tabRow.Style.Set( "display", _hasShipTabs ? "flex" : "none" );
+		_grid.Style.Set( "display", upgrades ? "none" : "flex" );
+		_upgradesPanel.Style.Set( "display", upgrades ? "flex" : "none" );
+		UiStyle.Tab( _hullTab, !upgrades );
+		UiStyle.Tab( _upgradesTab, upgrades );
+	}
+
+	/// <summary>Soft-cursor Attack1 on the inventory page: a press on the Hull Inventory / Upgrades tab switches to it.</summary>
+	public bool TryPressAtScreen( Vector2 screenPos )
+	{
+		if ( !_hasShipTabs || !_menuOpen || !_panelVisible || _boundContainer is null || !_boundContainer.IsValid() )
+			return false;
+
+		bool? upgrades = InventoryScreenPointer.PanelBoxContainsScreen( _hullTab, screenPos ) ? false
+			: InventoryScreenPointer.PanelBoxContainsScreen( _upgradesTab, screenPos ) ? true
+			: null;
+		if ( upgrades is null )
+			return false;
+
+		_showingUpgrades = upgrades.Value;
+		ApplyTabs();
+		return true;
 	}
 
 	/// <summary>Rebind to the opened container (or null on close); rebuilds the grid when dimensions change.</summary>
@@ -61,6 +160,9 @@ public sealed class ContainerMenuSection : IPlayerMenuSection
 			_boundContainer.ContentsChanged -= Refresh;
 
 		_boundContainer = container;
+		_hasShipTabs = _boundContainer is not null && Vehicle.FindOnHierarchy( _boundContainer.GameObject ) is { HasHullNet: true };
+		_showingUpgrades = false;
+		ApplyTabs();
 
 		if ( _boundContainer is not null )
 		{
@@ -91,6 +193,13 @@ public sealed class ContainerMenuSection : IPlayerMenuSection
 		var gridWidth = columns * InventoryMenuSection.SlotSize + (columns - 1) * InventoryMenuSection.SlotGap;
 		_grid.Style.Width = Length.Pixels( gridWidth );
 		_grid.Style.Set( "align-self", "center" );
+
+		// Tabs split the grid's width; the Upgrades list takes the grid's place at its size, so the page does not jump.
+		var tabWidth = ( gridWidth - InventoryMenuSection.SlotGap ) / 2f;
+		_hullTab.Style.Width = Length.Pixels( tabWidth );
+		_upgradesTab.Style.Width = Length.Pixels( tabWidth );
+		_upgradesPanel.Style.Width = Length.Pixels( gridWidth );
+		_upgradesPanel.Style.Height = Length.Pixels( rows * InventoryMenuSection.SlotSize + ( rows - 1 ) * InventoryMenuSection.SlotGap );
 
 		var slotIndex = 0;
 		for ( var row = 0; row < rows; row++ )

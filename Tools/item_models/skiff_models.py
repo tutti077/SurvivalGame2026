@@ -792,8 +792,121 @@ def build_brake_shoe():
 	return pm
 
 
+# ---------------------------------------------------------------------------------------- hull net and cargo crates
+# Mark 2026-12-16 (Game doc): "an inventory area to the back of the new ship ... like a net with nothing in it when the
+# inventory is empty and as we add more and more items into the chest slot it fills that net with just like boilerplate
+# crate models", and: "1 box for each 20% of slots taken up by an item". A shallow rope-mesh basket slung off the stern on
+# two outrigger poles lashed to the gunwale; the crates sit in it at crate_slots() (fill order). The net's model origin is
+# NET_ORIGIN (the prefab's HullNet child sits there, so the chest's keep-open range measures from the net, not the deck).
+NET_GUNWALE_X = -3.3                          # where the outrigger poles are lashed on the gunwale
+NET_X0, NET_X1 = -3.95, -4.6                  # the basket's front rail (just aft of the stern post) and aft rail
+NET_HALF_AFT = 0.56                           # half width of the aft rail
+NET_RIM_Z = 0.40                              # the aft rail's height (model z)
+NET_DEPTH = 0.30                              # how far the basket's floor hangs under the rim
+NET_POLE = 0.06                               # pole / rail section
+NET_CORD_R = 0.011                            # one cord of the mesh (a four-sided rod)
+CRATE = 0.30                                  # crate edge (m)
+
+
+def net_pole(side):
+	"""One outrigger pole: (start on the gunwale, end at the aft rail corner). side +1 = left."""
+	a = np.array([NET_GUNWALE_X, side * (half_beam(NET_GUNWALE_X) - 0.045), sheer(NET_GUNWALE_X) + NET_POLE / 2])
+	b = np.array([NET_X1 - 0.03, side * NET_HALF_AFT, NET_RIM_Z])
+	return a, b
+
+
+def net_rim(u):
+	"""The basket's rim at u (0 = front rail, 1 = aft rail): (x, half width, z) along the poles."""
+	a, b = net_pole(1)
+	x = NET_X0 + (NET_X1 - NET_X0) * u
+	p = a + (b - a) * (x - a[0]) / (b[0] - a[0])
+	return x, p[1], p[2]
+
+
+def net_point(u, v):
+	"""A point on the sagging mesh: u 0..1 front to aft, v -1..1 right to left. Steep walls, a flat-ish floor."""
+	x, hw, zr = net_rim(u)
+	sag = (1.0 - abs(2.0 * u - 1.0) ** 6) * (1.0 - abs(v) ** 6)
+	return np.array([x, v * hw, zr - NET_DEPTH * sag])
+
+
+NET_ORIGIN = tuple(float(c) for c in np.round(net_point(0.5, 0.0) + np.array([0.0, 0.0, NET_DEPTH * 0.5]), 3))
+
+
+def crate_slots():
+	"""The five crate places (model frame centres, yaw degrees) in fill order: the floor's middle, left, right, then two
+	on top. One crate shows per 20 % of the hull's slots taken (Mark 2026-12-16)."""
+	floor = net_point(0.5, 0.0)[2] + NET_CORD_R + CRATE / 2 + 0.005
+	xc = net_rim(0.5)[0]
+	s = CRATE + 0.025
+	return [((xc, 0.0, floor), 3.0), ((xc + 0.01, s, floor), -5.0), ((xc - 0.01, -s, floor), 6.0),
+			((xc, s / 2, floor + CRATE + 0.004), -9.0), ((xc + 0.01, -s / 2, floor + CRATE + 0.004), 4.0)]
+
+
+def build_net():
+	"""The outrigger poles, the front and aft rails, their lashings and the cord mesh; built in the model frame, then
+	moved so the origin is NET_ORIGIN."""
+	pm = PanelModel(PPM)
+	for side in (-1, 1):
+		a, b = net_pole(side)
+		d = (b - a) / np.linalg.norm(b - a)
+		timber(pm, a, b + d * 0.04, NET_POLE, NET_POLE, wood(900 + side, 0.9), up=(0, 0, 1))
+		lash(pm, a + d * 0.06, d, NET_POLE, NET_POLE, rope(902 + side), turns=0.09)
+	x0, hw0, z0 = net_rim(0.0)
+	timber(pm, (x0, -hw0 - 0.05, z0), (x0, hw0 + 0.05, z0), NET_POLE * 0.85, NET_POLE * 0.85, wood(905, 0.85))
+	timber(pm, (NET_X1, -NET_HALF_AFT - 0.06, NET_RIM_Z), (NET_X1, NET_HALF_AFT + 0.06, NET_RIM_Z), NET_POLE, NET_POLE, wood(906, 0.9))
+	for side in (-1, 1):
+		lash(pm, (x0, side * hw0, z0), (0, 1, 0), NET_POLE * 0.85, NET_POLE * 0.85, rope(907 + side), turns=0.07)
+		lash(pm, (NET_X1, side * NET_HALF_AFT, NET_RIM_Z), (0, 1, 0), NET_POLE, NET_POLE, rope(909 + side), turns=0.07)
+	# the mesh: cords fore and aft, then across, each a chain of short four-sided rods following the sag
+	seed = 920
+	for v in np.linspace(-1, 1, 7)[1:-1]:
+		pts = [net_point(u, v) for u in np.linspace(0, 1, 7)]
+		for p, q in zip(pts, pts[1:]):
+			rod(pm, p, q, NET_CORD_R, rope(seed, turn=0.012))
+			seed += 1
+	for u in np.linspace(0, 1, 6)[1:-1]:
+		pts = [net_point(u, v) for v in np.linspace(-1, 1, 7)]
+		for p, q in zip(pts, pts[1:]):
+			rod(pm, p, q, NET_CORD_R, rope(seed, turn=0.012))
+			seed += 1
+	PanelModel.move(pm.parts, M4(np.eye(3), -np.asarray(NET_ORIGIN)))
+	return pm
+
+
+def crate_paint(seed):
+	"""Crate boards: planks across (the box's local z) with dark seams every 7.5 cm, each plank its own tone."""
+	def field(P):
+		z = P[:, 2] + 1.0
+		k = np.floor(z / 0.075)
+		seam = (z / 0.075) % 1.0 < 1.0 / (0.075 * PPM)
+		tone = 0.9 + 0.16 * _hash01(k.astype(np.int64), seed)
+		col = WOOD * 1.05 * (tone * _grain(P[:, 0] + P[:, 1], P[:, 2], P[:, 0], seed))[:, None]
+		col[seam] = WOOD_DARK * 0.7
+		return col
+	return field
+
+
+def build_crate():
+	"""A plain slatted cargo crate (CRATE m on a side), origin at its middle: a board box with chamfered edges, a batten
+	round the top and the bottom of each side and a diagonal brace across it."""
+	pm = PanelModel(PPM)
+	h = CRATE / 2
+	prism(pm, chamfer_rect(CRATE - 0.02, CRATE - 0.02, 0.1), rounded_profile(CRATE, 0.025), crate_paint(950), t=(0, 0, -h))
+	t, w = 0.018, 0.045
+	for i, (n, along) in enumerate((((1, 0, 0), (0, 1, 0)), ((-1, 0, 0), (0, 1, 0)), ((0, 1, 0), (1, 0, 0)), ((0, -1, 0), (1, 0, 0)))):
+		n, along = np.array(n, float), np.array(along, float)
+		face = n * (h - 0.01 + t / 2)
+		for z in (-h + w / 2 + 0.006, h - w / 2 - 0.006):
+			timber(pm, face - along * (h - 0.004) + (0, 0, z), face + along * (h - 0.004) + (0, 0, z), w, t,
+				   wood(960 + i * 3 + int(z > 0), 0.8), up=n)
+		timber(pm, face - along * (h - 0.04) + (0, 0, -h + w + 0.01), face + along * (h - 0.04) + (0, 0, h - w - 0.01), w * 0.85, t,
+			   wood(975 + i, 0.8), up=n)
+	return pm
+
+
 # ------------------------------------------------------------------------------------------------- finish and export
-TEX_SIZES = [(256, 256), (512, 512), (1024, 512), (1024, 1024), (2048, 1024), (2048, 2048)]
+TEX_SIZES =[(256, 256), (512, 512), (1024, 512), (1024, 1024), (2048, 1024), (2048, 2048)]
 
 
 def finish(name, build):
@@ -901,6 +1014,15 @@ def layout():
 	out["BrakeLever"] = dict(Position=eng(BRAKE_LEVER_POS))
 	out["BrakeHandle"] = dict(Position=eng(BRAKE_LEVER_POS))   # the lever's E box (tag vehiclebrake), not animated
 	out["BrakeShoe"] = dict(Position=eng(BRAKE_PIVOT))
+	# the hull net (Mark 2026-12-16): the HullNet child (tag vehiclestorage, its box = the chest's E target) and its
+	# Crate_1..5 children, local to HullNet, in fill order
+	out["HullNet"] = dict(Position=eng(NET_ORIGIN))
+	x0, hw0, _ = net_rim(0.0)
+	lo = np.array([NET_X1 - NET_POLE, -max(hw0, NET_HALF_AFT) - NET_POLE, net_point(0.5, 0.0)[2] - NET_CORD_R])
+	hi = np.array([x0 + NET_POLE, max(hw0, NET_HALF_AFT) + NET_POLE, NET_RIM_Z + CRATE * 0.6])
+	out["HullNet_box"] = dict(Center=eng((lo + hi) / 2 - np.asarray(NET_ORIGIN)), Scale=eng(hi - lo))
+	for i, (c, yaw) in enumerate(crate_slots()):
+		out[f"Crate_{i + 1}"] = dict(Position=eng(np.asarray(c) - np.asarray(NET_ORIGIN)), Rotation=quat(rot_matrix("z", yaw)))
 	out["deck_slabs"] = [(x0, x1, max(0.3, min(deck_half(x0 + 0.05), deck_half(x1 - 0.05)))) for x0, x1 in zip(DECK_CUTS, DECK_CUTS[1:])]
 	return out
 
@@ -979,7 +1101,7 @@ def sheet(entries, cols, size=520, label_h=20):
 	return out
 
 
-def assemble(models, wings=(WING_FOLDED, WING_FOLDED), spin=0.0, crank=0.0, parts=None, supports=False):
+def assemble(models, wings=(WING_FOLDED, WING_FOLDED), spin=0.0, crank=0.0, parts=None, supports=False, crates=0):
 	"""The skiff's parts placed where the prefab puts them. wings = (left, right) sweep in degrees."""
 	(hm, hi), (wl, wli), (wr, wri) = models["hull"], models["wing_l"], models["wing_r"]
 	Rl, pl = wing_frame(1, wings[0])
@@ -998,6 +1120,11 @@ def assemble(models, wings=(WING_FOLDED, WING_FOLDED), spin=0.0, crank=0.0, part
 		"brake_lever": (posed(models["brake_lever"][0], I, BRAKE_LEVER_POS), models["brake_lever"][1]),
 		"brake_shoe": (posed(models["brake_shoe"][0], I, BRAKE_PIVOT), models["brake_shoe"][1]),
 	}
+	if "net" in models:
+		items["net"] = (posed(models["net"][0], I, NET_ORIGIN), models["net"][1])
+	if "crate" in models:
+		for i, (c, yaw) in enumerate(crate_slots()[:crates]):
+			items[f"crate_{i + 1}"] = (posed(models["crate"][0], z(yaw), c), models["crate"][1])
 	if supports:
 		items["supports"] = (posed(models["supports"][0], I, (0, 0, 0)), models["supports"][1])
 	keys = parts or list(items)
@@ -1007,7 +1134,7 @@ def assemble(models, wings=(WING_FOLDED, WING_FOLDED), spin=0.0, crank=0.0, part
 BUILDERS = {
 	"hull": build_hull, "wing_l": lambda: build_wing(1), "supports": build_supports, "column": build_column,
 	"tiller": build_tiller, "drive_frame": build_drive_frame, "drive_rotor": build_drive_rotor, "crank": build_crank,
-	"brake_lever": build_brake_lever, "brake_shoe": build_brake_shoe,
+	"brake_lever": build_brake_lever, "brake_shoe": build_brake_shoe, "net": build_net, "crate": build_crate,
 }
 
 
@@ -1087,7 +1214,19 @@ def write_previews(models):
 			 ("hull texture", wli.resize((520, 520), Image.NEAREST) if False else models["hull"][1].resize((520, 260), Image.NEAREST)),
 			 ("drive rotor texture", models["drive_rotor"][1].resize((520, 520), Image.NEAREST))]
 	sheet(views, 4).save(os.path.join(prev, "skiff_v2_parts.png"))
+	write_net_preview(models, prev)
 	print(f"previews in {prev}")
+
+
+def write_net_preview(models, prev):
+	"""The hull net at the stern with 0 to 5 crates (one per 20 % of the hull's slots taken, Mark 2026-12-16)."""
+	NB = np.array([[-4.9, -1.2, -0.4], [-2.6, 1.2, 1.3]])
+	parts = ["hull", "column", "tiller", "net"] + [f"crate_{i}" for i in range(1, 6)]
+	views = [(f"{n} crate{'s' if n != 1 else ''} ({n * 20}% of the slots)",
+			  render_scene(assemble(models, parts=parts, crates=n), azimuth=215, elevation=28, bounds=NB)) for n in range(6)]
+	views.append(("crate", render_scene([models["crate"]], azimuth=30, elevation=25)))
+	views.append(("net from above, 5 crates", render_scene(assemble(models, parts=parts, crates=5), azimuth=0, elevation=89.9, bounds=NB)))
+	sheet(views, 4).save(os.path.join(prev, "skiff_v2_net.png"))
 
 
 if __name__ == "__main__":

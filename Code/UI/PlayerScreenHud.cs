@@ -1969,7 +1969,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		if ( string.Equals( page, MenuPageIds.AugmentStation, StringComparison.OrdinalIgnoreCase ) )
 			return _augmentStationSection?.TryPressAtScreen( screenPos ) ?? false;
 
-		return false;
+		// A ship's storage: the Hull Inventory / Upgrades tabs (Mark 2026-12-16; only while the section shows); a press anywhere else falls through to the slots
+		return _containerSection?.TryPressAtScreen( screenPos ) ?? false;
 	}
 
 	void OnMenuGlobalMouseUp()

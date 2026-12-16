@@ -93,6 +93,7 @@ public sealed partial class Vehicle : Component
 		if ( !_restoredFromSave )
 			HostSeedHealth();
 		HookFuelStorage();
+		HookHullNet();
 		ApplyConstructionLook();
 		if ( !_restoredFromSave )
 			HostSettleOnGround();
@@ -133,6 +134,7 @@ public sealed partial class Vehicle : Component
 	{
 		base.OnDestroy();
 		UnhookFuelStorage();
+		UnhookHullNet();
 	}
 
 	public bool IsWithinUseReach( GameObject user )
@@ -198,8 +200,9 @@ public sealed partial class Vehicle : Component
 		Vehicle vehicle = null;
 		for ( var go = hit; go is not null && go.IsValid(); go = go.Parent )
 		{
+			// The Skiff's hull net is part of its Platform: on a blueprint whose Platform is not built yet E builds it (Mark 2026-12-16 hull net)
 			if ( go.Tags.Has( StorageTag ) )
-				return true;
+				return FindOnHierarchy( go ) is not { } owner || !owner.IsStorageBoxUnbuilt();
 			vehicle = go.Components.Get<Vehicle>();
 			if ( vehicle is not null )
 				break;
@@ -207,7 +210,7 @@ public sealed partial class Vehicle : Component
 
 		// The storage box is a child collider of the chassis rigidbody and a trace against that compound
 		// body reports the root object, so decide by where the ray landed instead.
-		return vehicle is not null && vehicle.IsValid() && vehicle.IsInsideStorageBox( hitPosition );
+		return vehicle is not null && vehicle.IsValid() && vehicle.IsInsideStorageBox( hitPosition ) && !vehicle.IsStorageBoxUnbuilt();
 	}
 
 	GameObject _storageBox;

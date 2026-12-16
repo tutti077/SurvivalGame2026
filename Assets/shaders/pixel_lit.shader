@@ -390,10 +390,16 @@ float SplatRedwoodFarEndMeters < Default( 90.0 ); Range( 1.0, 1000.0 ); UiGroup(
 // Cliff Start to Cliff Full — Cliff Full is the pawn's walkable limit (PlayerMovement.WalkableGroundAngleDegrees, 50°).
 // The slope comes from the interpolated vertex normal (continuous, like the triplanar weights), and the thresholds
 // wander by the edge noise so the rock sprinkles in as patches, never as a contour line. Beaches / beds keep their sand.
+// Clover Hills has its own, looser rule (Mark 2026-12-16: "Make the slope rule looser" - its rolling ground almost never
+// reached 30°, so no slope showed anything): the bare dirt from Clover Dirt Start to Full degrees, the rocky soil from
+// Clover Rock Start to Full, both pushed a further ±Clover Patch degrees by the slow (~360 m) dry / lush noise so drier
+// stretches erode barer than lush ones. It follows the per-pixel Clover pick (the softmax's Clover share, off the
+// mountain weight), so every other biome keeps the rule above; the cliff is the same everywhere. Sand, dug ground,
+// tilled beds and the darkening still come after it, so beaches, beds, farm plots and dug ground show what they did.
 CreateInputTexture2D( TextureSplatSlopeRock, Srgb, 8, "", "_color", "Splat,40/45", Default3( 0.42, 0.39, 0.35 ) );
-// Dirt (Mark 2026-11-30: "a dirt material ... the brownish layer just under the surface"): dug voxel ground only - the
-// walls of a pit, a fresh dig, the hoe's bare / tilled paint (VoxelMesher, the -TEXCOORD1.y share). Over everything but
-// the darkening; never sampled where no vertex carries any.
+// Dirt (Mark 2026-11-30: "a dirt material ... the brownish layer just under the surface"): dug voxel ground - the
+// walls of a pit, a fresh dig, the hoe's bare / tilled paint (VoxelMesher, the -TEXCOORD1.y share), over everything but
+// the darkening - and the Clover Hills slopes (the Clover slope rule below). Never sampled where neither shows any.
 CreateInputTexture2D( TextureSplatDirt, Srgb, 8, "", "_color", "Splat,40/42", Default3( 0.43, 0.31, 0.22 ) );
 Texture2D g_tSplatDirt < Channel( RGB, Box( TextureSplatDirt ), Srgb ); OutputFormat( RGBA8888 ); SrgbRead( true ); >;
 // Stone (Mark 2026-11-30: "look at flint in enshrouded"): the underground's rock under the dirt - a dug face in a rock
@@ -409,6 +415,14 @@ float SlopeRockFullDegrees < Default( 38.0 ); Range( 0.0, 90.0 ); UiGroup( "Slop
 float SlopeCliffStartDegrees < Default( 47.0 ); Range( 0.0, 90.0 ); UiGroup( "Slope,45/30" ); >;
 float SlopeCliffFullDegrees < Default( 50.0 ); Range( 0.0, 90.0 ); UiGroup( "Slope,45/40" ); >;
 float SlopeEdgeWanderDegrees < Default( 5.0 ); Range( 0.0, 20.0 ); UiGroup( "Slope,45/50" ); >;
+// Clover Hills only (see the slope note above). Measured on the Clover generator at its defaults, 2 m grid, with the edge
+// noise (2026-12-16): half its ground is past ~8.5°, a tenth past ~18°, a hundredth past ~26° (the 1.5 m micro bumps
+// carry most of it), so these bare ~12 % of Clover: ~9 % dirt and ~3 % rocky soil, on the steeper bumps and hill sides.
+float SlopeCloverDirtStartDegrees < Default( 13.0 ); Range( 0.0, 90.0 ); UiGroup( "Slope,45/60" ); >;
+float SlopeCloverDirtFullDegrees < Default( 21.0 ); Range( 0.0, 90.0 ); UiGroup( "Slope,45/70" ); >;
+float SlopeCloverRockStartDegrees < Default( 19.0 ); Range( 0.0, 90.0 ); UiGroup( "Slope,45/80" ); >;
+float SlopeCloverRockFullDegrees < Default( 27.0 ); Range( 0.0, 90.0 ); UiGroup( "Slope,45/90" ); >;
+float SlopeCloverPatchDegrees < Default( 4.0 ); Range( 0.0, 20.0 ); UiGroup( "Slope,45/100" ); >;
 
 // One ground layer at this pixel: point-sampled up close, its filtered colour once a texel is under a pixel. No
 // visible repeat: a second copy of the tile, turned and shifted, takes over in noise patches (pick 0..1) — a hard
@@ -532,11 +546,23 @@ float3 TerrainSplatAlbedo( float3 vPositionWs, float3 vNormalWs, float2 vUv, flo
 	// Which copy of the tile shows here: patches a few metres across, hard-edged up close
 	float pickN = g_tSplatNoise.SampleLevel( g_sSplatNoiseSampler, m / 9.0 + float2( 0.11, 0.83 ), 0 ).g;
 
+	// Mountain from 0.5 (TerrainPreviewBiomeResolver), the edge wandering like the others
+	float mountain = smoothstep( 0.47, 0.53, vWeights.a + (n2.r * 0.5 + n1.g * 0.5 - 0.5) * SplatEdgeWander * 0.6 );
+
 	// Slope in degrees from the vertex normal, pushed about by the edge noise so the rock comes in as patches
 	float slopeRaw = degrees( acos( saturate( vGeoN.z ) ) );
 	float slopeWander = (n1.g * 0.5 + n2.r * 0.5 - 0.5) * 2.0 * SlopeEdgeWanderDegrees;
-	float slopeDeg = slopeRaw + slopeWander;
-	float slopeRockAmt = smoothstep( SlopeRockStartDegrees, max( SlopeRockFullDegrees, SlopeRockStartDegrees + 0.1 ), slopeDeg );
+	// Clover Hills' looser rule: its share of this pixel (0 in every other biome, so their slopes are untouched), the
+	// slow dry / lush noise (n3.g, the same channel as the hue drift below: dry = barer) pushing its slopes about
+	float cloverSlope = e.r * (1.0 - mountain);
+	float slopeDeg = slopeRaw + slopeWander + (n3.g - 0.5) * 2.0 * SlopeCloverPatchDegrees * cloverSlope;
+	float rockStart = lerp( SlopeRockStartDegrees, SlopeCloverRockStartDegrees, cloverSlope );
+	float rockFull = lerp( SlopeRockFullDegrees, SlopeCloverRockFullDegrees, cloverSlope );
+	float slopeRockAmt = smoothstep( rockStart, max( rockFull, rockStart + 0.1 ), slopeDeg );
+	// Clover's exposed dirt, under the rocky soil (grass -> dirt -> gravel up a steepening bank); a trace from the softmax's
+	// tail over another biome is dropped so the dirt tile is never sampled for nothing there
+	float slopeDirtAmt = cloverSlope * smoothstep( SlopeCloverDirtStartDegrees, max( SlopeCloverDirtFullDegrees, SlopeCloverDirtStartDegrees + 0.1 ), slopeDeg );
+	slopeDirtAmt = slopeDirtAmt > 0.004 ? slopeDirtAmt : 0.0;
 	// The cliff only wanders a little: with the full ±wander, broad 45° hillsides (Redwood swells) caught cliff patches
 	// that read as blue-grey puddles (Mark 2026-11-16, the shelves pass)
 	float cliffAmt = smoothstep( SlopeCliffStartDegrees, max( SlopeCliffFullDegrees, SlopeCliffStartDegrees + 0.1 ), slopeRaw + slopeWander * 0.3 );
@@ -547,11 +573,11 @@ float3 TerrainSplatAlbedo( float3 vPositionWs, float3 vNormalWs, float2 vUv, flo
 	float flStone = saturate( -vSplat.w - 1.0 );
 	float3 grass = 0, redwood = 0, amber = 0, rock = 0, sand = 0, slopeRock = 0, cliff = 0, dirt = 0, stone = 0;
 	if ( vTri.z > 0.002 )
-		SplatProjection( vUv, dUvX, dUvY, pickN, vTri.z, slopeRockAmt, flDirt, flStone, grass, redwood, amber, rock, sand, slopeRock, cliff, dirt, stone );
+		SplatProjection( vUv, dUvX, dUvY, pickN, vTri.z, slopeRockAmt, max( flDirt, slopeDirtAmt ), flStone, grass, redwood, amber, rock, sand, slopeRock, cliff, dirt, stone );
 	if ( vTri.x > 0.002 )
-		SplatProjection( vUvX, dUvXx, dUvXy, pickN, vTri.x, slopeRockAmt, flDirt, flStone, grass, redwood, amber, rock, sand, slopeRock, cliff, dirt, stone );
+		SplatProjection( vUvX, dUvXx, dUvXy, pickN, vTri.x, slopeRockAmt, max( flDirt, slopeDirtAmt ), flStone, grass, redwood, amber, rock, sand, slopeRock, cliff, dirt, stone );
 	if ( vTri.y > 0.002 )
-		SplatProjection( vUvY, dUvYx, dUvYy, pickN, vTri.y, slopeRockAmt, flDirt, flStone, grass, redwood, amber, rock, sand, slopeRock, cliff, dirt, stone );
+		SplatProjection( vUvY, dUvYx, dUvYy, pickN, vTri.y, slopeRockAmt, max( flDirt, slopeDirtAmt ), flStone, grass, redwood, amber, rock, sand, slopeRock, cliff, dirt, stone );
 
 	// Redwood: the 4 m tile fades into the 32 m far tile with distance (top projection; point-sampled while its texels
 	// are still bigger than a pixel, filtered once they are not, like the near layers)
@@ -564,10 +590,10 @@ float3 TerrainSplatAlbedo( float3 vPositionWs, float3 vNormalWs, float2 vUv, flo
 	redwood = lerp( redwood, redwoodFar, farAmt );
 
 	float3 albedo = grass * e.r + redwood * e.g + amber * e.b;
-	// Mountain from 0.5 (TerrainPreviewBiomeResolver), the edge wandering like the others
-	float mountain = smoothstep( 0.47, 0.53, vWeights.a + (n2.r * 0.5 + n1.g * 0.5 - 0.5) * SplatEdgeWander * 0.6 );
 	albedo = lerp( albedo, rock, mountain );
-	// Slopes: rocky soil from ~30°, the cliff face at the walkable limit. On the dark Redwood floor (sRGB ~71/49/34) the
+	// Clover's eroded slopes: the dirt first, the rocky soil over it on the steeper part
+	albedo = lerp( albedo, dirt, slopeDirtAmt );
+	// Slopes: rocky soil from ~30° (Clover ~19°), the cliff face at the walkable limit. On the dark Redwood floor (sRGB ~71/49/34) the
 	// shared gravel (~103/95/82) ringed every drop in a bright halo (Mark 2026-11-16, the shelves pass): there both
 	// layers darken toward a duff-stained brown rock (gravel ~76/62/48, cliff ~83/75/67), off the mountain weight.
 	float redwoodRock = e.g * (1.0 - mountain);

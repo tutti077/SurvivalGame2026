@@ -25,6 +25,14 @@ picks the sibling vmat, as for the elms):
 Moss: every bark face that faces up (normal z over a noise-varied threshold) becomes moss and is pushed out 3-5 cm as one
 cushion, so the moss reads as a layer on the log rather than paint, and its facets follow the log's.
 
+Four-sided faces only (Mark 2026-12-16: "can you also make it so the downed logs with moss have square angular modeling and
+not triangular? It's like our model rule lol" - Tools/item_models/MODEL_RULES.md): the trunk is 12-sided rings of quads whose
+bulge is per column (so the panels stay near flat), the moss is picked per quad (its edge steps along the bark's square
+facets) and extruded as quads, every end - cut, snapped, hollow back, stub tip - is closed with a grid of quads
+(`grid_cap`, never a fan to a centre), the snapped ends break in square blocks two columns wide, and the branch stubs are
+four-sided. LOD0 is exported as quads with one normal per face and the vmats light by those normals (PixelFlatShading 0), so
+no triangle diagonal shows. LOD1-3 (100 m on) are still triangulated / decimated, as before; physics is still lod2.
+
 LODs 100 / 200 / 300 m (switch_threshold 400 / 800 / 1200): lod1 the 9 degree planar dissolve, lod2 / lod3 collapse
 decimations to 55 % / 28 %. Physics: a static mesh from lod2 (the prefab's ModelCollider is Static - never a physics object).
 Prefabs (prefabs/environment/cloverHills/trees/fallenLogs/): renderer + static collider + DamageReceiver + ChopableTree (axe:
@@ -179,13 +187,14 @@ def make_textures():
 
 	for name, rough in ((BARK, 0.95), (MOSS, 1.0), (END, 0.9), (ROT, 0.95)):
 		with open(os.path.join(MODEL_DIR, name + ".vmat"), "w", encoding="utf-8", newline="\n") as f:
-			f.write(f"""// Fallen log material - Blender/scripts/create_fallen_logs.py (point filtered, faceted)
+			f.write(f"""// Fallen log material - Blender/scripts/create_fallen_logs.py (point filtered, faceted: lit by the model's one normal per
+// four-sided face, PixelFlatShading 0 - the flat mode would light each triangle and show the quads' diagonals)
 Layer0
 {{
 	shader "shaders/pixel_lit.shader"
 
 	PixelRoughness "{rough:.3f}"
-	PixelFlatShading "1.000"
+	PixelFlatShading "0.000"
 	PixelTexCoordScale "[1.000 1.000]"
 	TextureColor "{MODEL_REL}/{name}.png"
 }}
@@ -248,9 +257,12 @@ class Builder:
 			side = Vector((0, 0, 1)).cross(axis).normalized()
 			up = axis.cross(side).normalized()
 			ring = []
+			# one bulge per column for every ring, times one wobble per ring: each four-sided panel stays near flat
+			# (Mark 2026-12-16: square angular panels, not triangles); the old per-corner noise twisted every quad
+			ring_k = 1.0 + noise.noise(Vector((js * 3.1, 0.5, 0.5))) * 0.06
 			for j in range(sides):
 				a = -math.pi / 2 + 2 * math.pi * j / sides
-				k = 1.0 + (noise.noise(Vector((js * 3.1, j * 0.9, 0.5))) * 0.16)
+				k = ring_k * (1.0 + noise.noise(Vector((self.seed * 0.173, j * 0.9, 2.5))) * 0.14)
 				p = c + side * math.cos(a) * r * k + up * math.sin(a) * r * k * squash
 				ring.append(self.bm.verts.new(p))
 			out.append((ring, r))
@@ -268,57 +280,96 @@ class Builder:
 				self.face([ra[j], ra[j1], rb[j1], rb[j]], BARK, [(ua0, va), (ua1, va), (ub1, vb), (ub0, vb)])
 		return [r for r, _ in out]
 
+	def grid_cap(self, ring, centre, axis, dome, mat, uv=None):
+		"""Close a ring of 4k corners with a k x k grid of four-sided faces (Tools/item_models/quadkit.grid_cap in bmesh):
+		the corners k apart are the grid's corners, the inside is a Coons patch of the ring, raised by `dome` (m) along
+		`axis` at the middle. Never a fan to a centre point (MODEL_RULES.md rule 4). uv(point) -> (u, v), optional."""
+		n = len(ring)
+		assert n % 4 == 0, f"grid_cap needs 4k corners, got {n}"
+		k = n // 4
+		B = {}
+		for i in range(k + 1): B[(i, 0)] = ring[i % n]
+		for j in range(k + 1): B[(k, j)] = ring[(k + j) % n]
+		for i in range(k + 1): B[(k - i, k)] = ring[(2 * k + i) % n]
+		for j in range(k + 1): B[(0, k - j)] = ring[(3 * k + j) % n]
+		c00, c10, c11, c01 = (B[q].co for q in ((0, 0), (k, 0), (k, k), (0, k)))
+		axis = axis.normalized()
+		P = {}
+		for i in range(k + 1):
+			for j in range(k + 1):
+				if i in (0, k) or j in (0, k):
+					P[(i, j)] = B[(i, j)]
+					continue
+				u, v = i / k, j / k
+				p = ((1 - v) * B[(i, 0)].co + v * B[(i, k)].co + (1 - u) * B[(0, j)].co + u * B[(k, j)].co
+					 - ((1 - u) * (1 - v) * c00 + u * (1 - v) * c10 + u * v * c11 + (1 - u) * v * c01))
+				p = p + axis * dome * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2)
+				P[(i, j)] = self.bm.verts.new(p)
+		faces = []
+		for i in range(k):
+			for j in range(k):
+				q = [P[(i, j)], P[(i + 1, j)], P[(i + 1, j + 1)], P[(i, j + 1)]]
+				# face the way `axis` points
+				nrm = (q[1].co - q[0].co).cross(q[3].co - q[0].co)
+				if nrm.dot(axis) < 0:
+					q.reverse()
+				f = self.face(q, mat, [uv(x.co) for x in q] if uv is not None else None)
+				if f is not None:
+					faces.append(f)
+		return faces
+
 	def end_cap(self, ring, centre, axis, radius, mat=END):
-		"""A flat-ish end (a rotted sawless break): fan to a centre pushed a little along the axis, end-grain UVs centred."""
+		"""A flat-ish end (a rotted sawless break): a grid of quads over the ring, its middle pushed a little along the
+		axis, end-grain UVs centred."""
 		axis = axis.normalized()
 		side = Vector((0, 0, 1)).cross(axis).normalized()
 		up = axis.cross(side).normalized()
-		mid = self.bm.verts.new(centre + axis * radius * 0.08)
 
 		def uv(p):
 			d = p - centre
 			return (0.5 + d.dot(side) / (radius * 2.3), 0.5 + d.dot(up) / (radius * 2.3))
-		n = len(ring)
-		for j in range(n):
-			a, b = ring[j], ring[(j + 1) % n]
-			self.face([a, b, mid], mat, [uv(a.co), uv(b.co), uv(mid.co)])
+		self.grid_cap(ring, centre, axis, radius * 0.08, mat, uv)
 
 	def jagged_end(self, ring, centre, axis, radius, depth):
-		"""A snapped end: a ring of splinter teeth (alternating long / short) round a sunken rotten middle."""
+		"""A snapped end, broken square: teeth two columns wide, long and short in turn (each block's top level), then a
+		ring inset to half the radius just past the break, closed by a grid of quads (the sunken rotten middle)."""
 		axis = axis.normalized()
 		n = len(ring)
+		blocks = (n + 1) // 2
+		reach = [depth * (self.rng.uniform(0.55, 1.0) if b % 2 == 0 else self.rng.uniform(0.1, 0.35)) for b in range(blocks)]
+		pull = [self.rng.uniform(0.18, 0.3) for b in range(blocks)]
 		teeth = []
 		for j in range(n):
 			p = ring[j].co
-			inward = (centre - p) * self.rng.uniform(0.18, 0.32)
-			reach = depth * (self.rng.uniform(0.55, 1.0) if j % 2 == 0 else self.rng.uniform(0.1, 0.35))
-			teeth.append(self.bm.verts.new(p + inward + axis * reach))
-		mid = self.bm.verts.new(centre + axis * depth * 0.05)
+			b = j // 2
+			teeth.append(self.bm.verts.new(p + (centre - p) * pull[b] + axis * reach[b]))
+		inner = [self.bm.verts.new(centre + (ring[j].co - centre) * 0.45 + axis * depth * 0.05) for j in range(n)]
 		for j in range(n):
 			j1 = (j + 1) % n
 			self.face([ring[j], ring[j1], teeth[j1], teeth[j]], ROT)
-		for j in range(n):
-			self.face([teeth[j], teeth[(j + 1) % n], mid], ROT)
+			self.face([teeth[j], teeth[j1], inner[j1], inner[j]], ROT)
+		self.grid_cap(inner, centre, axis, -depth * 0.04, ROT)
 
-	def cone(self, base, direction, length, radius, sides=5, tip_mat=ROT):
-		"""A branch / root stub: a lumpy 5-sided cone stuck into the trunk, its blunt broken tip in rot."""
+	def cone(self, base, direction, length, radius, sides=4, tip_mat=ROT):
+		"""A branch / root stub: a lumpy tapering prism (four- or eight-sided) stuck into the trunk, its broken tip a flat
+		grid of quads in rot (no cone point: MODEL_RULES.md rule 4)."""
 		d = direction.normalized()
 		side = (Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).cross(d).normalized()
 		up = d.cross(side).normalized()
 		inner = []
 		outer = []
+		phase = self.rng.uniform(0.0, 2 * math.pi)
+		narrow = self.rng.uniform(0.6, 0.85)
 		for j in range(sides):
-			a = 2 * math.pi * j / sides + self.rng.uniform(-0.2, 0.2)
+			a = phase + 2 * math.pi * j / sides + self.rng.uniform(-0.12, 0.12)
 			off = side * math.cos(a) + up * math.sin(a)
 			inner.append(self.bm.verts.new(base - d * radius * 1.2 + off * radius))
-			outer.append(self.bm.verts.new(base + d * length + off * radius * self.rng.uniform(0.6, 0.85)))
+			outer.append(self.bm.verts.new(base + d * length + off * radius * narrow))
 		for j in range(sides):
 			j1 = (j + 1) % sides
 			self.face([inner[j], inner[j1], outer[j1], outer[j]], BARK)
-		tip = self.bm.verts.new(base + d * (length + radius * 0.25))
-		for j in range(sides):
-			self.face([outer[j], outer[(j + 1) % sides], tip], tip_mat)
-		self.face(list(reversed(inner)), BARK)
+		self.grid_cap(outer, base + d * length, d, radius * 0.1, tip_mat)
+		self.grid_cap(inner, base - d * radius * 1.2, -d, 0.0, BARK)
 
 
 def axis_curve(length, bend_y, bend_z, seed):
@@ -352,10 +403,10 @@ def trunk_rings(length, radius, seg_len, flare_len, flare_mul, seed, bend_y=0.25
 
 
 def moss_pass(b, seed, threshold=0.38, push=(0.03, 0.05)):
-	"""Every up-facing bark face over a noise-varied threshold becomes moss; the moss region is pushed out as one cushion."""
+	"""Every up-facing bark quad over a noise-varied threshold becomes moss; the moss region is pushed out as one cushion.
+	Picked per four-sided face (Mark 2026-12-16: square angular, not triangular), with a finer noise on the threshold so
+	the edge steps square along the bark facets instead of running in long straight bands."""
 	bm = b.bm
-	# triangles first: the moss edge then zig-zags along their diagonals instead of running in straight bands
-	bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if f.material_index == MAT_INDEX[BARK]], quad_method='BEAUTY', ngon_method='BEAUTY')
 	bm.normal_update()
 	moss = []
 	for f in bm.faces:
@@ -363,6 +414,7 @@ def moss_pass(b, seed, threshold=0.38, push=(0.03, 0.05)):
 			continue
 		c = f.calc_center_median()
 		n = noise.noise(Vector((c.x * 1.7, c.y * 1.7, c.z * 1.7 + seed * 0.13))) * 0.5
+		n += noise.noise(Vector((c.x * 6.1 + 3.0, c.y * 6.1, c.z * 6.1 + seed * 0.07))) * 0.22
 		creep = noise.noise(Vector((c.x * 2.9 + 11.0, c.y * 2.9, c.z * 2.9 + seed * 0.29)))
 		if f.normal.z > threshold + n or (f.normal.z > -0.2 and creep > 0.32):
 			moss.append(f)
@@ -380,9 +432,12 @@ def moss_pass(b, seed, threshold=0.38, push=(0.03, 0.05)):
 	for f in caps:
 		for v in f.verts:
 			offset[v] = offset.get(v, Vector((0, 0, 0))) + f.normal
+	# one thickness per patch of cushion (slow noise), not per corner: the cushion's quads stay near flat
+	lo, hi = push
 	for v, nrm in offset.items():
 		if nrm.length > 1e-6:
-			v.co += nrm.normalized() * b.rng.uniform(*push)
+			t = 0.5 + 0.5 * noise.noise(Vector((v.co.x * 1.3, v.co.y * 1.3, v.co.z * 1.3 + seed * 0.41)))
+			v.co += nrm.normalized() * (lo + (hi - lo) * max(0.0, min(1.0, t)))
 	for f in new_faces:   # the cushion top and its rim walls
 		f.material_index = MAT_INDEX[MOSS]
 
@@ -416,7 +471,11 @@ def finish(b, name, mats):
 	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
 	planar_uvs(b, {MAT_INDEX[MOSS]}, MOSS_TILE_M)
 	planar_uvs(b, {MAT_INDEX[ROT]}, ROT_TILE_M)
-	bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method='BEAUTY', ngon_method='BEAUTY')
+	# LOD0 stays four-sided (no triangulate): the FBX carries the quads with one flat normal each and the engine's split of
+	# each quad keeps that normal, so with PixelFlatShading 0 no diagonal shows (Mark 2026-12-16)
+	bad = [f for f in bm.faces if len(f.verts) != 4]
+	if bad:
+		print(f"[fallenlogs] {name}: {len(bad)} faces are not four-sided (sides: {sorted(set(len(f.verts) for f in bad))})")
 	# origin under the middle of the trunk at its bark bottom: x / y centred on the trunk, z = 0 at the trunk's underside
 	xs = [v.co.x for v in bm.verts]
 	mid_x = (min(xs) + max(xs)) * 0.5
@@ -444,7 +503,7 @@ def build_log1(seed):
 	b = Builder(seed)
 	L, R = 7.4, 0.46
 	rings, at = trunk_rings(L, R, 0.42, 1.1, 1.75, seed, bend_y=0.28, bend_z=0.05)
-	tube = b.tube(rings, 11)
+	tube = b.tube(rings, 12)
 	b.jagged_end(tube[0], rings[0][0], -rings[0][1], rings[0][2], 0.22)
 	b.jagged_end(tube[-1], rings[-1][0], rings[-1][1], rings[-1][2], 0.45)
 	# thick root stubs splaying out and down from the flare (the lower ones buried), none straight up
@@ -452,7 +511,7 @@ def build_log1(seed):
 		a = math.radians(deg + b.rng.uniform(-12, 12))
 		d = Vector((-0.5, math.cos(a), math.sin(a) * 0.7 - 0.25))
 		base = at(0.3) + Vector((0, math.cos(a), math.sin(a))) * R * 1.3
-		b.cone(base, d, b.rng.uniform(0.55, 0.95), b.rng.uniform(0.15, 0.21), sides=6)
+		b.cone(base, d, b.rng.uniform(0.55, 0.95), b.rng.uniform(0.15, 0.21), sides=8)
 	# blunt branch stubs along the trunk, broken off short (none pointing into the ground)
 	for x, a, ln in ((2.6, 1.2, 0.34), (3.9, 2.3, 0.26), (5.2, 0.6, 0.4), (6.1, 2.0, 0.22)):
 		c = at(x)
@@ -469,7 +528,7 @@ def build_log2(seed):
 	R = 0.40
 	# long length, 0 .. 4.3 m, its foot rotted off, the snap at its far end
 	rings, at = trunk_rings(4.3, R, 0.42, 0.0, 1.0, seed, bend_y=0.12, bend_z=0.04, taper=0.86)
-	tube = b.tube(rings, 10)
+	tube = b.tube(rings, 12)
 	b.end_cap(tube[0], rings[0][0], -rings[0][1], rings[0][2])
 	b.jagged_end(tube[-1], rings[-1][0], rings[-1][1], rings[-1][2], 0.5)
 	b.cone(at(1.6) + Vector((0, 0.2, 0.3)), Vector((0.3, 0.6, 0.8)), 0.45, 0.08)
@@ -478,7 +537,7 @@ def build_log2(seed):
 	start = Vector((4.62, 0.32, -0.04))
 	rings2, at2 = trunk_rings(2.6, R * 0.86, 0.42, 0.0, 1.0, seed + 5, bend_y=0.06, bend_z=0.02, taper=0.8)
 	rings2 = [(start + rot @ c, rot @ t, r, s, js) for (c, t, r, s, js) in rings2]
-	tube2 = b.tube(rings2, 10)
+	tube2 = b.tube(rings2, 12)
 	b.jagged_end(tube2[0], rings2[0][0], -rings2[0][1], rings2[0][2], 0.42)
 	b.end_cap(tube2[-1], rings2[-1][0], rings2[-1][1], rings2[-1][2])
 	b.cone(start + rot @ Vector((1.4, -0.25, 0.25)), rot @ Vector((0.4, -0.7, 0.6)), 0.38, 0.07)
@@ -491,7 +550,7 @@ def build_log3(seed):
 	b = Builder(seed)
 	L, R = 5.2, 0.52
 	rings, at = trunk_rings(L, R, 0.42, 0.0, 1.0, seed, bend_y=0.16, bend_z=0.05, taper=0.9, squash=0.88)
-	tube = b.tube(rings, 11)
+	tube = b.tube(rings, 12)
 	b.end_cap(tube[0], rings[0][0], -rings[0][1], rings[0][2])
 	# the hollow: an inner tube from the open end back 2.2 m, joined to the outer ring by a ragged rotten lip
 	depth = 2.2
@@ -501,7 +560,7 @@ def build_log3(seed):
 		if x >= L - depth - 1e-3:
 			inner_rings.append((c, t, r * 0.62, s, js + 50.0))
 	inner_rings.reverse()   # from the mouth inward
-	inner_tube = b.tube(inner_rings, 11, bark_tile=ROT_TILE_M)
+	inner_tube = b.tube(inner_rings, 12, bark_tile=ROT_TILE_M)
 	# the inner tube's faces were made as bark facing out of the inner cylinder: they become rot (normals fixed in finish)
 	inner_set = set(v for ring in inner_tube for v in ring)
 	for f in b.bm.faces:

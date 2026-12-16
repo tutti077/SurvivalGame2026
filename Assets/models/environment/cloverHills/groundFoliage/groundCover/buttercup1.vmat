@@ -1,0 +1,12 @@
+// Clover Hills ground cover - Tools/item_models/ground_cover.py (single-sided leaves and petals: backfaces drawn;
+// lit by the model's one normal per four-sided panel, PixelFlatShading 0)
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+	F_RENDER_BACKFACES 1
+
+	PixelRoughness "0.950"
+	PixelSpecular "0.300"
+	PixelFlatShading "0.000"
+	TextureColor "models/environment/cloverHills/groundFoliage/groundCover/buttercup1.png"
+}
