@@ -52,7 +52,8 @@ public sealed class ControlsMenuPage
 	const string OptionsHint = "How the controls behave. Every setting saves as soon as you click it.";
 
 	static float ColumnWidth => TitleWidth + SlotWidth * 2f + CellGap * 2f;
-	static float PageWidth => ColumnWidth * 2f + ColumnGap;
+	/// <summary>Also sizes the settings column on this page (<see cref="GameSettingsMenuSection"/>).</summary>
+	public static float PageWidth => ColumnWidth * 2f + ColumnGap;
 	static float ListHeight => RowsPerColumn * ( RowHeight + RowGap );
 	/// <summary>Rows on the Options tab: winch preset, auto reel-in, the toggles, combat sensitivity.</summary>
 	static int OptionRowCount => Toggles.Length + 3;

@@ -128,6 +128,8 @@ public sealed class PlayerScreenHud : PanelComponent
 	Panel _menuSkillsCenterRoot;
 	Panel _menuSkillsDetailRoot;
 	Panel _menuMapRoot;
+	/// <summary>The settings / pause page: a column on the right edge so the paused player stays in view (Mark 2026-12-16).</summary>
+	Panel _menuSettingsRoot;
 	Panel _vitalsHost;
 	Panel _menuAugmentRoot;
 	Panel _menuAugmentsPageRoot;
@@ -1231,6 +1233,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		_menuRoot.Style.Set( "display", "none" );
 
 		_menuMapRoot = CreateMapCenterAnchor( _menuRoot );
+		_menuSettingsRoot = CreateSettingsSideAnchor( _menuRoot );
 		_menuAugmentRoot = CreateMapCenterAnchor( _menuRoot );
 		_menuAugmentsPageRoot = CreateMapCenterAnchor( _menuRoot );
 		_menuSkillsCenterRoot = CreateSkillsCenterAnchor( _menuRoot );
@@ -1255,7 +1258,7 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		_settingsSection = new GameSettingsMenuSection { CloseMenu = () => _menuController?.SetMenuOpen( false ) };
 		_sections.Add( _settingsSection );
-		_settingsSection.Build( _menuMapRoot );
+		_settingsSection.Build( _menuSettingsRoot );
 
 		_craftingSection = new CraftingMenuSection( _inventory, _crafting );
 		_sections.Add( _craftingSection );
@@ -1335,6 +1338,28 @@ public sealed class PlayerScreenHud : PanelComponent
 		anchor.Style.Set( "align-items", "stretch" );
 		anchor.Style.Set( "justify-content", "center" );
 		anchor.Style.Set( "pointer-events", "auto" );
+		anchor.Style.Set( "z-index", "2" );
+		return anchor;
+	}
+
+	/// <summary>
+	/// The settings page's column: anchored to the right edge, the map anchor's top and bottom, so the pause orbit (which
+	/// frames the player in the middle of the screen) stays visible beside it. <see cref="GameSettingsMenuSection"/> sets its
+	/// own width per page and grows leftwards; the empty rest of the anchor lets clicks through.
+	/// </summary>
+	static Panel CreateSettingsSideAnchor( Panel parent )
+	{
+		var anchor = new Panel { Parent = parent };
+		anchor.Style.Set( "position", "absolute" );
+		anchor.Style.Set( "left", "2%" );
+		anchor.Style.Set( "right", "40px" );
+		anchor.Style.Set( "top", "8%" );
+		anchor.Style.Set( "bottom", "6%" );
+		anchor.Style.Set( "display", "none" );
+		anchor.Style.Set( "flex-direction", "column" );
+		anchor.Style.Set( "align-items", "flex-end" );
+		anchor.Style.Set( "justify-content", "center" );
+		anchor.Style.Set( "pointer-events", "none" );
 		anchor.Style.Set( "z-index", "2" );
 		return anchor;
 	}
@@ -1707,6 +1732,8 @@ public sealed class PlayerScreenHud : PanelComponent
 				_menuSkillsDetailRoot.Style.Set( "display", "none" );
 			if ( _menuMapRoot is not null )
 				_menuMapRoot.Style.Set( "display", "none" );
+			if ( _menuSettingsRoot is not null )
+				_menuSettingsRoot.Style.Set( "display", "none" );
 			if ( _menuAugmentRoot is not null )
 				_menuAugmentRoot.Style.Set( "display", "none" );
 			if ( _menuAugmentsPageRoot is not null )
@@ -1735,7 +1762,13 @@ public sealed class PlayerScreenHud : PanelComponent
 		var showLeftColumn = showCrafting || showQuests || showPaperdoll || showContainer;
 
 		if ( _menuMapRoot is not null )
-			_menuMapRoot.Style.Set( "display", (showMap || showSettings) ? "flex" : "none" );
+			_menuMapRoot.Style.Set( "display", showMap ? "flex" : "none" );
+
+		if ( _menuSettingsRoot is not null )
+			_menuSettingsRoot.Style.Set( "display", showSettings ? "flex" : "none" );
+
+		// No dim / vignette behind the settings page: the paused world and the player show round it (Mark 2026-12-16).
+		_menuBackdrop?.Style.Set( "display", _menuController.IsMenuOpen && !showSettings ? "flex" : "none" );
 
 		if ( _menuAugmentRoot is not null )
 			_menuAugmentRoot.Style.Set( "display", showAugmentStation ? "flex" : "none" );

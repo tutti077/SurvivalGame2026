@@ -440,8 +440,8 @@ public sealed partial class PlayerAnimation
 			weapon = 0;   // the bola is drawn from its own parts hanging from the hand (PlayerAnimation.Bola.cs), not its held model
 		else if ( profile is not null && !string.IsNullOrEmpty( profile.HeldModel ) )
 			weapon = PlayerStrikeBlade.WeaponSet( profile.WeaponClass, profile.HeldModel );
-		else if ( swinging || guarding || IsCombatStanceShown )
-			weapon = 5;
+		else if ( swinging || guarding || IsCombatStanceShown || IsHitReactionActive )
+			weapon = 5;   // bare hands: the fist set (its stunned pose shows a hit on an unarmed pawn too)
 
 		int pose = 0, attack = 0, upcoming = 0;
 		var wind = 0f;
@@ -481,11 +481,7 @@ public sealed partial class PlayerAnimation
 			if ( combat.IsValid() )
 				combat.DrawnSwingHeavy = _ownHeavy;       // which strike path a machine that does not run the swing reads
 
-			if ( combat.IsValid() && combat.IsStaggered )
-			{
-				pose = 2;
-			}
-			else if ( swinging )
+			if ( swinging )
 			{
 				// The strike shows from the frame the host's release opens, not a frame later when this component's own
 				// swing state has caught up with it (the cocked pose is the strike's first frame, so nothing jumps).
@@ -501,6 +497,18 @@ public sealed partial class PlayerAnimation
 					attack = strikeIndex;
 				else
 					upcoming = strikeIndex;
+			}
+			// The stunned pose is the hit reaction (the stun) and only that: its window is broadcast to every peer and
+			// expires on each (PlayerAnimation.HitReaction.cs), and the graph's pose cross-fade takes it in and back out.
+			// It used to follow combat.IsStaggered - the 2 s slow spell AFTER the stun, known only to the host and the
+			// owner - so the body froze in the stun for the whole stagger while the pawn could already swing again: the
+			// host's swing ran (its slash ribbon showed) under a body held in the stunned pose (Mark 2026-12-16: "it just
+			// sortof freezes for longer than it should and i can still attack in the middle of it"). A swing still in
+			// flight wins, as on the engine body (ApplyHitReactionLocally): a punch never cuts one, and a melee stun has
+			// already cancelled it on the host (HostTryStun).
+			else if ( IsHitReactionActive )
+			{
+				pose = 2;
 			}
 			else if ( guarding )
 			{

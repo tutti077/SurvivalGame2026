@@ -6,7 +6,11 @@ using Sandbox.UI;
 
 namespace Survival;
 
-/// <summary>Fullscreen settings: root menu + in-place sub-pages (back ascends to root).</summary>
+/// <summary>
+/// Settings / pause page: root menu + in-place sub-pages (back ascends to root). A column on the right edge with no backdrop
+/// (Mark 2026-12-16: "make the settings menu appear on the right side so i can see the player when paused"); its width follows
+/// the page shown (<see cref="PanelWidthFor"/>), so the root list is narrow and the wide pages grow leftwards.
+/// </summary>
 public sealed class GameSettingsMenuSection : IPlayerMenuSection
 {
 	public const float ButtonWidth = 360f;
@@ -17,6 +21,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	/// <summary>Per instance, not static: a hotload keeps static arrays, so a page added here would not show until a restart.</summary>
 	readonly (string Id, string Title)[] SubPages =
 	{
+		// Not on the root list (Mark 2026-12-16: "get rid of the character page of the settings page"): only the first-join
+		// character creator and character_edit open it (PlayerScreenHud.TickCharacterCreatorRequest).
 		( "character", "Character" ),
 		( "game_settings", "Game settings" ),
 		( "controls", "Controls" ),
@@ -26,16 +32,30 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		( "dev_tools", "Dev tools" ),
 		// Not on the root list: opened from Dev tools → Show all items, and Back returns there.
 		( "dev_items", "All items" ),
-		( "bug_report", "Report a bug" ),
+		// The Bugs button on the root list (above Quit to menu) opens it: the bug report form under the bug icon.
+		( "bug_report", "Help" ),
 	};
 
 	/// <summary>Material icon button size (Mark's menu rule: icon buttons ≈ 52 px).</summary>
 	const float IconButtonSize = 52f;
 
+	/// <summary>Material icon of the bug report (the old footer button's): the Bugs button and the Help page title.</summary>
+	const string BugIconName = "bug_report";
+
+	/// <summary>One Dev tools column; the page sets two side by side.</summary>
+	const float DevColumnWidth = ButtonWidth + 120f;
+	const float DevColumnGap = 48f;
+
+	/// <summary>The root list's column: the buttons plus the section padding, border and some air.</summary>
+	const float RootPanelWidth = ButtonWidth + 80f;
+	/// <summary>Around a sub-page's content: its body padding (24 a side), the section padding (12 a side), border and spare.</summary>
+	const float SubPageChromeWidth = 24f * 2f + 12f * 2f + 12f;
+
 	Panel _sectionRoot;
 	Panel _rootHeader;
 	Panel _subHeader;
 	Label _subHeaderTitle;
+	IconPanel _subHeaderIcon;
 	Panel _contentHost;
 	Panel _rootPage;
 	Panel _subPageHost;
@@ -73,7 +93,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	SettingsMenuButtonPanel _staminaButton;
 	SettingsMenuButtonPanel _dayLockButton;
 	SettingsMenuBackButtonPanel _backButton;
-	SettingsMenuButtonPanel _bugIconButton;
 	BugReportPage _bugReportPage;
 	CharacterCreatorPage _characterPage;
 	Label _characterCreatorLabel;
@@ -94,7 +113,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 		_sectionRoot = new Panel { Parent = menuColumn };
 		_sectionRoot.Style.Set( "position", "relative" );
-		_sectionRoot.Style.Width = Length.Percent( 100 );
+		// Width per page (ApplyNavigationState); never wider than the right-side anchor.
+		_sectionRoot.Style.Width = Length.Pixels( RootPanelWidth );
+		_sectionRoot.Style.Set( "max-width", "100%" );
+		_sectionRoot.Style.Set( "flex-shrink", "0" );
 		_sectionRoot.Style.Height = Length.Percent( 100 );
 		_sectionRoot.Style.Set( "pointer-events", "auto" );
 		_sectionRoot.Style.Set( "flex-direction", "column" );
@@ -134,6 +156,14 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		subTitleWrap.Style.Set( "align-items", "center" );
 		subTitleWrap.Style.Set( "justify-content", "center" );
 		subTitleWrap.Style.Set( "pointer-events", "none" );
+
+		// The bug icon beside the title on the Help page only (ApplyNavigationState).
+		_subHeaderIcon = new IconPanel { Parent = subTitleWrap, Text = BugIconName };
+		_subHeaderIcon.Style.FontSize = Length.Pixels( 30f );
+		_subHeaderIcon.Style.FontColor = UiTheme.Colors.TextPrimaryColor;
+		_subHeaderIcon.Style.Set( "margin-right", "10px" );
+		_subHeaderIcon.Style.Set( "pointer-events", "none" );
+		_subHeaderIcon.Style.Set( "display", "none" );
 
 		_subHeaderTitle = new Label { Parent = subTitleWrap, Text = "" };
 		UiStyle.Text( _subHeaderTitle, UiText.Title, CraftingMenuSection.CraftingTitleFontSize );
@@ -182,7 +212,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		buttonColumn.Style.Width = Length.Pixels( ButtonWidth );
 
 		_rootButtons.Clear();
-		AddMenuButton( buttonColumn, "character", "Character" );
 		AddMenuButton( buttonColumn, "game_settings", "Game settings" );
 		AddMenuButton( buttonColumn, "controls", "Controls" );
 		AddMenuButton( buttonColumn, "audio", "Audio" );
@@ -190,6 +219,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		AddMenuButton( buttonColumn, "player_stats", "Player stats" );
 		AddMenuButton( buttonColumn, "dev_tools", "Dev tools" );
 		_saveLabel = AddMenuButton( buttonColumn, "save_game", "Save" );
+		// Above Quit to menu (Mark 2026-12-16); opens the Help page (the bug report). Replaces the old footer bug icon.
+		AddMenuButton( buttonColumn, "bug_report", "Bugs", BugIconName );
 		AddMenuButton( buttonColumn, "quit_menu", "Quit to menu" );
 		AddMenuButton( buttonColumn, "quit_desktop", "Quit to desktop" );
 
@@ -206,31 +237,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 		for ( var i = 0; i < SubPages.Length; i++ )
 			BuildSubPage( SubPages[i].Id, SubPages[i].Title );
-
-		// Footer: bug report icon bottom-left (every page). The build label is the corner watermark (GameBuildLabelHud).
-		var footer = new Panel { Parent = _sectionRoot };
-		footer.Style.Set( "position", "relative" );
-		footer.Style.Set( "flex-shrink", "0" );
-		footer.Style.Set( "width", "100%" );
-		footer.Style.Set( "flex-direction", "row" );
-		footer.Style.Set( "justify-content", "center" );
-		footer.Style.Set( "align-items", "center" );
-		footer.Style.Height = Length.Pixels( IconButtonSize + 8f );
-		footer.Style.PaddingTop = Length.Pixels( 8f );
-
-		_bugIconButton = new SettingsMenuButtonPanel { Parent = footer, Section = this, ActionId = "bug_report" };
-		_bugIconButton.Style.Set( "position", "absolute" );
-		_bugIconButton.Style.Set( "left", "0" );
-		_bugIconButton.Style.Set( "top", "8px" );
-		_bugIconButton.Style.Width = Length.Pixels( IconButtonSize );
-		_bugIconButton.Style.Height = Length.Pixels( IconButtonSize );
-		UiStyle.Button( _bugIconButton, UiButton.Ghost );
-		_bugIconButton.Style.Set( "pointer-events", "none" );
-
-		var bugIcon = new IconPanel { Parent = _bugIconButton, Text = "bug_report" };
-		bugIcon.Style.FontSize = Length.Pixels( 30f );
-		bugIcon.Style.FontColor = UiTheme.Colors.TextPrimaryColor;
-		bugIcon.Style.Set( "pointer-events", "none" );
 
 		BuildConfirm();
 		NavigateToRoot();
@@ -263,24 +269,25 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		_confirmLayer.Style.Set( "display", "none" );
 		UiStyle.Backdrop( _confirmLayer );
 
+		// One button width plus padding, so the popup fits the narrow root column; Yes above Cancel.
 		var card = new Panel { Parent = _confirmLayer };
 		card.Style.Set( "flex-direction", "column" );
 		card.Style.Set( "align-items", "center" );
-		card.Style.Width = Length.Pixels( ButtonWidth * 2f + ButtonGap + 48f );
+		card.Style.Width = Length.Pixels( ButtonWidth + 32f );
 		card.Style.PaddingTop = Length.Pixels( 24f );
-		card.Style.PaddingBottom = Length.Pixels( 24f );
-		card.Style.PaddingLeft = Length.Pixels( 24f );
-		card.Style.PaddingRight = Length.Pixels( 24f );
+		card.Style.PaddingBottom = Length.Pixels( 20f );
+		card.Style.PaddingLeft = Length.Pixels( 16f );
+		card.Style.PaddingRight = Length.Pixels( 16f );
 		UiStyle.Surface( card, UiSurface.Frame );
 
 		_confirmMessage = new Label { Parent = card, Text = "" };
 		UiStyle.Text( _confirmMessage, UiText.Header, CraftingMenuSection.SectionHeaderFontSize );
 		_confirmMessage.Style.Set( "text-align", "center" );
-		_confirmMessage.Style.Set( "white-space", "nowrap" );
+		_confirmMessage.Style.Set( "white-space", "normal" );
 		_confirmMessage.Style.MarginBottom = Length.Pixels( 20f );
 
 		var row = new Panel { Parent = card };
-		row.Style.Set( "flex-direction", "row" );
+		row.Style.Set( "flex-direction", "column" );
 		row.Style.Set( "gap", $"{ButtonGap}px" );
 		row.Style.Width = Length.Percent( 100 );
 
@@ -373,7 +380,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			columns.Style.Set( "flex-direction", "row" );
 			columns.Style.Set( "align-items", "center" );
 			columns.Style.Set( "justify-content", "center" );
-			columns.Style.Set( "gap", "48px" );
+			columns.Style.Set( "gap", $"{DevColumnGap}px" );
 
 			var column = AddDevToolColumn( columns );
 			BuildDevPlayersColumn( AddDevToolColumn( columns ) );
@@ -437,7 +444,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		_subPageById[pageId] = page;
 	}
 
-	Label AddMenuButton( Panel parent, string actionId, string labelText )
+	Label AddMenuButton( Panel parent, string actionId, string labelText, string iconName = null )
 	{
 		var row = new SettingsMenuButtonPanel
 		{
@@ -448,6 +455,15 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		var kind = ButtonKindFor( actionId );
 		StyleMenuButton( row, kind );
 		_rootButtons.Add( row );
+
+		if ( !string.IsNullOrEmpty( iconName ) )
+		{
+			var icon = new IconPanel { Parent = row, Text = iconName };
+			icon.Style.FontSize = Length.Pixels( CraftingMenuSection.ItemNameFontSize * 1.4f );
+			icon.Style.FontColor = UiTheme.Colors.TextPrimaryColor;
+			icon.Style.Set( "margin-right", "8px" );
+			icon.Style.Set( "pointer-events", "none" );
+		}
 
 		var label = new Label { Parent = row, Text = labelText };
 		UiStyle.ButtonLabel( label, kind, CraftingMenuSection.ItemNameFontSize );
@@ -489,7 +505,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		column.Style.Set( "align-items", "stretch" );
 		column.Style.Set( "gap", $"{ButtonGap}px" );
 		column.Style.Set( "flex-shrink", "0" );
-		column.Style.Width = Length.Pixels( ButtonWidth + 120f );
+		column.Style.Width = Length.Pixels( DevColumnWidth );
 		return column;
 	}
 
@@ -872,7 +888,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		actionId switch
 		{
 			"quit_menu" or "quit_desktop" or "confirm_yes" => UiButton.Danger,
-			"bug_report" => UiButton.Ghost,
 			_ => UiButton.Default,
 		};
 
@@ -1049,8 +1064,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			else if ( InventoryScreenPointer.PanelBoxContainsScreen( _confirmCancel, pos ) )
 				hit = _confirmCancel;
 		}
-		else if ( !OnBugReportPage && InventoryScreenPointer.PanelBoxContainsScreen( _bugIconButton, pos ) )
-			hit = _bugIconButton;
 		else if ( string.IsNullOrEmpty( _activeSubPageId ) )
 		{
 			hit = FindButtonAt( _rootButtons, pos );
@@ -1123,12 +1136,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			return true;
 		}
 
-		if ( !OnBugReportPage && InventoryScreenPointer.PanelBoxContainsScreen( _bugIconButton, screenPos ) )
-		{
-			NavigateToSubPage( "bug_report" );
-			return true;
-		}
-
 		var onRoot = string.IsNullOrEmpty( _activeSubPageId );
 		if ( !onRoot )
 		{
@@ -1188,7 +1195,6 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	{
 		switch ( actionId )
 		{
-			case "character":
 			case "game_settings":
 			case "controls":
 			case "audio":
@@ -1338,6 +1344,26 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		ApplyNavigationState();
 	}
 
+	/// <summary>The column's width for a page: the root list is narrow; a sub-page gets its content's width plus the chrome.</summary>
+	static float PanelWidthFor( string pageId )
+	{
+		if ( string.IsNullOrEmpty( pageId ) )
+			return RootPanelWidth;
+
+		var content = pageId switch
+		{
+			"controls" => ControlsMenuPage.PageWidth,
+			"audio" => AudioRowWidth,
+			"dev_tools" => DevColumnWidth * 2f + DevColumnGap,
+			"dev_items" => DevItemsPage.PageWidth,
+			"bug_report" => BugReportPage.FormWidth,
+			"character" => CharacterCreatorPage.PageWidth,
+			// Game settings, and the Video / Player stats placeholders.
+			_ => DevColumnWidth,
+		};
+		return content + SubPageChromeWidth;
+	}
+
 	string ResolveSubPageTitle( string pageId )
 	{
 		for ( var i = 0; i < SubPages.Length; i++ )
@@ -1398,6 +1424,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 		if ( _subHeaderTitle is not null )
 			_subHeaderTitle.Text = onRoot ? "" : ResolveSubPageTitle( _activeSubPageId );
+
+		_subHeaderIcon?.Style.Set( "display", OnBugReportPage ? "flex" : "none" );
+
+		if ( _sectionRoot is not null )
+			_sectionRoot.Style.Width = Length.Pixels( PanelWidthFor( _activeSubPageId ) );
 
 		if ( _rootPage is not null )
 			_rootPage.Style.Set( "display", onRoot ? "flex" : "none" );

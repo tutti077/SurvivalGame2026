@@ -6,14 +6,15 @@ using Sandbox.UI;
 namespace Survival;
 
 /// <summary>
-/// Settings → bug icon → "Report a bug": the form behind <see cref="BugReports.Submit"/>. Steam ID and name are
+/// Settings → Bugs → the Help page: the form behind <see cref="BugReports.Submit"/>. Steam ID and name are
 /// filled in and read-only; subject, category, severity and three detail boxes are the player's. Built once into
 /// the settings sub-page body; every box has a fixed size so nothing reflows while typing or when the status
 /// line changes. Clicks arrive as soft-cursor hit tests from <see cref="GameSettingsMenuSection"/>.
 /// </summary>
 public sealed class BugReportPage
 {
-	const float FormWidth = 660f;
+	/// <summary>Also sizes the settings column on this page (<see cref="GameSettingsMenuSection"/>).</summary>
+	public const float FormWidth = 660f;
 	const float FieldGap = 6f;
 	const float SingleLineHeight = 34f;
 	const float SendButtonWidth = 200f;

@@ -27,6 +27,9 @@ public sealed class DevItemsPage
 
 	static float RowWidth => Columns * TileWidth + ( Columns - 1 ) * TileGap + RowSpare;
 
+	/// <summary>The list column's width; also sizes the settings column on this page (<see cref="GameSettingsMenuSection"/>).</summary>
+	public static float PageWidth => RowWidth + ContentPadding * 2f + UiScrollView.BarWidth + UiScrollView.BarGap;
+
 	sealed class Tile
 	{
 		public Panel Panel;
@@ -52,7 +55,7 @@ public sealed class DevItemsPage
 		column.Style.Set( "align-items", "stretch" );
 		column.Style.Set( "flex-grow", "1" );
 		column.Style.Set( "height", "100%" );
-		column.Style.Width = Length.Pixels( RowWidth + ContentPadding * 2f + UiScrollView.BarWidth + UiScrollView.BarGap );
+		column.Style.Width = Length.Pixels( PageWidth );
 
 		// What the last click did; a fixed height so the list never moves.
 		_status = new Label { Parent = column, Text = "" };

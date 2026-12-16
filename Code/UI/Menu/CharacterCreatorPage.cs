@@ -22,6 +22,10 @@ public sealed class CharacterCreatorPage
 	const float ChoiceSize = 42f;
 	const float ChoiceGap = 6f;
 	const float DoneWidth = 200f;
+	const float PreviewFormGap = 40f;
+
+	/// <summary>Preview + gap + form; also sizes the settings column on this page (<see cref="GameSettingsMenuSection"/>).</summary>
+	public static float PageWidth => PreviewWidth + PreviewFormGap + FormWidth;
 
 	static float BodySize => CraftingMenuSection.SectionEntryFontSize;
 	static float HeaderSize => CraftingMenuSection.SectionHeaderFontSize;
@@ -57,7 +61,7 @@ public sealed class CharacterCreatorPage
 		var row = new Panel { Parent = body };
 		row.Style.Set( "flex-direction", "row" );
 		row.Style.Set( "align-items", "center" );
-		row.Style.Set( "gap", "40px" );
+		row.Style.Set( "gap", $"{PreviewFormGap}px" );
 
 		var frame = new Panel { Parent = row };
 		frame.Style.Width = Length.Pixels( PreviewWidth );
