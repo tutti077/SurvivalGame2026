@@ -36,7 +36,7 @@ public sealed class BuildBed : Component, IWorldSaveState
 	public float EnemyHitZoneMeters { get; set; } = 2f;
 
 	[Property, Group( "Bed" ), Title( "Sleep delay (s)" ), Range( 0f, 30f ), Description( "How long a player lies in the bed before they count as asleep." )]
-	public float SleepDelaySeconds { get; set; } = 5f;
+	public float SleepDelaySeconds { get; set; } = 3f;
 
 	[Property, Group( "Bed" ), Title( "Fade to black (s)" ), Range( 0.1f, 10f ), Description( "How long the screen takes to go black once everyone is asleep (and to clear again on waking)." )]
 	public float SleepFadeSeconds { get; set; } = 3f;

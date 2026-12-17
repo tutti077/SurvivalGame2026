@@ -616,13 +616,20 @@ public sealed class ToolBuildHammer : Component
 	/// placement: <see cref="BuildAuthority.TryPlacePiece"/>).</summary>
 	bool IsWorkbenchMissing()
 	{
-		if ( _selectedData is not { RequiresWorkbench: true } || BuildSettings.FreeBuild )
+		if ( _selectedData is null || _selectedData.IsRepairTool || BuildSettings.FreeBuild )
+			return false;
+
+		var needsRoofedBench = _selectedData.RequiresWorkbench;
+		var needsBenchInRange = Workbench.PieceNeedsBenchInRange( _selectedPieceId );
+		if ( !needsRoofedBench && !needsBenchInRange )
 			return false;
 
 		if ( Time.NowDouble >= _nextWorkbenchCheckAt )
 		{
 			_nextWorkbenchCheckAt = Time.NowDouble + 0.25;
-			_workbenchMissing = !Workbench.IsPlayerNearUsableWorkbench( Pawn );
+			_workbenchMissing = ( needsRoofedBench && !Workbench.IsPlayerNearUsableWorkbench( Pawn ) )
+			                    || ( needsBenchInRange && _lastPlacement.IsValid && Pawn.IsValid()
+			                         && !Workbench.IsBuiltWithinBuildRange( Pawn.Scene, _lastPlacement.Position ) );
 		}
 
 		return _workbenchMissing;
@@ -652,6 +659,12 @@ public sealed class ToolBuildHammer : Component
 		{
 			if ( LogBuildMode )
 				Log.Info( "[ToolBuildHammer] Place rejected: hammer broken — repair at a workbench." );
+			return;
+		}
+
+		if ( _workbenchMissing && Workbench.PieceNeedsBenchInRange( _selectedPieceId ) && !_selectedData.RequiresWorkbench )
+		{
+			Pawn.Components.Get<PlayerMovement>()?.ShowActionNoticeLocal( $"Build a workbench within {Workbench.BuildRangeMeters:0}m first" );
 			return;
 		}
 

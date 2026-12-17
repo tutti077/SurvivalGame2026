@@ -21,7 +21,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_wall_2m1m",
@@ -34,7 +34,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 20,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_wall_1m1m",
@@ -47,7 +47,7 @@
       "halfWidth": 20,
       "halfHeight": 5,
       "halfDepth": 20,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_floor",
@@ -60,7 +60,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_floor_2m1m",
@@ -73,7 +73,7 @@
       "halfWidth": 40,
       "halfHeight": 20,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_floor_1m1m",
@@ -86,7 +86,7 @@
       "halfWidth": 20,
       "halfHeight": 20,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45roof",
@@ -99,7 +99,7 @@
       "halfWidth": 40,
       "halfHeight": 56.5685,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45roofInsideCorner",
@@ -112,7 +112,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45roofOutsideCorner",
@@ -125,7 +125,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45wallLeft",
@@ -138,7 +138,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45wallRight",
@@ -151,7 +151,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45wallLeftInverted",
@@ -164,7 +164,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45wallRightInverted",
@@ -177,7 +177,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_door",
@@ -190,7 +190,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_windowWall",
@@ -203,7 +203,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_triangleFloor",
@@ -216,7 +216,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_stairs",
@@ -229,7 +229,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 20,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_stairsSpiralLeft",
@@ -242,7 +242,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 20,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_stairsSpiralRight",
@@ -255,7 +255,7 @@
       "halfWidth": 40,
       "halfHeight": 40,
       "halfDepth": 20,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_horizontalBeam_1m",
@@ -268,7 +268,7 @@
       "halfWidth": 20,
       "halfHeight": 5,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_verticalBeam_1m",
@@ -281,7 +281,7 @@
       "halfWidth": 5,
       "halfHeight": 5,
       "halfDepth": 20,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45Beam_1m",
@@ -294,7 +294,7 @@
       "halfWidth": 20,
       "halfHeight": 5,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_horizontalBeam_2m",
@@ -307,7 +307,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_verticalBeam_2m",
@@ -320,7 +320,7 @@
       "halfWidth": 5,
       "halfHeight": 5,
       "halfDepth": 40,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "build_wood_45Beam_2m",
@@ -333,7 +333,7 @@
       "halfWidth": 40,
       "halfHeight": 5,
       "halfDepth": 5,
-      "costs": []
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 1 } ]
     },
     {
       "id": "chest",
@@ -361,8 +361,7 @@
       "halfHeight": 19.6,
       "halfDepth": 20.0,
       "costs": [
-        { "resourceId": "resource_woodBasic", "amount": 10 },
-        { "resourceId": "resource_plantFiber", "amount": 5 }
+        { "resourceId": "resource_woodBasic", "amount": 10 }
       ]
     },
     {

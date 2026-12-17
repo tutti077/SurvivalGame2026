@@ -64,6 +64,12 @@ public sealed class EnvironmentDayNightCycle : Component
 	/// Night is 18:00 to 06:00. False while the clock is paused or the dev daytime lock holds it, since the night could not
 	/// end. A scene with no day cycle lets anyone sleep. <paramref name="reason"/> is the line to show when it is false.
 	/// </summary>
+	/// <summary>Bed sleep window: from this hour ...</summary>
+	public const float SleepWindowStartHour = 20f;
+
+	/// <summary>... to this hour (the next morning).</summary>
+	public const float SleepWindowEndHour = 5f;
+
 	public static bool CanSleepNow( out string reason )
 	{
 		reason = string.Empty;
@@ -71,8 +77,9 @@ public sealed class EnvironmentDayNightCycle : Component
 		if ( cycle is null || cycle._cycleLength <= 0.01f )
 			return true;
 
+		// Beds take sleepers from 8 PM to 5 AM only (Mark 2026-12-17); sleeping runs the clock to 6 AM.
 		var hour = ( cycle.Cycle01 * 24f + 6f ) % 24f;
-		if ( DevToolsSettings.DayLocked || ( hour >= 6f && hour < 18f ) )
+		if ( DevToolsSettings.DayLocked || ( hour >= SleepWindowEndHour && hour < SleepWindowStartHour ) )
 		{
 			reason = "Can't sleep during the day";
 			return false;

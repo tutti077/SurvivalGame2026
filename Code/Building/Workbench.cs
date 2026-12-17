@@ -73,6 +73,35 @@ public sealed class Workbench : Component
 		return false;
 	}
 
+	/// <summary>
+	/// Every piece but the workbench itself needs a built workbench within this many meters of where it goes (Mark 2026-12-17:
+	/// "Need to have workbench within 50m range to be able to build anything else"). Unlike the hive box's rule, no roof.
+	/// </summary>
+	public const float BuildRangeMeters = 50f;
+
+	/// <summary>Is a built workbench within <see cref="BuildRangeMeters"/> of <paramref name="position"/>?</summary>
+	public static bool IsBuiltWithinBuildRange( Scene scene, Vector3 position )
+	{
+		if ( scene is null || !scene.IsValid() )
+			return false;
+
+		var range = TerrainWorldUnits.MetersToEngine( BuildRangeMeters );
+		foreach ( var bench in scene.GetAllComponents<Workbench>() )
+		{
+			if ( bench is null || !bench.Enabled || !bench.GameObject.IsValid() || !IsBuilt( bench ) )
+				continue;
+
+			if ( (bench.GameObject.WorldPosition - position).LengthSquared <= range * range )
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>Does placing <paramref name="pieceId"/> need a workbench in range (everything but the workbench)?</summary>
+	public static bool PieceNeedsBenchInRange( string pieceId )
+		=> !string.IsNullOrWhiteSpace( pieceId ) && !string.Equals( pieceId, StationId, StringComparison.OrdinalIgnoreCase );
+
 	public static bool TryFindOnHierarchy( GameObject hitObject, out Workbench workbench )
 	{
 		workbench = null;

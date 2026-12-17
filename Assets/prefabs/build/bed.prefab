@@ -79,7 +79,7 @@
         "OnComponentFixedUpdate": null,
         "OnComponentStart": null,
         "OnComponentUpdate": null,
-        "SleepDelaySeconds": 5,
+        "SleepDelaySeconds": 3,
         "SleepFadeSeconds": 3,
         "UseReachMeters": 3
       }

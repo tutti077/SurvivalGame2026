@@ -35,6 +35,11 @@ public static class BuildAuthority
 		if ( !scene.IsValid() )
 			return false;
 
+		// Everything but the workbench needs a built workbench within 50 m of the spot; free build waives it.
+		if ( Workbench.PieceNeedsBenchInRange( pieceId ) && !BuildSettings.FreeBuild
+		     && !Workbench.IsBuiltWithinBuildRange( scene, transform.Position ) )
+			return false;
+
 		// The hammer never places a finished vehicle: it lays the blueprint down and the parts are built on it.
 		if ( data.Vehicle )
 			blueprint = true;

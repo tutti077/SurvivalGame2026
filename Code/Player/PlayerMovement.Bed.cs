@@ -85,7 +85,7 @@ public sealed partial class PlayerMovement
 			if ( !IsInBed )
 				return false;
 
-			var delay = OccupiedBed is { IsValid: true } bed ? Math.Max( 0f, bed.SleepDelaySeconds ) : 5f;
+			var delay = OccupiedBed is { IsValid: true } bed ? Math.Max( 0f, bed.SleepDelaySeconds ) : 3f;
 			return Time.Now - _bedEnteredAtHost >= delay;
 		}
 	}

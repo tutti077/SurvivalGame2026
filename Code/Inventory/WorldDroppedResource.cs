@@ -5,7 +5,7 @@ namespace Survival;
 
 /// <summary>
 /// World pickup: an inventory drop, harvest / chop / mining loot, animal loot, a stuck arrow.
-/// The magnet waits until it has lain on the ground: 1 s for loot (<see cref="PickupReady"/>). A stack dropped out of an
+/// The magnet waits until it has lain on the ground: 0.25 s for loot (<see cref="PickupReady"/>). A stack dropped out of an
 /// inventory waits 5 s for its dropper only - everyone else's magnet takes it as soon as it lands (Mark 2026-12-02,
 /// was 5 s for everyone since 2026-11-16). Anyone can look at a drop and press E to take it once it has been out 2 s (<see cref="LookPickupDelaySeconds"/>)
 /// (<see cref="PlayerHandHarvest"/> focus + <see cref="TryPickup(PlayerInventory, bool)"/> by hand).
@@ -16,7 +16,7 @@ namespace Survival;
 [Title( "World Dropped Resource" )]
 public sealed class WorldDroppedResource : Component, Component.ICollisionListener
 {
-	const float LandedPickupDelaySeconds = 1f;
+	const float LandedPickupDelaySeconds = 0.25f; // Mark 2026-12-17 playtest: 1 s on the ground was too long
 	const float InventoryDropPickupDelaySeconds = 5f;
 	const float MergeReadyDelaySeconds = 5f;
 
