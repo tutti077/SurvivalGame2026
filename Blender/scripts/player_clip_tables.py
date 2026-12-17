@@ -683,23 +683,31 @@ class OneHand(Weapon):
 			# also reaches out to a long arm at contact (the shoulder lunges about 19 cm forward there).
 			(0.44, (0.12, -0.58, 1.28), (0.421, -0.905, -0.062), (-0.5, -0.4, -0.6), None),     # the elbow straightens, the blade along the arm
 			(0.56, (-0.18, -0.80, 1.22), (-0.037, -0.992, -0.124), LOW, (-1, 0, -0.12)),        # contact, the arm long, the blade ahead
-			(0.72, (-0.52, -0.66, 1.28), (-0.489, -0.872, 0.0), OUT, None),
-			(1.00, (-0.74, -0.12, 1.36), (-0.971, -0.198, 0.132), OUT, None)],                  # the arm straight out to the side, rising
-		# (Mark 2026-12-16, keyed by hand in the editor's Animation Stepper on onehand_light_r as a guide to the look,
-		# Assets/data/anim_keys.json, the 01:55 save): the fist up behind the right ear with the elbow back and out, swung
-		# out wide to the right with the elbow lifted high over the shoulder (the armpit open), round through contact in
-		# front and across to the left. His poses at frames 1.25, 1.75, 3, 3.5, 4.5, 5.25, 5.75 and 7 (the quarter-frame
-		# keys between them left out); retimed along the fist's path so it gathers speed to contact (0.3 x + 0.7 x^2 of the
-		# path to contact at 0.58 of the active phase) and eases out after it, in place of his keys' jumps (43 cm in a
-		# sixtieth of a second at the start). His elbows and edges go in as KEYED below, so the solver follows them.
-		"r": [(0.000, (-0.15, 0.36, 1.67), (0.57, 0.71, 0.40), (-0.67, 0.66, -0.34), (-0.82, 0.53, 0.23)),    # frame 1.25: fist behind the right ear, blade back over the head
-			(0.262, (-0.55, 0.19, 1.67), (0.48, 0.80, 0.35), (-0.38, 0.73, -0.56), (-0.86, 0.37, 0.34)),         # frame 1.75: the fist out to the right, the blade trailing
-			(0.365, (-0.71, -0.05, 1.59), (-0.53, 0.78, 0.34), (0.32, 0.28, 0.91), (-0.84, -0.53, -0.11)),       # frame 3: out wide right, the elbow high
-			(0.422, (-0.69, -0.23, 1.53), (-0.97, 0.18, 0.17), (0.06, 0.48, 0.88), (-0.22, -0.93, -0.28)),       # frame 3.5: the blade out to the right
-			(0.580, (-0.29, -0.65, 1.25), (0.05, -1.00, -0.06), (-0.53, 0.26, -0.81), (0.99, 0.06, -0.13)),      # frame 4.5: contact, the blade ahead
-			(0.664, (-0.03, -0.69, 1.26), (0.68, -0.73, -0.02), (-0.76, -0.14, -0.64), (0.73, 0.68, 0.01)),      # frame 5.25
-			(0.762, (0.18, -0.69, 1.28), (0.95, -0.29, 0.07), (-0.67, -0.56, 0.49), (0.29, 0.95, 0.08)),         # frame 5.75: pointing left
-			(1.000, (0.25, -0.58, 1.20), (0.90, 0.37, 0.21), (-0.54, -0.82, 0.16), (-0.40, 0.91, 0.12))],        # frame 7: across the front, pointing back left
+			# (Mark 2026-12-17, on 0.8.3834: "The backhand attack doesn't extend far enough at the end, like it cuts short. See
+			# if you can extend that attack path another like 20%"): the wrist cannot swing the blade any further round than
+			# the arm, so these two rows carry the arm itself 35 deg further round about the right shoulder (they were
+			# (-0.52, -0.66, 1.28) / (-0.489, -0.872, 0) and (-0.74, -0.12, 1.36) / (-0.971, -0.198, 0.132)). By the end of the
+			# active phase the tip now stands about 80 deg right of ahead (45 before): the sweep from behind the left shoulder
+			# grows from about 158 to 192 deg (light) and 159 to 195 (heavy), offline (Tools/arm_audit/solve_replica.py --smooth).
+			(0.72, (-0.812, -0.385, 1.28), (-0.901, -0.434, 0.0), OUT, None),
+			(1.00, (-0.682, 0.183, 1.36), (-0.909, 0.395, 0.132), OUT, None)],                 # the arm straight out to the side and a little behind, rising
+		# (Mark 2026-12-17, on the smoothed 0.8.3834 swings: "the right to left attack is swooping horribly, should be nearly
+		# mirrored with the backhand attack. Why is it so curvy?!"): the blade tip runs the backhand's path mirrored left for
+		# right - laid back over the right shoulder at shoulder height, round flat through contact ahead at the same shares of
+		# the active phase, out to the left side - in place of his 2026-12-16 hand keys (the fist up behind the right ear,
+		# swung out wide and high to the right), whose tip rose to 2.2 m and looped out a metre to the right before the cut.
+		# The right arm cannot reach as far across the body as the backhand reaches out to the right, so each fist sits where
+		# the shoulder can carry it (within 0.47-0.51 m) and the blade points at the mirrored tip. As drawn, the solved blade
+		# lagged ~45 deg behind the last two rows (the same lag as the backhand) and stopped 24 deg left of ahead against the
+		# backhand's 79 right, so the 0.72 and 1.00 rows and FOLLOW "r" are turned 40 deg further left about the right
+		# shoulder (-0.23, -0.06): the solved tip now ends 81 deg left at the end of the light active phase (backhand 79
+		# right) and 77 left on the heavy (backhand 81). Tips (right, ahead, up) in the comments are as first drawn.
+		"r": [(0.00, (-0.16, -0.10, 1.40), (-0.70, 0.68, 0.22), LOW, None),          # fist in front of the right shoulder, the blade back over it: tip (0.66, -0.38, 1.56)
+			(0.25, (-0.14, -0.32, 1.37), (-0.86, 0.50, 0.06), LOW, None),             # the fist out in front, the blade trailing out to the right: (0.75, -0.04, 1.41)
+			(0.44, (-0.24, -0.50, 1.30), (-0.24, -0.97, -0.08), LOW, None),           # the arm long, the blade swung round to ahead: (0.41, 1.19, 1.24)
+			(0.56, (-0.02, -0.60, 1.24), (0.245, -0.96, -0.117), LOW, (1, 0, -0.12)),  # contact, the arm long, the blade ahead: (-0.15, 1.28, 1.16)
+			(0.72, (0.449, -0.169, 1.26), (0.99, -0.122, 0.02), LOW, None),              # across the front, then turned 40 deg left (see above)
+			(1.00, (0.503, 0.046, 1.32), (0.726, 0.675, 0.12), LOW, None)],             # the arm across to the left, the blade out and back on the left side, turned 40 deg (see above)
 		# (Mark 2026-12-16, watching the 0.8.3790 GIFs: "the overhead still has funky elbows"): from contact on the fist
 		# sat 24-34 cm from the leaning shoulder, so the arm folded 100-128 deg with the elbow jutting out in front and the
 		# fist pulled back to the belly. The fist now stays about an arm's length out (wrist 46-50 cm from the shoulder at
@@ -714,7 +722,9 @@ class OneHand(Weapon):
 	# where the follow-through stops (held until `hold`, then back to on guard): (grip, blade, elbow hint)
 	FOLLOW = {
 		"l": ((-0.64, 0.24, 1.58), (-0.799, 0.391, 0.457), OUT),        # past a T and raised: the arm straight up and behind the shoulder line, the blade along it
-		"r": ((0.18, -0.49, 1.26), (0.60, 0.53, 0.60), (-0.69, -0.62, -0.38)),     # Mark's frame 12 key: the fist in front of the left side, the blade up and back over the left shoulder
+		# the fist carries on round to the left and up (Mark's frame 12 key drew it back to the middle), the blade up and back
+		# over the left shoulder: the backhand's raised finish, mirrored as far as the right arm reaches across (turned 40 deg left with the sweep end, 2026-12-17)
+		"r": ((0.389, 0.12, 1.40), (0.259, 0.936, 0.20), (-0.6, -0.6, -0.5)),
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.14, -0.53, 0.76), (0.72, -0.28, -0.63), LOW),       # the arm still nearly long (it was folded back to the belly)
@@ -726,20 +736,18 @@ class OneHand(Weapon):
 		"r": ((0.10, -0.44, 1.22), (0.72, -0.58, 0.38), (-0.5, -0.4, 0.2)),
 		"up": ((0.02, -0.40, 1.04), (0.80, -0.55, 0.20), LOW),
 	}
-	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip): the right cut lifts the blade up beside
-	# the right side of the head before laying it back behind the head (turned straight there it swept through the face)
-	# a hand-keyed swing: Mark's elbow handles (one per SWEEP row, then FOLLOW), as points the elbow leans toward
-	# (create_player_anims.weapon_hand hint_point, held at `elbow_weight` per degree in place of 0.6), and his edge
-	# at FOLLOW; the edge is filled in between his keyed edges (held at `edge_keys` per degree) in place of the cut's
-	# travelling edge. The wind-up's cocked frames take the first row's, so the strike starts where the wind-up ends.
-	KEYED = {"r": {"elbow_at": [(-0.31, 0.51, 1.50), (-0.41, 0.47, 1.23), (-0.38, 0.10, 1.82), (-0.36, 0.11, 1.78),
-								(-0.27, -0.32, 1.22), (-0.18, -0.44, 1.23), (-0.11, -0.61, 1.40), (-0.01, -0.49, 1.28)],
-				   "follow_elbow_at": (-0.06, -0.42, 1.28), "follow_edge": (-0.34, 0.85, -0.41),
-				   "elbow_weight": 1.5, "edge_keys": 2.0}}
-	WIND_VIA = {"r": ((-0.34, -0.04, 1.44), (-0.15, 0.30, 0.94), (-0.8, 0.2, 0.5))}
+	# a hand-keyed swing (side -> {"elbow_at": one point per SWEEP row, "follow_elbow_at", "follow_edge", "elbow_weight",
+	# "edge_keys"}): points the elbow leans toward (create_player_anims.weapon_hand hint_point, held at `elbow_weight` per
+	# degree in place of 0.6), and edges filled in between (held at `edge_keys` per degree) in place of the cut's travelling
+	# edge; the wind-up's cocked frames take the first row's. None since 2026-12-17: Mark's hand-keyed forehand of
+	# 2026-12-16 gave way to the backhand mirrored.
+	KEYED = {}
+	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip), side -> (grip, blade, elbow hint): the
+	# old forehand lifted the blade up beside the head before laying it back behind it
+	WIND_VIA = {}                   # the forehand's cocked blade lies back over the right shoulder now, not behind the head (2026-12-17)
 	WIND_VIA_AT = 0.62
 	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
-	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((0.02, 0.05, 0.02), (0.66, 0.64, 0.40)),
+	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((-0.04, 0.04, 0.01), (-0.55, 0.81, 0.22)),
 				"up": ((-0.01, 0.08, 0.02), (-0.18, 0.90, 0.40))}
 	# the empty left hand (wrist, before the hips' travel) at the four stations
 	OFF = {
