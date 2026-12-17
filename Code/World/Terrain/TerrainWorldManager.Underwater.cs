@@ -15,9 +15,12 @@ public sealed partial class TerrainWorldManager
 	/// <summary>
 	/// Underwater visibility, metres: the same Beer-Lambert the water surfaces use, sized for a swimmer's view (6 m read as
 	/// murk — Mark 2026-10-25: "view distance under water should be increased by quite a bit"; 20 m still hid everything
-	/// past 30 m — Mark 2026-11-18: "that should be increased to like 100m").
+	/// past 30 m — Mark 2026-11-18: "that should be increased to like 100m"). Doubled from 65 (Mark 2026-12-17: "I want to be
+	/// able to see further underwater, refer to how far the view depth was in subnautica"): a dark rock now fades fully
+	/// into the water colour at about 78 m (0.6 clear distances, the shader's floor) instead of 39 m, and keeps its own
+	/// colour twice as far. Daylight still dims with depth at <see cref="UnderwaterLightClearMeters"/>, as in Subnautica.
 	/// </summary>
-	const float UnderwaterClearMeters = 65f;
+	const float UnderwaterClearMeters = 130f;
 	/// <summary>How far daylight reaches down (m) before only the absorption colour is left: bluer and dimmer with depth.</summary>
 	const float UnderwaterLightClearMeters = 40f;
 	/// <summary>The water's absorption colour (seawater.vmat AbsorbTint): what light keeps after the clear distance.</summary>
