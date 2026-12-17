@@ -476,3 +476,25 @@ def augment_station(rng):
 	m.add(lathe([(0.0, 0.0), (0.025, 0.0), (0.03, 0.06), (0.012, 0.075), (0.012, 0.09)], segs=7, mat=3, rng=rng, jitter=0.02).translate(-0.5, 0.5, 0.875))
 	m.add(box((0.2, 0.14, 0.06), (-0.6, 0.45, 0.905), mat=5, jitter=0.0))
 	return centered(m), cells
+
+
+# ---------------------------------------------------------------- standing torch
+
+
+@station("standing_torch")
+def standing_torch(rng):
+	"""Mark 2026-12-17 ("Yes please" to a simple post with a flame and a light, in the build menu with the hammer): a
+	square post on a square foot, a rope band and a cloth-wrapped head charred on top. Boxes only (square panels).
+	The flame and the light are not modelled: StandingTorch adds FireFlames sprites and a PointLight on the head's top
+	face (+0.75 m in the centred frame), so the build ghost shows no fire."""
+	cells = [P.wood_handle(), P.cloth_cream(), P.ember(), P.rope(), P.wood_end()]
+	H = 1.5
+	m = Mesh()
+	m.add(box((0.22, 0.22, 0.08), (0, 0, 0.04), mat=4, jitter=0.02, rng=rng))
+	m.add(box((0.07, 0.07, H - 0.2), (0, 0, 0.08 + (H - 0.2) / 2), mat=0, jitter=0.02, rng=rng))
+	m.add(box((0.09, 0.09, 0.04), (0, 0, H - 0.24), mat=3, jitter=0.02, rng=rng))
+	m.add(box((0.09, 0.09, 0.04), (0, 0, H - 0.4), mat=3, jitter=0.02, rng=rng))
+	head = box((0.12, 0.12, 0.16), (0, 0, H - 0.08), mat=1, jitter=0.02, rng=rng)
+	paint(head, 2, lambda c, n: n[:, 2] > 0.9)
+	m.add(head)
+	return centered(m), cells

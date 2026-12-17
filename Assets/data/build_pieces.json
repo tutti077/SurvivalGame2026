@@ -607,6 +607,20 @@
       "costs": []
     },
     {
+      // Mark 2026-12-17: a simple post with a flame and a light, listed once the hammer unlocks (a default in
+      // recipe_discovery.json). Always lit when built (StandingTorch); cost picked to match the handheld torch's wood and resin.
+      "id": "furniture_standing_torch",
+      "tab": "furniture",
+      "displayName": "Standing Torch",
+      "icon": "ui/build/furniture_standing_torch.png",
+      "prefab": "prefabs/build/furniture_standing_torch.prefab",
+      "fallbackColor": "0.55,0.38,0.22,1",
+      "halfWidth": 4.4,
+      "halfHeight": 4.4,
+      "halfDepth": 30,
+      "costs": [ { "resourceId": "resource_woodBasic", "amount": 2 }, { "resourceId": "resource_resin", "amount": 1 } ]
+    },
+    {
       "id": "trap_small",
       "tab": "furniture",
       "displayName": "Foot Trap",

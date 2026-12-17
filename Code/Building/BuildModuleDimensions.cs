@@ -188,6 +188,8 @@ public static class BuildModuleDimensions
 		// Skiff: 3.5 m hull, and from the feet of its construction supports to the tiller bar; ghost / placement box only.
 		["vehicle_skiff"] = new( 8f, 3f, 2.4f ),
 		["furniture_campfire"] = new( 0.35f, 0.35f, 0.35f ),
+		// Standing torch (Mark 2026-12-17): items_stations.py standing_torch, a 1.5 m post on a 0.22 m foot.
+		["furniture_standing_torch"] = new( 0.22f, 0.22f, 1.5f ),
 		// Foot traps (BearTrap): flat plates you walk onto. The solid is the thin base; the
 		// catch volume is the trigger child on the prefab.
 		["trap_small"] = new( 0.6f, 0.6f, 0.06f ),

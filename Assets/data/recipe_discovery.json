@@ -35,7 +35,7 @@
   // piece is a default, so the hammer lists them all from the start. The "wood_building" group stays so Tree Surgeon's reward
   // still resolves (it now reveals nothing new). hub_portal sits in no group: hidden until something awards it.
   "defaults": [
-    "light_torch", "club_wood",
+    "light_torch", "club_wood", "furniture_standing_torch",
     "build_wood_wall", "build_wood_wall_2m1m", "build_wood_wall_1m1m",
     "build_wood_floor", "build_wood_floor_2m1m", "build_wood_floor_1m1m", "build_wood_triangleFloor",
     "build_wood_45roof", "build_wood_45roofInsideCorner", "build_wood_45roofOutsideCorner",
