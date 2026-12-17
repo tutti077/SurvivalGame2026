@@ -82,8 +82,18 @@ public sealed partial class PlayerAnimation
 
 	bool OwnerCanRagdoll() =>
 		RagdollPhysics is not null && RagdollPhysics.IsValid()
+		&& !DrawsOwnModel
 		&& Components.Get<PlayerMovement>() is not { CanBeRagdolled: false }
 		&& Components.Get<PlayerVitals>() is not { CurrentHealth: <= 0.001f };
+
+	/// <summary>
+	/// The pawn is drawn as the project's own player model (<c>PlayerAnimation.OwnModel.cs</c>), not the engine body. The
+	/// ragdoll only moves the engine body, which is hidden, while the own model keeps its standing pose: a big hit stopped
+	/// the controller for <see cref="RagdollDownSeconds"/> with the visible body standing still (Mark's playtest notes,
+	/// 2026-12-17: "I got hit by a tree and my player was just kinda frozen"). Until the own model has a ragdoll of its
+	/// own, such a pawn takes the hit's damage and is not knocked down.
+	/// </summary>
+	bool DrawsOwnModel => _ownIsFeral == false && _ownModelObject.IsValid();
 
 	/// <summary>Owner: go limp now (or, already limp, take the extra hit and stay down longer).</summary>
 	bool OwnerKnockDown( Vector3 velocity, Vector3 point )
