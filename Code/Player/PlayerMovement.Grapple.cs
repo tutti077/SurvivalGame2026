@@ -1378,13 +1378,34 @@ partial class PlayerMovement
 	/// While dangling, kill air-friction / brake and body damping so pumped speed can carry over the top.
 	/// Look + PreInput stay on (do not toggle UseInputControls — that would stop WASD sampling).
 	/// </summary>
-	void TickGrappleControllerOverride()
+	/// <summary>
+	/// How long the feet must stay on the ground before a swing counts as standing (Mark 2026-12-17: "When grappling the game
+	/// kinda stutters if im hitting the ground ... I want it smooooth"). A swing that brushes the ground flickers the
+	/// controller's ground flag frame to frame, and each flip swapped air friction, brake power, damping and the walk / run
+	/// speeds between the swing's zeros and the ground values: the pawn braked every other frame. A touch shorter than this
+	/// keeps the swing's settings.
+	/// </summary>
+	const float GrappleGroundSettleSeconds = 0.25f;
+
+	double _grappleLastAirTime = double.MinValue;
+
+	/// <summary>On a swing rope (not a moving-target hook) and not yet settled on the ground: the swing's air settings hold.</summary>
+	bool IsGrappleSwingAirborne()
 	{
 		_controller ??= Components.Get<PlayerController>();
+		if ( !GrappleAttached || IsMovingTargetAttach || _controller is null || !_controller.IsValid() )
+			return false;
+
+		var now = Time.NowDouble;
+		if ( !_controller.IsOnGround )
+			_grappleLastAirTime = now;
+		return now - _grappleLastAirTime < GrappleGroundSettleSeconds;
+	}
+
+	void TickGrappleControllerOverride()
+	{
 		// Player attach is not a swing — the attacker keeps normal air friction and damping.
-		var airborne = GrappleAttached && !IsMovingTargetAttach
-		               && _controller is not null && _controller.IsValid() && !_controller.IsOnGround;
-		ApplyGrappleControllerOverride( airborne );
+		ApplyGrappleControllerOverride( IsGrappleSwingAirborne() );
 	}
 
 	void ApplyGrappleControllerOverride( bool airborneGrapple )

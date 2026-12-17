@@ -701,7 +701,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// whose bar ran empty (IsOverweightStuck, PlayerMovement.CarryWeight.cs). A hook on a player or a
 		// tow log mutes nothing: the shooter keeps normal ground locomotion (PlayerMovement.GrapplePlayer.cs).
 		if ( WingsuitDeployed || IsSnared || IsSeated || PodLocked || IsPunchRooted() || IsAcrobaticShotActive || IsOverweightStuck
-		     || (GrappleAttached && !IsMovingTargetAttach && !_controller.IsOnGround) )
+		     || IsGrappleSwingAirborne() )
 		{
 			if ( !_walkSpeedMuteActive )
 			{

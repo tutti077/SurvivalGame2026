@@ -1239,3 +1239,4 @@ out we can record it for the future instead of you having to check on it").
 - [recipes] - defaults added after a save is made are marked announced on load, so a new default (standing torch) never pops up as a quest's unlock (2026-12-17)
 - [devtools][playtest] - Dev tools Playtest mode (top of the page, playtest_mode cmd, host-wide, saved): stamina drains, map discovery on, learnt recipes only, no free crafting/augments, real build costs; overrides without touching the other switches (2026-12-17)
 - [items][feathers] - plain Feathers use grey models (models/resources/feather, models/armor/headdress_feather) and a grey icon, made from the jay ones desaturated; jay files kept (2026-12-17)
+- [grapple] - a swing keeps its air settings (no friction/brake/damping, walk speed muted) until the feet have been on the ground 0.25 s, so brushing the ground no longer flips them every frame (IsGrappleSwingAirborne) (2026-12-17)
