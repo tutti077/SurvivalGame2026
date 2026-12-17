@@ -50,6 +50,75 @@ public static class QuestTracker
 
 	public static string PlayerKey => _loadedKey ?? ResolvePlayerKey();
 
+	// ---- Tracking (Mark 2026-12-17 playtest notes) -------------------------------------------------------
+	// An active quest shows at the top of the screen by default. The player can track any active quest by hand, or
+	// untrack: then nothing shows until they track one again. Otherwise the tracked quest is kept until it completes,
+	// then the next active quest of the line takes its place.
+
+	static string _trackedId;
+	static bool _trackingOff;
+
+	/// <summary>The quest shown at the top of the screen, or null (tracking switched off, or no active quest).</summary>
+	public static string TrackedQuestId
+	{
+		get
+		{
+			EnsureLoaded();
+			if ( _trackingOff )
+				return null;
+
+			if ( !string.IsNullOrWhiteSpace( _trackedId )
+			     && Runtime.TryGetValue( _trackedId, out var rt ) && rt.State == QuestState.Active )
+				return _trackedId;
+
+			return NextQuestToTrack();
+		}
+	}
+
+	public static bool IsTracked( string questId ) =>
+		!string.IsNullOrWhiteSpace( questId ) && string.Equals( TrackedQuestId, questId, StringComparison.OrdinalIgnoreCase );
+
+	/// <summary>Quest page "Track": show this active quest at the top of the screen (turns tracking back on).</summary>
+	public static bool Track( string questId )
+	{
+		if ( GetState( questId ) != QuestState.Active )
+			return false;
+
+		_trackedId = questId;
+		_trackingOff = false;
+		Save();
+		Changed?.Invoke();
+		return true;
+	}
+
+	/// <summary>Quest page "Untrack": nothing shows until the player tracks a quest by hand.</summary>
+	public static void Untrack()
+	{
+		EnsureLoaded();
+		_trackedId = null;
+		_trackingOff = true;
+		Save();
+		Changed?.Invoke();
+	}
+
+	/// <summary>First active main-line quest in quests.json order; a side quest only when no main quest is active.</summary>
+	static string NextQuestToTrack()
+	{
+		string side = null;
+		foreach ( var quest in QuestCatalog.All )
+		{
+			if ( !Runtime.TryGetValue( quest.Id, out var rt ) || rt.State != QuestState.Active )
+				continue;
+
+			if ( !quest.Side )
+				return quest.Id;
+
+			side ??= quest.Id;
+		}
+
+		return side;
+	}
+
 	public static void EnsureLoaded()
 	{
 		var key = ResolvePlayerKey();
@@ -67,6 +136,8 @@ public static class QuestTracker
 		_loaded = false;
 		_loadedKey = null;
 		Runtime.Clear();
+		_trackedId = null;
+		_trackingOff = false;
 	}
 
 	public static QuestState GetState( string questId )
@@ -308,6 +379,9 @@ public static class QuestTracker
 			_resetPending = true;
 		}
 
+		_trackedId = string.IsNullOrWhiteSpace( file?.TrackedQuestId ) ? null : file.TrackedQuestId;
+		_trackingOff = file?.TrackingOff ?? false;
+
 		foreach ( var quest in QuestCatalog.All )
 		{
 			var rt = new QuestRuntime
@@ -442,7 +516,13 @@ public static class QuestTracker
 
 	static void Save()
 	{
-		var file = new QuestSaveFile { PlayerKey = _loadedKey, ProgressReset = QuestCatalog.ProgressReset };
+		var file = new QuestSaveFile
+		{
+			PlayerKey = _loadedKey,
+			ProgressReset = QuestCatalog.ProgressReset,
+			TrackedQuestId = _trackedId ?? string.Empty,
+			TrackingOff = _trackingOff,
+		};
 
 		foreach ( var rt in Runtime.Values )
 		{

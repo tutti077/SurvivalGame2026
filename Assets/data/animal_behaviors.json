@@ -100,8 +100,12 @@
       "fleeDistanceMeters": 90,
       "calmRangeMeters": 75,
       "trapSize": "small",
-      "fleeZigzagLegMeters": 5,
+      "fleeZigzagLegMeters": 12,
       "fleeZigzagTurnDegrees": 45,
+      // Once spooked a deer sprints flat out (8 m/s, the player runs 5.85) for 15 s or 100 m, whichever comes first,
+      // even if you stop chasing (Mark 2026-12-17 playtest notes).
+      "fleeMinSeconds": 15,
+      "fleeMinDistanceMeters": 100,
       "loot": [
         { "resourceId": "resource_hide", "min": 1, "max": 1 },
         { "resourceId": "rawmeat_whitetail", "min": 2, "max": 3 }

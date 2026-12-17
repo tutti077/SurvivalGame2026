@@ -148,6 +148,18 @@ public sealed class AnimalBehaviorData
 	[JsonPropertyName( "fleeZigzagTurnDegrees" )]
 	public float FleeZigzagTurnDegrees { get; set; } = 45f;
 
+	/// <summary>
+	/// Prey panic run (deer): once spooked, keep sprinting at full speed until this many seconds have passed or
+	/// <see cref="FleeMinDistanceMeters"/> has been covered, whichever comes first, even if the threat is gone or far
+	/// (Mark 2026-12-17: "all out sprint ... for at least 15 seconds, or like 100m"). 0 = calm as soon as the threat is out of range.
+	/// </summary>
+	[JsonPropertyName( "fleeMinSeconds" )]
+	public float FleeMinSeconds { get; set; }
+
+	/// <summary>See <see cref="FleeMinSeconds"/>. 0 = no distance floor.</summary>
+	[JsonPropertyName( "fleeMinDistanceMeters" )]
+	public float FleeMinDistanceMeters { get; set; }
+
 	/// <summary>"flyaway" birds: seconds of flight away from the threat before the bird is gone (its slot respawns later).</summary>
 	[JsonPropertyName( "flyAwaySeconds" )]
 	public float FlyAwaySeconds { get; set; } = 7f;
@@ -274,6 +286,10 @@ public readonly struct AnimalBehaviorProfile
 	/// <summary>Units; 0 = straight flee legs.</summary>
 	public float FleeZigzagLeg { get; init; }
 	public float FleeZigzagTurnDegrees { get; init; }
+	/// <summary>Seconds; 0 = no time floor on a panic run.</summary>
+	public float FleeMinSeconds { get; init; }
+	/// <summary>Units; 0 = no distance floor on a panic run.</summary>
+	public float FleeMinDistance { get; init; }
 	public float FlyAwaySeconds { get; init; }
 	/// <summary>Units per second.</summary>
 	public float FlyClimbSpeed { get; init; }
@@ -347,6 +363,8 @@ public readonly struct AnimalBehaviorProfile
 			LastStand = data.LastStand,
 			FleeZigzagLeg = data.FleeZigzagLegMeters > 0.5f ? M( data.FleeZigzagLegMeters ) : 0f,
 			FleeZigzagTurnDegrees = Math.Clamp( data.FleeZigzagTurnDegrees, 5f, 90f ),
+			FleeMinSeconds = Math.Max( 0f, data.FleeMinSeconds ),
+			FleeMinDistance = data.FleeMinDistanceMeters > 0f ? M( data.FleeMinDistanceMeters ) : 0f,
 			FlyAwaySeconds = Math.Clamp( data.FlyAwaySeconds, 1f, 60f ),
 			FlyClimbSpeed = M( Math.Max( 0.2f, data.FlyClimbMps ) ),
 			PerchMinSeconds = Math.Max( 0f, data.PerchMinSeconds ),

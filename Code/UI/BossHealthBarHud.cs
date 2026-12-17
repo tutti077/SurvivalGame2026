@@ -282,6 +282,9 @@ public sealed class BossHealthBarHud
 		_banner.Style.Set( "display", "none" );
 	}
 
+	/// <summary>The bar is on screen (a boss has engaged this viewer).</summary>
+	public bool IsVisible => _visible;
+
 	void SetVisible( bool visible )
 	{
 		if ( _visible == visible )

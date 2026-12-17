@@ -23,6 +23,9 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 	Label _title;
 	Label _detailName;
 	Label _detailStatus;
+	/// <summary>Track / Untrack for the selected quest (top-of-screen tracker, <see cref="QuestTrackerHud"/>).</summary>
+	Panel _trackButton;
+	Label _trackLabel;
 	Panel _descriptionBlock;
 	Panel _descriptionEntries;
 	Panel _taskBlock;
@@ -120,6 +123,19 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		UiStyle.Text( _detailStatus, UiText.Value, 13f * CraftingMenuSection.TextScale );
 		_detailStatus.Style.Set( "flex-shrink", "0" );
 		_detailStatus.Style.PaddingLeft = Length.Pixels( 8f * CraftingMenuSection.LayoutScale );
+
+		_trackButton = new Panel { Parent = header };
+		UiStyle.Button( _trackButton, UiButton.Ghost );
+		_trackButton.Style.Set( "flex-shrink", "0" );
+		_trackButton.Style.Set( "pointer-events", "auto" );
+		_trackButton.Style.MarginLeft = Length.Pixels( 8f * CraftingMenuSection.LayoutScale );
+		_trackButton.Style.PaddingLeft = Length.Pixels( 10f * CraftingMenuSection.LayoutScale );
+		_trackButton.Style.PaddingRight = Length.Pixels( 10f * CraftingMenuSection.LayoutScale );
+		_trackButton.Style.PaddingTop = Length.Pixels( 3f * CraftingMenuSection.LayoutScale );
+		_trackButton.Style.PaddingBottom = Length.Pixels( 3f * CraftingMenuSection.LayoutScale );
+		_trackButton.Style.Set( "display", "none" );
+		_trackLabel = new Label { Parent = _trackButton, Text = "Track" };
+		UiStyle.ButtonLabel( _trackLabel, UiButton.Ghost, 13f * CraftingMenuSection.TextScale );
 
 		_descriptionBlock = CreateDetailBlock( detail, "Description", out _descriptionEntries );
 		_taskBlock = CreateDetailBlock( detail, "Task", out _taskEntries );
@@ -358,6 +374,18 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		// place is its laid-out offset from the content box: both rects move together, so the frame of
 		// lag after a scroll cancels out, and the real pitch is used — the nominal 49 px drifted a row
 		// off deep in the list at small windows, where pixel rounding makes rows a little taller.
+		// Track / Untrack beside the selected quest's name.
+		if ( _trackButton is not null && _trackButton.IsValid() && _trackVisible && _trackButton.IsInside( screenPos ) )
+		{
+			if ( QuestTracker.IsTracked( _selectedQuestId ) )
+				QuestTracker.Untrack();
+			else
+				QuestTracker.Track( _selectedQuestId );
+
+			Refresh();
+			return true;
+		}
+
 		if ( _questList is null || !_questList.IsValid() || !_questList.ViewContains( screenPos ) )
 			return false;
 
@@ -385,12 +413,32 @@ public sealed class QuestMenuSection : IPlayerMenuSection
 		return false;
 	}
 
+	bool _trackVisible;
+
+	/// <summary>Only an active quest can be tracked; the label flips to Untrack on the tracked one.</summary>
+	void UpdateTrackButton( QuestDefinition quest )
+	{
+		if ( _trackButton is null || !_trackButton.IsValid() )
+			return;
+
+		var show = quest is not null && QuestTracker.GetState( quest.Id ) == QuestState.Active;
+		if ( show != _trackVisible )
+		{
+			_trackVisible = show;
+			_trackButton.Style.Set( "display", show ? "flex" : "none" );
+		}
+
+		if ( show && _trackLabel is not null )
+			_trackLabel.Text = QuestTracker.IsTracked( quest.Id ) ? "Untrack" : "Track";
+	}
+
 	public void Refresh()
 	{
 		UpdateRows();
 		UpdateTitle();
 
 		var quest = QuestCatalog.Get( _selectedQuestId );
+		UpdateTrackButton( quest );
 		if ( quest is null )
 		{
 			if ( _detailName is not null )

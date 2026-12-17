@@ -53,6 +53,9 @@ public sealed partial class AnimalBrain : Component
 	float _fleeYawNudge;
 	/// <summary>Zigzag flee: the heading of the last leg (deer turn ±N° from it each leg).</summary>
 	Vector3 _fleeHeading;
+	/// <summary>Panic run start (time and place) for the <c>fleeMinSeconds</c> / <c>fleeMinDistanceMeters</c> floor.</summary>
+	double _fleeStartedAt;
+	Vector3 _fleeStartPos;
 	/// <summary>Fly-away bird: airborne and leaving.</summary>
 	bool _flyingAway;
 	double _flyAwayStartedAt;
@@ -792,8 +795,12 @@ public sealed partial class AnimalBrain : Component
 			return;
 		}
 
-		// Leg complete — decide whether the pursuit is over.
-		if ( FlatDistanceTo( _moveGoal ) <= ReachDistance )
+		// Leg complete — decide whether the pursuit is over. A zigzag leg hands over to the next one a little early,
+		// while still at full speed, so the agent never brakes at each corner (deer ran 5 m, stopped, ran 5 m; 2026-12-17).
+		var legDone = _fleeIsStareHop || _behavior.FleeZigzagLeg <= 0f
+			? ReachDistance
+			: Math.Max( ReachDistance, _behavior.RunSpeed * 0.4f );
+		if ( FlatDistanceTo( _moveGoal ) <= legDone )
 		{
 			OnFleeLegFinished( threatDist );
 			return;
@@ -825,10 +832,12 @@ public sealed partial class AnimalBrain : Component
 			return;
 		}
 
-		// Still being chased — run another full leg from wherever the pursuer is now.
-		if ( IsValidThreat( _threat ) && threatDist < _behavior.CalmRange )
+		// Still being chased, or the panic run has not hit its floor yet — run another full leg from wherever the
+		// pursuer is now (or was last heard). _nextRepathAt is cleared so the new goal reaches the agent this tick.
+		if ( (IsValidThreat( _threat ) && threatDist < _behavior.CalmRange) || IsInsidePanicFloor() )
 		{
 			_moveGoal = default;
+			_nextRepathAt = 0d;
 			ResetStall();
 			return;
 		}
@@ -907,6 +916,28 @@ public sealed partial class AnimalBrain : Component
 		}
 
 		return false;
+	}
+
+	/// <summary>True while a prey panic run is younger than <c>fleeMinSeconds</c> and shorter than <c>fleeMinDistanceMeters</c>.</summary>
+	bool IsInsidePanicFloor()
+	{
+		if ( _fleeIsStareHop || _fleeingLowHealth )
+			return false;
+
+		var minSeconds = _behavior.FleeMinSeconds;
+		var minDistance = _behavior.FleeMinDistance;
+		if ( minSeconds <= 0f && minDistance <= 0f )
+			return false;
+
+		var timeLeft = minSeconds > 0f && Time.NowDouble - _fleeStartedAt < minSeconds;
+		var distanceLeft = minDistance > 0f
+			&& Vector3.DistanceBetween( GameObject.WorldPosition.WithZ( 0f ), _fleeStartPos.WithZ( 0f ) ) < minDistance;
+
+		// Whichever floor is reached first ends it: both must still be short to keep running.
+		if ( minSeconds > 0f && minDistance > 0f )
+			return timeLeft && distanceLeft;
+
+		return timeLeft || distanceLeft;
 	}
 
 	void OnFleeCalmed()
@@ -1055,6 +1086,8 @@ public sealed partial class AnimalBrain : Component
 				_fleeHeading = default;
 				_fleeYawNudge = 0f;
 				_moveGoal = default;
+				_fleeStartedAt = Time.NowDouble;
+				_fleeStartPos = GameObject.WorldPosition;
 				if ( _behavior.ThreatResponse == AnimalThreatResponse.FlyAway )
 					BeginFlyAway();
 				break;

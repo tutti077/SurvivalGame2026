@@ -29,6 +29,12 @@ public sealed class QuestSaveFile
 	/// <summary>quests.json's <c>progressReset</c> when this file was written; a lower value than the data's wipes it on load.</summary>
 	public int ProgressReset { get; set; }
 
+	/// <summary>The quest the player picked to show at the top of the screen (empty = follow the quest line).</summary>
+	public string TrackedQuestId { get; set; } = string.Empty;
+
+	/// <summary>The player untracked their quest: nothing shows until they track one by hand (Mark 2026-12-17).</summary>
+	public bool TrackingOff { get; set; }
+
 	public Dictionary<string, QuestSaveEntry> Quests { get; set; } = new( StringComparer.OrdinalIgnoreCase );
 }
 

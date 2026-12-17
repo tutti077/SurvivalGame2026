@@ -151,6 +151,7 @@ public sealed class PlayerScreenHud : PanelComponent
 	PlayerAugments _augments;
 	PickupNotificationHud _pickupNotifications;
 	RecipeUnlockHud _recipeUnlocks;
+	QuestTrackerHud _questTracker;
 	GrappleControlPromptPanel _grappleControlPrompt;
 	PlayerMovement _movement;
 	PlayerController _grapplePromptController;
@@ -308,6 +309,8 @@ public sealed class PlayerScreenHud : PanelComponent
 				using ( Prof( "raidHud" ) ) _baseRaidHud?.Tick( _vitals.GameObject );
 				using ( Prof( "vehicleHud" ) ) _vehicleHud?.Tick( _vitals.GameObject );
 			}
+
+			using ( Prof( "questTracker" ) ) _questTracker?.Tick( IsFullscreenMenuOpen() || _bossHealthBar is { IsVisible: true } );
 		}
 		if ( _inventoryInteraction?.FocusedCampfire is not null
 		     || _inventoryInteraction?.FocusedDoor is not null
@@ -424,6 +427,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		_statusEffectsHud = null;
 		_bossHealthBar?.Dispose();
 		_bossHealthBar = null;
+		_questTracker?.Dispose();
+		_questTracker = null;
 		_nameplates?.Dispose();
 		_nameplates = null;
 		_baseRaidHud?.Dispose();
@@ -509,6 +514,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		BuildPickupNotifications( Panel );
 		_recipeUnlocks = new RecipeUnlockHud();
 		_recipeUnlocks.Build( Panel );
+		_questTracker = new QuestTrackerHud();
+		_questTracker.Build( Panel );
 		BuildMinimap( Panel );
 		BuildGameMenu( Panel );
 		BuildPodBlackout( Panel );
@@ -1953,6 +1960,19 @@ public sealed class PlayerScreenHud : PanelComponent
 		_actionNoticeApplied = amount;
 		_actionNotice.Style.Set( "display", amount > 0.01f ? "flex" : "none" );
 		_actionNotice.Style.Set( "opacity", amount.ToString( "0.00", System.Globalization.CultureInfo.InvariantCulture ) );
+	}
+
+	/// <summary>A page that covers the whole screen (map, settings, augments) is open.</summary>
+	bool IsFullscreenMenuOpen()
+	{
+		if ( _menuController is null || !_menuController.IsMenuOpen )
+			return false;
+
+		var panels = _menuController.VisiblePanels;
+		return (panels & MenuPanelFlags.Map) != 0
+		       || (panels & MenuPanelFlags.Settings) != 0
+		       || (panels & MenuPanelFlags.AugmentStation) != 0
+		       || (panels & MenuPanelFlags.Augments) != 0;
 	}
 
 	void UpdateMinimapVisibility()
