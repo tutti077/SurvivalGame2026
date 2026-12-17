@@ -217,6 +217,11 @@ public sealed class CombatTest : Component
 		if ( go.Components.Get<PlayerVitals>() is { } vitals )
 			vitals.DrainStaminaForTests = true;
 
+		// Player fighting is free in play (Mark 2026-12-17); the suite keeps measuring the stamina rules a scav still
+		// fights by, so its two pawns pay. The free case is checked once on its own (step 1b).
+		if ( go.Components.Get<PlayerCombat>() is { } fighter )
+			fighter.PlayerCombatUsesStamina = true;
+
 		// A scripted pawn must not load or overwrite the player's saved hotbar bindings.
 		if ( go.Components.Get<PlayerHotbar>() is { } hotbar )
 			hotbar.UsesSavedBindings = false;
@@ -337,6 +342,25 @@ public sealed class CombatTest : Component
 			Check( "a hit wears the weapon once", AttackerWear == wear + 1, $"wear {wear} → {AttackerWear}, want +1" );
 			Check( "combat never rotates the pawn root", rot.Distance( _attackerGo.WorldRotation ) < 0.01f,
 				$"root yaw moved {rot.Angles().yaw:0.#}° → {_attackerGo.WorldRotation.Angles().yaw:0.#}°" );
+		}
+
+		// 1b. Free player fighting (Mark 2026-12-17: "Can you make attacks cost no stamina?"): with the player default
+		//     restored a swing spends nothing, and an empty bar still lets it start.
+		await Reset( close, defenderFacesAttacker: true );
+		{
+			_attacker.PlayerCombatUsesStamina = false;
+			VitalsAuthority.Instance?.TryApplyDeltas( _attackerGo, 0f, -_attackerVitals.CurrentStamina, _attackerVitals, regenDelaySeconds: 5f );
+			await Task.Frame();
+			var st = _attackerVitals.CurrentStamina;
+			var res = Swing();
+			var stSpent = st - _attackerVitals.CurrentStamina;
+			Check( "a player's swing is free and starts on an empty bar",
+				res.Accepted && MathF.Abs( stSpent ) < 0.3f,
+				$"code {res.DebugCode}: {res.DebugDetail}, spent {stSpent:0.##} from {st:0.##}" );
+			await WaitSwingDone();
+			_attacker.PlayerCombatUsesStamina = true;
+			VitalsAuthority.Instance?.TryApplyDeltas( _attackerGo, 0f, 1000f, _attackerVitals, regenDelaySeconds: 0f );
+			await Task.Frame();
 		}
 
 		// 2. Out of reach = miss; an unchained press (combo step 1) reaching the host early in a windup expires from the host

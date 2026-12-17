@@ -164,7 +164,7 @@ public partial class PlayerCombat
 	/// <summary>Owner: the hold drain emptied the bar (the host lets the heavy go then; the owner follows).</summary>
 	bool OwnerHeavyHoldOutOfStamina() =>
 		Time.NowDouble - _ownerSwingClickAt > Math.Max( 0f, HeavyHoldDrainAfterSeconds )
-		&& HeavyHoldDrainPerSecond > 1e-4f
+		&& HeavyHoldDrainPerSecond > 1e-4f && !PlayerCombatIsFree
 		&& Components.Get<PlayerVitals>() is { } vitals && vitals.CurrentStamina <= 0.5f;
 
 	[Rpc.Host( NetFlags.Reliable )]

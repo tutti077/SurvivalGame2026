@@ -861,7 +861,7 @@ public partial class PlayerCombat : Component
 			return false;
 
 		var vitals = Components.Get<PlayerVitals>();
-		if ( vitals is not null && !vitals.CanAffordStamina( GetPrimaryAttackStaminaCost() ) )
+		if ( !PlayerCombatIsFree && vitals is not null && !vitals.CanAffordStamina( GetPrimaryAttackStaminaCost() ) )
 			return false;
 
 		if ( !EnableServerPrimaryAttackValidation )
@@ -931,7 +931,7 @@ public partial class PlayerCombat : Component
 		     && Time.NowDouble >= _ownerSwingClickAt + OwnerHeavyWindupSeconds )
 		{
 			// A bar that cannot pay the heavy keeps charging: a fully charged light, struck on release like any held swing.
-			if ( Components.Get<PlayerVitals>() is not { } chargeVitals || chargeVitals.CanAffordStamina( GetHeavyExtraStaminaCost() ) )
+			if ( PlayerCombatIsFree || Components.Get<PlayerVitals>() is not { } chargeVitals || chargeVitals.CanAffordStamina( GetHeavyExtraStaminaCost() ) )
 			{
 				_ownerSwingCharging = false;
 				_ownerSwingHeavy = true;

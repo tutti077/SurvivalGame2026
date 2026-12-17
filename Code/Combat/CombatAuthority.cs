@@ -186,7 +186,7 @@ public sealed class CombatAuthority : Component
 		if ( !double.IsFinite( intent.PressedGlobalSeconds ) || !double.IsFinite( intent.ReleasedGlobalSeconds ) )
 			return Fail( AttackReleaseDebugCode.RejectDirection, "attack intent timing not finite" );
 
-		if ( pv is not null && pv.IsExhausted )
+		if ( pv is not null && pc.PlayerCombatUsesStamina && pv.IsExhausted )
 			return Fail( AttackReleaseDebugCode.RejectInsufficientStamina, $"exhausted — stamina must reach {pv.ExhaustionRecoverStamina:0.#} first" );
 
 		var swingAuth = ServerNormalizeSwingFromXz( intent.SwingFromX, intent.SwingFromY, attacker.WorldRotation );

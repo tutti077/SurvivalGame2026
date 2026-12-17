@@ -117,6 +117,18 @@ public partial class PlayerCombat
 	[Property, Group( "Combat — Exchange" ), Title( "Feint stamina" ), Range( 0f, 50f ), Step( 1f )]
 	public float FeintStaminaCost { get; set; } = 5f;
 
+	/// <summary>
+	/// Off: a player's fighting spends no stamina and never waits on it (Mark 2026-12-17: "Can you make attacks cost no
+	/// stamina? Getting hit costs no stamina as well, stamina is mainly for movement kinds of things, grapple, sprint, kick
+	/// etc."). Swings, heavies (charge and hold), feints and blocked hits are free, and an empty bar from sprinting no longer
+	/// stops a swing or the guard. The shove (kick) still costs stamina. Scavs keep their own stamina bar as before.
+	/// </summary>
+	[Property, Group( "Combat — Exchange" ), Title( "Player fighting uses stamina" )]
+	public bool PlayerCombatUsesStamina { get; set; } = false;
+
+	/// <summary>A player pawn whose fighting is free of stamina (<see cref="PlayerCombatUsesStamina"/> off).</summary>
+	bool PlayerCombatIsFree => !PlayerCombatUsesStamina && Components.Get<PlayerVitals>() is not null;
+
 	[Property, Group( "Combat — Exchange" ), Title( "Light block reaction (s)" ), Description( "Blocking a light locks the blocker's attacks this long (the guard stays up)." ), Range( 0f, 1f ), Step( 0.01f )]
 	public float LightBlockReactionSeconds { get; set; } = 0.1f;
 
@@ -187,8 +199,8 @@ public partial class PlayerCombat
 	public bool IsAttackLocked =>
 		IsCombatActionLocked || Time.NowDouble < _attackLockUntilSandbox || IsStaminaExhausted;
 
-	bool IsStaminaExhausted =>
-		Components.Get<PlayerVitals>() is { IsExhausted: true } || HostEntityVitals is { IsStaminaExhausted: true };
+	bool IsStaminaExhausted => !PlayerCombatIsFree &&
+		(Components.Get<PlayerVitals>() is { IsExhausted: true } || HostEntityVitals is { IsStaminaExhausted: true });
 
 	internal void ApplyAttackLock( float seconds )
 	{
@@ -369,7 +381,7 @@ public partial class PlayerCombat
 		// The way out of a held heavy never fails on the bar (the hold drain may have nearly emptied it; the host takes
 		// what is left).
 		var vitals = Components.Get<PlayerVitals>();
-		if ( !heldHeavy && vitals is not null && !vitals.CanAffordStamina( FeintStaminaCost ) )
+		if ( !heldHeavy && !PlayerCombatIsFree && vitals is not null && !vitals.CanAffordStamina( FeintStaminaCost ) )
 			return false;
 
 		var seq = _ownerSwingSeq;
@@ -825,6 +837,9 @@ public partial class PlayerCombat
 			// A scav: its own stamina bar, the player's regen delays.
 			return HostEntityVitals is not { } entity || entity.HostTrySpendStamina( cost, CombatRegenDelaySeconds( afterBlock ) );
 		}
+
+		if ( !PlayerCombatUsesStamina )
+			return true;                                        // a player's swings, feints and blocked hits are free
 
 		if ( VitalsAuthority.Instance is { } vAuth )
 		{
