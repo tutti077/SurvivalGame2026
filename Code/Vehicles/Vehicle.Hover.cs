@@ -280,6 +280,16 @@ public sealed partial class Vehicle
 	public string HoverBuildUpDebug =>
 		$"topNow={HoverTopSpeedNowMetersPerSecond * 2.23694f:0} mph held={_hoverBuildUpHeldSeconds:0.0}s/{HoverBuildUpSeconds:0}s buildUpTop={HoverBuildUpTopSpeedMetersPerSecond:0.##} m/s max={MaxSpeedMetersPerSecond:0.##} m/s throttle={_hoverLastThrottle:0.##} resets={HoverBuildUpResets} driveReady={HoverDriveReady} simulating={IsSimulatingMachine}";
 
+	/// <summary>
+	/// One short line for the vehicle HUD while driving a hover vehicle (Mark 2026-12-17 could not type vehicle_info while
+	/// driving): the top speed allowed right now, how long W has counted, the build-up ceiling and how often it reset.
+	/// Temporary, to find why the skiff stays at 22 mph.
+	/// </summary>
+	public string HoverBuildUpHudText =>
+		!IsSimulatingMachine
+			? "build-up runs on the host"
+			: $"top now {HoverTopSpeedNowMetersPerSecond * 2.23694f:0} mph · W {_hoverBuildUpHeldSeconds:0.0}/{HoverBuildUpSeconds:0}s · up to {Math.Max( MaxSpeedMetersPerSecond, HoverBuildUpTopSpeedMetersPerSecond ) * 2.23694f:0} mph · resets {HoverBuildUpResets}";
+
 	/// <summary>Top speed right now: Max Speed, raised toward the build-up top speed the longer W is held.</summary>
 	public float HoverTopSpeedNowMetersPerSecond
 	{

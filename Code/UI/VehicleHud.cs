@@ -17,12 +17,14 @@ public sealed class VehicleHud
 	Label _height;
 	Label _fuel;
 	Label _hint;
+	Label _debug;
 	bool _visible;
 	bool _standsLook;
 	string _appliedSpeed = string.Empty;
 	string _appliedHeight = string.Empty;
 	string _appliedFuel = string.Empty;
 	string _appliedHint = string.Empty;
+	string _appliedDebug = string.Empty;
 
 	public void Build( Panel parent )
 	{
@@ -48,6 +50,9 @@ public sealed class VehicleHud
 		_height.Style.Set( "display", "none" );
 		_fuel = MakeLabel( _root, 18f, colors.WarningColor );
 		_hint = MakeLabel( _root, 14f, colors.TextSecondaryColor );
+		// Temporary skiff build-up readout (Mark 2026-12-17: can't type vehicle_info while driving).
+		_debug = MakeLabel( _root, 14f, colors.InfoColor );
+		_debug.Style.Set( "display", "none" );
 	}
 
 	/// <summary>HUD text at <paramref name="size"/>; <paramref name="color"/> null keeps the theme's primary text colour.</summary>
@@ -131,6 +136,14 @@ public sealed class VehicleHud
 			_appliedHint = hint;
 			_hint.Text = hint;
 		}
+
+		var debug = vehicle.IsHover && movement.IsSeatedDriver ? vehicle.HoverBuildUpHudText : string.Empty;
+		if ( debug != _appliedDebug )
+		{
+			_appliedDebug = debug;
+			_debug.Text = debug;
+			_debug.Style.Set( "display", debug.Length > 0 ? "flex" : "none" );
+		}
 	}
 
 	/// <summary>Arena stands: no speed, fuel or height, just the hint.</summary>
@@ -142,6 +155,8 @@ public sealed class VehicleHud
 			_speed.Style.Set( "display", "none" );
 			_fuel.Style.Set( "display", "none" );
 			_height.Style.Set( "display", "none" );
+			_debug.Style.Set( "display", "none" );
+			_appliedDebug = string.Empty;
 			_appliedSpeed = string.Empty;
 			_appliedFuel = string.Empty;
 			_appliedHeight = string.Empty;
