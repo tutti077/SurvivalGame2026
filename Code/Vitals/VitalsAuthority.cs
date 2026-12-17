@@ -343,6 +343,7 @@ public sealed class VitalsAuthority : Component
 			var removed = MathF.Max( 0f, healthBefore - r.Health );
 			if ( removed > 1e-4f )
 			{
+				vitals.HostNoteDamage( damageSource );
 				vitals.LogDamageApplied( damageSource, removed, r.Health, r.HealthMax );
 				PlaytestLog.HostPlayerDamaged( vitals, damageSource, removed, r.Health, r.HealthMax );
 			}

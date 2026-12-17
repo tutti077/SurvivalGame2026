@@ -114,7 +114,9 @@ public sealed partial class PlayerVitals
 		var auth = VitalsAuthority.Instance;
 		if ( auth is not null )
 		{
-			auth.TryApplyDeltas( GameObject, -damage, 0f, this, damageSource: this );
+			_hostDamageCauseOverride = "a fall";
+			try { auth.TryApplyDeltas( GameObject, -damage, 0f, this, damageSource: this ); }
+			finally { _hostDamageCauseOverride = null; }
 			return;
 		}
 

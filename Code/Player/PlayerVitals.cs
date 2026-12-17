@@ -680,6 +680,9 @@ public sealed partial class PlayerVitals : Component
 		// Death loot: droppable resources leave the pawn here, at the death spot (equipment stays).
 		DeathLootBag.HostSpawnForDeath( GameObject );
 
+		// The death screen on the owner's machine (PlayerVitals.DeathScreen.cs); the pawn is moved below, behind it.
+		RpcOwnerShowDeathScreen( HostDeathCause() );
+
 		var hasSpawn = TryResolveSpawnTransform( out var spawnPos, out var spawnRot );
 		if ( !hasSpawn )
 			Log.Warning( $"{VitalsLogPrefix()} {GameObject.Name}: no claimed bed, SpawnPoint or RespawnPointOverride — respawn position unchanged." );
