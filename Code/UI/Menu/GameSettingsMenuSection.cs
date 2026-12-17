@@ -78,6 +78,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _showAllItemsLabel;
 	DevItemsPage _devItemsPage;
 	Label _staminaLabel;
+	Label _playtestLabel;
 	Label _dayLockLabel;
 	Label _carryWeightLabel;
 	Label _slowMotionLabel;
@@ -376,6 +377,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		{
 			// Dev toggles (DevToolsSettings): one fixed-width button per flag, its label reads the current state.
 			// Two fixed-width columns side by side: the flags on the left, the player controls on the right.
+			// Playtest mode sits above both (Mark 2026-12-17): one press for the real game's rules, host only.
+			_playtestLabel = AddDevToolButton( body, "dev_playtest", out var playtestButton );
+			playtestButton.Style.Set( "margin-bottom", "14px" );
 			var columns = new Panel { Parent = body };
 			columns.Style.Set( "flex-direction", "row" );
 			columns.Style.Set( "align-items", "center" );
@@ -986,7 +990,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		var host = DevToolsSettings.CanChangeHostSettings;
 		var suffix = host ? "" : "  (host only)";
 		SetLabel( _allCraftingLabel, (GameHacks.AllCrafting ? "Recipes: all in pocket, free" : "Recipes: stations only") + suffix );
-		SetLabel( _showAllRecipesLabel, (DevToolsSettings.ShowAllRecipes ? "Show all recipes: ON" : "Show all recipes: OFF (discovered only)") + suffix );
+		SetLabel( _showAllRecipesLabel, (DevToolsSettings.ShowAllRecipes ? "Show all recipes: ON" : "Show all recipes: OFF (discovered only)")
+			+ (DevToolsSettings.PlaytestMode ? "  (playtest)" : "") + suffix );
 		SetLabel( _showAllItemsLabel, "Show all items" );
 		var unstuckStatus = PlayerMovement.LocalUnstuckStatus;
 		SetLabel( _unstuckLabel, PlayerMovement.LocalUnstuckUsed
@@ -995,7 +1000,12 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		TintDevLabel( _unstuckLabel, !PlayerMovement.LocalUnstuckUsed );
 		var wingsuit = DevToolsSettings.WingsuitLevel;
 		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
-		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{suffix}" );
+		var playtest = DevToolsSettings.PlaytestMode;
+		SetLabel( _playtestLabel, playtest
+			? $"Playtest mode: ON (stamina, map discovery, learnt recipes, build costs){suffix}"
+			: $"Playtest mode: OFF{suffix}" );
+		var byPlaytest = playtest ? "  (playtest)" : "";
+		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{byPlaytest}{suffix}" );
 		SetLabel( _dayLockLabel, $"Lock daytime: {OnOff( DevToolsSettings.DayLocked )}{suffix}" );
 		SetLabel( _carryWeightLabel, $"Carry weight limit ({PlayerMovement.DefaultMaxCarryWeight:0}): {OnOff( DevToolsSettings.CarryWeightLimit )}{suffix}" );
 		SetLabel( _slowMotionLabel, DevToolsSettings.SlowMotion
@@ -1017,7 +1027,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_slowMotionLabel.Style.FontColor = tint;
 		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
 			_characterCreatorLabel.Style.FontColor = tint;
-		foreach ( var label in new[] { _carryWeightLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
+		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
 			_wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel } )
 		{
 			if ( label is not null && label.IsValid() )
@@ -1205,11 +1215,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				NavigateToSubPage( actionId );
 				break;
 			case "dev_all_crafting":
-				GameHacks.SetAllCrafting( !GameHacks.AllCrafting );
+				GameHacks.SetAllCrafting( !GameHacks.LocalAllCrafting );
 				RefreshDevToolLabels();
 				break;
 			case "dev_show_all_recipes":
-				DevToolsSettings.HostSetShowAllRecipes( !DevToolsSettings.ShowAllRecipes );
+				DevToolsSettings.HostSetShowAllRecipes( !DevToolsSettings.SavedShowAllRecipes );
 				RefreshDevToolLabels();
 				break;
 			case "dev_show_all_items":
@@ -1219,8 +1229,12 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				DevPlayerControls.RequestLocalUnstuck();
 				RefreshDevToolLabels();
 				break;
+			case "dev_playtest":
+				DevToolsSettings.HostSetPlaytestMode( !DevToolsSettings.PlaytestMode );
+				RefreshDevToolLabels();
+				break;
 			case "dev_stamina":
-				DevToolsSettings.HostSetInfiniteStamina( !DevToolsSettings.InfiniteStamina );
+				DevToolsSettings.HostSetInfiniteStamina( !DevToolsSettings.SavedInfiniteStamina );
 				RefreshDevToolLabels();
 				break;
 			case "dev_day_lock":

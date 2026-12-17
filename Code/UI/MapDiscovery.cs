@@ -34,8 +34,8 @@ public static class MapDiscovery
 	static Vector2 _lastStampMeters;
 	static bool _hasStamp;
 
-	/// <summary>The fog is on (console <c>map_discovery</c>).</summary>
-	public static bool Enabled => _enabled;
+	/// <summary>The fog is on (console <c>map_discovery</c>, or Dev tools' playtest mode).</summary>
+	public static bool Enabled => _enabled || DevToolsSettings.PlaytestMode;
 
 	/// <summary>
 	/// Clear the circle around the viewer (map metres, as <see cref="TerrainWorldManager.StreamXMeters"/>) and return the fog
@@ -43,7 +43,7 @@ public static class MapDiscovery
 	/// </summary>
 	public static Texture Tick( TerrainWorldManager manager, TerrainPreviewSettings settings, float viewerXMeters, float viewerYMeters, bool hasViewer )
 	{
-		if ( !_enabled || manager is null || !manager.IsValid() || settings is null || settings.WorldDiameterMeters <= 0f )
+		if ( !Enabled || manager is null || !manager.IsValid() || settings is null || settings.WorldDiameterMeters <= 0f )
 			return null;
 
 		if ( _clear is null || _worldSeed != manager.WorldSeed || MathF.Abs( _worldDiameter - settings.WorldDiameterMeters ) > 0.5f )

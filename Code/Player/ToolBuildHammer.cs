@@ -198,7 +198,8 @@ public sealed class ToolBuildHammer : Component
 	void ApplyBuildSettings()
 	{
 		// Local preview/UI (FreeBuild cost display) — every driver needs this, not just host.
-		BuildSettings.FreeBuild = FreeBuildEnabled;
+		// Dev tools' playtest mode puts real costs back (Mark 2026-12-17).
+		BuildSettings.FreeBuild = FreeBuildEnabled && !DevToolsSettings.PlaytestMode;
 	}
 
 	public void ToggleBlueprintMode()

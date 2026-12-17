@@ -51,6 +51,7 @@ public static class DevToolsSettings
 		public bool PodArrivals { get; set; }
 		public bool SwingPathWatch { get; set; }
 		public bool CarryWeightLimit { get; set; }
+		public bool PlaytestMode { get; set; }
 		public float TimeScale { get; set; } = 1f;
 	}
 
@@ -125,7 +126,9 @@ public static class DevToolsSettings
 		if ( state is null )
 			return;
 
-		var recipesChanged = _host is null ? state.ShowAllRecipes != SavedShowAllRecipes : _host.ShowAllRecipes != state.ShowAllRecipes;
+		var recipesChanged = _host is null
+			? EffectiveShowAll( state.ShowAllRecipes, state.PlaytestMode ) != EffectiveShowAll( SavedShowAllRecipes, Saved.PlaytestMode )
+			: EffectiveShowAll( _host.ShowAllRecipes, _host.PlaytestMode ) != EffectiveShowAll( state.ShowAllRecipes, state.PlaytestMode );
 		_host = state;
 		HostStateVersion++;
 		ApplySceneTimeScale( state.TimeScale );
@@ -155,6 +158,7 @@ public static class DevToolsSettings
 			PodArrivals = GameHacks.LocalPodArrivals,
 			SwingPathWatch = GameHacks.LocalSwingPathWatch,
 			CarryWeightLimit = _cached.CarryWeightLimit,
+			PlaytestMode = _cached.PlaytestMode,
 			TimeScale = SlowMotionScale,
 		};
 	}
@@ -191,7 +195,20 @@ public static class DevToolsSettings
 	// --- Settings -------------------------------------------------------------------------------------------------
 
 	/// <summary>Stamina costs nothing and every bar stays full (Mark 2026-11-06; on by default). Read by <see cref="PlayerVitals.InfiniteStamina"/> on every peer.</summary>
-	public static bool InfiniteStamina => Remote?.InfiniteStamina ?? SavedInfiniteStamina;
+	public static bool InfiniteStamina => !PlaytestMode && (Remote?.InfiniteStamina ?? SavedInfiniteStamina);
+
+	/// <summary>
+	/// Playtest mode (Mark 2026-12-17: "a playtest flag in devtools that if i hit it enables stamina usage, makes maps discover
+	/// only, makes recipes only learnt, building has actual costs now and doesnt just build for free"). On, it overrides those
+	/// four dev conveniences without touching their own saved switches, so turning it off brings the dev setup back:
+	/// stamina drains (<see cref="InfiniteStamina"/>), the map is covered until explored (<see cref="MapDiscovery"/>), menus list
+	/// only learnt recipes (<see cref="ShowAllRecipes"/>), crafting and augments are no longer free (<see cref="GameHacks.AllCrafting"/>,
+	/// <see cref="GameHacks.FreeAugments"/>) and build pieces cost their materials (<see cref="ToolBuildHammer"/>).
+	/// Host-wide like every dev setting, and saved.
+	/// </summary>
+	public static bool PlaytestMode => Remote?.PlaytestMode ?? Saved.PlaytestMode;
+
+	static bool EffectiveShowAll( bool showAll, bool playtest ) => showAll && !playtest;
 
 	/// <summary>The clock jumps to noon and holds there on every peer (<see cref="EnvironmentDayNightCycle"/>).</summary>
 	public static bool DayLocked => Remote?.DayLocked ?? SavedDayLocked;
@@ -232,7 +249,7 @@ public static class DevToolsSettings
 	/// <see cref="RecipeKnowledge"/>). Mirrored onto the pawn (<see cref="PlayerCrafting.ShowAllRecipesHack"/>) so the host lets the
 	/// player use them. Off = discovery, the game's real behaviour.
 	/// </summary>
-	public static bool ShowAllRecipes => Remote?.ShowAllRecipes ?? SavedShowAllRecipes;
+	public static bool ShowAllRecipes => EffectiveShowAll( Remote?.ShowAllRecipes ?? SavedShowAllRecipes, PlaytestMode );
 
 	/// <summary>
 	/// Carry weight limit (Mark 2026-12-15: "Make weight disabled by default but toggle able in dev menu"): on, a pawn carrying
@@ -282,12 +299,23 @@ public static class DevToolsSettings
 
 	public static bool HostSetShowHitboxes( bool value ) => HostChange( s => Swap( ref s.ShowHitboxes, value ) );
 
+	public static bool HostSetPlaytestMode( bool value )
+	{
+		var was = ShowAllRecipes;
+		if ( !HostChange( s => Swap( ref s.PlaytestMode, value ) ) )
+			return false;
+		GameHacks.BumpVersion();
+		if ( was != ShowAllRecipes )
+			RecipeKnowledge.NotifyListChanged();
+		return true;
+	}
+
 	public static bool HostSetShowAllRecipes( bool value )
 	{
 		var was = ShowAllRecipes;
 		if ( !HostChange( s => Swap( ref s.ShowAllRecipes, value ) ) )
 			return false;
-		if ( was != value )
+		if ( was != ShowAllRecipes )
 			RecipeKnowledge.NotifyListChanged();
 		return true;
 	}
@@ -498,6 +526,15 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] carry weight limit (everyone): {(CarryWeightLimit ? "on" : "off - weight is a readout only")}" );
 	}
 
+	/// <summary><c>playtest_mode [on|off]</c>: stamina drain, map discovery, learnt recipes only and real build costs, in one switch.</summary>
+	[ConCmd( "playtest_mode" )]
+	public static void ConCmdPlaytestMode( string value = null )
+	{
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetPlaytestMode( IsOn( value ) ) )
+			WarnHostOnly( "playtest_mode" );
+		Log.Info( $"[DevTools] playtest mode (everyone): {(PlaytestMode ? "on - stamina drains, map discovery, learnt recipes only, real build costs" : "off")}" );
+	}
+
 	[ConCmd( "day_lock" )]
 	public static void ConCmdDayLock( string value = null )
 	{
@@ -562,5 +599,7 @@ public static class DevToolsSettings
 		public bool ShowAllRecipes;
 		/// <summary>Over the max carry weight a pawn is overweight (slowed, no loot magnet). Off by default (Mark 2026-12-15).</summary>
 		public bool CarryWeightLimit;
+		/// <summary>Playtest mode: stamina, map discovery, learnt recipes, real build costs (Mark 2026-12-17). Off by default.</summary>
+		public bool PlaytestMode;
 	}
 }

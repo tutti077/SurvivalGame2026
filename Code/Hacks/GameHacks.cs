@@ -20,7 +20,7 @@ public static class GameHacks
 	/// consumes nothing; the hoe's Raise costs no dirt and its Cobblestone no stone either (<see cref="PlayerTerraform.MaterialsAreFree"/>). Defaults on
 	/// while the crafting content is being built out.
 	/// </summary>
-	public static bool AllCrafting => DevToolsSettings.Remote?.AllCrafting ?? _allCrafting;
+	public static bool AllCrafting => !DevToolsSettings.PlaytestMode && (DevToolsSettings.Remote?.AllCrafting ?? _allCrafting);
 
 	static bool _allCrafting = true;
 
@@ -31,7 +31,7 @@ public static class GameHacks
 	/// The augment station charges 0 gold coins to commit augments (cores for enhancing still apply).
 	/// Defaults on while the gold economy does not exist yet — <c>freeAugments false</c> re-enables the prices.
 	/// </summary>
-	public static bool FreeAugments => DevToolsSettings.Remote?.FreeAugments ?? _freeAugments;
+	public static bool FreeAugments => !DevToolsSettings.PlaytestMode && (DevToolsSettings.Remote?.FreeAugments ?? _freeAugments);
 
 	static bool _freeAugments = true;
 
@@ -73,6 +73,9 @@ public static class GameHacks
 	public static int Version => _version + DevToolsSettings.HostStateVersion;
 
 	static int _version;
+
+	/// <summary>A dev setting that changes what the flags read (playtest mode) changed: menus keyed on <see cref="Version"/> rebuild.</summary>
+	internal static void BumpVersion() => _version++;
 
 	/// <summary>Host / offline: store a changed flag and send it to the clients. False (and a warning) on a client.</summary>
 	static bool HostSet( ref bool field, bool value, string command )
