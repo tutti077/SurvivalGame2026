@@ -201,6 +201,7 @@ public static class ConsoleHelp
 		// ---- quests / map
 		new( "Quests", "quests_list", "", "Print quest states.", "quests_list" ),
 		new( "Quests", "quests_reset", "", "Reset all quest progress (the host also forgets which quest item rewards it paid, so a replayed chain pays again).", "quests_reset" ),
+		new( "Quests", "quests_reset_one", "<questId>", "Send one quest back to the start for you now (its recipe rewards are forgotten and its items pay again); the rest keep their progress.", "quests_reset_one gearing_up" ),
 		new( "Quests", "quests_complete", "<questId>", "Complete a live quest by hand and pay its rewards (recipes, items, the map tab) - for testing the chain.", "quests_complete even_the_odds" ),
 		new( "Quests", "quests_report", "<eventId> <match> <amount>", "Report a quest event by hand (\"\" for match when unused).", "quests_report entity_killed fox 5" ),
 		new( "Map", "map_markup_clear", "", "Wipe your local map pins and pen strokes for this world.", "map_markup_clear" ),

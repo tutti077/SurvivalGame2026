@@ -626,6 +626,46 @@ public static class QuestTracker
 		Log.Info( sb.ToString() );
 	}
 
+	/// <summary>
+	/// Send one quest back to the start for this player now (Mark 2026-12-17: "The quest still isn't cleared for my player"):
+	/// re-reads quests.json, wipes the quest's progress, forgets the recipes it awards and lets the host pay its items again.
+	/// Other quests keep their progress. Returns false for an unknown id.
+	/// </summary>
+	public static bool ResetQuest( string questId )
+	{
+		QuestCatalog.ForceReload();
+		EnsureLoaded();
+		if ( !Runtime.TryGetValue( questId?.Trim() ?? string.Empty, out var rt ) )
+			return false;
+
+		for ( var i = 0; i < rt.Progress.Length; i++ )
+			rt.Progress[i] = 0;
+		rt.State = QuestState.Locked;
+		rt.CompletedUtc = null;
+		rt.Rewarded = false;
+
+		foreach ( var reward in rt.Definition.Rewards )
+		{
+			if ( reward.IsRecipe )
+				RecipeKnowledge.Revoke( reward.Recipe );
+		}
+
+		PlayerQuests.HostClearPaidClaimsFor( rt.Definition.Id );
+		RecomputeLocks();
+		Save();
+		Changed?.Invoke();
+		return true;
+	}
+
+	/// <summary>Usage: <c>quests_reset_one gearing_up</c>.</summary>
+	[ConCmd( "quests_reset_one" )]
+	public static void ConCmdResetOne( string questId )
+	{
+		Log.Info( ResetQuest( questId )
+			? $"[Quests] '{questId}' reset for player '{PlayerKey}': it starts over, its recipes are forgotten until it is done again."
+			: $"[Quests] '{questId}' is no live quest." );
+	}
+
 	/// <summary>Usage: <c>quests_complete even_the_odds</c> — completes it and pays its rewards (testing the chain).</summary>
 	[ConCmd( "quests_complete" )]
 	public static void ConCmdComplete( string questId )
