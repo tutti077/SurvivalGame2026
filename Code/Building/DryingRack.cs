@@ -16,7 +16,7 @@ namespace Survival;
 /// cycle counts <see cref="FallbackSecondsPerHour"/> real seconds per hour. Not persisted.
 /// </summary>
 [Title( "Drying Rack" )]
-public sealed class DryingRack : Component, IWorldSaveState
+public sealed partial class DryingRack : Component, IWorldSaveState
 {
 	public const string StationId = "drying_rack";
 	public const int SlotCount = 3;
@@ -31,6 +31,12 @@ public sealed class DryingRack : Component, IWorldSaveState
 
 	/// <summary>Slots holding a finished output waiting to be collected.</summary>
 	[Sync( SyncFlags.FromHost )] public int ReadyCount { get; private set; }
+
+	/// <summary>
+	/// Every slot for every peer, so each one can hang the items: slots joined by ';', each empty or the input id,
+	/// with a trailing '!' once it is ready (Mark 2026-12-16: "players should look at the individual items hanging there").
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public string SlotsState { get; private set; } = "";
 
 	readonly string[] _inputs = new string[SlotCount];
 	readonly double[] _readyAtHours = new double[SlotCount];
@@ -209,6 +215,39 @@ public sealed class DryingRack : Component, IWorldSaveState
 
 		DryingCount = drying;
 		ReadyCount = ready;
+
+		var parts = new string[SlotCount];
+		for ( var i = 0; i < SlotCount; i++ )
+			parts[i] = string.IsNullOrEmpty( _inputs[i] ) ? "" : _ready[i] ? _inputs[i] + "!" : _inputs[i];
+		SlotsState = string.Join( ";", parts );
+	}
+
+	/// <summary>
+	/// Host: hand the item in <paramref name="slot"/> to <paramref name="inventory"/>: the output when it is ready,
+	/// otherwise the input back (taken off the rack before it dried). False when the slot is empty or the item does not fit.
+	/// </summary>
+	public bool HostTakeSlot( int slot, PlayerInventory inventory )
+	{
+		if ( !HasHostAuthority || inventory is null || !inventory.IsValid() || slot < 0 || slot >= SlotCount )
+			return false;
+
+		if ( string.IsNullOrEmpty( _inputs[slot] ) )
+			return false;
+
+		DryingRackCatalog.EnsureLoaded();
+		if ( _ready[slot] && DryingRackCatalog.TryGetProcess( _inputs[slot], out var process ) )
+		{
+			if ( !inventory.HostTryAddResource( process.Output, process.OutputAmount ) )
+				return false;
+		}
+		else if ( !inventory.HostTryAddResource( _inputs[slot], 1 ) )
+		{
+			return false;
+		}
+
+		ClearSlot( slot );
+		RefreshCounts();
+		return true;
 	}
 
 	/// <summary>Game-clock hours; without a day cycle in the scene, real time at <see cref="FallbackSecondsPerHour"/>.</summary>

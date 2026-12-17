@@ -1503,7 +1503,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		var focusedRack = _inventoryInteraction?.FocusedDryingRack;
 		var focusedHiveBox = _inventoryInteraction?.FocusedBeehiveBox;
 		// the drying rack and the beehive box share one line (one E, one text from the station)
-		var rackPrompt = focusedRack is not null && focusedRack.IsValid() ? focusedRack.PromptText
+		var rackPrompt = focusedRack is not null && focusedRack.IsValid() ? _inventoryInteraction.FocusedDryingRackPrompt
 			: focusedHiveBox is not null && focusedHiveBox.IsValid() ? focusedHiveBox.PromptText : null;
 		var showRack = !showOpen && !showTrial && !showArena && !showCampfire && rackPrompt is not null;
 		var focusedDoor = _inventoryInteraction?.FocusedDoor;

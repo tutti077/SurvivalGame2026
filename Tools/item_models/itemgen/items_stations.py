@@ -173,24 +173,7 @@ def drying_rack(rng):
 	m.add(pole(rng, (0, -1.1, H), (0, 1.1, H), 0.03, 0))
 	for sx in (-1, 1):
 		m.add(pole(rng, (sx * 0.16, -1.05, 1.05), (sx * 0.16, 1.05, 1.05), 0.026, 0))
-	# meat strips hanging from the ridge, hides draped over the rails
-	for k in range(7):
-		y = -0.8 + k * 0.27 + (rng.random() - 0.5) * 0.06
-		L = 0.45 + rng.random() * 0.25
-		strip = leaf(rng, length=L, width=0.09 + rng.random() * 0.04, mat=2 if k % 3 else 6, bend=0.15, segments=4, taper_tip=False)
-		strip.rotate("x", -92 + (rng.random() - 0.5) * 10).rotate("z", 90 + (rng.random() - 0.5) * 30).translate(0, y, H - 0.02)
-		m.add(strip)
-	for k, (y, w) in enumerate(((-0.6, 0.55), (0.25, 0.7))):
-		sx = -1 if k == 0 else 1
-		hide = Mesh()
-		# fold line along the rail: the two halves hang down the slope
-		for side in (-1, 1):
-			drop = 0.5 + 0.2 * rng.random()
-			h = card(w, drop, mat=3 if k == 0 else 4, double=True).rotate("z", 90)  # width along Y, hanging along Z, facing X
-			h.translate(side * 0.028, 0, -drop)
-			paint(h, 4 if k == 0 else 3, lambda c, n, s=side: n[:, 0] * s < 0)
-			hide.add(h)
-		m.add(hide.rotate("y", -sx * 12).translate(sx * 0.16, y, 1.06))
+	# nothing baked on the poles: DryingRack hangs each loaded item from the ridge itself (Mark 2026-12-16)
 	return centered(m), cells
 
 
