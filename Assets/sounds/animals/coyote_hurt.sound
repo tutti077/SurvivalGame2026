@@ -1,0 +1,20 @@
+{
+  "UI": false,
+  "Volume": "0.85,0.85,0",
+  "Pitch": "0.94,1.06,0",
+  "Decibels": 71,
+  "SelectionMode": "Random",
+  "Sounds": [
+    "sounds/animals/coyote_hurt_01.vsnd",
+    "sounds/animals/coyote_hurt_02.vsnd"
+  ],
+  "Occlusion": true,
+  "Reflections": true,
+  "AirAbsorption": true,
+  "Transmission": true,
+  "OcclusionRadius": 64,
+  "DistanceAttenuation": true,
+  "ResourceVersion": 0,
+  "__version": 0,
+  "__references": []
+}

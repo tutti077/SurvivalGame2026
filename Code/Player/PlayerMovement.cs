@@ -1177,6 +1177,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// All machines: arena ghost hide/show; owner also flies the ghost.
 		TickArenaSpectate();
 		TickGrappleThwipSound();
+		TickFootstepAudio();
 
 		if ( IsLocalMovementDriver() && _vitals is not null )
 		{

@@ -1,0 +1,22 @@
+{
+  "UI": false,
+  "Volume": "0.7,0.7,0",
+  "Pitch": "0.92,1.08,0",
+  "Decibels": 62,
+  "SelectionMode": "Random",
+  "Sounds": [
+    "sounds/footsteps/wood_01.vsnd",
+    "sounds/footsteps/wood_02.vsnd",
+    "sounds/footsteps/wood_03.vsnd",
+    "sounds/footsteps/wood_04.vsnd"
+  ],
+  "Occlusion": true,
+  "Reflections": true,
+  "AirAbsorption": true,
+  "Transmission": true,
+  "OcclusionRadius": 64,
+  "DistanceAttenuation": true,
+  "ResourceVersion": 0,
+  "__version": 0,
+  "__references": []
+}

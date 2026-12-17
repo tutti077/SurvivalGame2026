@@ -231,6 +231,7 @@ public sealed partial class AnimalBrain : Component
 		// No sight scan since 2026-12-15: every animal goes by sound alone (TryHearNoise). TickPerception stays for a later
 		// species that needs eyes; ferals and ascended keep theirs in EntityBrain.
 		TickLowHealthFlee();
+		TickVoiceIdleCall();
 		TickStateMachine();
 	}
 
@@ -326,6 +327,9 @@ public sealed partial class AnimalBrain : Component
 
 	void OnDamaged( Component attacker )
 	{
+		if ( CanRunHostLogic() && !IsDead() )
+			HostVoice( VoiceHurt );
+
 		var source = attacker is { } c && c.GameObject.IsValid() && c.GameObject != GameObject
 			? c.GameObject
 			: null;
@@ -1025,6 +1029,7 @@ public sealed partial class AnimalBrain : Component
 		if ( LogStateDebug && next != _state )
 			Log.Info( $"[AnimalBrain] {GameObject.Name} {_state} -> {next}" );
 
+		VoiceOnEnterState( next, _state );
 		_state = next;
 		PublishAnimState( (byte)next );
 		_biteLandsAt = 0d;
@@ -1360,6 +1365,7 @@ public sealed partial class AnimalBrain : Component
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
+		HostVoice( VoiceDeath );
 		HostDropLoot();
 		Components.Get<BiomePopulationSlot>()?.HandleOwnerDied();
 		GameObject.Destroy();
