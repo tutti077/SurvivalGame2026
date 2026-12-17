@@ -246,6 +246,20 @@ public sealed class PlayerQuests : Component
 		HostPaidClaims.Clear();
 	}
 
+	/// <summary>Host / offline: forget every player's paid claim for one quest (a per-quest <c>progressReset</c>), so it pays again.</summary>
+	public static void HostClearPaidClaimsFor( string questId )
+	{
+		if ( string.IsNullOrWhiteSpace( questId ) || Networking.IsActive && !Networking.IsHost )
+			return;
+
+		var suffix = ":" + questId.Trim();
+		foreach ( var claim in HostPaidClaims.Ids.ToList() )
+		{
+			if ( claim.EndsWith( suffix, StringComparison.OrdinalIgnoreCase ) )
+				HostPaidClaims.Remove( claim );
+		}
+	}
+
 	[Rpc.Host( NetFlags.Reliable )]
 	void RpcHostClaimItemRewards( string questId )
 	{

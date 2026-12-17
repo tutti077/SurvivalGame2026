@@ -382,8 +382,12 @@ public static class QuestTracker
 		_trackedId = string.IsNullOrWhiteSpace( file?.TrackedQuestId ) ? null : file.TrackedQuestId;
 		_trackingOff = file?.TrackingOff ?? false;
 
+		List<QuestDefinition> questsReset = null;
 		foreach ( var quest in QuestCatalog.All )
 		{
+			QuestSaveEntry saved = null;
+			file?.Quests?.TryGetValue( quest.Id, out saved );
+
 			var rt = new QuestRuntime
 			{
 				Definition = quest,
@@ -391,7 +395,16 @@ public static class QuestTracker
 				Progress = new int[quest.Objectives.Count],
 			};
 
-			if ( file?.Quests is not null && file.Quests.TryGetValue( quest.Id, out var saved ) && saved is not null )
+			if ( saved is not null && saved.ProgressReset < quest.ProgressReset )
+			{
+				// this one quest's "progressReset" went up: it starts over (the rest of the chain keeps its progress)
+				Log.Info( $"[Quests] Player '{key}': '{quest.Id}' reset (save {saved.ProgressReset} < data {quest.ProgressReset})." );
+				questsReset ??= new List<QuestDefinition>();
+				questsReset.Add( quest );
+				saved = null;
+			}
+
+			if ( saved is not null )
 			{
 				var n = Math.Min( rt.Progress.Length, saved.Progress?.Length ?? 0 );
 				for ( var i = 0; i < n; i++ )
@@ -408,6 +421,20 @@ public static class QuestTracker
 			Runtime[quest.Id] = rt;
 		}
 
+		if ( questsReset is not null )
+		{
+			foreach ( var quest in questsReset )
+			{
+				foreach ( var reward in quest.Rewards )
+				{
+					if ( reward.IsRecipe )
+						RecipeKnowledge.Revoke( reward.Recipe );
+				}
+
+				PlayerQuests.HostClearPaidClaimsFor( quest.Id );
+			}
+		}
+
 		RecomputeLocks();
 
 		if ( _resetPending )
@@ -417,6 +444,8 @@ public static class QuestTracker
 			PlayerQuests.HostClearPaidClaims();
 			Save();
 		}
+		else if ( questsReset is not null )
+			Save();
 
 		var completed = CountByState( QuestState.Completed );
 		var active = CountByState( QuestState.Active );
@@ -548,6 +577,7 @@ public static class QuestTracker
 				Completed = rt.State == QuestState.Completed,
 				CompletedUtc = rt.CompletedUtc ?? string.Empty,
 				Rewarded = rt.Rewarded,
+				ProgressReset = rt.Definition.ProgressReset,
 				Progress = CopyProgress( rt.Progress ),
 			};
 		}

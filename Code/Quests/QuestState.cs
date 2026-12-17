@@ -47,6 +47,9 @@ public sealed class QuestSaveEntry
 	/// <summary>The quest's rewards were paid (<see cref="PlayerQuests"/>). A completed quest without it pays on the next pawn bind.</summary>
 	public bool Rewarded { get; set; }
 
+	/// <summary>The quest's own <see cref="QuestDefinition.ProgressReset"/> when this entry was written; lower wipes this quest on load.</summary>
+	public int ProgressReset { get; set; }
+
 	/// <summary>Per-objective counts, in <see cref="QuestDefinition.Objectives"/> order.</summary>
 	public int[] Progress { get; set; } = Array.Empty<int>();
 }

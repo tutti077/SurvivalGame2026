@@ -33,6 +33,13 @@ public sealed class QuestDefinition
 	/// </summary>
 	public bool Disabled { get; set; }
 
+	/// <summary>
+	/// Raise it to send every player back to the start of this one quest on their next load (Mark 2026-12-17: "Can you
+	/// reset my gearing up quest?"): its progress is wiped, the recipes it awards are forgotten and its item reward can be
+	/// paid again. Other quests keep their progress; quests.json's root <c>progressReset</c> resets them all.
+	/// </summary>
+	public int ProgressReset { get; set; }
+
 	public List<QuestObjective> Objectives { get; set; } = new();
 
 	/// <summary>Paid once on completion (<see cref="QuestReward"/>): recipes on this machine, items by the host, unlocks.</summary>

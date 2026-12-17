@@ -126,6 +126,8 @@
     },
     {
       "id": "gearing_up",
+      // Mark 2026-12-17: "Can you reset my gearing up quest?" - raise to send everyone back to the start of this quest only
+      "progressReset": 1,
       "displayName": "Gearing Up",
       "summary": "Craft armor",
       "description": "Description to come...",
