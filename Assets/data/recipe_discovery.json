@@ -19,6 +19,13 @@
   // basic_hook (Home MD's reward) stays in "rope" only while Home MD is disabled (no Improvised Bandage item yet),
   // so No Roads Needed can still be done; move it out when Home MD goes live.
 
+  // Biomes (Mark 2026-12-17: "only allow recipes that are in clover hills when they're unlocked via finding recipes? For
+  // instance we shouldn't see fishing rod there."): an item found in Clover Hills reveals only recipes his items sheet
+  // (Drive "Game" workbook, Items tab, Biome column) puts in Clover Hills, or gives no biome. Every other recipe is
+  // revealed by a material of its own biome: the fishing rod and basic wingsuit by hardwood or spider silk (Redwood),
+  // the scrap cultivator by Redwood seeds, the iron cultivator with iron, lynx, mushroom, skewer and stew cooking by
+  // raspberries or lynx meat. Where the sheet's tabs disagree, the Items tab wins (roasted fox, deer, wings: Clover Hills).
+
   "defaults": [ "light_torch", "club_wood", "dagger_wood" ],
 
   "groups": [
@@ -28,7 +35,7 @@
       "foundAny": [ "resource_woodBasic", "resource_hardwood", "resource_stone", "resource_plantFiber" ],
       "recipes": [
         "chest", "repair", "furniture_campfire", "hub_portal",
-        "axe_stone", "tool_hoe", "crafted_rope", "arrow_wood", "fishing_rod"
+        "axe_stone", "tool_hoe", "crafted_rope", "arrow_wood"
       ]
     },
     {
@@ -49,14 +56,20 @@
     {
       "id": "farming",
       "displayName": "Farming",
-      "foundAny": [ "seed_radish", "seed_daisy", "seed_blueberry", "seed_raspberry" ],
-      "recipes": [ "cultivator_scrap", "cultivator_iron" ]
+      "foundAny": [ "seed_radish", "seed_raspberry" ],
+      "recipes": [ "cultivator_scrap" ]
     },
     {
       "id": "rope",
       "displayName": "Rope work",
       "foundAny": [ "crafted_rope", "resource_vines", "resource_spiderSilk" ],
-      "recipes": [ "basic_bow", "bola_basic", "basic_hook", "leed", "basic_wingsuit", "greatclub_wood" ]
+      "recipes": [ "basic_bow", "bola_basic", "basic_hook", "leed", "greatclub_wood" ]
+    },
+    {
+      "id": "redwood_gear",
+      "displayName": "Redwood gear",
+      "foundAny": [ "resource_hardwood", "resource_spiderSilk" ],
+      "recipes": [ "fishing_rod", "basic_wingsuit" ]
     },
     {
       "id": "flint",
@@ -91,8 +104,14 @@
     {
       "id": "cooking",
       "displayName": "Campfire cooking",
-      "foundAny": [ "food_mushroom", "food_blueberry", "food_raspberry", "rawmeat_bird", "rawmeat_fox", "rawmeat_whitetail", "rawmeat_lynx" ],
-      "recipes": [ "food_roasted_mushroom", "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail", "food_roasted_lynx", "food_berry_skewers", "food_hunter_stew" ]
+      "foundAny": [ "food_mushroom", "food_blueberry", "rawmeat_bird", "rawmeat_fox", "rawmeat_whitetail" ],
+      "recipes": [ "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail" ]
+    },
+    {
+      "id": "redwood_cooking",
+      "displayName": "Redwood cooking",
+      "foundAny": [ "food_raspberry", "rawmeat_lynx" ],
+      "recipes": [ "food_roasted_mushroom", "food_roasted_lynx", "food_berry_skewers", "food_hunter_stew" ]
     },
     {
       "id": "beekeeping",
@@ -150,7 +169,7 @@
       "displayName": "Iron",
       "foundAny": [ "resource_oreIron", "crafted_ingotIron" ],
       "recipes": [
-        "anvil", "crafted_ingotIron", "crafted_ingotArcsteel", "crafted_chains", "crafted_nails", "crafted_springs", "crafted_gears", "crafted_pipes",
+        "anvil", "cultivator_iron", "crafted_ingotIron", "crafted_ingotArcsteel", "crafted_chains", "crafted_nails", "crafted_springs", "crafted_gears", "crafted_pipes",
         "axe_reforged", "pickaxe_reforged", "sword_reforged", "mace_reforged", "dagger_reforged", "spear_reforged", "bow_quickdraw",
         "axe_iron", "pickaxe_iron", "sword_iron", "club_iron", "fist_iron", "bow_iron", "spear_iron"
       ]
