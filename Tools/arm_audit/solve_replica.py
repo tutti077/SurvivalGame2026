@@ -19,7 +19,9 @@ which on the 0.8.3794 dump keeps all 20 onehand_* and dagger_* clips inside WRIS
 Its 0.8.3801 additions (level_w, turn_w_level, held_fade_l, the settle pass) are these flags on top:
 	--set=two_pass=1 --set=level_w=15 --set=turn_w_level=30 --set=two_pass_smooth=10 --set=two_pass_tilt_w=8
 	--set=held_fade_l=0.3
-with which all 20 also pass the blade checks (no jump or snap after the blow, no jiggle, side cuts level at the blow). The shim
+with which all 20 also pass the blade checks (no jump or snap after the blow, no jiggle, side cuts level at the blow).
+Its 0.8.3834 whole-strike smoothing (STRIKE_TUNE smooth) is --smooth on top of those. Each report line ends with the tip
+path's worst kink between quarter frames and the blade's turn per quarter frame up to the frame after the blow. The shim
 folder stands in for Blender's mathutils (numpy) and the model script's constants; it is put on the path here only.
 """
 import gzip
@@ -53,6 +55,13 @@ for _a in sys.argv:                                      # --set key=value tries
 	if _a.startswith("--set="):
 		_k, _v = _a[6:].split("=")
 		NEW[_k] = None if _v == "None" else (_v == "True" if _v in ("True", "False") else float(_v))
+SMOOTH = dict(smooth_passes=10, smooth_rounds=3, smooth_mid=6, smooth_after=4, smooth_post=30, smooth_post_from=0.5,
+			smooth_k=0.5, smooth_h=0.25, smooth_give=15.0, smooth_tilt_w=8.0, smooth_edge=3.0, smooth_wrist=0.3, level_tol=6.0,
+			level_feather=1.5)
+if "--smooth" in sys.argv:                               # create_player_anims.STRIKE_TUNE smooth (0.8.3834)
+	for _k, _v in SMOOTH.items():
+		NEW.setdefault(_k, _v)
+	NEW["smooth"] = True
 CHECK_MAX = dict(OLD["MAX"])
 
 
@@ -452,7 +461,128 @@ def block(rig, name, S):
 		smooth_after_blow(solved, blow, S)
 	if blow and S.get("two_pass") and not S.get("dp"):
 		settle_after_blow(rig, name, solved, blow, S, Solver(rig, S))
+	if blow and S.get("smooth") and not S.get("dp"):
+		S_h = dict(S, held=S["held_l"], held_fade=S.get("held_fade_l")) if (S.get("held_l") and name.startswith("onehand_") and name.endswith("_l")) else S
+		smooth_strike(rig, solved, blow, last, S, S_h, blades,
+					side_cut=bool(name.startswith("onehand_") and name[-2:] in ("_l", "_r")))
 	return dict(solved=solved, blow=blow, last=last)
+
+
+def smooth_strike(rig, keys, blow, last, S, S_h, blades, side_cut=False):
+	"""create_player_anims.smooth_strike outside Blender (Mark 2026-12-17: "Check how bumpy it is and perfect it so it's nice
+	and smooth"): every key's hand (place and turn) and elbow side smoothed over time, the arm solved again holding that hand
+	(smooth_rounds times), and a last smoothing that steps back wherever it would take the wrist past the limits. The arm
+	stays held long from the frame before the blow, a side cut's blade near the drawn height at the blow."""
+	g = rig.in_hand.to_3x3()
+	fr = [k["frame"] for k in keys]
+	SH = [k["sh"] for k in keys]
+
+	def read():
+		return ([k["m"].translation.copy() for k in keys], [k["m"].to_quaternion() for k in keys], [k["out"].copy() for k in keys])
+
+	def level(Q, lo=0):
+		if not side_cut or not S.get("level_w"):
+			return
+		fe, tol = S["level_feather"], S["level_tol"]
+		for i in range(len(Q)):
+			f = fr[lo + i]
+			if f < blow - fe or f > blow + fe:
+				continue
+			wgt = 1.0 - abs(f - blow) / fe
+			bl = (Q[i].to_matrix() @ g).col[1].normalized()
+			el = math.degrees(math.asin(max(-1.0, min(1.0, bl.z))))
+			want = math.degrees(math.asin(max(-1.0, min(1.0, hermite(blades, (f - 1) / pm.FPS).normalized().z))))
+			if abs(el - want) <= tol:
+				continue
+			tgt = el - (el - want - math.copysign(tol, el - want)) * wgt
+			flat = Vector((bl.x, bl.y, 0.0))
+			if flat.length < 1e-6:
+				continue
+			z = math.sin(math.radians(tgt))
+			Q[i] = bl.rotation_difference(flat.normalized() * math.sqrt(max(0.0, 1.0 - z * z)) + Vector((0.0, 0.0, z))) @ Q[i]
+
+	def hold(P, lo=0):
+		for i in range(len(P)):
+			f = fr[lo + i]
+			if f <= blow - 1 + 1e-6:
+				continue
+			d = P[i] - SH[lo + i]
+			h = held_at(S_h, blow, last, (f - 1) / pm.FPS)
+			if 1e-6 < d.length < h - 0.004:
+				P[i] = SH[lo + i] + d.normalized() * h
+
+	def passes(P, Q, O, n, lo=0, fix=None):
+		f_ = fr[lo:lo + len(P)]
+		k, h0 = S["smooth_k"], S["smooth_h"]
+		for _ in range(int(n)):
+			P2, Q2, O2 = P[:], Q[:], O[:]
+			for i in range(1, len(P) - 1):
+				a, b = f_[i] - f_[i - 1], f_[i + 1] - f_[i]
+				x = a / (a + b)
+				kk = k * min(1.0, (h0 / max(a, b)) ** 2)
+				P2[i] = P[i].lerp(P[i - 1].lerp(P[i + 1], x), kk)
+				Q2[i] = Q[i].slerp(Q[i - 1].slerp(Q[i + 1], x), kk)
+				O2[i] = O[i].lerp(O[i - 1].lerp(O[i + 1], x), kk).normalized()
+			P[:], Q[:], O[:] = P2, Q2, O2
+			if fix:
+				fix(P, Q, O)
+			level(Q, lo)
+			hold(P, lo)
+
+	def post(P, Q, O):
+		lo = min((i for i, f in enumerate(fr) if f >= blow + S["smooth_post_from"] - 1e-6), default=None)
+		if lo is None or len(fr) - lo < 3 or not S["smooth_post"]:
+			return
+		p, q, o = P[lo:], Q[lo:], O[lo:]
+		passes(p, q, o, S["smooth_post"], lo)
+		P[lo:], Q[lo:], O[lo:] = p, q, o
+
+	def write(P, Q, O):
+		for i in range(len(keys)):
+			m = Q[i].to_matrix().to_4x4()
+			m.translation = P[i]
+			keys[i] = dict(keys[i], m=m, out=O[i])
+
+	P, Q, O = read()
+	passes(P, Q, O, S["smooth_passes"])
+	post(P, Q, O)
+	write(P, Q, O)
+	for rnd in range(int(S["smooth_rounds"])):
+		if rnd:
+			P, Q, O = read()
+			passes(P, Q, O, S["smooth_mid"])
+			post(P, Q, O)
+			write(P, Q, O)
+		solver = Solver(rig, dict(S, give=S["smooth_give"], tilt_w=S["smooth_tilt_w"], plane_w=0.0, blade_w=0.0))
+		for i, k in enumerate(keys):
+			mq = k["m"].to_3x3() @ g
+			grip = (k["m"] @ rig.in_hand).translation
+			_, _, hint, _, pt, hw = k["args"]
+			t = (k["frame"] - 1) / pm.FPS
+			lv = side_cut and (blow - S.get("level_from", 2.0)) / pm.FPS - 1e-6 <= t <= blow / pm.FPS + 1e-6
+			r = solver.weapon_hand(k["sh"], k["frame"], grip, mq.col[1].normalized(), mq.col[2].normalized(), hint,
+								   S["smooth_edge"], pt, hw, level=lv)
+			r["frame"], r["args"], r["asked"] = k["frame"], k["args"], k.get("asked")
+			keys[i] = r
+	P, Q, O = read()
+	ref = (P[:], Q[:], O[:])
+
+	def step_back(P, Q, O):
+		for i in range(len(P)):
+			m = Q[i].to_matrix().to_4x4()
+			m.translation = P[i]
+			c, u, v, rad, w = elbow_ring(SH[i], P[i])
+			ax = (w - SH[i]).normalized()
+			o = O[i] - ax * O[i].dot(ax)
+			o = o.normalized() if o.length > 1e-6 else u
+			if wrist_over(wrist_angles(rig.hand_axes, m.to_3x3(), w, c + o * rad, o), CHECK_MAX) > 0.0:
+				w_ = S["smooth_wrist"]
+				P[i] = P[i].lerp(ref[0][i], w_)
+				Q[i] = Q[i].slerp(ref[1][i], w_)
+				O[i] = O[i].lerp(ref[2][i], w_).normalized()
+
+	passes(P, Q, O, S["smooth_after"], fix=step_back)
+	write(P, Q, O)
 
 
 def held_at(S, blow, last, t):
@@ -723,6 +853,9 @@ def report(name, res, samples, show_frames=False):
 	faults_t = f"blade off the drawn path: by the blow {max(near):.0f}, after {max(late):.0f}" if near and late else ""
 	bfaults = blade_faults(name, blow, whole)
 	faults += bfaults
+	sm = tip_path(res, samples)
+	if sm:
+		faults_t += f" | tip path turns {sm[0]:.0f} deg at most between quarter frames (f{sm[1]:g}), blade turn {sm[2]}"
 	ok = bad == 0 and jump[0] <= 15.0 and not faults
 	over = " ".join(f"{k} {v:.0f}@{a:g}" for k, (v, a) in worst.items() if v > CHECK_MAX[k] + 0.5)
 	print(f"{'PASS' if ok else 'FAIL'} {name}: wrist {bad}/{len(samples)} past, turn step {jump[0]:.0f}@{jump[1]}, "
@@ -735,6 +868,29 @@ def report(name, res, samples, show_frames=False):
 			el = math.degrees(math.asin(max(-1.0, min(1.0, s["blade"].z))))
 			print(f"   {s['at']:6.2f} fl{fl:5.0f} dv{dv:5.0f} tn{tn:5.0f} bend{s['bend']:5.0f} off{s['off'] * 100:4.0f}cm elev{el:4.0f}{tl}")
 	return ok
+
+
+def tip_path(res, samples, blade=0.71):
+	"""The red slash the game draws is the blade tip's path from the first quarter frame to the frame after the blow: the most
+	it turns between two quarter frames (a kink Mark sees as a bump), and the blade's own turn per quarter frame."""
+	if not res["blow"]:
+		return None
+	keys = res["solved"]
+	win = [s for s in samples if s["at"] <= res["blow"] + 1 + 1e-9]
+	tips = []
+	for s in win:
+		k1 = max((k for k in keys if k["frame"] <= s["at"] + 1e-9), key=lambda k: k["frame"])
+		k2 = min((k for k in keys if k["frame"] >= s["at"] - 1e-9), key=lambda k: k["frame"], default=k1)
+		x = 0.0 if k2["frame"] - k1["frame"] < 1e-9 else (s["at"] - k1["frame"]) / (k2["frame"] - k1["frame"])
+		tips.append(k1["m"].translation.lerp(k2["m"].translation, x) + s["blade"] * blade)
+	st = [tips[i + 1] - tips[i] for i in range(len(tips) - 1)]
+	kinks = [(math.degrees(st[i].angle(st[i + 1])), win[i + 1]["at"]) for i in range(len(st) - 1)
+			 if st[i].length > 1e-5 and st[i + 1].length > 1e-5]
+	if not kinks:
+		return None
+	worst = max(kinks)
+	turns = " ".join(f"{math.degrees(win[i]['blade'].angle(win[i + 1]['blade'])):.0f}" for i in range(len(win) - 1))
+	return worst[0], worst[1], turns
 
 
 def main():

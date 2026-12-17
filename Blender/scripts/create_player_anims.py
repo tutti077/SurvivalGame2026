@@ -107,10 +107,26 @@ BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blad
 #   settle       after the first pass, the blade's turn from the frame after the blow to the end is smoothed (settle_smooth
 #                passes) and retimed to ease out onto the guard, then each of those frames is solved again holding that blade
 #                (give settle_give, tilt_w settle_tilt_w, the edge at weight settle_edge): no jump, no jiggle, no snap
+#   (Mark 2026-12-17, on 0.8.3833 in game: "They look SO bad. Backhand is wonky, should be perfectly smooth. The leftward
+#   attack is even worse! Check how bumpy it is and perfect it so it's nice and smooth." Each quarter frame was solved on
+#   its own, and the blade's tilt off the drawn one (up to 70 deg, the wrist can't hold the drawn blade) came out different
+#   on each: the blade's turn went 9, 21, 26, 7 deg a quarter frame and the tip's path kinked 34-135 deg.)
+#   smooth       after settle, the whole strike's hand (place and turn) and elbow side are smoothed over time
+#                (smooth_passes passes, each pulling a key smooth_k of the way onto the line through its neighbours; keys
+#                smooth_h frames apart or closer take the full pull, sparser ones less), the arm is solved again holding that
+#                hand (give smooth_give, tilt_w smooth_tilt_w, edge weight smooth_edge), smooth_rounds times with smooth_mid
+#                passes between, then smooth_after last passes that step back (smooth_wrist of the way) wherever they would take
+#                the wrist past WRIST_MAX. From smooth_post_from frames after the blow, smooth_post more passes ease the
+#                follow-through. All the way through, the arm stays as long as held_at, and a side cut's blade stays within
+#                level_tol of the drawn blade's height at the blow (the hold easing in and out over level_feather frames).
+#                Tools/arm_audit/solve_replica.py --smooth runs the same pass outside Blender.
 STRIKE_TUNE = {"aim": 8.0, "wall": 12.0, "roll_w": 8.0, "turn_step": 48.0, "turn_w": 10.0, "give": 60.0, "give_after": 90.0,
 				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.50,
 				"level_w": 15.0, "level_from": 2.0, "turn_w_level": 30.0, "held_fade_l": 0.3,
-				"settle": True, "settle_smooth": 10, "settle_give": 12.0, "settle_tilt_w": 8.0, "settle_edge": 1.5}
+				"settle": True, "settle_smooth": 10, "settle_give": 12.0, "settle_tilt_w": 8.0, "settle_edge": 1.5,
+				"smooth": True, "smooth_passes": 10, "smooth_rounds": 3, "smooth_mid": 6, "smooth_after": 4, "smooth_post": 30,
+				"smooth_post_from": 0.5, "smooth_k": 0.5, "smooth_h": 0.25, "smooth_give": 15.0, "smooth_tilt_w": 8.0,
+				"smooth_edge": 3.0, "smooth_wrist": 0.3, "level_tol": 6.0, "level_feather": 1.5}
 SHAFT_SLANT = 35.0     # degrees the left hand slants a two-handed shaft across the palm (the model slants grip_r the same; Mark picked diagonal 2026-12-16)
 
 
@@ -1002,6 +1018,9 @@ def blockout(rig, names, force):
 			poser.key(frame, only=weapon)
 		if T and blow and T.get("settle"):
 			worst = max(worst, settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at))
+		if T and blow and T.get("smooth"):
+			worst = max(worst, smooth_strike(poser, side, solved, blow, lean, weapon, held_at, blades,
+											side_cut=bool(name.startswith("onehand_") and name[-2:] in ("_l", "_r"))))
 		poser.tune = None
 		short = fix_hands(poser, action, weapon, floor=(other,) if (path and off is None) else ())
 		if short:
@@ -1088,6 +1107,178 @@ def settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at):
 	finally:
 		T.clear()
 		T.update(was)
+	return worst
+
+
+def smooth_strike(poser, side, solved, blow, lean, weapon, held_at, blades, side_cut=False):
+	"""Whole-strike smoothing (STRIKE_TUNE smooth, Mark 2026-12-17 "perfect it so it's nice and smooth"): the keyed hand's
+	place and turn and the elbow's side, on every key the strike solved, are smoothed over time, the arm is solved again
+	holding that hand, and a last smoothing steps back wherever it would take the wrist past WRIST_MAX. The first and last
+	keys stay (the wind-up hands over on the first, the guard on the last). Tools/arm_audit/solve_replica.py
+	smooth_strike is the same pass run outside Blender."""
+	T = STRIKE_TUNE
+	pb = poser.pb
+	in_hand = (poser.rest[f"hand_{side}"].inverted() @ poser.rest[f"grip_{side}"]).to_3x3()
+	frames = sorted({k[0] for k in solved})
+	info = {k[0]: k for k in solved}
+	if len(frames) < 4:
+		return 0.0
+
+	def goto(frame):
+		bpy.context.scene.frame_set(int(frame), subframe=frame - int(frame))
+		bpy.context.view_layer.update()
+
+	def read():
+		P, Q, O, SH = [], [], [], []
+		for f in frames:
+			goto(f)
+			m = pb[f"ik_hand_{side}"].matrix
+			sh = pb[f"upperarm_{side}"].head.copy()
+			w = pb[f"hand_{side}"].head
+			axis = (w - sh).normalized()
+			o = pb[f"forearm_{side}"].head - sh
+			o = o - axis * o.dot(axis)
+			P.append(m.translation.copy())
+			Q.append(m.to_quaternion())
+			O.append(o.normalized() if o.length > 1e-6 else axis.orthogonal().normalized())
+			SH.append(sh)
+		return P, Q, O, SH
+
+	def ring(sh, wrist):
+		line = wrist - sh
+		dist = min(line.length, UPPER + FORE - 0.002)
+		axis = line.normalized()
+		x = (UPPER * UPPER - FORE * FORE + dist * dist) / (2 * dist)
+		rad = math.sqrt(max(1e-8, UPPER * UPPER - x * x))
+		return sh + axis * x, axis, rad, sh + axis * dist
+
+	def elbow_of(sh, wrist, o):
+		c, axis, rad, w = ring(sh, wrist)
+		o = o - axis * o.dot(axis)
+		o = o.normalized() if o.length > 1e-6 else axis.orthogonal().normalized()
+		return c + o * rad, o, w
+
+	def over(sh, p, q, o):
+		elbow, o, w = elbow_of(sh, p, o)
+		return wrist_over(*poser.wrist_angles(side, q.to_matrix(), w, elbow, o))
+
+	SH = read()[3]
+
+	def level(Q, lo=0):
+		"""A side cut's blade within level_tol of the drawn blade's height at the blow, eased in and out."""
+		if not side_cut or not T.get("level_w"):
+			return
+		fe, tol = T["level_feather"], T["level_tol"]
+		for i in range(len(Q)):
+			f = frames[lo + i]
+			if f < blow - fe or f > blow + fe:
+				continue
+			wgt = 1.0 - abs(f - blow) / fe
+			bl = (Q[i].to_matrix() @ in_hand).col[1].normalized()
+			el = math.degrees(math.asin(max(-1.0, min(1.0, bl.z))))
+			want = math.degrees(math.asin(max(-1.0, min(1.0, hermite(blades, (f - 1) / pm.FPS).normalized().z))))
+			if abs(el - want) <= tol:
+				continue
+			tgt = el - (el - want - math.copysign(tol, el - want)) * wgt
+			flat = Vector((bl.x, bl.y, 0.0))
+			if flat.length < 1e-6:
+				continue
+			z = math.sin(math.radians(tgt))
+			Q[i] = bl.rotation_difference(flat.normalized() * math.sqrt(max(0.0, 1.0 - z * z)) + Vector((0.0, 0.0, z))) @ Q[i]
+
+	def hold(P, lo=0):
+		"""From the frame before the blow the arm stays as long as the first pass held it."""
+		for i in range(len(P)):
+			f = frames[lo + i]
+			if f <= blow - 1 + 1e-6:
+				continue
+			d = P[i] - SH[lo + i]
+			h = held_at((f - 1) / pm.FPS)
+			if 1e-6 < d.length < h - 0.004:
+				P[i] = SH[lo + i] + d.normalized() * h
+
+	def passes(P, Q, O, n, lo=0, fix=None):
+		fr = frames[lo:lo + len(P)]
+		k, h0 = T["smooth_k"], T["smooth_h"]
+		for _ in range(int(n)):
+			P2, Q2, O2 = P[:], Q[:], O[:]
+			for i in range(1, len(P) - 1):
+				a, b = fr[i] - fr[i - 1], fr[i + 1] - fr[i]
+				x = a / (a + b)
+				kk = k * min(1.0, (h0 / max(a, b)) ** 2)
+				P2[i] = P[i].lerp(P[i - 1].lerp(P[i + 1], x), kk)
+				Q2[i] = Q[i].slerp(Q[i - 1].slerp(Q[i + 1], x), kk)
+				O2[i] = O[i].lerp(O[i - 1].lerp(O[i + 1], x), kk).normalized()
+			P[:], Q[:], O[:] = P2, Q2, O2
+			if fix:
+				fix(P, Q, O)
+			level(Q, lo)
+			hold(P, lo)
+
+	def post(P, Q, O):
+		lo = min((i for i, f in enumerate(frames) if f >= blow + T["smooth_post_from"] - 1e-6), default=None)
+		if lo is None or len(frames) - lo < 3 or not T["smooth_post"]:
+			return
+		p, q, o = P[lo:], Q[lo:], O[lo:]
+		passes(p, q, o, T["smooth_post"], lo)
+		P[lo:], Q[lo:], O[lo:] = p, q, o
+
+	def write(P, Q, O):
+		for i, f in enumerate(frames):
+			goto(f)
+			m = Q[i].to_matrix().to_4x4()
+			m.translation = P[i]
+			poser.control(f"ik_hand_{side}", m)
+			elbow, o, _ = elbow_of(SH[i], P[i], O[i])
+			poser.settle_pole(side, elbow, o)
+			poser.key(f, only=weapon)
+
+	P, Q, O, _ = read()
+	passes(P, Q, O, T["smooth_passes"])
+	post(P, Q, O)
+	worst = 0.0
+	was = dict(T)
+	try:
+		for rnd in range(int(T["smooth_rounds"])):
+			if rnd:
+				P, Q, O, _ = read()
+				passes(P, Q, O, T["smooth_mid"])
+				post(P, Q, O)
+			T.update(give=T["smooth_give"], tilt_w=T["smooth_tilt_w"], plane_w=0.0)
+			poser.prev_arm[side] = None
+			for i, f in enumerate(frames):
+				goto(f)
+				poser.refresh_body()
+				g = Q[i].to_matrix().to_4x4()
+				g.translation = P[i]
+				g3 = (g.to_3x3() @ in_hand)
+				grip = (g @ (poser.rest[f"hand_{side}"].inverted() @ poser.rest[f"grip_{side}"])).translation
+				_, t, hint, pt, hw, _ = info[f]
+				lv = side_cut and (blow - T["level_from"]) / pm.FPS - 1e-6 <= t <= blow / pm.FPS + 1e-6
+				bend = poser.weapon_hand(side, grip, g3.col[1].normalized(), g3.col[2].normalized(), hint, lean,
+										T["smooth_edge"], hint_point=pt, hint_weight=hw, level=lv)
+				if rnd == int(T["smooth_rounds"]) - 1:
+					worst = max(worst, bend)
+				poser.curl(side, 1.0)
+				poser.key(f, only=weapon)
+			T.clear()
+			T.update(was)
+	finally:
+		T.clear()
+		T.update(was)
+	P, Q, O, _ = read()
+	ref = (P[:], Q[:], O[:])
+	w = T["smooth_wrist"]
+
+	def step_back(P, Q, O):
+		for i in range(len(P)):
+			if over(SH[i], P[i], Q[i], O[i]) > 0.0:
+				P[i] = P[i].lerp(ref[0][i], w)
+				Q[i] = Q[i].slerp(ref[1][i], w)
+				O[i] = O[i].lerp(ref[2][i], w).normalized()
+
+	passes(P, Q, O, T["smooth_after"], fix=step_back)
+	write(P, Q, O)
 	return worst
 
 
@@ -1256,6 +1447,9 @@ BLADE_STEP_AFTER = 20.0     # from a frame after the blow on, the blade turns (o
 BLADE_SETTLE = 6.0          # ... and over the clip's last 3 frames no more than this: it eases onto the guard, no snap
 BLADE_SWAY = 3.0            # a frame's turn counts toward a back-and-forth (a jiggle) from this many degrees
 BLADE_LEVEL = 10.0          # a one-handed side cut's blade within this of level at the blow and the frame before it
+BLADE_KINK = 35.0           # the tip's path (the red slash in game) turns no more than this between two quarter frames, from
+							# the first frame to the frame after the blow (Mark 2026-12-17: "perfect it so it's nice and smooth")
+BLADE_REACH = 0.71          # metres from the grip to the tip the check follows (28 game units)
 _BLADE = {"fails": []}
 
 
@@ -1312,6 +1506,21 @@ def blade_check(rig, action):
 				last_w = w
 	if sways > 1:
 		fails.append(f"blade sways back and forth {sways} times after the blow")
+	if blow:                                               # the tip's path through the swing, every quarter frame
+		tips = []
+		for q in range(0, (blow + 1 - lo) * 4 + 1):
+			f = lo + q / 4.0
+			bpy.context.scene.frame_set(int(f), subframe=f - int(f))
+			bpy.context.view_layer.update()
+			g = pb["grip_r"].matrix
+			tips.append((f, g.translation + g.to_3x3().col[1].normalized() * BLADE_REACH))
+		steps = [(tips[i + 1][1] - tips[i][1], tips[i + 1][0]) for i in range(len(tips) - 1)]
+		kinks = [(math.degrees(a.angle(b)), f) for (a, _), (b, f) in zip(steps, steps[1:]) if a.length > 1e-5 and b.length > 1e-5]
+		if kinks:
+			k, at = max(kinks)
+			print(f"[blade-check] {name}: tip path turns {k:.0f} deg at most between quarter frames (frame {at:g}, limit {BLADE_KINK:.0f})")
+			if k > BLADE_KINK + 0.5:
+				fails.append(f"frame {at:g}: tip path kinks {k:.0f} deg (limit {BLADE_KINK:.0f})")
 	if blow and name.startswith("onehand_") and name[-2:] in ("_l", "_r"):
 		for f, b, _, _ in rows:
 			if blow - 1 <= f <= blow:
