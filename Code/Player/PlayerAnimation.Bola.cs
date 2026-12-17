@@ -47,7 +47,10 @@ public sealed partial class PlayerAnimation
 	public float BolaRingDroopDegrees { get; set; } = 8f;
 
 	[Property, Group( "Bola" ), Title( "Hanging swing damping (per s)" ), Description( "Fraction of the stones' swing speed lost each second while they hang." ), Range( 0f, 0.99f ), Step( 0.01f )]
-	public float BolaHangDampingPerSecond { get; set; } = 0.6f;
+	public float BolaHangDampingPerSecond { get; set; } = 0.85f;
+
+	[Property, Group( "Bola" ), Title( "Hanging swing limit (°)" ), Description( "How far from straight down a hanging stone may swing (the spin takes them out past it)." ), Range( 5f, 90f ), Step( 1f )]
+	public float BolaHangMaxSwingDegrees { get; set; } = 40f;
 
 	[Property, Group( "Bola" ), Title( "Hand empty after a throw (s)" ), Range( 0f, 2f ), Step( 0.05f )]
 	public float BolaThrowHiddenSeconds { get; set; } = 0.5f;
@@ -59,6 +62,7 @@ public sealed partial class PlayerAnimation
 	readonly Vector3[] _bolaStonePrev = new Vector3[BolaStoneCount];
 	bool _bolaSimReady;
 	Vector3 _bolaLastKnot;
+	Vector3 _bolaLastKnotStep;
 	float _bolaSpinAngle;
 	float _bolaSwingOut01;
 	bool _bolaIkActive;
@@ -339,7 +343,15 @@ public sealed partial class PlayerAnimation
 		var dt = Math.Clamp( Time.Delta, 0f, 0.05f );
 
 		// Fresh (first frame, after a throw, or teleported): hang the stones still, a little apart.
-		if ( !_bolaSimReady || (knot - _bolaLastKnot).Length > 100f )
+		var fresh = !_bolaSimReady || (knot - _bolaLastKnot).Length > 100f;
+		// How far the hand moved this frame and last frame. The stones are damped against the HAND's motion, not the world:
+		// damped in the world they dragged behind like a flag whenever the player walked, ran or turned, so the cords stood
+		// out sideways and whirled about (Mark 2026-12-17: "3 completely disconnected ropes that hang horizontally and spin
+		// about"). Now only the hand speeding up or slowing down swings them, and they settle back under the fist.
+		var knotStep = fresh ? Vector3.Zero : knot - _bolaLastKnot;
+		var lastKnotStep = fresh ? Vector3.Zero : _bolaLastKnotStep;
+		_bolaLastKnotStep = knotStep;
+		if ( fresh )
 		{
 			for ( var i = 0; i < BolaStoneCount; i++ )
 			{
@@ -364,12 +376,20 @@ public sealed partial class PlayerAnimation
 		for ( var i = 0; i < BolaStoneCount; i++ )
 		{
 			var pos = _bolaStonePos[i];
-			var velocity = (pos - _bolaStonePrev[i]) * keep;
+			var relative = (pos - _bolaStonePrev[i]) - lastKnotStep;
+			var velocity = knotStep + relative * keep;
 			var next = pos + velocity + gravity * (dt * dt);
 
 			// The cord stays taut under the stone's weight: back onto the sphere round the knot.
 			var fromKnot = next - knot;
-			next = fromKnot.LengthSquared > 1e-4f ? knot + fromKnot.Normal * length : knot + Vector3.Down * length;
+			var dir = fromKnot.LengthSquared > 1e-4f ? fromKnot.Normal : Vector3.Down;
+
+			// At rest a stone swings no further than BolaHangMaxSwingDegrees from straight down (a sharp turn or a jump can
+			// no longer fling the cords out level); the spin below takes them out to the ring as it eases in.
+			if ( ease < 0.999f )
+				dir = ClampBolaHang( dir, BolaHangMaxSwingDegrees + (90f - BolaHangMaxSwingDegrees) * ease );
+
+			next = knot + dir * length;
 
 			if ( ease > 0.001f )
 			{
@@ -396,6 +416,21 @@ public sealed partial class PlayerAnimation
 			_bolaStonePos[i] -= push;
 			_bolaStonePos[j] += push;
 		}
+	}
+
+	/// <summary>The direction, no more than <paramref name="maxDegrees"/> from straight down (kept on the side it swung to).</summary>
+	static Vector3 ClampBolaHang( Vector3 dir, float maxDegrees )
+	{
+		var maxRad = MathX.DegreeToRadian( Math.Clamp( maxDegrees, 0f, 90f ) );
+		var down = -dir.z;
+		if ( down >= MathF.Cos( maxRad ) )
+			return dir;
+
+		var side = dir.WithZ( 0f );
+		if ( side.LengthSquared < 1e-6f )
+			return Vector3.Down;
+
+		return (Vector3.Down * MathF.Cos( maxRad ) + side.Normal * MathF.Sin( maxRad )).Normal;
 	}
 
 	void PlaceBolaStonesAndCords( Vector3 knot, float unitsPerMeter )

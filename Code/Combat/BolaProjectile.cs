@@ -236,6 +236,17 @@ public sealed class BolaProjectile : Component
 
 	static void HostSpawnPickup( Scene scene, Vector3 at )
 	{
+		// A bola that came down lies on the ground as the bola item: its own world model (the flat bola with its three
+		// stones), resting on the surface with a collider like any other drop. It used to be the old hanging model with its
+		// origin at the knot and no collider, set 2 units over the hit, so the cords and stones were drawn under the ground
+		// and it looked as if it had vanished (Mark 2026-12-17: "when dropped on the ground it just disappears").
+		var landed = HeldStackWorldDrop.TrySpawnWorldDrop( scene, BolaResourceId, 1, at );
+		if ( landed is not null && landed.IsValid() )
+		{
+			landed.Components.Get<WorldDroppedResource>()?.SetDespawnAfterSeconds( 120f );
+			return;
+		}
+
 		var go = new GameObject( true, "drop_" + BolaResourceId );
 		go.NetworkMode = NetworkMode.Object;
 		go.Parent = scene;
