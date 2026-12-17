@@ -146,11 +146,11 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 	static void AmbienceToggleCommand()
 	{
 		Enabled = !Enabled;
-		Log.Info( $"[Ambience] {(Enabled ? "on" : "off")} - {Describe( Game.ActiveScene )}" );
+		Log.Info( $"[Ambience] {(Enabled ? "on" : "off")} - {Describe( Sandbox.Game.ActiveScene )}" );
 	}
 
 	[ConCmd( "ambience_info" )]
-	static void AmbienceInfoCommand() => Log.Info( $"[Ambience] {Describe( Game.ActiveScene )}" );
+	static void AmbienceInfoCommand() => Log.Info( $"[Ambience] {Describe( Sandbox.Game.ActiveScene )}" );
 
 	public override void Dispose()
 	{
