@@ -204,6 +204,7 @@ public static class ConsoleHelp
 		new( "Quests", "quests_complete", "<questId>", "Complete a live quest by hand and pay its rewards (recipes, items, the map tab) - for testing the chain.", "quests_complete even_the_odds" ),
 		new( "Quests", "quests_report", "<eventId> <match> <amount>", "Report a quest event by hand (\"\" for match when unused).", "quests_report entity_killed fox 5" ),
 		new( "Map", "map_markup_clear", "", "Wipe your local map pins and pen strokes for this world.", "map_markup_clear" ),
+		new( "Map", "map_discovery", "[on|off|reset]", "Dev fog of war: the map and minimap stay covered except within 100 m of where you have been (toggle with no word; reset covers it again). Not saved yet.", "map_discovery on" ),
 		new( "Map", "map_ping_test", "", "Ping your own position without the map or the middle mouse.", "map_ping_test" ),
 
 		// ---- vehicles

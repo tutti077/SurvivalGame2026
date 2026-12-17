@@ -38,6 +38,9 @@ public sealed class TerrainWorldMapFace
 	Panel _host;
 	Panel _zoomStage;
 	Image _mapImage;
+	/// <summary>Fog of war over the map image (<see cref="MapDiscovery"/>, dev toggle), under the pins.</summary>
+	Image _fogImage;
+	Texture _boundFog;
 	Panel _mapFallback;
 	Label _placeholder;
 	Panel _markerCrossH;
@@ -138,6 +141,13 @@ public sealed class TerrainWorldMapFace
 		_mapImage.Style.Set( "background-position", "center" );
 		_mapImage.Style.Set( "object-fit", "fill" );
 
+		_fogImage = new Image { Parent = _zoomStage };
+		FillAbsolute( _fogImage );
+		_fogImage.Style.Set( "object-fit", "fill" );
+		_fogImage.Style.Set( "pointer-events", "none" );
+		_fogImage.Style.Set( "z-index", "1" );
+		_fogImage.Style.Set( "display", "none" );
+
 		// World-anchored markup: children sit at fixed map UV; in radar mode the whole layer
 		// slides with the camera instead of every child being re-placed.
 		_worldLayer = new Panel { Parent = _zoomStage };
@@ -235,7 +245,27 @@ public sealed class TerrainWorldMapFace
 		EnsureManager();
 		BindMapTexture();
 		UpdateMarkerAndZoom();
+		UpdateFog();
 		UpdateMarkup();
+	}
+
+	/// <summary>Draw <see cref="MapDiscovery"/>'s fog over the map while it is on (and let it clear around the viewer).</summary>
+	void UpdateFog()
+	{
+		if ( _fogImage is null || !_fogImage.IsValid() )
+			return;
+
+		Texture fog = null;
+		if ( !_radarMode && _manager is not null && _manager.IsValid() && _boundTexture is not null && _settings is not null )
+			fog = MapDiscovery.Tick( _manager, _settings, _manager.StreamXMeters, _manager.StreamYMeters, _manager.HasStreamPosition );
+
+		if ( fog != _boundFog )
+		{
+			_boundFog = fog;
+			_fogImage.Texture = fog;
+		}
+
+		SetStyleIfChanged( _fogImage, "display", fog is null ? "none" : "flex" );
 	}
 
 	void EnsureManager()
