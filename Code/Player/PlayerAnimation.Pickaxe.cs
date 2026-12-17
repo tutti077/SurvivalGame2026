@@ -65,6 +65,56 @@ public sealed partial class PlayerAnimation
 		_pickaxeStrikeStartedAt = Time.NowDouble;
 	}
 
+	/// <summary>
+	/// The pickaxe strike on the drawn body (the own model, which hides the engine body and its pick): the weapon set's
+	/// overhead and only that, wherever the click (Mark 2026-12-17: "Pickaxe shouldn't have left/right/overhead ... only
+	/// do overheads no matter where you click"). False when no strike runs. <paramref name="wind"/> is the wind-up clip's
+	/// playhead (to the heavy's cocked frame, or the light's when the set has no heavy overhead); once
+	/// <paramref name="striking"/> the strike clip plays its sweep in the slam and its follow-through to the ready again.
+	/// </summary>
+	internal bool TryGetPickaxeStrikeShown( int weaponSet, float lightWind, out float wind, out bool striking, out bool heavy, out float playhead )
+	{
+		wind = 0f;
+		striking = false;
+		heavy = true;
+		playhead = 0f;
+		if ( _pickaxeStrikeStartedAt < 0d || ResolvePickaxeProfile() is null )
+			return false;
+
+		var t = (float)(Time.NowDouble - _pickaxeStrikeStartedAt);
+		if ( t < 0f || t >= _pickaxeStrikeTotalSeconds )
+			return false;
+
+		if ( !PlayerStrikeBlade.TryPlayhead( weaponSet, true, MeleeAttackTypes.Forward, 0f, PickaxeSlamSeconds, out _ ) )
+		{
+			heavy = false;
+			if ( !PlayerStrikeBlade.TryPlayhead( weaponSet, false, MeleeAttackTypes.Forward, 0f, PickaxeSlamSeconds, out _ ) )
+				return false;
+		}
+
+		var lands = _pickaxeStrikeLandsSeconds;
+		var windup = lands - PickaxeSlamSeconds;
+		if ( t < windup )
+		{
+			// slow and heavy, as on the engine body's arc: eased in and out, the last tenth held at the top
+			var u = Math.Clamp( t / (windup * 0.9f), 0f, 1f );
+			wind = u * u * (3f - 2f * u) * (heavy ? 1f : lightWind);
+			return true;
+		}
+
+		striking = true;
+		wind = heavy ? 1f : lightWind;
+		PlayerStrikeBlade.TryPlayhead( weaponSet, heavy, MeleeAttackTypes.Forward, Math.Min( t - windup, PickaxeSlamSeconds ), PickaxeSlamSeconds, out playhead );
+		// the impact held a moment, then the follow-through runs out to the clip's end by the time the next swing may start
+		var backFrom = lands + PickaxeImpactHoldSeconds;
+		if ( t > backFrom )
+		{
+			var b = Math.Clamp( (t - backFrom) / MathF.Max( 0.05f, _pickaxeStrikeTotalSeconds - backFrom ), 0f, 1f );
+			playhead = MathX.Lerp( playhead, 1f, b * b * (3f - 2f * b) );
+		}
+		return true;
+	}
+
 	/// <summary>The main-hand pickaxe profile when it carries a held model, else null.</summary>
 	EquipmentProfileData ResolvePickaxeProfile()
 	{

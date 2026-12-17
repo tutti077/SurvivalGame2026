@@ -67,6 +67,9 @@ public sealed partial class PlayerAnimation
 	/// <summary>The wind-up clip's playhead as last shown: kept while the clip fades out (a cancelled wind-up must not jump
 	/// back to its first frame under the fade).</summary>
 	float _ownWindShown;
+	/// <summary>A pickaxe strike's playhead (<see cref="TryGetPickaxeStrikeShown"/>), and whether the strike layer still shows it.</summary>
+	float _ownPickPlayhead;
+	bool _ownPickLatched;
 	const float OwnStrikeOutSeconds = 0.28f;
 	/// <summary>The strike layer's weight while its clip only waits for the release (see where it is set).</summary>
 	const float OwnStrikeWarmWeight = 0.001f;
@@ -451,6 +454,7 @@ public sealed partial class PlayerAnimation
 
 		int pose = 0, attack = 0, upcoming = 0;
 		var wind = 0f;
+		var pickShown = false;
 		if ( weapon == 6 )
 		{
 			if ( combat.IsValid() )
@@ -473,6 +477,19 @@ public sealed partial class PlayerAnimation
 				if ( _ownSinceBowShot < 0.35f )
 					attack = 1;
 			}
+		}
+		else if ( weapon != 0 && TryGetPickaxeStrikeShown( weapon, OwnWindLight, out var pickWind, out var pickStriking, out var pickHeavy, out var pickPlayhead ) )
+		{
+			// a pickaxe strike (ToolPickaxe): the overhead only, whatever side the mouse picked (PlayerAnimation.Pickaxe.cs)
+			var pickIndex = (pickHeavy ? 4 : 1) + 2;
+			pose = 5;
+			wind = pickWind;
+			if ( pickStriking )
+				attack = pickIndex;
+			else
+				upcoming = pickIndex;
+			_ownPickPlayhead = pickPlayhead;
+			pickShown = pickStriking;
 		}
 		else if ( weapon != 0 )
 		{
@@ -593,6 +610,13 @@ public sealed partial class PlayerAnimation
 		     && PlayerStrikeBlade.TryPlayhead( _ownSwingSet, _ownSwingHeavy, _ownSwingType,
 			     (float)(now - _ownSwingStartAt) / _ownSwingTempo, _ownSwingRelease, out var playhead ) )
 			model.Set( "swing", playhead );
+		// a pickaxe strike runs on the pickaxe's own clock, not the melee swing's: its playhead, held while the layer eases out
+		if ( pickShown )
+			_ownPickLatched = true;
+		else if ( attack != 0 || _ownAttackShown == 0 )
+			_ownPickLatched = false;
+		if ( _ownPickLatched )
+			model.Set( "swing", _ownPickPlayhead );
 
 		// a pose that is not a wind-up keeps the playhead where the fading wind-up clip was
 		var windPose = weapon == 6 ? pose == 2 : pose is (>= 3 and <= 5) or 9;
