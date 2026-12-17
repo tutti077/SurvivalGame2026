@@ -19,29 +19,52 @@ public sealed class BuildPiece : Component
 
 	static Material _blueprintGhostMaterial;
 
+	/// <summary>The hammer preview on a spot it can't place on: the same ghost in red, in standard and blueprint mode alike
+	/// (Mark's playtest notes, 2026-12-17: the standard-mode preview must be a solid object, so "can't place" can no longer
+	/// be a see-through red tint; see <see cref="SetPreviewValid"/>).</summary>
+	public const string InvalidGhostMaterialPath = "materials/building/blueprint_ghost_invalid.vmat";
+
+	static Material _invalidGhostMaterial;
+
 	/// <summary>
 	/// Every machine: give the renderers under <paramref name="root"/> the blueprint ghost (no shadow), or hand them back
 	/// to their own materials. Also used for a vehicle blueprint's unbuilt parts (<see cref="Vehicle"/>).
 	/// </summary>
 	public static void ApplyBlueprintGhost( GameObject root, bool ghost )
 	{
-		if ( !root.IsValid() )
-			return;
-
 		if ( ghost )
 			_blueprintGhostMaterial ??= Material.Load( BlueprintGhostMaterialPath );
+
+		ApplyGhostMaterial( root, ghost ? _blueprintGhostMaterial : null );
+	}
+
+	/// <summary>The red "can't place here" ghost on the hammer preview.</summary>
+	static void ApplyInvalidGhost( GameObject root )
+	{
+		_invalidGhostMaterial ??= Material.Load( InvalidGhostMaterialPath );
+		ApplyGhostMaterial( root, _invalidGhostMaterial );
+	}
+
+	static bool IsGhostMaterial( Material material ) =>
+		material is not null && ( material == _blueprintGhostMaterial || material == _invalidGhostMaterial );
+
+	/// <summary>Swap every renderer to <paramref name="ghost"/>, or (null) take back whichever ghost it wore.</summary>
+	static void ApplyGhostMaterial( GameObject root, Material ghost )
+	{
+		if ( !root.IsValid() )
+			return;
 
 		foreach ( var renderer in root.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 		{
 			if ( renderer is null || !renderer.IsValid() )
 				continue;
 
-			if ( ghost )
+			if ( ghost is not null )
 			{
-				renderer.MaterialOverride = _blueprintGhostMaterial;
+				renderer.MaterialOverride = ghost;
 				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 			}
-			else if ( renderer.MaterialOverride == _blueprintGhostMaterial && _blueprintGhostMaterial is not null )
+			else if ( IsGhostMaterial( renderer.MaterialOverride ) )
 			{
 				renderer.MaterialOverride = null;
 				renderer.RenderType = ModelRenderer.ShadowRenderType.On;
@@ -49,8 +72,11 @@ public sealed class BuildPiece : Component
 		}
 	}
 
-	public static readonly Color ValidPreviewTint = new( 0.45f, 0.92f, 0.5f, 0.55f );
-	public static readonly Color InvalidPreviewTint = new( 0.92f, 0.18f, 0.14f, 0.55f );
+	// Opaque on purpose: a tint with alpha below 1 moves the piece into the translucent pass, where other objects draw
+	// through it (KNOWLEDGE [building] 2026-12-14), which is the see-through standard-mode preview of Mark's 2026-12-17
+	// playtest notes. A valid standard-mode preview is the solid piece as it will stand; a bad spot wears the red ghost.
+	public static readonly Color ValidPreviewTint = Color.White;
+	public static readonly Color InvalidPreviewTint = new( 0.92f, 0.18f, 0.14f, 1f );
 
 	/// <summary>
 	/// On an unbuilt blueprint. Players and enemies ignore it (ProjectSettings/Collision.config pairs),
@@ -357,10 +383,14 @@ public sealed class BuildPiece : Component
 			return;
 		}
 
-		// The hammer's preview in blueprint mode is the ghost it will place; otherwise the valid-spot tint.
+		// The hammer's preview in blueprint mode is the blue ghost it will place; in standard mode it is the solid piece
+		// (its own materials, its resting colour, fully opaque).
 		ApplyBlueprintGhost( GameObject, IsBlueprint );
 		if ( !IsBlueprint )
-			ApplyTint( ValidPreviewTint );
+		{
+			var solid = RestingColor();
+			ApplyTint( solid.WithAlpha( 1f ) );
+		}
 	}
 
 	public void SetPreviewValid( bool valid )
@@ -370,7 +400,7 @@ public sealed class BuildPiece : Component
 
 		if ( !valid )
 		{
-			ApplyBlueprintGhost( GameObject, false );
+			ApplyInvalidGhost( GameObject );
 			ApplyTint( InvalidPreviewTint );
 			return;
 		}

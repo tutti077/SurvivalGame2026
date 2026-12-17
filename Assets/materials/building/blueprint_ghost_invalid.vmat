@@ -1,0 +1,13 @@
+// The hammer preview on a spot it cannot place on (BuildPiece.ApplyInvalidGhost): the blueprint ghost in red, the same
+// in standard and blueprint mode, since a standard-mode preview is now the solid piece (Mark playtest notes 2026-12-17).
+Layer0
+{
+	shader "shaders/blueprint_ghost.shader"
+
+	GhostTint "[1.000000 0.220000 0.160000 0.000000]"
+	GhostCellUnits "10.000"
+	GhostLineUnits "0.700"
+	GhostRimFacing "0.180"
+	GhostFill "0.400"
+	GhostFillShade "0.600"
+}
