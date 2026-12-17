@@ -136,7 +136,16 @@ public sealed class BuildBed : Component, IWorldSaveState
 		if ( OwnerPlayerId == default || OwnerPlayerId != TimeTrialSession.ResolvePlayerKey( user ) )
 			return;
 
-		user.Components.Get<PlayerMovement>()?.HostEnterBed( this );
+		// By day the claim still takes (the respawn point), but nobody lies down: the screen never goes black for a sleep
+		// that cannot happen, and the player is told why.
+		var movement = user.Components.Get<PlayerMovement>();
+		if ( !EnvironmentDayNightCycle.CanSleepNow( out var reason ) )
+		{
+			movement?.HostShowActionNotice( reason );
+			return;
+		}
+
+		movement?.HostEnterBed( this );
 	}
 
 	/// <summary>Host: <paramref name="user"/> claims this bed; their previous bed is released.</summary>

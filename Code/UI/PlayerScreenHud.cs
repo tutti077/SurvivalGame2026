@@ -286,6 +286,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		using ( Prof( "fishing" ) ) _fishingHud?.Tick( _fishing );
 		using ( Prof( "minimapInput" ) ) _minimapHud?.TickInput();
 		using ( Prof( "podBlackout" ) ) TickPodBlackout();
+		TickActionNotice();
 		TickCharacterCreatorRequest();
 
 		// Passive readouts (Mark: HUD was the biggest player-mode cost; "static unless the player does
@@ -508,6 +509,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		BuildMinimap( Panel );
 		BuildGameMenu( Panel );
 		BuildPodBlackout( Panel );
+		BuildActionNotice( Panel );
 		BuildHotbar( Panel );
 		BuildBuildMenu( Panel );
 		BuildGrappleControlPrompt( Panel );
@@ -1890,6 +1892,56 @@ public sealed class PlayerScreenHud : PanelComponent
 		_podBlackout.Style.Set( "opacity", amount.ToString( "0.000", System.Globalization.CultureInfo.InvariantCulture ) );
 		if ( wasDark != amount > 0.02f )
 			UpdateMinimapVisibility();
+	}
+
+	// ---- action notice: one line mid-screen saying why an action did not happen (PlayerMovement.ActionNotice.cs) ----
+
+	Panel _actionNotice;
+	Label _actionNoticeLabel;
+	string _actionNoticeShown = string.Empty;
+	float _actionNoticeApplied = -1f;
+
+	void BuildActionNotice( Panel root )
+	{
+		_actionNotice = new Panel { Parent = root };
+		_actionNotice.Style.Set( "position", "absolute" );
+		_actionNotice.Style.Set( "left", "0" );
+		_actionNotice.Style.Set( "width", "100%" );
+		_actionNotice.Style.Set( "top", "58%" );
+		_actionNotice.Style.Set( "justify-content", "center" );
+		_actionNotice.Style.Set( "pointer-events", "none" );
+		_actionNotice.Style.Set( "z-index", "5100" );
+		_actionNotice.Style.Set( "display", "none" );
+		_actionNoticeLabel = new Label { Parent = _actionNotice };
+		_actionNoticeLabel.Style.Set( "font-size", "22px" );
+		_actionNoticeLabel.Style.Set( "font-weight", "600" );
+		_actionNoticeLabel.Style.Set( "color", "#ffffff" );
+		_actionNoticeLabel.Style.Set( "padding", "8px 18px" );
+		_actionNoticeLabel.Style.Set( "border-radius", "6px" );
+		_actionNoticeLabel.Style.Set( "background-color", "rgba(0,0,0,0.55)" );
+		_actionNoticeLabel.Style.Set( "text-shadow", "0px 1px 3px rgba(0,0,0,0.9)" );
+	}
+
+	void TickActionNotice()
+	{
+		if ( _actionNotice is null )
+			return;
+
+		_movement ??= FindOnAncestors<PlayerMovement>();
+		var amount = _movement is { IsValid: true } ? _movement.ActionNotice01 : 0f;
+		var text = _movement is { IsValid: true } ? _movement.ActionNoticeText : string.Empty;
+		if ( text != _actionNoticeShown )
+		{
+			_actionNoticeShown = text;
+			_actionNoticeLabel.Text = text;
+		}
+
+		if ( MathF.Abs( amount - _actionNoticeApplied ) < 0.01f )
+			return;
+
+		_actionNoticeApplied = amount;
+		_actionNotice.Style.Set( "display", amount > 0.01f ? "flex" : "none" );
+		_actionNotice.Style.Set( "opacity", amount.ToString( "0.00", System.Globalization.CultureInfo.InvariantCulture ) );
 	}
 
 	void UpdateMinimapVisibility()

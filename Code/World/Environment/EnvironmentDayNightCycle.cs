@@ -51,7 +51,41 @@ public sealed class EnvironmentDayNightCycle : Component
 	/// </summary>
 	public bool SleepFastForward { get; private set; }
 
+	[Property, Group( "Timing" ), Title( "Sleep skip after (s)" ), Range( 1f, 30f ), Description( "Real seconds after everyone falls asleep that the clock jumps to 06:00: the screen's fade to black (BuildBed fade, 3 s) plus a moment of black." )]
+	public float SleepSkipAfterSeconds { get; set; } = 5f;
+
 	double _nextSleepCheckAt;
+	/// <summary>Host: real time the fast night started (<see cref="SleepSkipAfterSeconds"/> counts from it).</summary>
+	double _sleepStartedAt;
+
+	/// <summary>
+	/// Can a player lie down to sleep right now (Mark 2026-12-17: "Sleeping should only fade the screen to black if you can
+	/// successfully lay down in bed and sleep (not daytime). If you can't then it should say "can't sleep during the day"")?
+	/// Night is 18:00 to 06:00. False while the clock is paused or the dev daytime lock holds it, since the night could not
+	/// end. A scene with no day cycle lets anyone sleep. <paramref name="reason"/> is the line to show when it is false.
+	/// </summary>
+	public static bool CanSleepNow( out string reason )
+	{
+		reason = string.Empty;
+		var cycle = FindActive();
+		if ( cycle is null || cycle._cycleLength <= 0.01f )
+			return true;
+
+		var hour = ( cycle.Cycle01 * 24f + 6f ) % 24f;
+		if ( DevToolsSettings.DayLocked || ( hour >= 6f && hour < 18f ) )
+		{
+			reason = "Can't sleep during the day";
+			return false;
+		}
+
+		if ( cycle.Paused )
+		{
+			reason = "Can't sleep right now";
+			return false;
+		}
+
+		return true;
+	}
 
 	[Property, Group( "Lighting" )]
 	public DirectionalLight SunLight { get; set; }
@@ -223,7 +257,10 @@ public sealed class EnvironmentDayNightCycle : Component
 		// A scene saved before this property existed loads it as 0.
 		var scale = SleepTimeScale > 1f ? SleepTimeScale : 10f;
 		var next = CycleTimeSeconds + Time.Delta * scale;
-		if ( next < _cycleLength )
+		// Once the sleepers' screens are black the rest of the night goes at once (a long night at 10x took minutes of
+		// black screen, Mark 2026-12-17: "Sat there for 30s waiting for it to wake me up").
+		var skip = IsSleepAuthority && Time.NowDouble - _sleepStartedAt >= Math.Max( 1f, SleepSkipAfterSeconds );
+		if ( next < _cycleLength && !skip )
 		{
 			CycleTimeSeconds = next;
 			return;
@@ -265,6 +302,8 @@ public sealed class EnvironmentDayNightCycle : Component
 			return;
 
 		SleepFastForward = everyoneAsleep;
+		if ( everyoneAsleep )
+			_sleepStartedAt = Time.NowDouble;
 		PlayerMovement.HostSetEveryoneSleeping( Scene, everyoneAsleep, Cycle01, dawn: false );
 	}
 

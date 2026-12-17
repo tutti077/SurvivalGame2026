@@ -210,6 +210,12 @@ public sealed class PlayerCrosshair : Component
 		if ( _menu is not null && _menu.IsMenuOpen )
 			return false;
 
+		// Lying in a bed, or the screen gone black (sleep, the pod arrival): no aim ring or attack arrow over it
+		// (Mark 2026-12-17: "I can still see my triangle crosshairs while it's black screen").
+		if ( _movement is { IsInBed: true } || _movement is not null
+		     && MathF.Max( _movement.PodBlackout01, _movement.BedBlackout01 ) > 0.02f )
+			return false;
+
 		// The menu overlay drives a software cursor whenever it is open — belt and braces so the
 		// aim ring can never show through the map page.
 		if ( InventoryScreenPointer.SoftCursorActive )
