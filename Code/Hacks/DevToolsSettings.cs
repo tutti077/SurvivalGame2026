@@ -203,7 +203,8 @@ public static class DevToolsSettings
 	/// four dev conveniences without touching their own saved switches, so turning it off brings the dev setup back:
 	/// stamina drains (<see cref="InfiniteStamina"/>), the map is covered until explored (<see cref="MapDiscovery"/>), menus list
 	/// only learnt recipes (<see cref="ShowAllRecipes"/>), crafting and augments are no longer free (<see cref="GameHacks.AllCrafting"/>,
-	/// <see cref="GameHacks.FreeAugments"/>) and build pieces cost their materials (<see cref="ToolBuildHammer"/>).
+	/// <see cref="GameHacks.FreeAugments"/>), build pieces cost their materials (<see cref="ToolBuildHammer"/>) and the carry
+	/// weight limit is on (<see cref="CarryWeightLimit"/>; Mark 2026-12-17, asked whether "etc." took it in: "Yes all those").
 	/// Host-wide like every dev setting, and saved.
 	/// </summary>
 	public static bool PlaytestMode => Remote?.PlaytestMode ?? Saved.PlaytestMode;
@@ -257,10 +258,13 @@ public static class DevToolsSettings
 	/// magnet, half speed, a stamina drain while moving, stuck when the bar runs out). Off (the default), weight is a readout only
 	/// and nothing is slowed. The host decides (<see cref="PlayerMovement"/> computes the flag on the host).
 	/// </summary>
-	public static bool CarryWeightLimit => Remote?.CarryWeightLimit ?? Saved.CarryWeightLimit;
+	public static bool CarryWeightLimit => PlaytestMode || SavedCarryWeightLimit;
 
 	/// <summary>This machine's saved choice: the live value on the host / offline, the fallback on a client.</summary>
 	internal static bool SavedInfiniteStamina => Saved.InfiniteStamina;
+
+	/// <summary>The carry limit switch itself, without playtest mode forcing it on (what the dev menu toggles).</summary>
+	internal static bool SavedCarryWeightLimit => Remote?.CarryWeightLimit ?? Saved.CarryWeightLimit;
 
 	internal static bool SavedDayLocked => Saved.DayLocked;
 
@@ -526,13 +530,13 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] carry weight limit (everyone): {(CarryWeightLimit ? "on" : "off - weight is a readout only")}" );
 	}
 
-	/// <summary><c>playtest_mode [on|off]</c>: stamina drain, map discovery, learnt recipes only and real build costs, in one switch.</summary>
+	/// <summary><c>playtest_mode [on|off]</c>: stamina drain, map discovery, learnt recipes only, real build costs and the carry weight limit, in one switch.</summary>
 	[ConCmd( "playtest_mode" )]
 	public static void ConCmdPlaytestMode( string value = null )
 	{
 		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetPlaytestMode( IsOn( value ) ) )
 			WarnHostOnly( "playtest_mode" );
-		Log.Info( $"[DevTools] playtest mode (everyone): {(PlaytestMode ? "on - stamina drains, map discovery, learnt recipes only, real build costs" : "off")}" );
+		Log.Info( $"[DevTools] playtest mode (everyone): {(PlaytestMode ? "on - stamina drains, map discovery, learnt recipes only, real build costs, carry weight limit" : "off")}" );
 	}
 
 	[ConCmd( "day_lock" )]

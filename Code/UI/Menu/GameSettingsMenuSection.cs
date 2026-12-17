@@ -1002,12 +1002,12 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
 		var playtest = DevToolsSettings.PlaytestMode;
 		SetLabel( _playtestLabel, playtest
-			? $"Playtest mode: ON (stamina, map discovery, learnt recipes, build costs){suffix}"
+			? $"Playtest mode: ON (stamina, map discovery, learnt recipes, build costs, carry weight){suffix}"
 			: $"Playtest mode: OFF{suffix}" );
 		var byPlaytest = playtest ? "  (playtest)" : "";
 		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{byPlaytest}{suffix}" );
 		SetLabel( _dayLockLabel, $"Lock daytime: {OnOff( DevToolsSettings.DayLocked )}{suffix}" );
-		SetLabel( _carryWeightLabel, $"Carry weight limit ({PlayerMovement.DefaultMaxCarryWeight:0}): {OnOff( DevToolsSettings.CarryWeightLimit )}{suffix}" );
+		SetLabel( _carryWeightLabel, $"Carry weight limit ({PlayerMovement.DefaultMaxCarryWeight:0}): {OnOff( DevToolsSettings.CarryWeightLimit )}{byPlaytest}{suffix}" );
 		SetLabel( _slowMotionLabel, DevToolsSettings.SlowMotion
 			? $"Slow motion: ON ({DevToolsSettings.SlowMotionScale:0.##}x){suffix}"
 			: $"Slow motion: OFF{suffix}" );
@@ -1246,7 +1246,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				RefreshDevToolLabels();
 				break;
 			case "dev_carry_weight":
-				DevToolsSettings.HostSetCarryWeightLimit( !DevToolsSettings.CarryWeightLimit );
+				DevToolsSettings.HostSetCarryWeightLimit( !DevToolsSettings.SavedCarryWeightLimit );
 				RefreshDevToolLabels();
 				break;
 			case "dev_character_creator":
