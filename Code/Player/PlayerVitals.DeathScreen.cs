@@ -44,7 +44,7 @@ public sealed partial class PlayerVitals
 		for ( var go = source.GameObject; go is not null && go.IsValid(); go = go.Parent )
 		{
 			if ( go.Components.Get<PlayerVitals>() is { } other )
-				return other == this ? null : HubStore.DisplayName( go );
+				return other == this ? null : HubIdentity.DisplayName( go );
 
 			if ( go.Components.Get<AnimalBrain>() is { } animal )
 				return WithArticle( Words( animal.Species.ToString() ) );
