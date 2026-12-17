@@ -15,7 +15,11 @@ The shoulder, the hand's own axes and the grip's place in the hand come from an 
 create_player_anims.STRIKE_TUNE (0.8.3795) is this file's NEW settings plus
 	--set=firm_after=0.5 --set=after_lag=-2 --set=give_after=90 --set=give=60 --set=tilt_w=0.5 --set=plane_w=4
 	--set=held_l=0.50 --set=aim=8
-which on the 0.8.3794 dump keeps all 20 onehand_* and dagger_* clips inside WRIST_MAX on every quarter frame. The shim
+which on the 0.8.3794 dump keeps all 20 onehand_* and dagger_* clips inside WRIST_MAX on every quarter frame.
+Its 0.8.3801 additions (level_w, turn_w_level, held_fade_l, the settle pass) are these flags on top:
+	--set=two_pass=1 --set=level_w=15 --set=turn_w_level=30 --set=two_pass_smooth=10 --set=two_pass_tilt_w=8
+	--set=held_fade_l=0.3
+with which all 20 also pass the blade checks (no jump or snap after the blow, no jiggle, side cuts level at the blow). The shim
 folder stands in for Blender's mathutils (numpy) and the model script's constants; it is put on the path here only.
 """
 import gzip
@@ -136,7 +140,7 @@ class Solver:
 		self.prev = None
 
 	def weapon_hand(self, sh, now, grip, blade, edge=None, hint=None, edge_weight=0.5, hint_point=None, hint_weight=0.6,
-					give=None, plane=None, cands=0):
+					give=None, plane=None, cands=0, level=False):
 		S, axes = self.S, self.rig.hand_axes
 		s = -1.0
 		blade0 = Vector(blade).normalized()
@@ -199,6 +203,15 @@ class Solver:
 			if plane is not None and (bx or by):
 				lift = math.degrees(math.asin(max(-1.0, min(1.0, bl.dot(plane)))))
 				val += S.get("plane_w", 0.0) * lift * lift   # the blade may lag in its swing, not rise out of it
+			if level and S.get("level_w"):
+				rise = math.degrees(math.asin(max(-1.0, min(1.0, bl.z)))) - math.degrees(math.asin(max(-1.0, min(1.0, blade0.z))))
+				val += (S["level_w"] * rise) ** 2               # a side cut's blade stays as level as drawn through the blow
+			if prev is not None and S.get("blade_w") and len(prev) > 6 and 0 < now - prev[3] <= 3:
+				# the blade turns from one frame to the next no further than the drawn blade does (plus a little):
+				# no sudden turn after the blow, no back-and-forth in the recovery, an ease onto the guard
+				jump = math.degrees(bl.angle(prev[5])) - math.degrees(blade0.angle(prev[6])) - S.get("blade_slack", 6.0) * (now - prev[3])
+				if jump > 0.0:
+					val += (S["blade_w"] * jump) ** 2
 			if prev is not None:
 				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
 			if roll_from is not None:
@@ -209,7 +222,8 @@ class Solver:
 				if S["turn_step"] is not None:
 					step = abs((ang[2] - roll_from[3] + 180.0) % 360.0 - 180.0) - S["turn_step"] * roll_from[4]
 					if step > 0.0:
-						val += (S["turn_w"] * step) ** 2
+						tw = S.get("turn_w_level", S["turn_w"]) if level else S["turn_w"]
+						val += (tw * step) ** 2                # the level pull may not buy its level with a sudden forearm turn
 			return val, e, m, elbow, out, ang, w, tilt
 
 		def descend(r, x):
@@ -297,7 +311,7 @@ class Solver:
 
 		_, e, m, elbow, out, ang, w, tilt = search()
 		bl = m.to_3x3() @ self.rig.in_hand.to_3x3().col[1]
-		self.prev = (e, out, (w - sh).normalized(), now, ang[2], bl.normalized())
+		self.prev = (e, out, (w - sh).normalized(), now, ang[2], bl.normalized(), blade0)
 		return dict(m=m, elbow=elbow, out=out, ang=ang, w=w, tilt=tilt, sh=sh, blade=bl.normalized(), asked=blade0, edge=e)
 
 
@@ -353,7 +367,7 @@ def block(rig, name, S):
 	blow = blow_time(grips, blades, last) if after_blow else None
 	floor_from = ((blow - 2) / pm.FPS) if (S["held_from_blow"] and blow) else d1
 	if S.get("held_l") and name.startswith("onehand_") and name.endswith("_l"):
-		S = dict(S, held=S["held_l"])                      # the backhand's arm stays long to the end (Mark: a straight-arm finish)
+		S = dict(S, held=S["held_l"], held_fade=S.get("held_fade_l"))                      # the backhand's arm stays long to the end (Mark: a straight-arm finish)
 	steps = []
 	for frame in range(first, last + 1):
 		steps.append(float(frame))
@@ -407,6 +421,8 @@ def block(rig, name, S):
 				n = b0.cross(led)
 				plane = n.normalized() if n.length > 1e-4 else None
 		args = (hermite(blades, t), exact, opts.get("elbow"), firm, pt, hw)
+		lv = bool(blow and name.startswith("onehand_") and name[-2:] in ("_l", "_r")
+				  and (blow - S.get("level_from", 2.0)) / pm.FPS - 1e-6 <= t <= blow / pm.FPS + 1e-6)
 		if S.get("dp"):
 			cs = solver.weapon_hand(sh, frame, hermite(grips, t), *args, give=give, plane=plane, cands=S["dp"])
 			if after_blow and t > floor_from + 1e-6:
@@ -419,19 +435,128 @@ def block(rig, name, S):
 			layers.append(cs)
 			continue
 		before = solver.prev
-		r = solver.weapon_hand(sh, frame, hermite(grips, t), *args, give=give, plane=plane)
+		r = solver.weapon_hand(sh, frame, hermite(grips, t), *args, give=give, plane=plane, level=lv)
 		if after_blow and t > floor_from + 1e-6:
 			wr = r["m"].translation
-			if 1e-6 < (wr - sh).length < S["held"] - 0.004:
-				push = (wr - sh).normalized() * (S["held"] - (wr - sh).length)
+			if 1e-6 < (wr - sh).length < held_at(S, blow, last, t) - 0.004:
+				push = (wr - sh).normalized() * (held_at(S, blow, last, t) - (wr - sh).length)
 				if S.get("keep_prev"):
 					solver.prev = before                   # the second solve of a frame turns on from the last frame, not the first try
-				r = solver.weapon_hand(sh, frame, hermite(grips, t) + push, *args, give=give, plane=plane)
+				r = solver.weapon_hand(sh, frame, hermite(grips, t) + push, *args, give=give, plane=plane, level=lv)
 		r["frame"] = frame
+		r["args"] = args
 		solved.append(r)
 	if S.get("dp"):
 		solved = viterbi(layers, S)
+	if blow and S.get("smooth_after"):
+		smooth_after_blow(solved, blow, S)
+	if blow and S.get("two_pass") and not S.get("dp"):
+		settle_after_blow(rig, name, solved, blow, S, Solver(rig, S))
 	return dict(solved=solved, blow=blow, last=last)
+
+
+def held_at(S, blow, last, t):
+	"""The arm's held length floor at time t: S["held"], eased off over the end of the recovery when S["held_fade"] (the
+	fraction of the way from the blow to the last frame where the arm starts to give back to the guard's bend)."""
+	h = S["held"]
+	f0 = S.get("held_fade")
+	if f0 is None or not blow:
+		return h
+	a, b = (blow - 1) / pm.FPS, (last - 1) / pm.FPS
+	start = a + (b - a) * f0
+	if t <= start or b <= start:
+		return h
+	x = min(1.0, (t - start) / (b - start))
+	return h * (1.0 - x * x * (3.0 - 2.0 * x))
+
+
+def _frame_q(b, e):
+	return Matrix((b.cross(e), b, e)).transposed().to_quaternion()
+
+
+def ease_out(x):
+	return math.sin(x * math.pi * 0.5)
+
+
+def settle_after_blow(rig, name, solved, blow, S, solver):
+	"""Second pass over the follow-through and recovery (Mark 2026-12-17: the backhand "snaps in the last few ms, like the
+	sword just randomly rotates ... The sword also seriously jiggles at the end"). The first pass's blade, from the frame
+	after the blow to the end, is smoothed (a frame that flips or rocks is pulled onto its neighbours' line) and retimed to
+	ease out onto the guard (fast as it leaves the follow-through, slowing to a stop on the last frame); then each of those
+	frames is solved again with that blade and edge as the drawn ones, held close."""
+	idx = [i for i, k in enumerate(solved) if k["frame"] >= blow + 1 - 1e-6]
+	last = solved[-1]["frame"]
+	if len(idx) < 4:
+		return
+	g = rig.in_hand.to_3x3()
+	qs = []
+	for i in idx:
+		g3 = solved[i]["m"].to_3x3() @ g
+		qs.append(_frame_q(g3.col[1].normalized(), g3.col[2].normalized()))
+	for _ in range(int(S.get("two_pass_smooth", 4))):
+		qs = [qs[0]] + [qs[j].slerp(qs[j - 1].slerp(qs[j + 1], 0.5), 0.5) for j in range(1, len(qs) - 1)] + [qs[-1]]
+	frames = [solved[i]["frame"] for i in idx]
+	# arc length (degrees of turn) along the smoothed keys, then the same path walked on an ease-out clock
+	cum = [0.0]
+	for j in range(1, len(qs)):
+		d = abs(float(np.dot(qs[j - 1].q, qs[j].q)))
+		cum.append(cum[-1] + 2.0 * math.degrees(math.acos(min(1.0, d))))
+	total = cum[-1]
+	span = frames[-1] - frames[0]
+	targets = []
+	for j, f in enumerate(frames):
+		x = (f - frames[0]) / span if span > 0 else 1.0
+		lin = cum[j] / total if total > 1e-6 else 1.0
+		ez = (1.0 - (1.0 - x) ** S["ease_p"]) if S.get("ease_p") else ease_out(x)
+		want = (ez * S.get("ease_mix", 1.0) + lin * (1.0 - S.get("ease_mix", 1.0))) * total
+		k = max(0, min(len(cum) - 2, max(jj for jj in range(len(cum)) if cum[jj] <= want + 1e-9) if want > 0 else 0))
+		seg = cum[k + 1] - cum[k]
+		u = (want - cum[k]) / seg if seg > 1e-9 else 0.0
+		targets.append(qs[k].slerp(qs[k + 1], max(0.0, min(1.0, u))))
+	prev_i = idx[0] - 1
+	solver.prev = None
+	if prev_i >= 0:
+		p = solved[prev_i]
+		g3 = p["m"].to_3x3() @ g
+		solver.prev = (p["edge"], p["out"], p["line"] if "line" in p else (p["w"] - p["sh"]).normalized(), p["frame"],
+					   p["ang"][2], g3.col[1].normalized(), p["asked"])
+	S2 = dict(S, give=S.get("two_pass_give", 12.0), tilt_w=S.get("two_pass_tilt_w", 2.0), plane_w=0.0, blade_w=0.0)
+	solver.S = S2
+	for j, i in enumerate(idx):
+		k = solved[i]
+		q = targets[j]
+		mq = q.to_matrix()
+		bl, ed = mq.col[1].normalized(), mq.col[2].normalized()
+		grip = (k["m"] @ rig.in_hand).translation
+		_, _, hint, _, pt, hw = k["args"]
+		before = solver.prev
+		r = solver.weapon_hand(k["sh"], k["frame"], grip, bl, ed, hint, S.get("two_pass_edge", 1.5), pt, hw)
+		wr = r["m"].translation
+		if 1e-6 < (wr - k["sh"]).length < held_at(S, blow, last, (k["frame"] - 1) / pm.FPS) - 0.004:
+			solver.prev = before                           # the arm stays as long as the first pass held it
+			push = (wr - k["sh"]).normalized() * (held_at(S, blow, last, (k["frame"] - 1) / pm.FPS) - (wr - k["sh"]).length)
+			r = solver.weapon_hand(k["sh"], k["frame"], grip + push, bl, ed, hint, S.get("two_pass_edge", 1.5), pt, hw)
+		r["frame"] = k["frame"]
+		r["args"] = k["args"]
+		r["asked"] = k["asked"]
+		solved[i] = r
+
+
+def smooth_after_blow(solved, blow, S):
+	"""From the frame after the blow to the end, the hand's turn is eased: each pass moves every key's rotation halfway
+	toward the middle of its neighbours (the last key stays: the guard it settles on). A solve that flips the blade for a
+	frame or rocks it back and forth is pulled onto the line its neighbours draw; the hand's place and the elbow's side stay."""
+	keys = [k for k in solved if k["frame"] >= blow + 1 - 1e-6]
+	if len(keys) < 3:
+		return
+	for _ in range(int(S["smooth_after"])):
+		qs = [k["m"].to_quaternion() for k in keys]
+		for i in range(1, len(keys) - 1):
+			mid = qs[i - 1].slerp(qs[i + 1], 0.5)
+			q = qs[i].slerp(mid, S.get("smooth_k", 0.5))
+			m = q.to_matrix().to_4x4()
+			m.translation = keys[i]["m"].translation
+			keys[i]["m"] = m
 
 
 def link(a, b, S):
@@ -499,8 +624,66 @@ def sample(rig, name, res):
 			bend = math.degrees((elbow - sh).angle(w - elbow))
 			off = (elbow - sh) - axis * (elbow - sh).dot(axis)
 			key = next((k for k in keys if abs(k["frame"] - at) < 1e-9), None)
+			g3 = m.to_3x3() @ rig.in_hand.to_3x3()
 			out.append(dict(at=at, ang=ang, bend=bend, off=off.length, dir=off.normalized() if off.length > 1e-6 else off,
-							line=axis, tilt=key["tilt"] if key else None, key=key))
+							line=axis, tilt=key["tilt"] if key else None, key=key, blade=g3.col[1].normalized(),
+							edge=g3.col[2].normalized()))
+	return out
+
+
+BLADE_STEP_AFTER = 20.0     # from a frame after the blow on, the blade turns (or rolls about itself) no more than this a frame
+BLADE_SETTLE = 6.0          # ... and over the clip's last 3 frames no more than this: it eases onto the guard, no snap
+BLADE_SWAY = 3.0            # a frame's turn counts toward a back-and-forth (a jiggle) from this many degrees
+BLADE_LEVEL = 10.0          # a side cut's blade within this of level at the blow and the frame before it
+
+
+def blade_rot(b0, e0, b1, e1):
+	"""(turn of the blade's line, roll about the blade, rotation vector of the whole turn) from one frame to the next."""
+	turn = math.degrees(b0.angle(b1))
+	q = b0.rotation_difference(b1)
+	roll = math.degrees((q @ e0).angle(e1))
+	r0 = Matrix((b0.cross(e0), b0, e0)).transposed()
+	r1 = Matrix((b1.cross(e1), b1, e1)).transposed()
+	d = (r1 @ r0.transposed()).to_quaternion()
+	if d.w < 0:
+		d = -d
+	ax = Vector((d.x, d.y, d.z))
+	ang = 2.0 * math.degrees(math.atan2(ax.length, d.w))
+	return turn, roll, (ax.normalized() * ang if ax.length > 1e-9 else Vector((0.0, 0.0, 0.0)))
+
+
+def blade_faults(name, blow, whole):
+	"""What Mark sees on the blade (2026-12-17: "The backhand attack snaps in the last few ms, like the sword just randomly
+	rotates. The sword isn't all the way horizontal for the right to left attack ... The sword also seriously jiggles at the
+	end"): a jump after the blow, a snap at the end, a back-and-forth after the blow, a side cut's blade tipped at contact."""
+	out, sways, last_w = [], 0, None
+	n = len(whole)
+	for i in range(1, n):
+		f = int(round(whole[i]["at"]))
+		turn, roll, w = blade_rot(whole[i - 1]["blade"], whole[i - 1]["edge"], whole[i]["blade"], whole[i]["edge"])
+		if blow and f > blow + 1:
+			lim = BLADE_SETTLE if i >= n - 3 else BLADE_STEP_AFTER
+			k0, k1 = whole[i - 1].get("key"), whole[i]["key"] if whole[i].get("key") else None
+			if i < n - 3 and k0 and k1 and k0.get("asked") is not None and k1.get("asked") is not None:
+				# a follow-through drawn as a fast turn may turn that fast (and a little more); only a turn the drawing
+				# doesn't ask for is a jump
+				lim = max(lim, math.degrees(k0["asked"].angle(k1["asked"])) + 8.0)
+			if turn > lim + 0.5 or roll > lim + 0.5:
+				out.append(f"f{f} blade {'snaps' if i >= n - 3 else 'jumps'} turn {turn:.0f} roll {roll:.0f}")
+			if w.length > BLADE_SWAY:
+				if last_w is not None and w.dot(last_w) < 0:
+					sways += 1
+				last_w = w
+	if sways > 1:
+		out.append(f"blade sways back and forth {sways} times after the blow")
+	side = name.endswith(("_l", "_r")) and name.startswith(("onehand_",))
+	if blow and side:
+		for s in whole:
+			f = int(round(s["at"]))
+			if blow - 1 <= f <= blow:
+				el = math.degrees(math.asin(max(-1.0, min(1.0, s["blade"].z))))
+				if abs(el) > BLADE_LEVEL:
+					out.append(f"f{f} blade tipped {el:.0f} off level")
 	return out
 
 
@@ -538,16 +721,19 @@ def report(name, res, samples, show_frames=False):
 	near = [s["tilt"] for s in keyed if blow and blow - 2.5 <= s["at"] <= blow]
 	late = [s["tilt"] for s in keyed if blow and s["at"] > blow]
 	faults_t = f"blade off the drawn path: by the blow {max(near):.0f}, after {max(late):.0f}" if near and late else ""
+	bfaults = blade_faults(name, blow, whole)
+	faults += bfaults
 	ok = bad == 0 and jump[0] <= 15.0 and not faults
 	over = " ".join(f"{k} {v:.0f}@{a:g}" for k, (v, a) in worst.items() if v > CHECK_MAX[k] + 0.5)
 	print(f"{'PASS' if ok else 'FAIL'} {name}: wrist {bad}/{len(samples)} past, turn step {jump[0]:.0f}@{jump[1]}, "
-		f"most bent {max(s['bend'] for s in samples):.0f}, blow f{blow}; {over} {' '.join(faults[:6])} | {faults_t}")
+		f"most bent {max(s['bend'] for s in samples):.0f}, blow f{blow}; {over} {'; '.join(faults[:8])} | {faults_t}")
 	if show_frames:
 		for s in samples:
 			fl, dv, tn = s["ang"]
 			tl = (f" tilt {s['tilt']:.0f} blade {s['key']['blade'].to_tuple(2)} asked {s['key']['asked'].to_tuple(2)} grip"
 				f" {(s['key']['m'] @ Vector((0, 0, 0))).to_tuple(2)}") if s["key"] is not None else ""
-			print(f"   {s['at']:6.2f} fl{fl:5.0f} dv{dv:5.0f} tn{tn:5.0f} bend{s['bend']:5.0f} off{s['off'] * 100:4.0f}cm{tl}")
+			el = math.degrees(math.asin(max(-1.0, min(1.0, s["blade"].z))))
+			print(f"   {s['at']:6.2f} fl{fl:5.0f} dv{dv:5.0f} tn{tn:5.0f} bend{s['bend']:5.0f} off{s['off'] * 100:4.0f}cm elev{el:4.0f}{tl}")
 	return ok
 
 

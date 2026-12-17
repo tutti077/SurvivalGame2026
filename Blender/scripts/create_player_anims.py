@@ -95,8 +95,22 @@ BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blad
 #   plane_w      a degree of the blade rising out of its own swing plane costs this: it may lag in the swing, never lift out
 #   held_l       the backhand's arm is kept at least this far from its shoulder from the blow on (HELD_FOLDED elsewhere):
 #                Mark 2026-12-16, the backhand ends "like a ... salute": the arm straight and raised, carrying on behind
+#   (Mark 2026-12-17: "The recovery frames look REALLY BAD on all the attacks. The backhand attack snaps in the last last few
+#   ms, like the sword just randomly rotates. The sword isn't all the way horizontal for the right to left attack, it's like
+#   angled upward. The sword also seriously jiggles at the end of the animation." Tuned on solve_replica.py until all 20
+#   clips passed its blade checks too, the same ones blade_check prints here.)
+#   level_w      a one-handed side cut's blade rising off the drawn blade's height costs this per degree (squared), from
+#                level_from frames before the blow to the blow: the right-to-left cut lands level
+#   turn_w_level the forearm-turn weight inside that window: the level is not bought with a sudden forearm turn
+#   held_fade_l  the backhand's held arm length eases off from this fraction of the way between the blow and the last frame,
+#                so the arm can bend back onto the guard instead of snapping at the end
+#   settle       after the first pass, the blade's turn from the frame after the blow to the end is smoothed (settle_smooth
+#                passes) and retimed to ease out onto the guard, then each of those frames is solved again holding that blade
+#                (give settle_give, tilt_w settle_tilt_w, the edge at weight settle_edge): no jump, no jiggle, no snap
 STRIKE_TUNE = {"aim": 8.0, "wall": 12.0, "roll_w": 8.0, "turn_step": 48.0, "turn_w": 10.0, "give": 60.0, "give_after": 90.0,
-				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.50}
+				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.50,
+				"level_w": 15.0, "level_from": 2.0, "turn_w_level": 30.0, "held_fade_l": 0.3,
+				"settle": True, "settle_smooth": 10, "settle_give": 12.0, "settle_tilt_w": 8.0, "settle_edge": 1.5}
 SHAFT_SLANT = 35.0     # degrees the left hand slants a two-handed shaft across the palm (the model slants grip_r the same; Mark picked diagonal 2026-12-16)
 
 
@@ -275,7 +289,7 @@ class Poser:
 		return flex, dev, (-turn if sn == "r" else turn)
 
 	def weapon_hand(self, sn, grip, blade, edge=None, hint=None, lean=15.0, edge_weight=0.5, hint_point=None, hint_weight=0.6,
-					give=True, give_deg=None, plane=None):
+					give=True, give_deg=None, plane=None, level=False):
 		"""Solves the hand from the weapon: the edge turns about the blade and the elbow swings round the
 		shoulder-wrist line until the wrist and forearm sit as a person's would (wrist_cost: relaxed near a hammer grip,
 		never past WRIST_MAX in any of bend, side bend or forearm turn).
@@ -289,7 +303,8 @@ class Poser:
 		`hint_point` = a point the elbow should lean toward (a hand-keyed elbow handle), turned into the hint off the
 		shoulder-grip line on this frame; `hint_weight` = how hard the elbow is held to it (0.6 per degree by default).
 		While self.tune is set (STRIKE_TUNE, a one-handed blade's strike arm) its weights replace the defaults; `give_deg`
-		overrides how far the blade may tilt, and `plane` is the swing plane's normal the blade should not rise out of."""
+		overrides how far the blade may tilt, and `plane` is the swing plane's normal the blade should not rise out of;
+		`level` holds a side cut's blade at the drawn blade's height (STRIKE_TUNE level_w) and its forearm turn firmer."""
 		T = self.tune if give else None
 		s = 1.0 if sn == "l" else -1.0
 		blade0 = Vector(blade).normalized()
@@ -363,6 +378,9 @@ class Poser:
 			if T and plane is not None and (bx or by):         # the blade may lag in its swing, not rise out of it
 				lift = math.degrees(math.asin(max(-1.0, min(1.0, bl.dot(plane)))))
 				val += T["plane_w"] * lift * lift
+			if T and level and T.get("level_w"):              # a side cut's blade stays as level as drawn through the blow
+				rise = math.degrees(math.asin(max(-1.0, min(1.0, bl.z)))) - math.degrees(math.asin(max(-1.0, min(1.0, blade0.z))))
+				val += (T["level_w"] * rise) ** 2
 			if prev is not None:
 				val += (0.45 * math.degrees(e.angle(prev[0]))) ** 2 + (0.45 * math.degrees(out.angle(prev[1]))) ** 2
 			if roll_from is not None:
@@ -373,7 +391,7 @@ class Poser:
 				if T:                                          # and the forearm turns smoothly from the last frame's turn
 					step = abs((turn - roll_from[3] + 180.0) % 360.0 - 180.0) - T["turn_step"] * roll_from[4]
 					if step > 0.0:
-						val += (T["turn_w"] * step) ** 2
+						val += ((T.get("turn_w_level", T["turn_w"]) if level else T["turn_w"]) * step) ** 2
 			tip = w + m.to_3x3().col[1].normalized() * HAND_LENGTH
 			val += (2500.0 * self.arm_inside(elbow, w, tip)) ** 2         # a centimetre inside the body costs like 25 degrees
 			# the elbow and the lower upper arm too: a forehand's elbow dropped into the stomach as the arm crossed the body
@@ -882,6 +900,18 @@ def blockout(rig, names, force):
 		# from two frames before the blow the arm is kept long (HELD_FOLDED; the backhand longer, STRIKE_TUNE held_l)
 		floor_from = (blow - 2) / pm.FPS if blow else d1
 		held = T["held_l"] if (T and name.startswith("onehand_") and name.endswith("_l")) else HELD_FOLDED
+		fade = T.get("held_fade_l") if (T and name.startswith("onehand_") and name.endswith("_l")) else None
+		def held_at(t):                                      # the held length, eased off over the end of a backhand's recovery
+			if fade is None or not blow:
+				return held
+			a, b = (blow - 1) / pm.FPS, (last - 1) / pm.FPS
+			start = a + (b - a) * fade
+			if t <= start or b <= start:
+				return held
+			x = min(1.0, (t - start) / (b - start))
+			return held * (1.0 - x * x * (3.0 - 2.0 * x))
+		side_cut = bool(T and blow and name.startswith("onehand_") and name[-2:] in ("_l", "_r"))
+		solved = []                                            # (frame, t, elbow hint, hint point, hint weight, arm before)
 		# a strike's fast stretch is solved and keyed every quarter frame: the game bakes strikes at STRIKE_BAKE_FPS (120), and
 		# between whole-frame keys the hand control turned 100+ deg while the arm's IK swung the elbow round with it (the
 		# 0.8.3793 wrist check: forearm 110 deg palm-down to 175 palm-up between frames 4.25 and 4.75 of the left cut)
@@ -934,19 +964,22 @@ def blockout(rig, names, force):
 				n = b0.cross(dv) if dv.length > 0.02 else (b0.cross(led) if (clip.get("cut") and led is not None) else None)
 				plane = n.normalized() if (n is not None and n.length > 1e-4) else None
 			before = poser.prev_arm.get(side)
+			lv = side_cut and (blow - T["level_from"]) / pm.FPS - 1e-6 <= t <= blow / pm.FPS + 1e-6
 			bend = poser.weapon_hand(side, hermite(grips, t), hermite(blades, t), exact, opts.get("elbow"), lean, firm,
-									hint_point=pt, hint_weight=hw, give_deg=give_deg, plane=plane)
+									hint_point=pt, hint_weight=hw, give_deg=give_deg, plane=plane, level=lv)
 			if after_blow and t > floor_from + 1e-6:
 				# the sword arm stays long enough on the way back: the grip moves out along the shoulder-wrist line
 				bpy.context.view_layer.update()
 				sh = poser.pb[f"upperarm_{side}"].head
 				wr = poser.pb[f"hand_{side}"].head
-				if 1e-6 < (wr - sh).length < held - 0.004:
-					push = (wr - sh).normalized() * (held - (wr - sh).length)
+				if 1e-6 < (wr - sh).length < held_at(t) - 0.004:
+					push = (wr - sh).normalized() * (held_at(t) - (wr - sh).length)
 					if before is not None:                     # the second solve turns on from the last frame, not the first try
 						poser.prev_arm[side] = before
 					bend = poser.weapon_hand(side, hermite(grips, t) + push, hermite(blades, t), exact, opts.get("elbow"), lean,
-											firm, hint_point=pt, hint_weight=hw, give_deg=give_deg, plane=plane)
+											firm, hint_point=pt, hint_weight=hw, give_deg=give_deg, plane=plane, level=lv)
+			if T:
+				solved.append((frame, t, opts.get("elbow"), pt, hw, before))
 			worst = max(worst, bend)
 			poser.curl(side, 1.0)
 			if off is not None:                                # the other hand holds the shaft where the weapon really is
@@ -967,6 +1000,8 @@ def blockout(rig, names, force):
 										give=False)
 				poser.curl(other, 1.0)
 			poser.key(frame, only=weapon)
+		if T and blow and T.get("settle"):
+			worst = max(worst, settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at))
 		poser.tune = None
 		short = fix_hands(poser, action, weapon, floor=(other,) if (path and off is None) else ())
 		if short:
@@ -982,6 +1017,78 @@ def blockout(rig, names, force):
 				f"palm-down {log['pron']:.0f}/{WRIST_MAX['pron']:.0f} palm-up {log['sup']:.0f}/{WRIST_MAX['sup']:.0f} "
 				f"blade tilted {log['tilt']:.0f} deg, past a limit {log['over']:.0f} deg")
 	poser.reset()
+
+
+def settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at):
+	"""Second pass over a one-handed blade strike's follow-through and recovery (Mark 2026-12-17: the backhand "snaps in the
+	last last few ms, like the sword just randomly rotates ... The sword also seriously jiggles at the end of the
+	animation"). The first pass's blade, from the frame after the blow to the end, is smoothed (a frame that flips or rocks
+	is pulled onto its neighbours' line) and retimed to ease out onto the guard (fast as it leaves the follow-through,
+	slowing to a stop on the last frame); then each of those frames is solved again with that blade and edge as the drawn
+	ones, held close, the hand where the first pass put the grip. Tools/arm_audit/solve_replica.py settle_after_blow is
+	the same pass run outside Blender."""
+	T = STRIKE_TUNE
+	pb = poser.pb
+	idx = [i for i, k in enumerate(solved) if k[0] >= blow + 1 - 1e-6]
+	if len(idx) < 4:
+		return 0.0
+	grips, qs = [], []
+	for i in idx:
+		frame = solved[i][0]
+		bpy.context.scene.frame_set(int(frame), subframe=frame - int(frame))
+		bpy.context.view_layer.update()
+		g = pb[f"grip_{side}"].matrix
+		g3 = g.to_3x3()
+		b, e = g3.col[1].normalized(), g3.col[2].normalized()
+		grips.append(g.translation.copy())
+		qs.append(Matrix((b.cross(e), b, e)).transposed().to_quaternion())
+	for j in range(1, len(qs)):                                  # one hemisphere, so the slerps take the short way round
+		if qs[j].dot(qs[j - 1]) < 0.0:
+			qs[j].negate()
+	for _ in range(int(T["settle_smooth"])):
+		qs = [qs[0]] + [qs[j].slerp(qs[j - 1].slerp(qs[j + 1], 0.5), 0.5) for j in range(1, len(qs) - 1)] + [qs[-1]]
+	frames = [solved[i][0] for i in idx]
+	cum = [0.0]                                                  # degrees of turn along the smoothed keys
+	for j in range(1, len(qs)):
+		cum.append(cum[-1] + 2.0 * math.degrees(math.acos(min(1.0, abs(qs[j - 1].dot(qs[j]))))))
+	total, span = cum[-1], frames[-1] - frames[0]
+	targets = []
+	for j, f in enumerate(frames):                               # the same path walked on an ease-out clock
+		x = (f - frames[0]) / span if span > 0 else 1.0
+		want = math.sin(x * math.pi * 0.5) * total
+		k = max([jj for jj in range(len(cum) - 1) if cum[jj] <= want + 1e-9] or [0])
+		seg = cum[k + 1] - cum[k]
+		u = (want - cum[k]) / seg if seg > 1e-9 else 0.0
+		targets.append(qs[k].slerp(qs[k + 1], max(0.0, min(1.0, u))))
+	was = dict(T)
+	T.update(give=T["settle_give"], tilt_w=T["settle_tilt_w"], plane_w=0.0)
+	poser.prev_arm[side] = solved[idx[0]][5]                     # the arm as it stood before the frame after the blow
+	worst = 0.0
+	try:
+		for j, i in enumerate(idx):
+			frame, t, hint, pt, hw, _ = solved[i]
+			bpy.context.scene.frame_set(int(frame), subframe=frame - int(frame))
+			bpy.context.view_layer.update()
+			poser.refresh_body()
+			mq = targets[j].to_matrix()
+			bl, ed = mq.col[1].normalized(), mq.col[2].normalized()
+			before = poser.prev_arm.get(side)
+			bend = poser.weapon_hand(side, grips[j], bl, ed, hint, lean, T["settle_edge"], hint_point=pt, hint_weight=hw)
+			bpy.context.view_layer.update()
+			sh, wr = pb[f"upperarm_{side}"].head, pb[f"hand_{side}"].head
+			if 1e-6 < (wr - sh).length < held_at(t) - 0.004:     # the arm stays as long as the first pass held it
+				push = (wr - sh).normalized() * (held_at(t) - (wr - sh).length)
+				if before is not None:
+					poser.prev_arm[side] = before
+				bend = poser.weapon_hand(side, grips[j] + push, bl, ed, hint, lean, T["settle_edge"], hint_point=pt,
+										hint_weight=hw)
+			worst = max(worst, bend)
+			poser.curl(side, 1.0)
+			poser.key(frame, only=weapon)
+	finally:
+		T.clear()
+		T.update(was)
+	return worst
 
 
 def _mix(a, b, x):
@@ -1067,6 +1174,7 @@ def measure(rig, action):
 	print("         tip step per frame (cm): " + " ".join(f"{s:0.0f}" for s in steps))
 	wrist_check(rig, action)
 	elbow_check(rig, action)
+	blade_check(rig, action)
 	return worst
 
 
@@ -1144,6 +1252,77 @@ ELBOW_FLIP = 50.0           # the elbow's roll round the shoulder-wrist line in 
 ELBOW_FLIP_OFF = 0.08       # ... counted while the elbow sits at least this far off that line on both frames
 ELBOW_INSIDE = 0.01         # the elbow ball (ELBOW_RADIUS) may reach this far into the body mesh at most
 _ELBOW = {"fails": []}
+BLADE_STEP_AFTER = 20.0     # from a frame after the blow on, the blade turns (or rolls about itself) no more than this a frame
+BLADE_SETTLE = 6.0          # ... and over the clip's last 3 frames no more than this: it eases onto the guard, no snap
+BLADE_SWAY = 3.0            # a frame's turn counts toward a back-and-forth (a jiggle) from this many degrees
+BLADE_LEVEL = 10.0          # a one-handed side cut's blade within this of level at the blow and the frame before it
+_BLADE = {"fails": []}
+
+
+def blade_rot(b0, e0, b1, e1):
+	"""(turn of the blade's line, roll about the blade, rotation vector of the whole turn) from one frame to the next."""
+	turn = math.degrees(b0.angle(b1))
+	roll = math.degrees((b0.rotation_difference(b1) @ e0).angle(e1))
+	r0 = Matrix((b0.cross(e0), b0, e0)).transposed()
+	r1 = Matrix((b1.cross(e1), b1, e1)).transposed()
+	d = (r1 @ r0.transposed()).to_quaternion()
+	if d.w < 0:
+		d.negate()
+	ax = Vector((d.x, d.y, d.z))
+	ang = 2.0 * math.degrees(math.atan2(ax.length, d.w))
+	return turn, roll, (ax.normalized() * ang if ax.length > 1e-9 else Vector((0.0, 0.0, 0.0)))
+
+
+def blade_check(rig, action):
+	"""One [blade-check] PASS/FAIL line per one-handed blade strike (Mark 2026-12-17: "The backhand attack snaps in the last
+	last few ms, like the sword just randomly rotates. The sword isn't all the way horizontal for the right to left attack
+	... The sword also seriously jiggles at the end of the animation"): a jump after the blow (a turn the clip table does not
+	draw), a snap over the last 3 frames, a back-and-forth after the blow, a side cut's blade tipped off level at contact."""
+	name = action.name
+	if loose_kind(name) in (None, "wind") or name.split("_")[0] not in ("onehand", "dagger") or name not in CLIPS:
+		return
+	path = CLIPS[name][0]().get("sword") or []
+	if not path:
+		return
+	grips = [(t, Vector(g)) for t, g, _, _ in path]
+	blades = [(t, Vector(b).normalized()) for t, _, b, _ in path]
+	last = 1 + int(round(path[-1][0] * pm.FPS))
+	blow = strike_blow(grips, blades, last)
+	pb = rig.pose.bones
+	use_action(rig, action)
+	lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
+	rows = []
+	for f in range(lo, hi + 1):
+		bpy.context.scene.frame_set(f)
+		bpy.context.view_layer.update()
+		g3 = pb["grip_r"].matrix.to_3x3()
+		rows.append((f, g3.col[1].normalized(), g3.col[2].normalized(), hermite(blades, (f - lo) / pm.FPS).normalized()))
+	fails, sways, last_w, n = [], 0, None, len(rows)
+	for i in range(1, n):
+		f, b1, e1, a1 = rows[i]
+		_, b0, e0, a0 = rows[i - 1]
+		turn, roll, w = blade_rot(b0, e0, b1, e1)
+		if blow and f > blow + 1:
+			lim = BLADE_SETTLE if i >= n - 3 else max(BLADE_STEP_AFTER, math.degrees(a0.angle(a1)) + 8.0)
+			if turn > lim + 0.5 or roll > lim + 0.5:
+				fails.append(f"frame {f}: blade {'snaps' if i >= n - 3 else 'jumps'} turn {turn:.0f} roll {roll:.0f} (limit {lim:.0f})")
+			if w.length > BLADE_SWAY:
+				if last_w is not None and w.dot(last_w) < 0:
+					sways += 1
+				last_w = w
+	if sways > 1:
+		fails.append(f"blade sways back and forth {sways} times after the blow")
+	if blow and name.startswith("onehand_") and name[-2:] in ("_l", "_r"):
+		for f, b, _, _ in rows:
+			if blow - 1 <= f <= blow:
+				el = math.degrees(math.asin(max(-1.0, min(1.0, b.z))))
+				if abs(el) > BLADE_LEVEL:
+					fails.append(f"frame {f}: blade tipped {el:.0f} deg off level (limit {BLADE_LEVEL:.0f})")
+	print(f"[blade-check] {name}: {'PASS' if not fails else 'FAIL'}  blow frame {blow}" + (f", {len(fails)} faults" if fails else ""))
+	for line in fails[:12]:
+		print("              " + line)
+	if fails:
+		_BLADE["fails"].append(name)
 
 
 def elbow_check(rig, action):
@@ -2005,6 +2184,8 @@ def main():
 		print(f"[wrist-check] {len(fails)} clips fail: {' '.join(fails) if fails else 'none'}")
 		fails = _ELBOW["fails"]
 		print(f"[elbow-check] {len(fails)} clips fail: {' '.join(fails) if fails else 'none'}")
+		fails = _BLADE["fails"]
+		print(f"[blade-check] {len(fails)} clips fail: {' '.join(fails) if fails else 'none'}")
 	elif mode == "armdump":                                # armdump <file.json.gz> [clip or prefix* ...]
 		arm_dump(rig, rest[0], rest[1:])
 	elif mode == "export":

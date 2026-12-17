@@ -118,6 +118,14 @@ class Quaternion:
 	def __init__(self, q=(1.0, 0.0, 0.0, 0.0)):
 		self.q = np.array(list(q), dtype=float)
 
+	w = property(lambda self: float(self.q[0]))
+	x = property(lambda self: float(self.q[1]))
+	y = property(lambda self: float(self.q[2]))
+	z = property(lambda self: float(self.q[3]))
+
+	def __neg__(self):
+		return Quaternion(-self.q)
+
 	def to_matrix(self):
 		w, x, y, z = self.q
 		return Matrix(((1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
