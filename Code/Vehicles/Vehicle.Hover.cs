@@ -267,6 +267,19 @@ public sealed partial class Vehicle
 	/// <summary>Seconds W has been held without a break (simulating machine); 0 once W is let go.</summary>
 	float _hoverBuildUpHeldSeconds;
 
+	/// <summary>W must be up this long before the build-up resets: a dropped input tick is not letting go.</summary>
+	const float HoverBuildUpReleaseGraceSeconds = 0.25f;
+
+	float _hoverBuildUpReleasedSeconds;
+	float _hoverLastThrottle;
+
+	/// <summary>Times the build-up went back to zero (simulating machine), for <c>vehicle_info</c>.</summary>
+	public int HoverBuildUpResets { get; private set; }
+
+	/// <summary>Build-up state on the simulating machine, for <c>vehicle_info</c>.</summary>
+	public string HoverBuildUpDebug =>
+		$"topNow={HoverTopSpeedNowMetersPerSecond * 2.23694f:0} mph held={_hoverBuildUpHeldSeconds:0.0}s/{HoverBuildUpSeconds:0}s buildUpTop={HoverBuildUpTopSpeedMetersPerSecond:0.##} m/s max={MaxSpeedMetersPerSecond:0.##} m/s throttle={_hoverLastThrottle:0.##} resets={HoverBuildUpResets} driveReady={HoverDriveReady} simulating={IsSimulatingMachine}";
+
 	/// <summary>Top speed right now: Max Speed, raised toward the build-up top speed the longer W is held.</summary>
 	public float HoverTopSpeedNowMetersPerSecond
 	{
@@ -307,16 +320,25 @@ public sealed partial class Vehicle
 
 		// Build-up (momentum, Mark 2026-12-15): counts while W is held; letting go (or S) sets it back to 0 and the hull coasts
 		// down on rolling drag. Pressing W again while still faster than Max Speed carries on from that speed ("Keeps its speed").
+		// A one-tick gap in W (Mark 2026-12-17: "Skiff is going 22 at top speed") must not wipe the build-up, so it only
+		// resets once W has been up for HoverBuildUpReleaseGraceSeconds.
 		if ( throttle > 0f )
 		{
 			if ( _hoverBuildUpHeldSeconds <= 0f )
 				_hoverBuildUpHeldSeconds = BuildUpSecondsForSpeed( forwardSpeed );
 			_hoverBuildUpHeldSeconds += dt;
+			_hoverBuildUpReleasedSeconds = 0f;
 		}
 		else
 		{
-			_hoverBuildUpHeldSeconds = 0f;
+			_hoverBuildUpReleasedSeconds += dt;
+			if ( _hoverBuildUpReleasedSeconds >= HoverBuildUpReleaseGraceSeconds && _hoverBuildUpHeldSeconds > 0f )
+			{
+				_hoverBuildUpHeldSeconds = 0f;
+				HoverBuildUpResets++;
+			}
 		}
+		_hoverLastThrottle = throttle;
 
 		// Turning (0..1 of the steering yaw rate): lowers the top speed toward Turn Top Speed and bleeds a little speed.
 		var turn = 0f;
