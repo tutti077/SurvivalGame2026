@@ -352,7 +352,7 @@
           "go": "86859f44-e8df-4009-90a2-8ca9b4dc36cc",
           "component_type": "ModelPhysics"
         },
-        "AimBodyMaxPitchDegrees": 25,
+        "AimBodyMaxPitchDegrees": 0,
         "AimBodyMaxYawDegrees": 40,
         "AimEyesMaxYawDegrees": 105,
         "AimHeadMaxPitchDegrees": 60,

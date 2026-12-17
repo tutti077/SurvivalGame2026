@@ -27,8 +27,13 @@ public sealed partial class PlayerAnimation
 	[Property, Group( "Look limits" ), Title( "Eye turn (deg)" ), Range( 0f, 140f ), Step( 1f )]
 	public float AimEyesMaxYawDegrees { get; set; } = 105f;
 
+	/// <summary>
+	/// 0: looking up or down moves the head only (Mark 2026-12-17: "when we look up/down the players arm doesn't move? ...
+	/// Only the head should look up/down"). The chest followed the look up to 25 degrees and carried both arms and the held
+	/// weapon with it. The chest still turns side to side with the look (<see cref="AimBodyMaxYawDegrees"/>).
+	/// </summary>
 	[Property, Group( "Look limits" ), Title( "Chest pitch (deg)" ), Range( 0f, 90f ), Step( 1f )]
-	public float AimBodyMaxPitchDegrees { get; set; } = 25f;
+	public float AimBodyMaxPitchDegrees { get; set; } = 0f;
 
 	[Property, Group( "Look limits" ), Title( "Head pitch (deg)" ), Range( 0f, 90f ), Step( 1f )]
 	public float AimHeadMaxPitchDegrees { get; set; } = 60f;
