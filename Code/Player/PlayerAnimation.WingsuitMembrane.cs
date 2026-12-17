@@ -11,8 +11,9 @@ namespace Survival;
 /// <list type="bullet">
 /// <item><b>The band</b> is painted on the pawn's stasis suit (material group <c>wingsuit_band</c>, authored on the
 /// prefab; <c>Blender/scripts/create_stasis_suit.py</c>), so it is worn all the time and bends with the body. Players are
-/// drawn with the player model (<c>player_body_v3</c>), which has no such suit: there the stowed wing is the band, the
-/// same sheet rolled up to <see cref="WingsuitBandWidthMeters"/> along the band's line (2026-12-15).</item>
+/// drawn with the player model (<c>player_body_v3</c>), which has no such suit: there the stowed wing is not drawn (it was a
+/// strip rolled up along the band's line, a black line across the back: Mark 2026-12-17), and opening it unrolls the
+/// sheet from that line.</item>
 /// <item><b>The membrane</b> is one small sheet rebuilt every frame from the body's bones while
 /// <see cref="PlayerMovement.IsWingsuitDeployed"/>: its top edge runs along the band (elbow, shoulder, under the neck,
 /// shoulder, elbow), its trailing edge is at the ankles, and it bellies up over the back with a light flutter. Opening
@@ -148,6 +149,14 @@ public sealed partial class PlayerAnimation
 				ApplyOwnWingsuitTwist( own, shoulders, arms, legs );
 			else
 				ReleaseOwnWingsuitTwist();
+			// Stowed, the wing is not drawn at all (Mark 2026-12-17: "our current player model is using the Wingsuit thing from
+			// the last player model even though it doesn't make sense here, there's just a black line on the players back"):
+			// the rolled-up band only made sense painted on the old stasis suit.
+			if ( _wingsuitMembraneOpen01 <= 0f )
+			{
+				DestroyWingsuitMembrane();
+				return;
+			}
 			UpdateWingsuitMembrane( own, WingsuitOwnRig, shoulders, arms, legs, band: true );
 			return;
 		}
