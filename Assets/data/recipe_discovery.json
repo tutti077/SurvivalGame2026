@@ -26,7 +26,21 @@
   // the scrap cultivator by Redwood seeds, the iron cultivator with iron, lynx, mushroom, skewer and stew cooking by
   // raspberries or lynx meat. Where the sheet's tabs disagree, the Items tab wins (roasted fox, deer, wings: Clover Hills).
 
-  "defaults": [ "light_torch", "club_wood", "dagger_wood" ],
+  // Build hammer (Mark 2026-12-17: "make it so the build hammer natively has the wood structure peices unlocked? We'll unlock the
+  // gateway/portal later on so you can hide that too, I'll assign a real unlock requirement later on"): every wood structure
+  // piece is a default, so the hammer lists them all from the start. The "wood_building" group stays so Tree Surgeon's reward
+  // still resolves (it now reveals nothing new). hub_portal sits in no group: hidden until something awards it.
+  "defaults": [
+    "light_torch", "club_wood", "dagger_wood",
+    "build_wood_wall", "build_wood_wall_2m1m", "build_wood_wall_1m1m",
+    "build_wood_floor", "build_wood_floor_2m1m", "build_wood_floor_1m1m", "build_wood_triangleFloor",
+    "build_wood_45roof", "build_wood_45roofInsideCorner", "build_wood_45roofOutsideCorner",
+    "build_wood_45wallLeft", "build_wood_45wallRight", "build_wood_door",
+    "build_wood_45wallLeftInverted", "build_wood_45wallRightInverted", "build_wood_windowWall",
+    "build_wood_stairs", "build_wood_stairsSpiralLeft", "build_wood_stairsSpiralRight",
+    "build_wood_horizontalBeam_1m", "build_wood_verticalBeam_1m", "build_wood_45Beam_1m",
+    "build_wood_horizontalBeam_2m", "build_wood_verticalBeam_2m", "build_wood_45Beam_2m"
+  ],
 
   "groups": [
     {
@@ -34,7 +48,7 @@
       "displayName": "Primitive crafting",
       "foundAny": [ "resource_woodBasic", "resource_hardwood", "resource_stone", "resource_plantFiber" ],
       "recipes": [
-        "chest", "repair", "furniture_campfire", "hub_portal",
+        "chest", "repair", "furniture_campfire",
         "axe_stone", "tool_hoe", "crafted_rope", "arrow_wood"
       ]
     },
