@@ -27,7 +27,7 @@
     "rawmeat_whitetail": "models/resources/whitetail_meat/whitetail_meat.vmdl",
     "resource_foxPelt": "models/resources/fox_pelt/fox_pelt.vmdl",
     "resource_hide": "models/resources/deer_hide/deer_hide.vmdl",
-    "resource_feathers": "models/resources/jay_feather/jay_feather.vmdl",
+    "resource_feathers": "models/resources/feather/feather.vmdl",
     "resource_ravenFeather": "models/resources/raven_feather/raven_feather.vmdl",
     "resource_vultureFeather": "models/resources/vulture_feather/vulture_feather.vmdl",
     "resource_eagleFeather": "models/resources/eagle_feather/eagle_feather.vmdl",

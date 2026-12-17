@@ -8,7 +8,7 @@
     {
       "itemId": "headdress",
       "attachments": [
-        { "resourceId": "resource_feathers",          "model": "models/armor/headdress_feather_jay/headdress_feather_jay.vmdl" },
+        { "resourceId": "resource_feathers",          "model": "models/armor/headdress_feather/headdress_feather.vmdl" },
         { "resourceId": "resource_ravenFeather",      "model": "models/armor/headdress_feather_raven/headdress_feather_raven.vmdl" },
         { "resourceId": "resource_vultureFeather",    "model": "models/armor/headdress_feather_vulture/headdress_feather_vulture.vmdl" },
         { "resourceId": "resource_eagleFeather",      "model": "models/armor/headdress_feather_eagle/headdress_feather_eagle.vmdl" },
