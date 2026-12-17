@@ -334,6 +334,9 @@ public static class RecipeKnowledge
 				_itemsHad.AddAll( file.ItemsHad );
 				_awarded.AddAll( file.Awarded );
 				_announced.AddAll( file.Announced );
+				// A default added after this save was made (the standing torch, 2026-12-17) is known from the start like the
+				// rest, so it must never pop up later as a fresh unlock when something else (a quest's recipe award) announces.
+				_announced.AddAll( RecipeDiscoveryCatalog.Defaults );
 				return;
 			}
 		}
