@@ -234,12 +234,7 @@
       "foundAny": [ "resource_oreTitanium", "crafted_ingotTitanium" ],
       "recipes": [ "crafted_ingotTitanium", "crafted_carbonFiber", "axe_titanium", "pickaxe_titanium", "sword_titanium", "bow_long" ]
     },
-    {
-      "id": "levite",
-      "displayName": "Levite",
-      "foundAny": [ "resource_levite" ],
-      "recipes": [ "vehicle_skiff" ]
-    },
+    // levite (vehicle_skiff on finding levite) removed 2026-12-17: the Skiff is the Gearing Up quest's reward (Mark).
     {
       "id": "power",
       "displayName": "Power cells",

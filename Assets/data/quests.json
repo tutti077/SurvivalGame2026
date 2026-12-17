@@ -131,7 +131,7 @@
       "description": "Description to come...",
       "requires": [ "rest_easy" ],
       "objectives": [ { "event": "item_crafted", "match": "armor_leather_head|armor_leather_chest|armor_leather_legs|cowl_leather|headdress|bandana_leather|handwraps_leather", "count": 1, "label": "Craft any armor piece" } ],
-      "rewards": [ { "item": "food_roasted_whitetail", "count": 1 } ]
+      "rewards": [ { "item": "food_roasted_whitetail", "count": 1 }, { "recipe": "vehicle_skiff" } ]
     },
     {
       "id": "a_three_hour_tour",
