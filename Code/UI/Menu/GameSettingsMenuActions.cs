@@ -13,6 +13,7 @@ public static class GameSettingsMenuActions
 		if ( string.IsNullOrWhiteSpace( MainMenuScenePath ) )
 			return;
 
+		Mouse.Visibility = MouseVisibility.Visible;
 		if ( !GameSceneLoader.Load( MainMenuScenePath ) )
 			Log.Warning( "[GameSettings] Quit to menu failed — is scenes/mainmenu.scene present?" );
 	}

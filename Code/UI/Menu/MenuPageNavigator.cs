@@ -113,9 +113,14 @@ public sealed class MenuPageNavigator
 			if ( tab is null || !tab.IsValid() )
 				continue;
 
-			// The Map tab is a quest reward (No Roads Needed): absent from the bar until unlocked.
+			// The Map tab is a quest reward (No Roads Needed): absent from the bar until unlocked. So is the Augments tab (Boss1);
+			// the Skills tab is gone until skills do something (Mark 2026-12-17 playtest).
 			if ( string.Equals( tab.PageId, MenuPageIds.Map, StringComparison.OrdinalIgnoreCase ) )
 				tab.Style.Set( "display", QuestTracker.IsUnlocked( QuestUnlocks.MapTab ) ? "flex" : "none" );
+			else if ( string.Equals( tab.PageId, MenuPageIds.Augments, StringComparison.OrdinalIgnoreCase ) )
+				tab.Style.Set( "display", QuestTracker.IsUnlocked( QuestUnlocks.AugmentsTab ) ? "flex" : "none" );
+			else if ( string.Equals( tab.PageId, MenuPageIds.Skills, StringComparison.OrdinalIgnoreCase ) )
+				tab.Style.Set( "display", "none" );
 
 			var selected = string.Equals( tab.PageId, active, StringComparison.OrdinalIgnoreCase );
 			UiStyle.Tab( tab, selected );

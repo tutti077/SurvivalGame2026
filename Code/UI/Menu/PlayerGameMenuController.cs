@@ -408,6 +408,13 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 	/// </summary>
 	bool IsPageLocked( string pageId )
 	{
+		// Skills: no page until skills do something; Augments: Boss1's reward (Mark 2026-12-17 playtest).
+		if ( pageId == MenuPageIds.Skills )
+			return true;
+
+		if ( pageId == MenuPageIds.Augments )
+			return !QuestTracker.IsUnlocked( QuestUnlocks.AugmentsTab );
+
 		if ( pageId != MenuPageIds.Map )
 			return false;
 

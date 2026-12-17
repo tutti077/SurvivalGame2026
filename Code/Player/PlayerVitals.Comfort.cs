@@ -86,6 +86,12 @@ public sealed partial class PlayerVitals
 		_nextComfortCheckAt = Time.NowDouble + Math.Max( 0.25f, ComfortCheckIntervalSeconds );
 
 		var level = ComputeComfortLevel( out var sources );
+
+		// Comfort dropped: bank the full value the old level held, so the countdown starts from exactly what the timer showed
+		// (6:00, 5:59, ...) instead of wherever the slack top-up had left it (Mark 2026-12-17 playtest).
+		if ( level < ComfortLevel && ComfortLevel > 0 )
+			HostSetStatusEffectExpiry( StatusEffectCatalog.RestedId, Time.NowDouble + ComfortLevel * RestedSecondsPerComfortTick, extendOnly: true );
+
 		if ( level != ComfortLevel || sources != ComfortSources )
 		{
 			if ( LogComfort )

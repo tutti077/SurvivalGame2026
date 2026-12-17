@@ -29,6 +29,9 @@ public sealed class PlayerScreenHud : PanelComponent
 	public const float VitalsStripHeight = VitalsMargin + BarHeight * 2f + BarGap + FoodRowTopGap + FoodSlotSize;
 	/// <summary>Top inset of the menu side anchors, so a full-height column never touches the screen edge.</summary>
 	public const float MenuColumnTopInset = 12f;
+
+	/// <summary>Top of the right menu column: below the minimap frame (16 px inset, 180 px map, zoom and wind rows, padding) plus a gap.</summary>
+	public const float MenuRightColumnTopInset = 16f + 6f + TerrainWorldMapFace.DefaultMinimapSize + 32f + 26f + 14f;
 	/// <summary>Bottom inset of the menu side anchors: the vitals strip plus the same breathing gap.</summary>
 	public const float MenuColumnBottomInset = VitalsStripHeight + MenuColumnTopInset;
 	/// <summary>The ScreenPanel runs AutoScreenScale, so 100vh is always this many design pixels.</summary>
@@ -1424,6 +1427,11 @@ public sealed class PlayerScreenHud : PanelComponent
 		}
 		else
 		{
+			// The right column (the inventory) sits under the minimap and its zoom / wind rows, never over them (Mark 2026-12-17
+			// playtest: "I dont have a way to zoom our minimap in/out anymore. Can you tuck inventory under the map(not covering it
+			// at all?)").
+			anchor.Style.Set( "top", $"{MenuRightColumnTopInset}px" );
+			anchor.Style.Set( "justify-content", "flex-start" );
 			anchor.Style.Set( "right", "0" );
 			anchor.Style.PaddingRight = Length.Pixels( 20f );
 			anchor.Style.PaddingLeft = Length.Pixels( 12f );
@@ -1706,7 +1714,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		_pageNavigator?.SetMenuOpen( isOpen );
 
 		_menuRoot.Style.Set( "display", isOpen ? "flex" : "none" );
-		_menuBackdrop?.Style.Set( "display", isOpen ? "flex" : "none" );
+		if ( !isOpen )
+			_menuBackdrop?.Style.Set( "display", "none" );
 		// Keep none so empty areas don't eat wheel/clicks; interactive children still use pointer-events: auto.
 		_menuRoot.Style.Set( "pointer-events", "none" );
 
@@ -1769,8 +1778,10 @@ public sealed class PlayerScreenHud : PanelComponent
 		if ( _menuSettingsRoot is not null )
 			_menuSettingsRoot.Style.Set( "display", showSettings ? "flex" : "none" );
 
-		// No dim / vignette behind the settings page: the paused world and the player show round it (Mark 2026-12-16).
-		_menuBackdrop?.Style.Set( "display", _menuController.IsMenuOpen && !showSettings ? "flex" : "none" );
+		// No dim / vignette behind the settings page: the paused world and the player show round it (Mark 2026-12-16). Nor behind
+		// inventory, crafting or quests (Mark 2026-12-17 playtest: "Can you make it not darken the game when i open inventory menu? The
+		// point of them not covering the whole screen is so we can see it."): only the full-screen pages keep the dim.
+		_menuBackdrop?.Style.Set( "display", _menuController.IsMenuOpen && showFullscreen && !showSettings ? "flex" : "none" );
 
 		if ( _menuAugmentRoot is not null )
 			_menuAugmentRoot.Style.Set( "display", showAugmentStation ? "flex" : "none" );

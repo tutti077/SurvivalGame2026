@@ -18,6 +18,22 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	protected override void OnStart()
 	{
 		EnsureMenu();
+		ShowCursor();
+	}
+
+	/// <summary>
+	/// The game's menus run a software cursor with the OS cursor hidden; back on the main menu nothing showed it again (Mark
+	/// 2026-12-17 playtest: "When exiting the game and going back to main menu my mouse is gone"). The menu wants the OS cursor.
+	/// </summary>
+	protected override void OnUpdate()
+	{
+		ShowCursor();
+	}
+
+	static void ShowCursor()
+	{
+		if ( Mouse.Visibility != MouseVisibility.Visible )
+			Mouse.Visibility = MouseVisibility.Visible;
 	}
 
 	void EnsureMenu()

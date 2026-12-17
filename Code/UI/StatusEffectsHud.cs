@@ -25,8 +25,43 @@ public sealed class StatusEffectsHud
 	{
 		public string Id;
 		public Panel Root;
-		public Label Timer;
+		public Panel Timer;
+		public readonly List<Label> TimerChars = new();
 		public string AppliedTimer = string.Empty;
+	}
+
+	/// <summary>Width of one timer digit cell; a colon gets half. Each character sits centred in its own cell, so the time no
+	/// longer shifts sideways as the digits change (Mark 2026-12-17 playtest: "The number characters seem to jump around on every
+	/// count like theyre not sure where to be").</summary>
+	const float TimerDigitWidth = TimerFontSize * 0.62f;
+
+	static void SetTimerText( Slot slot, string text )
+	{
+		text ??= string.Empty;
+		while ( slot.TimerChars.Count < text.Length )
+		{
+			var cell = new Label { Parent = slot.Timer, Text = "" };
+			UiStyle.Text( cell, UiText.Hud, TimerFontSize );
+			cell.Style.Set( "text-align", "center" );
+			cell.Style.Set( "flex-shrink", "0" );
+			cell.Style.Set( "pointer-events", "none" );
+			slot.TimerChars.Add( cell );
+		}
+
+		for ( var i = 0; i < slot.TimerChars.Count; i++ )
+		{
+			var cell = slot.TimerChars[i];
+			if ( i >= text.Length )
+			{
+				cell.Style.Set( "display", "none" );
+				continue;
+			}
+
+			var c = text[i];
+			cell.Style.Set( "display", "flex" );
+			cell.Style.Width = Length.Pixels( c == ':' ? TimerDigitWidth * 0.5f : TimerDigitWidth );
+			cell.Text = c.ToString();
+		}
 	}
 
 	readonly PlayerVitals _vitals;
@@ -101,13 +136,27 @@ public sealed class StatusEffectsHud
 		for ( var i = 0; i < _slots.Count; i++ )
 		{
 			var slot = _slots[i];
-			var text = FormatTimer( _vitals.GetStatusEffectRemainingSeconds( slot.Id ) );
+			var text = FormatTimer( DisplaySeconds( slot.Id ) );
 			if ( string.Equals( slot.AppliedTimer, text, StringComparison.Ordinal ) )
 				continue;
 
 			slot.AppliedTimer = text;
-			slot.Timer.Text = text;
+			SetTimerText( slot, text );
 		}
+	}
+
+	/// <summary>
+	/// Seconds shown on a square. Rested sits at its held value while comfort lasts (the host tops it up only every few seconds,
+	/// which made the timer saw between 6:00 and 5:55), then counts down from there one second at a time.
+	/// </summary>
+	float DisplaySeconds( string effectId )
+	{
+		var remaining = _vitals.GetStatusEffectRemainingSeconds( effectId );
+		if ( remaining < 0f || !string.Equals( effectId, StatusEffectCatalog.RestedId, StringComparison.OrdinalIgnoreCase ) )
+			return remaining;
+
+		var held = _vitals.ComfortHeldRestedSeconds();
+		return held > 0f && remaining <= held + _vitals.RestedTopUpSlackSeconds ? Math.Max( remaining, held ) : remaining;
 	}
 
 	string CurrentKey()
@@ -182,8 +231,9 @@ public sealed class StatusEffectsHud
 		icon.Style.Set( "pointer-events", "none" );
 		MenuUiTextures.ApplyBackground( icon, effect.Icon );
 
-		var timer = new Label { Parent = root, Text = "" };
-		UiStyle.Text( timer, UiText.Hud, TimerFontSize );
+		var timer = new Panel { Parent = root };
+		timer.Style.Set( "flex-direction", "row" );
+		timer.Style.Set( "justify-content", "center" );
 		timer.Style.Set( "pointer-events", "none" );
 
 		return new Slot { Id = effect.Id, Root = root, Timer = timer };

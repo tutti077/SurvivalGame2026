@@ -230,7 +230,8 @@
       "summary": "Kill <First Boss>",
       "description": "Description to come...",
       "requires": [ "and_beyond" ],
-      "objectives": [ { "event": "entity_killed", "match": "boss_1", "count": 1, "label": "Kill <First Boss>" } ]
+      "objectives": [ { "event": "entity_killed", "match": "boss_1", "count": 1, "label": "Kill <First Boss>" } ],
+      "rewards": [ { "unlock": "augments_tab" } ]
     },
     {
       "id": "biome_2",
