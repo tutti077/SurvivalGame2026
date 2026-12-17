@@ -7,14 +7,17 @@
 	@if ( Visible )
 	{
 		<div class="backdrop" @ref="_backdrop">
+			<div class="art" @ref="_art"></div>
 			<div class="vignette ui-backdrop"></div>
 			<div class="card ui-frame">
 				<div class="ui-corner tl"></div>
 				<div class="ui-corner tr"></div>
 				<div class="ui-corner br"></div>
 				<div class="ui-corner bl"></div>
-				<div class="title ui-title">@Title</div>
+				<div class="game-title ui-title">Unnamed Game</div>
+				<div class="game-subtitle ui-muted">Survive · Build · Augment</div>
 				<div class="rule ui-divider"></div>
+				<div class="title ui-value">@Title</div>
 				<div class="status ui-secondary">@StatusText</div>
 				@if ( PasswordPrompt )
 				{
@@ -51,6 +54,8 @@
 	Action _onPasswordLeave;
 
 	Panel _backdrop;
+	/// <summary>The main menu's background art behind the card (Mark 2026-12-17: "a pretty page that shows our main menu page").</summary>
+	Panel _art;
 	bool _themeHooked;
 
 	string RootClass => Visible ? "visible" : "hidden";
@@ -109,6 +114,30 @@
 			return;
 
 		_backdrop.Style.BackgroundColor = UiTheme.Colors.PanelSunkenColor.WithAlpha( 1f );
+		ApplyArt();
+	}
+
+	/// <summary>Same art as the main menu (GameMainMenu.ApplyMenuBackground), over the opaque fill.</summary>
+	void ApplyArt()
+	{
+		if ( _art is null || !_art.IsValid() )
+			return;
+
+		var path = UiTheme.Textures.MainMenuBackground;
+		if ( string.IsNullOrWhiteSpace( path ) )
+		{
+			_art.Style.Set( "background-image", "none" );
+			return;
+		}
+
+		if ( MenuUiTextures.MountedPathExists( path ) )
+			_art.Style.SetBackgroundImage( path );
+		else
+			MenuUiTextures.ApplyBackground( _art, path );
+
+		_art.Style.Set( "background-size", "cover" );
+		_art.Style.Set( "background-repeat", "no-repeat" );
+		_art.Style.Set( "background-position", "center" );
 	}
 
 	Vector2 _syncedScreenSize;

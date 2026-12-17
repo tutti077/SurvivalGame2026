@@ -8,7 +8,8 @@ TerrainWorldLoadScreen
 	width: 100%;
 	height: 100%;
 	pointer-events: all;
-	z-index: 10000;
+	// Above the main menu (10000) when the splash shares its screen panel (SceneLoadSplash).
+	z-index: 10050;
 
 	&.hidden
 	{
@@ -30,6 +31,32 @@ TerrainWorldLoadScreen
 		height: 100%;
 		align-items: center;
 		justify-content: center;
+	}
+
+	.art
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+		background-size: cover;
+		background-repeat: no-repeat;
+		background-position: center;
+	}
+
+	.game-title
+	{
+		width: 100%;
+		justify-content: center;
+		text-align: center;
+	}
+
+	.game-subtitle
+	{
+		width: 100%;
+		justify-content: center;
+		text-align: center;
 	}
 
 	.vignette

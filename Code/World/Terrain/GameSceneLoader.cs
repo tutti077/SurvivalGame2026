@@ -3,7 +3,35 @@ namespace Survival;
 /// <summary>Replaces the active scene (menu ↔ world) without additive loading.</summary>
 public static class GameSceneLoader
 {
-	public static bool Load( string scenePath )
+	/// <summary>
+	/// The splash first (<see cref="SceneLoadSplash"/>: the menu art and a loading bar), then the scene change. Used for the
+	/// menu → world and world → menu trips; falls back to a plain load when there is no scene to draw the splash in.
+	/// </summary>
+	public static bool LoadWithSplash( string scenePath, string title, string status )
+	{
+		if ( string.IsNullOrWhiteSpace( scenePath ) )
+			return false;
+
+		var scene = Sandbox.Game.ActiveScene;
+		if ( scene is null || !scene.IsValid() || scene.Camera is null || !scene.Camera.IsValid() )
+			return Load( scenePath );
+
+		if ( !ResourceLibrary.Get<SceneFile>( scenePath ).IsValid() )
+		{
+			Log.Warning( $"[GameSceneLoader] Scene not found: {scenePath}" );
+			return false;
+		}
+
+		// A second click while the splash runs changes nothing.
+		if ( scene.GetAllComponents<SceneLoadSplash>().Any() )
+			return true;
+
+		SceneLoadSplash.Begin( scene, scenePath, title, status );
+		return true;
+	}
+
+	/// <param name="engineLoadingScreen">False when <see cref="SceneLoadSplash"/> is already covering the screen.</param>
+	public static bool Load( string scenePath, bool engineLoadingScreen = true )
 	{
 		if ( string.IsNullOrWhiteSpace( scenePath ) )
 			return false;
@@ -19,7 +47,7 @@ public static class GameSceneLoader
 		{
 			IsAdditive = false,
 			DeleteEverything = true,
-			ShowLoadingScreen = true,
+			ShowLoadingScreen = engineLoadingScreen,
 		};
 
 		if ( !options.SetScene( sceneFile ) )

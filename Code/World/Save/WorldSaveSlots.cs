@@ -626,6 +626,6 @@ public static class WorldSaveSlots
 
 		Log.Info( $"[WorldSave] loading world '{world}' from {(slot is null ? "its live save (Continue)" : $"{slot.Label} ({slot.FileName})")}." );
 		WorldSessionState.BeginLoadWorld( world, sections, slot?.Label );
-		GameSceneLoader.Load( WorldSessionState.GameScenePath );
+		GameSceneLoader.LoadWithSplash( WorldSessionState.GameScenePath, "Loading World", "Starting…" );
 	}
 }

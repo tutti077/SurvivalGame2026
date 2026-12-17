@@ -152,6 +152,7 @@ public sealed class PlayerScreenHud : PanelComponent
 	PickupNotificationHud _pickupNotifications;
 	RecipeUnlockHud _recipeUnlocks;
 	QuestTrackerHud _questTracker;
+	DayBannerHud _dayBanner;
 	GrappleControlPromptPanel _grappleControlPrompt;
 	PlayerMovement _movement;
 	PlayerController _grapplePromptController;
@@ -291,6 +292,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		using ( Prof( "minimapInput" ) ) _minimapHud?.TickInput();
 		using ( Prof( "podBlackout" ) ) TickPodBlackout();
 		TickActionNotice();
+		_dayBanner?.Tick();
 		TickCharacterCreatorRequest();
 
 		// Passive readouts (Mark: HUD was the biggest player-mode cost; "static unless the player does
@@ -516,6 +518,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		_recipeUnlocks.Build( Panel );
 		_questTracker = new QuestTrackerHud();
 		_questTracker.Build( Panel );
+		_dayBanner = new DayBannerHud();
+		_dayBanner.Build( Panel );
 		BuildMinimap( Panel );
 		BuildGameMenu( Panel );
 		BuildPodBlackout( Panel );

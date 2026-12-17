@@ -339,5 +339,5 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	}
 
 	static void LoadGameScene()
-		=> GameSceneLoader.Load( WorldSessionState.GameScenePath );
+		=> GameSceneLoader.LoadWithSplash( WorldSessionState.GameScenePath, "Loading World", "Starting…" );
 }

@@ -14,7 +14,7 @@ public static class GameSettingsMenuActions
 			return;
 
 		Mouse.Visibility = MouseVisibility.Visible;
-		if ( !GameSceneLoader.Load( MainMenuScenePath ) )
+		if ( !GameSceneLoader.LoadWithSplash( MainMenuScenePath, "Leaving World", "Saving your world…" ) )
 			Log.Warning( "[GameSettings] Quit to menu failed — is scenes/mainmenu.scene present?" );
 	}
 
