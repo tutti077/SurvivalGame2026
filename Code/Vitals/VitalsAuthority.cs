@@ -344,6 +344,7 @@ public sealed class VitalsAuthority : Component
 			if ( removed > 1e-4f )
 			{
 				vitals.HostNoteDamage( damageSource );
+				vitals.HostHurtGrunt( removed );
 				vitals.LogDamageApplied( damageSource, removed, r.Health, r.HealthMax );
 				PlaytestLog.HostPlayerDamaged( vitals, damageSource, removed, r.Health, r.HealthMax );
 			}
