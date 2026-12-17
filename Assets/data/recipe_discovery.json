@@ -18,6 +18,10 @@
   // the "wood_building" group (Tree Surgeon), bed (Woodchuck), roasting_spit (Living Off the Land).
   // basic_hook (Home MD's reward) stays in "rope" only while Home MD is disabled (no Improvised Bandage item yet),
   // so No Roads Needed can still be done; move it out when Home MD goes live.
+  // Quests reordered to Mark's Quests tab (2026-12-17): Rest Easy pays basic_bow + arrow_wood; A Three-Hour Tour pays hub_portal;
+  // Clover Runs Red pays sword_bone, dagger_wood (the wooden dagger IS the Wooden Stake), spear_flint and fist_scrap, so all
+  // of these left their groups (and dagger_wood left "defaults"). Living Off the Land is off, so roasting_spit is found with
+  // any food again (the "cooking" group). Flint arrows still come from finding flint.
 
   // Biomes (Mark 2026-12-17: "only allow recipes that are in clover hills when they're unlocked via finding recipes? For
   // instance we shouldn't see fishing rod there."): an item found in Clover Hills reveals only recipes his items sheet
@@ -31,7 +35,7 @@
   // piece is a default, so the hammer lists them all from the start. The "wood_building" group stays so Tree Surgeon's reward
   // still resolves (it now reveals nothing new). hub_portal sits in no group: hidden until something awards it.
   "defaults": [
-    "light_torch", "club_wood", "dagger_wood",
+    "light_torch", "club_wood",
     "build_wood_wall", "build_wood_wall_2m1m", "build_wood_wall_1m1m",
     "build_wood_floor", "build_wood_floor_2m1m", "build_wood_floor_1m1m", "build_wood_triangleFloor",
     "build_wood_45roof", "build_wood_45roofInsideCorner", "build_wood_45roofOutsideCorner",
@@ -49,7 +53,7 @@
       "foundAny": [ "resource_woodBasic", "resource_hardwood", "resource_stone", "resource_plantFiber" ],
       "recipes": [
         "chest", "repair", "furniture_campfire",
-        "axe_stone", "tool_hoe", "crafted_rope", "arrow_wood"
+        "axe_stone", "tool_hoe", "crafted_rope"
       ]
     },
     {
@@ -77,7 +81,7 @@
       "id": "rope",
       "displayName": "Rope work",
       "foundAny": [ "crafted_rope", "resource_vines", "resource_spiderSilk" ],
-      "recipes": [ "basic_bow", "bola_basic", "basic_hook", "leed", "greatclub_wood" ]
+      "recipes": [ "bola_basic", "basic_hook", "leed", "greatclub_wood" ]
     },
     {
       "id": "redwood_gear",
@@ -89,7 +93,7 @@
       "id": "flint",
       "displayName": "Flint knapping",
       "foundAny": [ "resource_flint", "resource_obsidian" ],
-      "recipes": [ "spear_flint", "arrow_flint" ]
+      "recipes": [ "arrow_flint" ]
     },
     {
       "id": "resin",
@@ -101,7 +105,7 @@
       "id": "bone",
       "displayName": "Bone work",
       "foundAny": [ "resource_femur" ],
-      "recipes": [ "crafted_boneGlue", "sword_bone", "drying_rack" ]
+      "recipes": [ "crafted_boneGlue", "drying_rack" ]
     },
     {
       "id": "hide",
@@ -119,7 +123,7 @@
       "id": "cooking",
       "displayName": "Campfire cooking",
       "foundAny": [ "food_mushroom", "food_blueberry", "rawmeat_bird", "rawmeat_fox", "rawmeat_whitetail" ],
-      "recipes": [ "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail" ]
+      "recipes": [ "roasting_spit", "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail" ]
     },
     {
       "id": "redwood_cooking",
@@ -140,7 +144,7 @@
       "recipes": [
         "tool_wireStripper", "trap_small", "trap_large", "circuit_light", "circuit_lever",
         "crafted_scrapWire", "crafted_scrapPipe",
-        "axe_scrap", "pickaxe_scrap", "sword_scrap", "club_scrap", "fist_scrap"
+        "axe_scrap", "pickaxe_scrap", "sword_scrap", "club_scrap"
       ]
     },
     {

@@ -26,6 +26,9 @@ public sealed class QuestSaveFile
 
 	public string UpdatedUtc { get; set; } = string.Empty;
 
+	/// <summary>quests.json's <c>progressReset</c> when this file was written; a lower value than the data's wipes it on load.</summary>
+	public int ProgressReset { get; set; }
+
 	public Dictionary<string, QuestSaveEntry> Quests { get; set; } = new( StringComparer.OrdinalIgnoreCase );
 }
 

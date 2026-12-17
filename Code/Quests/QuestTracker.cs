@@ -203,8 +203,7 @@ public static class QuestTracker
 				if ( !string.Equals( objective.Event, eventId, StringComparison.OrdinalIgnoreCase ) )
 					continue;
 
-				if ( !string.IsNullOrWhiteSpace( objective.Match )
-				     && !string.Equals( objective.Match, match ?? string.Empty, StringComparison.OrdinalIgnoreCase ) )
+				if ( !string.IsNullOrWhiteSpace( objective.Match ) && !MatchesAny( objective.Match, match ) )
 					continue;
 
 				var required = objective.RequiredCount;
@@ -266,6 +265,21 @@ public static class QuestTracker
 			QuestCompleted?.Invoke( quest );
 	}
 
+	static bool _resetPending;
+
+	/// <summary>Revoke every recipe a quest awards (a progress reset), so the replayed chain teaches them again.</summary>
+	static void ForgetQuestRecipes()
+	{
+		foreach ( var quest in QuestCatalog.All )
+		{
+			foreach ( var reward in quest.Rewards )
+			{
+				if ( reward.IsRecipe )
+					RecipeKnowledge.Revoke( reward.Recipe );
+			}
+		}
+	}
+
 	/// <summary>Wipe this player's progress (console: <c>quests_reset</c>).</summary>
 	public static void ResetAll()
 	{
@@ -284,6 +298,15 @@ public static class QuestTracker
 		_loadedKey = key;
 
 		var file = QuestSaveStore.Load( key );
+		if ( file is not null && file.ProgressReset < QuestCatalog.ProgressReset )
+		{
+			// quests.json "progressReset" went up (Mark 2026-12-17: "Reset mine I can recomplete them"): this player starts the
+			// chain over. Recipes the quests award are forgotten too, so finishing them again means something; recipes known
+			// another way (defaults, found items) stay known.
+			Log.Info( $"[Quests] Player '{key}': quest progress reset (save {file.ProgressReset} < data {QuestCatalog.ProgressReset})." );
+			file = null;
+			_resetPending = true;
+		}
 
 		foreach ( var quest in QuestCatalog.All )
 		{
@@ -313,9 +336,33 @@ public static class QuestTracker
 
 		RecomputeLocks();
 
+		if ( _resetPending )
+		{
+			_resetPending = false;
+			ForgetQuestRecipes();
+			PlayerQuests.HostClearPaidClaims();
+			Save();
+		}
+
 		var completed = CountByState( QuestState.Completed );
 		var active = CountByState( QuestState.Active );
 		Log.Info( $"[Quests] Loaded player '{key}': {completed} completed, {active} active, {Runtime.Count - completed - active} locked ({QuestSaveStore.GetFilePath( key )})." );
+	}
+
+	/// <summary>
+	/// An objective's <c>match</c> may list several ids split by <c>|</c> ("any armor piece", Mark 2026-12-17); each is an
+	/// exact, case-insensitive compare.
+	/// </summary>
+	static bool MatchesAny( string objectiveMatch, string match )
+	{
+		match ??= string.Empty;
+		foreach ( var part in objectiveMatch.Split( '|' ) )
+		{
+			if ( string.Equals( part.Trim(), match, StringComparison.OrdinalIgnoreCase ) )
+				return true;
+		}
+
+		return false;
 	}
 
 	static bool AllObjectivesDone( QuestRuntime rt )
@@ -395,7 +442,7 @@ public static class QuestTracker
 
 	static void Save()
 	{
-		var file = new QuestSaveFile { PlayerKey = _loadedKey };
+		var file = new QuestSaveFile { PlayerKey = _loadedKey, ProgressReset = QuestCatalog.ProgressReset };
 
 		foreach ( var rt in Runtime.Values )
 		{

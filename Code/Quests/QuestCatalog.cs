@@ -34,6 +34,21 @@ public static class QuestCatalog
 		}
 	}
 
+	static int _progressReset;
+
+	/// <summary>
+	/// quests.json <c>progressReset</c>: raise it to send every player back to the start of the chain on their next load
+	/// (<see cref="QuestTracker"/> compares it with the save's).
+	/// </summary>
+	public static int ProgressReset
+	{
+		get
+		{
+			EnsureLoaded();
+			return _progressReset;
+		}
+	}
+
 	public static void ForceReload()
 	{
 		_loaded = false;
@@ -120,6 +135,8 @@ public static class QuestCatalog
 			if ( root?.Quests is null )
 				return;
 
+			_progressReset = root.ProgressReset;
+
 			// Disabled quest id -> its own prerequisites, so the chain can be re-linked across it.
 			var disabledIds = new Dictionary<string, List<string>>( StringComparer.OrdinalIgnoreCase );
 
@@ -195,6 +212,8 @@ public static class QuestCatalog
 
 	sealed class QuestFileRoot
 	{
+		public int ProgressReset { get; set; }
+
 		public List<QuestDefinition> Quests { get; set; } = new();
 	}
 }

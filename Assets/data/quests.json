@@ -1,4 +1,5 @@
 {
+  "progressReset": 1,
   "quests": [
     {
       "id": "awakening",
@@ -26,21 +27,31 @@
       "displayName": "Even the Odds",
       "summary": "Craft a wooden club",
       "description": "Description to come...",
-      "requires": [ "starting_from_scratch" ],
+      "requires": [],
       "objectives": [ { "event": "item_crafted", "match": "club_wood", "count": 1, "label": "Craft a wooden club" } ],
       "rewards": [ { "recipe": "build_hammer" }, { "recipe": "workbench" } ]
+    },
+    {
+      "id": "rob_the_builder",
+      "displayName": "Rob the Builder",
+      "summary": "Build a workbench",
+      "description": "Description to come...",
+      "requires": [ "even_the_odds" ],
+      "objectives": [ { "event": "piece_built", "match": "workbench", "count": 1, "label": "Build a workbench with the build hammer" } ],
+      "rewards": [ { "item": "food_blueberry", "count": 3 } ]
     },
     {
       "id": "a_sharper_edge",
       "displayName": "A Sharper Edge",
       "summary": "Craft an axe",
       "description": "Description to come...",
-      "requires": [ "even_the_odds" ],
+      "requires": [ "rob_the_builder" ],
       "objectives": [ { "event": "item_crafted", "match": "axe_stone", "count": 1, "label": "Craft a stone axe" } ],
       "rewards": [ { "item": "resource_woodBasic", "count": 3 }, { "item": "resource_plantFiber", "count": 3 } ]
     },
     {
       "id": "tree_surgeon",
+      "disabled": true,
       "displayName": "Tree Surgeon",
       "summary": "Chop your first tree down",
       "description": "Description to come...",
@@ -53,7 +64,7 @@
       "displayName": "Woodchuck",
       "summary": "Collect 50 pieces of wood",
       "description": "Description to come...",
-      "requires": [ "tree_surgeon" ],
+      "requires": [ "a_sharper_edge" ],
       "objectives": [ { "event": "resource_collected", "match": "resource_woodBasic", "count": 50, "label": "Collect wood" } ],
       "rewards": [ { "recipe": "bed" } ]
     },
@@ -92,10 +103,11 @@
       "description": "Description to come...",
       "requires": [ "leave_your_mark" ],
       "objectives": [ { "event": "piece_built", "match": "furniture_campfire", "count": 1, "label": "Place a campfire with the build hammer" } ],
-      "rewards": [ { "item": "resource_woodBasic", "count": 5 } ]
+      "rewards": [ { "item": "resource_woodBasic", "count": 10 } ]
     },
     {
       "id": "living_off_the_land",
+      "disabled": true,
       "displayName": "Living Off the Land",
       "summary": "Find food",
       "description": "Description to come...",
@@ -108,44 +120,53 @@
       "displayName": "Rest Easy",
       "summary": "Sleep in a bed",
       "description": "Description to come...",
-      "requires": [ "living_off_the_land" ],
+      "requires": [ "kindling_hope" ],
       "objectives": [ { "event": "slept_in_bed", "count": 1, "label": "Sleep in a bed" } ],
+      "rewards": [ { "recipe": "basic_bow" }, { "recipe": "arrow_wood" } ]
+    },
+    {
+      "id": "gearing_up",
+      "displayName": "Gearing Up",
+      "summary": "Craft armor",
+      "description": "Description to come...",
+      "requires": [ "rest_easy" ],
+      "objectives": [ { "event": "item_crafted", "match": "armor_leather_head|armor_leather_chest|armor_leather_legs|cowl_leather|headdress|bandana_leather|handwraps_leather", "count": 1, "label": "Craft any armor piece" } ],
       "rewards": [ { "item": "food_roasted_whitetail", "count": 1 } ]
     },
     {
-      "id": "stone_and_spark",
-      "displayName": "Stone and Spark",
-      "summary": "Find flint",
+      "id": "a_three_hour_tour",
+      "displayName": "A Three-Hour Tour",
+      "summary": "Build a Skiff",
       "description": "Description to come...",
-      "requires": [ "rest_easy" ],
-      "objectives": [ { "event": "resource_collected", "match": "resource_flint", "count": 1, "label": "Pick up a piece of flint" } ]
-    },
-    {
-      "id": "the_red_hunt",
-      "displayName": "The Red Hunt",
-      "summary": "Kill 5 red fox",
-      "description": "Description to come...",
-      "requires": [],
-      "side": true,
-      "objectives": [ { "event": "entity_killed", "match": "fox", "count": 5, "label": "Kill red foxes" } ]
-    },
-    {
-      "id": "proving_grounds",
-      "displayName": "Proving Grounds",
-      "summary": "Kill 5 white tail",
-      "description": "Description to come...",
-      "requires": [],
-      "side": true,
-      "objectives": [ { "event": "entity_killed", "match": "whitetail", "count": 5, "label": "Kill white tail deer" } ]
+      "requires": [ "gearing_up" ],
+      "objectives": [ { "event": "piece_built", "match": "vehicle_skiff", "count": 1, "label": "Build the Skiff" } ],
+      "rewards": [ { "recipe": "hub_portal" } ]
     },
     {
       "id": "clover_runs_red",
       "displayName": "Clover Runs Red",
       "summary": "Kill 5 Scavs",
       "description": "Description to come...",
-      "requires": [],
-      "side": true,
-      "objectives": [ { "event": "entity_killed", "match": "scav", "count": 5, "label": "Kill scavs" } ]
+      "requires": [ "a_three_hour_tour" ],
+      "objectives": [ { "event": "entity_killed", "match": "scav", "count": 5, "label": "Kill scavs" } ],
+      "rewards": [ { "recipe": "sword_bone" }, { "recipe": "dagger_wood" }, { "recipe": "spear_flint" }, { "recipe": "fist_scrap" } ]
+    },
+    {
+      "id": "round_1_fight",
+      "disabled": true,
+      "displayName": "Round 1, Fight!",
+      "summary": "Kill the Feral Chieftain",
+      "description": "Description to come...",
+      "requires": [ "clover_runs_red" ],
+      "objectives": [ { "event": "entity_killed", "match": "feral_chieftain", "count": 1, "label": "Kill the Feral Chieftain" } ]
+    },
+    {
+      "id": "stone_and_spark",
+      "displayName": "Stone and Spark",
+      "summary": "Find flint",
+      "description": "Description to come...",
+      "requires": [ "round_1_fight" ],
+      "objectives": [ { "event": "resource_collected", "match": "resource_flint", "count": 1, "label": "Pick up a piece of flint" } ]
     },
     {
       "id": "tool_time",
@@ -155,9 +176,29 @@
       "requires": [ "stone_and_spark" ],
       "objectives": [
         { "event": "item_crafted", "match": "axe_stone", "count": 1, "label": "Craft an axe" },
-        { "event": "item_crafted", "match": "pickaxe_stone", "count": 1, "label": "Craft a pickaxe" },
-        { "event": "item_crafted", "match": "hoe_stone", "count": 1, "label": "Craft a hoe" }
+        { "event": "item_crafted", "match": "pickaxe_scrap", "count": 1, "label": "Craft a pickaxe" },
+        { "event": "item_crafted", "match": "tool_hoe", "count": 1, "label": "Craft a hoe" }
       ]
+    },
+    {
+      "id": "the_red_hunt",
+      "disabled": true,
+      "displayName": "The Red Hunt",
+      "summary": "Kill 5 red fox",
+      "description": "Description to come...",
+      "requires": [],
+      "side": true,
+      "objectives": [ { "event": "entity_killed", "match": "fox", "count": 5, "label": "Kill red foxes" } ]
+    },
+    {
+      "id": "proving_grounds",
+      "disabled": true,
+      "displayName": "Proving Grounds",
+      "summary": "Kill 5 white tail",
+      "description": "Description to come...",
+      "requires": [],
+      "side": true,
+      "objectives": [ { "event": "entity_killed", "match": "whitetail", "count": 5, "label": "Kill white tail deer" } ]
     },
     {
       "id": "suit_up",
