@@ -1246,3 +1246,4 @@ out we can record it for the future instead of you having to check on it").
 - [vehicles] - Temporary skiff build-up line on the vehicle HUD while driving a hover vehicle (top now / W held / ceiling / resets; Vehicle.HoverBuildUpHudText) so the 22 mph cap can be read without the console (2026-12-17)
 - [audio] - WorldAmbience console commands use Sandbox.Game.ActiveScene: bare Game.* resolves to the project's own 'namespace Game' and fails to compile, which kept 0.8.3824-3826 code from running (2026-12-17)
 - [vehicles] - Skiff build-up removed (Mark: 'Just let it keep going up to 50 mph'): Max Speed 22.35 m/s (50 mph), Build-Up Top Speed 0 (off); still accelerates at 3 m/s² (~7.5 s to 50) and turns still cap it near 42 mph (2026-12-17)
+- [vehicles] - Hover build-up HUD line off by default now (console vehicle_hud_debug toggles it) (2026-12-17)

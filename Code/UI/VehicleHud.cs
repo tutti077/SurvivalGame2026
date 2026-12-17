@@ -18,6 +18,16 @@ public sealed class VehicleHud
 	Label _fuel;
 	Label _hint;
 	Label _debug;
+
+	/// <summary>Shows the hover build-up line while driving (console <c>vehicle_hud_debug</c>).</summary>
+	public static bool ShowHoverBuildUpDebug { get; set; }
+
+	[ConCmd( "vehicle_hud_debug" )]
+	static void VehicleHudDebugCommand()
+	{
+		ShowHoverBuildUpDebug = !ShowHoverBuildUpDebug;
+		Log.Info( $"[VehicleHud] build-up line {(ShowHoverBuildUpDebug ? "on" : "off")}" );
+	}
 	bool _visible;
 	bool _standsLook;
 	string _appliedSpeed = string.Empty;
@@ -137,7 +147,8 @@ public sealed class VehicleHud
 			_hint.Text = hint;
 		}
 
-		var debug = vehicle.IsHover && movement.IsSeatedDriver ? vehicle.HoverBuildUpHudText : string.Empty;
+		// Off again since 0.8.3829 (skiff build-up removed); kept for the next time a hover vehicle needs checking.
+		var debug = ShowHoverBuildUpDebug && vehicle.IsHover && movement.IsSeatedDriver ? vehicle.HoverBuildUpHudText : string.Empty;
 		if ( debug != _appliedDebug )
 		{
 			_appliedDebug = debug;
