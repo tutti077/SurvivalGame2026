@@ -119,6 +119,7 @@ BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blad
 #   settle_hold_l the backhand's settle pass keeps the first pass's own timing up to the held follow-through frame and
 #                eases out onto the guard only from there: walked on one ease-out clock from the frame after the blow, the
 #                blade was already turning back toward the guard through the finish, 42-57 deg off the forearm
+#   held_r       the forehand's floor, eased off from held_fade_r of the way to the last frame (2026-12-18: the arm long at contact)
 #   held_fade_l  the backhand's held arm length eases off from this fraction of the way between the blow and the last frame,
 #                so the arm can bend back onto the guard instead of snapping at the end
 #   settle       after the first pass, the blade's turn from the frame after the blow to the end is smoothed (settle_smooth
@@ -138,8 +139,8 @@ BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blad
 #                level_tol of the drawn blade's height at the blow (the hold easing in and out over level_feather frames).
 #                Tools/arm_audit/solve_replica.py --smooth runs the same pass outside Blender.
 STRIKE_TUNE = {"aim": 8.0, "wall": 12.0, "roll_w": 8.0, "turn_step": 48.0, "turn_w": 10.0, "give": 60.0, "give_after": 90.0,
-				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.525,
-				"level_w": 15.0, "level_from": 2.0, "turn_w_level": 30.0, "held_fade_l": 0.3,
+				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.525, "held_r": 0.50,
+				"level_w": 15.0, "level_from": 2.0, "turn_w_level": 30.0, "held_fade_l": 0.3, "held_fade_r": 0.15,
 				"settle": True, "settle_hold_l": True, "settle_smooth": 10, "settle_give": 12.0, "settle_tilt_w": 8.0, "settle_edge": 1.5,
 				"smooth": True, "smooth_passes": 10, "smooth_rounds": 3, "smooth_mid": 6, "smooth_after": 4, "smooth_post": 30,
 				"smooth_post_from": 0.5, "smooth_k": 0.5, "smooth_h": 0.25, "smooth_give": 15.0, "smooth_tilt_w": 8.0,
@@ -970,8 +971,11 @@ def blockout(rig, names, force):
 		blow = strike_blow(grips, blades, last) if T else None
 		# from two frames before the blow the arm is kept long (HELD_FOLDED; the backhand longer, STRIKE_TUNE held_l)
 		floor_from = (blow - 2) / pm.FPS if blow else d1
-		held = T["held_l"] if (T and name.startswith("onehand_") and name.endswith("_l")) else HELD_FOLDED
-		fade = T.get("held_fade_l") if (T and name.startswith("onehand_") and name.endswith("_l")) else None
+		# (Mark 2026-12-18, the forehand: "At contact the arm should be long (elbow nearly straight), fist well out in front"):
+		# the forehand has its own floor too (held_r, eased off early by held_fade_r: its finish folds across the front)
+		held_side = name[-1] if (T and name.startswith("onehand_") and name[-2:] in ("_l", "_r")) else None
+		held = T[f"held_{held_side}"] if held_side else HELD_FOLDED
+		fade = T.get(f"held_fade_{held_side}") if held_side else None
 		def held_at(t):                                      # the held length, eased off over the end of a backhand's recovery
 			if fade is None or not blow:
 				return held

@@ -734,10 +734,29 @@ class OneHand(Weapon):
 		# the blade level (was (-0.22, -0.18, 1.42) / (-0.86, 0.50, 0.06)), HEAVY_BACK "r" laid level the same way. Offline
 		# on the 0.8.3841 dump the light's tip now starts 1.66 m up out to the right and falls 0.5 m to contact; the heavy's
 		# 1.63 m and 0.42 m, and its frame-3 tilt off level (11, limit 10) is gone. The wrap to the left hip is unchanged.
-		"r": [(0.00, (-0.36, 0.06, 1.40), (-0.62, 0.78, 0.10), (-0.9, 0.3, 0.0), None),   # fist out beside the right shoulder, the elbow out to the side, the blade laid back level
-			(0.25, (-0.30, -0.16, 1.36), (-0.90, 0.42, 0.04), (-0.9, 0.0, -0.2), None),      # the elbow leads round at shoulder height, the blade trailing level
-			(0.44, (-0.24, -0.50, 1.30), (-0.24, -0.97, -0.08), LOW, None),           # the arm long, the blade swung round to ahead: (0.41, 1.19, 1.24)
-			(0.56, (-0.02, -0.60, 1.24), (0.245, -0.96, -0.117), LOW, (1, 0, -0.12)),  # contact, the arm long, the blade ahead: (-0.15, 1.28, 1.16)
+		# (Mark 2026-12-18, on 0.8.3846: "Arm should start with hand on the back of players head kinda position", the elbow
+		# looks bad; then on the first GIFs: the blade must stay laid back level and come round the side, the arm long at
+		# contact, the sweep spread evenly): cocked, the fist is behind the head with the elbow out to the right at ear
+		# height and the blade laid out to the left behind the head (the fist was out beside the right shoulder, (-0.36,
+		# 0.06, 1.40), the elbow 22 cm above and in front of the shoulder, the wrist hanging under it). The 0.13 and 0.25
+		# rows hold the fist back beside and behind the head while the chest unwinds, so the elbow leads at shoulder height
+		# with the forearm laid back palm-up and the blade level along it (a thrower's layback; with the fist further forward
+		# the forearm stood up and the blade rose 20-60 deg over the head). These fists are drawn further back and out than
+		# the hand ends up: the strike smoothing pulls a 4 frame swing in by 10-20 cm. The blade turns about evenly from
+		# 238 deg (left-back, round by the back) to ahead: 185 at 0.13, 130 at 0.25, 42 at 0.44. From 0.44 on the fists are
+		# drawn at or past full reach in front of the right side and the middle, and STRIKE_TUNE held_r (create_player_anims)
+		# keeps the wrist 0.50 m from the shoulder from two frames before the blow: the elbow is bent 41 deg at contact (96
+		# before). Contact was (-0.02, -0.60, 1.24), 0.72 (0.25, -0.42, 1.18) / (0.95, -0.20, -0.15), 1.00 (0.27, -0.38, 1.08)
+		# / (0.90, 0.30, -0.30): with the fist carried across to the left hip the forearm had to turn palm-up past its limit
+		# to keep the edge leading, and the edge faced backwards for frames 5-8 (blade_test light R edge-lead 0.27-0.37,
+		# limit 0.7). The blade now stops about 45 deg left of ahead instead of wrapping behind the left hip; blades more
+		# than about 100 deg left in the last two rows or FOLLOW "r" bring the flip back (tried), and a contact fist left
+		# of x -0.2 lays the upper arm 6 deg too far across the chest. The wind-up goes through WIND_VIA "r".
+		"r": [(0.00, (-0.12, 0.27, 1.60), (0.80, 0.50, -0.30), (-0.7, 0.5, 0.6), None),   # fist behind the head, the elbow out to the right and up, the blade out to the left behind the head
+			(0.13, (-0.32, 0.42, 1.56), (0.087, 0.985, -0.20), (-0.7, -0.5, 0.5), None),   # the fist still back beside the head, the blade coming round behind
+			(0.25, (-0.56, 0.22, 1.50), (-0.766, 0.643, -0.18), (-0.7, -0.7, 0.4), None),      # the elbow leads round, the blade trailing back
+			(0.44, (-0.64, -0.50, 1.32), (-0.669, -0.743, -0.03), (-0.7, 0.0, -0.7), None),           # the arm out to the right, the blade out to the side
+			(0.56, (-0.22, -0.86, 1.26), (0.245, -0.96, -0.117), LOW, (1, 0, -0.12)),  # contact, the arm long, the blade ahead
 			# (Mark 2026-12-18, on 0.8.3838: "Elbow bends backwards, etc. can you make it so the joints MUST move in human
 			# ways?"): turned 40 deg left these two fists and FOLLOW "r" sat 50 cm left of the right shoulder and level with or
 			# behind it, where no right arm reaches: the solver laid the upper arm 54-60 deg further across the chest than a
@@ -746,8 +765,8 @@ class OneHand(Weapon):
 			# 0.8.3838 arm dump (Tools/arm_audit/solve_replica.py) the upper arm stays inside the limit on every quarter
 			# frame of the light and heavy, with no elbow flips and no blade jumps after the blow (fists 10-15 cm further
 			# back left a 26-41 deg blade jump a frame after the blow). They were (0.449, -0.169, 1.26) and (0.503, 0.046, 1.32).
-			(0.72, (0.25, -0.42, 1.18), (0.95, -0.20, -0.15), LOW, None),                # across the front to the left, coming down
-			(1.00, (0.27, -0.38, 1.08), (0.90, 0.30, -0.30), LOW, None)],                # wrapping down in front of the left hip, the blade out to the left
+			(0.72, (0.12, -0.86, 1.22), (0.90, -0.42, -0.10), LOW, None),                # across the front to the left, coming down
+			(1.00, (0.26, -0.66, 1.18), (0.98, 0.10, -0.18), LOW, None)],                # in front of the left hip, the blade out to the left
 		# (Mark 2026-12-16, watching the 0.8.3790 GIFs: "the overhead still has funky elbows"): from contact on the fist
 		# sat 24-34 cm from the leaning shoulder, so the arm folded 100-128 deg with the elbow jutting out in front and the
 		# fist pulled back to the belly. The fist now stays about an arm's length out (wrist 46-50 cm from the shoulder at
@@ -764,7 +783,7 @@ class OneHand(Weapon):
 		"l": ((-0.6, 0.288, 1.58), (-0.745, 0.485, 0.457), BACKHAND_ELBOW),   # past a T and raised: the arm straight up and behind the shoulder line, the blade along it (turned 7 deg further back 2026-12-18)
 		# the fist carries on round to the left and up (Mark's frame 12 key drew it back to the middle), the blade up and back
 		# over the left shoulder: the backhand's raised finish, mirrored as far as the right arm reaches across (turned 40 deg left with the sweep end, 2026-12-17)
-		"r": ((0.22, -0.34, 1.00), (0.82, 0.42, -0.40), (-0.4, -0.7, -0.6)),            # wrapped round in front of the left hip, the blade drooping back past it (the pitcher's finish, see SWEEP "r")
+		"r": ((0.28, -0.58, 1.12), (0.94, 0.25, -0.25), (-0.4, -0.7, -0.6)),            # in front of the left hip, the blade out to the left and a little back (see SWEEP "r")
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.14, -0.53, 0.76), (0.72, -0.28, -0.63), LOW),       # the arm still nearly long (it was folded back to the belly)
@@ -784,10 +803,10 @@ class OneHand(Weapon):
 	KEYED = {}
 	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip), side -> (grip, blade, elbow hint): the
 	# old forehand lifted the blade up beside the head before laying it back behind it
-	WIND_VIA = {}                   # the forehand's cocked blade lies back over the right shoulder now, not behind the head (2026-12-17)
+	WIND_VIA = {"r": ((-0.44, -0.04, 1.46), (0.34, 0.70, 0.63), (-0.6, 0.0, 0.7))}                   # the forehand: the sword raised out beside the head, the blade leaning back, on the way to behind it; nearer the head the blade passed through it on frames 18-19 (now 6.2 cm clear at least, 2026-12-18)
 	WIND_VIA_AT = 0.62
 	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
-	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((-0.04, 0.04, 0.0), (-0.62, 0.78, 0.06)),
+	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((0.0, 0.03, 0.0), (0.80, 0.50, -0.30)),
 				"up": ((-0.01, 0.08, 0.02), (-0.18, 0.90, 0.40))}
 	# the empty left hand (wrist, before the hips' travel) at the four stations
 	OFF = {
