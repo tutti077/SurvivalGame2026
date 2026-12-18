@@ -399,9 +399,10 @@ class Poser:
 		if prev is not None and len(prev) > 4 and 0 < now - prev[3] <= 3:
 			roll_from = (prev[1], prev[2], ELBOW_ROLL * (now - prev[3]), prev[4], now - prev[3])
 		reach = UPPER + FORE - 0.004
-		# a strike hand's upper arm stays inside SHOULDER_ACROSS (a hand held on a shaft goes where the shaft is)
-		chest = self.pb["chest"].matrix.to_3x3().normalized() if give and "chest" in self.pb else None
-		if chest is not None:
+		# a strike hand's upper arm stays inside SHOULDER_ACROSS; a hand held on a shaft goes where the shaft is, but its
+		# elbow still pays the wall, so of the elbows that reach the shaft it takes the one least far across the chest
+		chest = self.pb["chest"].matrix.to_3x3().normalized() if "chest" in self.pb else None
+		if chest is not None and give:
 			grip = self.across_reach(sn, chest, sh, grip)
 		asked = grip.copy()
 		limit = math.radians(give_deg if give_deg is not None else (T["give"] if T else BLADE_GIVE))
