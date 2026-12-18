@@ -146,6 +146,10 @@ public sealed class BladeTest : Component
 			Fail( $"{name}: spawn", "no PlayerCombat" );
 			return;
 		}
+		// MakeScripted turns on stamina-paid fighting for combat_test's pawns; this suite swings as a player does in play,
+		// where fighting is free (Mark 2026-12-17), so a run of swings never stops on "need N stamina" (0.8.3841 PC run: all
+		// 16 blade_test fails were that refusal).
+		_pc.PlayerCombatUsesStamina = false;
 
 		// Hotbar / equipment wire up in OnStart, a few frames after the clone.
 		var armed = id.Length == 0;
