@@ -120,6 +120,13 @@ public static class TerrainVegetationScatter
 		/// biome sets it near 1 so the stand stays even (Redwood 0.85).
 		/// </summary>
 		public float ClumpFloor01 { get; init; }
+		/// <summary>
+		/// A rarer species among this biome's large trees: a tree takes one of these instead of <see cref="Prefabs"/>
+		/// with chance <see cref="RareTreeChance01"/> on its own hash roll; the common pick is rolled exactly as before,
+		/// so every other tree keeps its variant and place. Clover Hills: the ash, 3 % (Mark 2026-12-17).
+		/// </summary>
+		public string[] RareTreePrefabs { get; init; }
+		public float RareTreeChance01 { get; init; }
 		/// <summary>Small-tree (sapling) prefabs; empty = no small-tree layer in this biome.</summary>
 		public string[] SmallPrefabs { get; init; }
 		public float SmallCellSpacingMeters { get; init; }
@@ -282,7 +289,11 @@ public static class TerrainVegetationScatter
 	internal sealed class ResolvedProfile
 	{
 		public TerrainPreviewBiomeId BiomeId;
+		/// <summary>The common trees first, then the rare ones (<see cref="BiomeScatterProfile.RareTreePrefabs"/>).</summary>
 		public string[] Paths;
+		/// <summary>How many of <see cref="Paths"/> are common trees; the rest are rare.</summary>
+		public int CommonCount;
+		public float RareChance01;
 		/// <summary>Scale multiplier per entry of <see cref="Paths"/> (<see cref="BiomeScatterProfile.PrefabScaleMul"/>; 1 when unset).</summary>
 		public float[] PathScale;
 		public string[] SmallPaths;
@@ -825,7 +836,10 @@ public static class TerrainVegetationScatter
 		if ( !denseCore && densify > localChance )
 			return false;
 
-		var pick = PickIndex( profile.Paths.Length, TerrainPreviewNoise.Hash01( noiseSeed + 930, coord.X * 256 + ix, coord.Y * 256 + iy ) );
+		var pick = PickIndex( profile.CommonCount, TerrainPreviewNoise.Hash01( noiseSeed + 930, coord.X * 256 + ix, coord.Y * 256 + iy ) );
+		var rareCount = profile.Paths.Length - profile.CommonCount;
+		if ( rareCount > 0 && TerrainPreviewNoise.Hash01( noiseSeed + 931, coord.X * 256 + ix, coord.Y * 256 + iy ) < profile.RareChance01 )
+			pick = profile.CommonCount + PickIndex( rareCount, TerrainPreviewNoise.Hash01( noiseSeed + 932, coord.X * 256 + ix, coord.Y * 256 + iy ) );
 		plan = new TreePlan { X = wx, Y = wy, Sample = sample, Profile = profile, NoiseSeed = noiseSeed, Pick = pick };
 		return true;
 	}
@@ -1711,10 +1725,17 @@ public static class TerrainVegetationScatter
 				continue;
 			}
 
+			var commonCount = paths.Length;
+			var rarePaths = profile.RareTreeChance01 > 0f ? ResolvePaths( profile.RareTreePrefabs, profile.BiomeId, "rare tree" ) : [];
+			if ( rarePaths.Length > 0 )
+				paths = [.. paths, .. rarePaths];
+
 			resolved.Add( new ResolvedProfile
 			{
 				BiomeId = profile.BiomeId,
 				Paths = paths,
+				CommonCount = commonCount,
+				RareChance01 = Math.Clamp( profile.RareTreeChance01, 0f, 1f ),
 				PathScale = ResolvePathScales( paths, profile.PrefabScaleMul ),
 				SmallPaths = ResolvePaths( profile.SmallPrefabs, profile.BiomeId, "small tree" ),
 				NoiseSalt = profile.NoiseSeedSalt,

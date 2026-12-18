@@ -195,6 +195,24 @@ public sealed partial class TerrainWorldManager : Component
 		"prefabs/environment/cloverHills/trees/elm/environment_elm6_v76.prefab",
 	];
 
+	/// <summary>
+	/// Mark 2026-12-17 (Game doc prompt): ash trees in Clover Hills "in place of 3% of the trees", "a bit taller than the
+	/// elm trees"; 2026-12-18 he picked the real ash look (Blender/scripts/create_ash_tree.py). Each Clover large tree
+	/// takes one of these instead of an elm with <see cref="VegetationCloverAshChance01"/>; every other elm keeps its
+	/// variant and place. A prefab not yet built is skipped with a warning (then no ash at all).
+	/// </summary>
+	[Property, Group( "Vegetation" ), Title( "Clover — Ash Prefabs" ), Description( "Ash trees that stand in for a share of the Clover elms (Clover — Ash Chance)." )]
+	public List<string> VegetationCloverAshPrefabs { get; set; } =
+	[
+		"prefabs/environment/cloverHills/trees/ash/environment_ash1_v1.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash2_v1.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash3_v1.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash4_v1.prefab",
+	];
+
+	[Property, Group( "Vegetation" ), Title( "Clover — Ash Chance (0–1)" ), Range( 0f, 1f ), Step( 0.01f ), Description( "Share of Clover large trees that are ash instead of elm (Mark: 3 %)." )]
+	public float VegetationCloverAshChance01 { get; set; } = 0.03f;
+
 	[Property, Group( "Vegetation" ), Title( "Clover — Sapling Prefabs" ), Description( "Small trees, Clover Hills only; each spawn picks one of these at random. Empty = no saplings." )]
 	public List<string> VegetationCloverSaplingPrefabs { get; set; } =
 	[
@@ -2680,6 +2698,9 @@ public sealed partial class TerrainWorldManager : Component
 					// Clover — Test Trees swaps in the v77 set and its per-prefab scale (TerrainWorldManager.CloverTestTrees.cs)
 					Prefabs = VegetationCloverTestTrees ? CloverTestTreePrefabs : VegetationCloverTreePrefabs?.ToArray(),
 					PrefabScaleMul = VegetationCloverTestTrees ? CloverTestTreeScales : null,
+					// The ash: Mark's 3 % of the Clover trees (not in the v77 test set, which tests the elm alone)
+					RareTreePrefabs = VegetationCloverTestTrees ? null : VegetationCloverAshPrefabs?.ToArray(),
+					RareTreeChance01 = VegetationCloverTestTrees ? 0f : VegetationCloverAshChance01,
 					NoiseSeedSalt = 0,
 					InstancePrefix = "veg_clover",
 					Density01 = 1f,

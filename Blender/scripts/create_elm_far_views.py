@@ -18,7 +18,9 @@ Each view stores the unlit texture colour, the cut-out mask and the surface norm
 pixel_lit turns a double-sided card. The card is then lit by the same shader from the same normals as the tree.
 
 Writes  Assets/materials/environment/cloverHills/trees/far_elm_views_{color,mask,normal}.png   512 x 1024: tiles of
-        128 px, 4 columns x 8 rows, tile index = variant * 3 + view, row 0 at the top.
+        128 px, 4 columns x 8 rows, tile index = variant * 3 + view, row 0 at the top. Variants 0-5 are the six elms,
+        6-9 the four ash (Blender/scripts/create_ash_tree.py, 2026-12-18), each with its own bark and leaf textures.
+        Run it after either species is rebuilt.
 Prints  the extents the tiles cover (metres) - TerrainWorldManager.FarImpostors.cs carries the same numbers
         (FarElmHalfWidthMeters, FarElmHeightMeters, FarElmCapHeightMeters); change them together.
 
@@ -33,9 +35,15 @@ import numpy as np
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 ELM = os.path.join(ROOT, 'Assets', 'models', 'environment', 'cloverHills', 'trees', 'elm')
+ASH = os.path.join(ROOT, 'Assets', 'models', 'environment', 'cloverHills', 'trees', 'ash')
 OUT = os.path.join(ROOT, 'Assets', 'materials', 'environment', 'cloverHills', 'trees')
 VERSION = 'v76'
-VARIANTS = 6
+ASH_VERSION = 'v1'
+# (folder, model name, texture prefix, version) per card variant, in the order TerrainWorldManager.FarImpostors.cs maps
+# them: elm1-6 = 0-5, ash1-4 = 6-9
+TREES = ([(ELM, f'environment_elm{i}_{VERSION}', 'elm', VERSION) for i in range(1, 7)]
+         + [(ASH, f'environment_ash{i}_{ASH_VERSION}', 'ash', ASH_VERSION) for i in range(1, 5)])
+VARIANTS = len(TREES)
 TILE = 128
 SUPER = 4                      # the views are rasterised at TILE * SUPER and averaged down
 COLS, ROWS = 4, 8
@@ -70,11 +78,10 @@ def save_png(path, array):
     bpy.data.images.remove(img)
 
 
-def read_lod3(variant):
+def read_lod3(folder, name):
     """The variant's LOD3 triangles in ENGINE axes and metres: positions, corner normals, UVs, is-leaf flag per triangle."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    name = f'environment_elm{variant}_{VERSION}'
-    bpy.ops.import_scene.fbx(filepath=os.path.join(ELM, name + '.fbx'))
+    bpy.ops.import_scene.fbx(filepath=os.path.join(folder, name + '.fbx'))
     obj = bpy.data.objects.get(name + '_lod3')
     if obj is None:
         raise RuntimeError(f'{name}.fbx has no object {name}_lod3: ' + ', '.join(o.name for o in bpy.data.objects))
@@ -195,11 +202,15 @@ def rasterise(pos, nrm, uvs, is_leaf, right, up, out, x_range, y_range, bark, le
 
 
 def main():
-    bark = load_texture(os.path.join(ELM, f'elm_bark_{VERSION}.png'), 3)
-    leaves = load_texture(os.path.join(ELM, f'elm_leaves_{VERSION}.png'), 3)
-    leaf_mask = load_texture(os.path.join(ELM, f'elm_leaves_{VERSION}_mask.png'), 1)
+    textures = {}
+    for folder, _, prefix, version in TREES:
+        if prefix not in textures:
+            textures[prefix] = (load_texture(os.path.join(folder, f'{prefix}_bark_{version}.png'), 3),
+                                load_texture(os.path.join(folder, f'{prefix}_leaves_{version}.png'), 3),
+                                load_texture(os.path.join(folder, f'{prefix}_leaves_{version}_mask.png'), 1))
+    bark, leaves, leaf_mask = textures['elm']
 
-    trees = [read_lod3(i + 1) for i in range(VARIANTS)]
+    trees = [read_lod3(folder, name) for folder, name, _, _ in TREES]
     reach = max(float(np.abs(t[0][..., :2]).max()) for t in trees)
     top = max(float(t[0][..., 2].max()) for t in trees)
     half = math.ceil(reach * 2.0) / 2.0
@@ -220,15 +231,17 @@ def main():
         (X, Y, Z, (-half, half), (-half, half)),     # seen from above: the cap
     ]
     for i, (pos, nrm, uvs, is_leaf) in enumerate(trees):
+        t_bark, t_leaves, t_mask = textures[TREES[i][2]]
+        t_mean = (t_leaves[t_mask[..., 0] >= ALPHA_CUTOFF] ** 2.2).mean(axis=0) ** (1.0 / 2.2)
         for k, (right, up, out, xr, yr) in enumerate(views):
-            c, m, n, empty = rasterise(pos, nrm, uvs, is_leaf, right, up, out, xr, yr, bark, leaves, leaf_mask)
+            c, m, n, empty = rasterise(pos, nrm, uvs, is_leaf, right, up, out, xr, yr, t_bark, t_leaves, t_mask)
             index = i * 3 + k
             r0, c0 = (index // COLS) * TILE, (index % COLS) * TILE
-            c[empty] = leaf_mean
+            c[empty] = t_mean
             colour[r0:r0 + TILE, c0:c0 + TILE] = c
             mask[r0:r0 + TILE, c0:c0 + TILE, 0] = m
             normal[r0:r0 + TILE, c0:c0 + TILE] = n * 0.5 + 0.5
-            print(f'elm{i + 1} view {k}: {int((m >= 0.5).sum())} of {TILE * TILE} texels, {pos.shape[0]} triangles')
+            print(f'{TREES[i][1]} view {k}: {int((m >= 0.5).sum())} of {TILE * TILE} texels, {pos.shape[0]} triangles')
 
     os.makedirs(OUT, exist_ok=True)
     save_png(os.path.join(OUT, 'far_elm_views_color.png'), np.clip(colour, 0.0, 1.0))

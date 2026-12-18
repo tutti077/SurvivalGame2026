@@ -45,7 +45,8 @@ public sealed partial class TerrainWorldManager
 	// The elm tiles' extents in metres at scale 1 (Blender/scripts/create_elm_far_views.py prints them: the widest and
 	// tallest LOD3 of the six variants). Change them together with the bake.
 	const float FarElmHalfWidthMeters = 19f, FarElmHeightMeters = 31.5f, FarElmCapHeightMeters = 15.9f;
-	const int FarElmVariants = 6;
+	// Six elm variants (0-5), then the four ash (6-9, Blender/scripts/create_ash_tree.py), three tiles each in the left half.
+	const int FarElmVariants = 10, FarAshFirstVariant = 6, FarAshVariants = 4;
 	// The conifer tiles' extents per group (Blender/scripts/create_conifer_far_views.py prints them). Change them with the bake.
 	const float FarRedwoodHalfWidthMeters = 21.5f, FarRedwoodHeightMeters = 101.5f, FarRedwoodCapHeightMeters = 63.1f;
 	const float FarFirHalfWidthMeters = 7.5f, FarFirHeightMeters = 29.5f, FarFirCapHeightMeters = 9.8f;
@@ -147,15 +148,26 @@ public sealed partial class TerrainWorldManager
 		return verts.ToArray();
 	}
 
-	/// <summary>Which of the six elm models a tree prefab is (0-5) by its name, <c>environment_elm3_v76</c> = 2; anything else shows the first.</summary>
+	/// <summary>
+	/// Which broadleaf card a tree prefab shows by its name: the six elms 0-5 (<c>environment_elm3_v76</c> = 2), the four
+	/// ash 6-9 (<c>environment_ash2_v1</c> = 7); anything else shows the first elm.
+	/// </summary>
 	static int ElmVariantOf( string prefabPath )
 	{
+		const string ashKey = "environment_ash";
+		var ashAt = prefabPath?.IndexOf( ashKey, StringComparison.OrdinalIgnoreCase ) ?? -1;
+		if ( ashAt >= 0 && ashAt + ashKey.Length < prefabPath.Length )
+		{
+			var ash = prefabPath[ashAt + ashKey.Length] - '1';
+			return ash >= 0 && ash < FarAshVariants ? FarAshFirstVariant + ash : 0;
+		}
+
 		const string key = "environment_elm";
 		var at = prefabPath?.IndexOf( key, StringComparison.OrdinalIgnoreCase ) ?? -1;
 		if ( at < 0 || at + key.Length >= prefabPath.Length )
 			return 0;
 		var variant = prefabPath[at + key.Length] - '1';
-		return variant >= 0 && variant < FarElmVariants ? variant : 0;
+		return variant >= 0 && variant < FarAshFirstVariant ? variant : 0;
 	}
 
 	/// <summary>
