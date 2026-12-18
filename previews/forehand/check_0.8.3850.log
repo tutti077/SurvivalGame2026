@@ -1,0 +1,27 @@
+00:01.625  blend            | Read blend: "M:\s&box\Projects\SurvivalGame2026\Assets\models\player\body\player_rig_v1.blend"
+[anims] onehand_heavy_r: frames 1-31, worst hand reach error 0.0 cm, forearm-to-blade 39-79 deg, wrist flexed up to 55 deg
+         tip step per frame (cm): 47 67 118 104 67 46 36 28 24 19 17 13 7 4 4 6 7 8 7 9 10 9 10 10 11 9 6 5 4 3
+[wrist-check] onehand_heavy_r: PASS - 0 of 242 arm samples past the limits; biggest forearm turn between quarter frames 13 deg (r at 3.75); hinge check 0.0 deg
+              worst: l ext 9  l flex 6  l pron -23  l radial 15  l sup 54  l ulnar 12  r ext 55  r flex -15  r pron 64  r radial 19  r sup 78  r ulnar 27
+[elbow-check] onehand_heavy_r: PASS  blow lands frame 5, most bent l 110 r 127
+[blade-check] onehand_heavy_r: tip path turns 17 deg at most between quarter frames (frame 4.5, limit 35)
+[blade-check] onehand_heavy_r: PASS  blow frame 5
+[anims] onehand_light_r: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 29-72 deg, wrist flexed up to 59 deg
+         tip step per frame (cm): 70 92 147 104 57 37 31 26 13 7 4 7 9 10 13 12 14 14 12 9 8
+[wrist-check] onehand_light_r: FAIL - 0 of 170 arm samples past the limits; biggest forearm turn between quarter frames 18 deg (r at 3.75); hinge check 0.0 deg
+              worst: l ext 9  l flex 6  l pron -21  l radial 6  l sup 53  l ulnar 9  r ext 60  r flex -8  r pron 76  r radial 9  r sup 77  r ulnar 28
+[elbow-check] onehand_light_r: PASS  blow lands frame 5, most bent l 111 r 128
+[blade-check] onehand_light_r: tip path turns 22 deg at most between quarter frames (frame 4, limit 35)
+[blade-check] onehand_light_r: PASS  blow frame 5
+[anims] onehand_wind_r: frames 1-28, worst hand reach error 0.0 cm, forearm-to-blade 20-79 deg, wrist flexed up to 53 deg
+         tip step per frame (cm): 1 4 5 6 8 10 11 12 13 18 13 9 13 18 37 35 28 30 38 35 16 4 4 6 7 6 3
+[wrist-check] onehand_wind_r: FAIL - 16 of 218 arm samples past the limits; biggest forearm turn between quarter frames 13 deg (r at 13.75); hinge check 0.0 deg
+              worst: l ext 1  l flex 2  l pron -28  l radial 2  l sup 55  l ulnar 3  r ext 55  r flex 50  r pron 81  r radial 24  r sup 62  r ulnar 48
+              past the limit: r radial 24 at frame 13.50; r ulnar 48 at frame 18.50
+[elbow-check] onehand_wind_r: PASS  wind-up, most bent l 111 r 127
+[wrist-check] 2 clips fail: onehand_light_r onehand_wind_r
+[elbow-check] 0 clips fail: none
+[blade-check] 0 clips fail: none
+Blender 5.1.1 (hash b70da489d7f4 built 2026-04-14 01:37:22)
+
+Blender quit
