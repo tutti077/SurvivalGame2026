@@ -209,6 +209,7 @@
         "OnComponentFixedUpdate": null,
         "OnComponentStart": null,
         "OnComponentUpdate": null,
+        "CarriesTorch": true,
         "WeaponProfileId": "club_wood"
       },
       {

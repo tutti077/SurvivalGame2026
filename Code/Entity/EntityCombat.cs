@@ -1625,6 +1625,7 @@ public sealed partial class EntityCombat : Component
 		// The fist closes on the handle, not the pommel: the same 12 % up from the butt as the pawn (basicplayer MeleeDemoStickGripAlongLength).
 		_sword.WorldPosition = hold.Position - modelRot * (_swordFit.ButtPoint + _swordFit.HeadDir * (_swordFit.Length * SwordGripAlongLength));
 		TickDeflectRecord();   // the strike's sword as placed, for where a blocked swing meets the guard (EntityCombat.SwingDeflect.cs)
+		TickTorch();   // scavs: the club's head burns as a torch (EntityCombat.Torch.cs)
 
 		// The heavy-ready glint rides this blade (a pawn's comes from PlayerAnimation).
 		if ( Combat is not null && Combat.WantsHeavyFlashBlade )
