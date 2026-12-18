@@ -31,7 +31,7 @@ public enum VehicleHandle
 /// <item><b>Brake lever</b> (<see cref="BrakeTag"/>): held for <see cref="HoverBrakeHoldSeconds"/> while the engine runs it
 /// pulls the brake (<see cref="HoverBrakeOn"/>): the engine is off and the rotor spins down over
 /// <see cref="HoverSpinDownSeconds"/>; the hover height follows the rotor speed down, so lift fades and the hull settles on
-/// its runners. At rest the lever springs back. <see cref="HoverEngineIdleSeconds"/> with nobody at the tiller pulls the same
+/// its ribcage keel. At rest the lever springs back. <see cref="HoverEngineIdleSeconds"/> with nobody at the tiller pulls the same
 /// brake.</item>
 /// </list>
 ///

@@ -13,7 +13,8 @@ should retain its irregular, iridescent crystalline appearance."
 
 The look:
   - a double-ended plank boat (Viking faering-like): flat narrow bottom, flared sides, the sheer rising to a stem post at
-    the bow and a lower stern post, the deck at z 0 inside a gunwale; two sled runners under it (same place as before);
+    the bow and a lower stern post, the deck at z 0 inside a gunwale; under it a wooden ribcage (Mark 2026-12-18) in place of the old sled runners: a keel
+    spine fore and aft of the drive, curved ribs from the spine to the flat bottom and a stringer down each side;
   - a wing on each side, hinged at the gunwale's outer edge amidships. Each wing lies in the plane of the flared side under
     it ("the wing matching the slope of the boat") and swings in that plane about the side's normal: folded it points to
     the bow and lies flush under the flared side (stowed; mostly hidden from above), perpendicular it rises up and out along the slope, swept 65 degrees it points aft;
@@ -33,7 +34,7 @@ texture at the environment density (128 px/m) and is painted by where each pixel
 Writes Assets/models/vehicles/skiff/ (each .obj + .png + .vmat + .vmdl; no physics in the vmdls - the prefab's boxes are
 the colliders; main() asks Tools/write_blends.py for the .blend beside each, which needs Blender and otherwise names
 the skipped files):
-    skiff_hull_v2          hull, gunwale, stem / stern posts, runners and their posts, wing hinge blocks   (Part_Platform)
+    skiff_hull_v2          hull, gunwale, stem / stern posts, the ribcage, wing hinge blocks               (Part_Platform)
     skiff_wing_l_v2 / _r   one wing each, origin = the hinge pin, local X = span, local Y = chord toward the leading edge,
                            local Z = the hinge axis (the side's normal: outward on the left wing, inward on the right one)
     skiff_supports_v2      the construction trestles and props                                        (Part_Supports)
@@ -78,11 +79,19 @@ X_STERN, X_BOW = -3.75, 4.0                   # the hull's two ends (the stem po
 X_WIDE = -0.25                                # widest point of the hull
 HALF_BEAM = 1.5                               # 3 m over the gunwales (Mark 2026-12-13: 8 m x 3 m)
 GUNWALE_W = 0.09                              # the gunwale's width on top
-RUNNER_Y, RUNNER_X, RUNNER_BOTTOM = 0.84, 2.8, -0.85   # unchanged: the prefab's runner boxes and HoverHullBottomMeters
-RUNNER_W, RUNNER_H = 0.12, 0.09
-SUPPORT_LIFT = 0.5                            # the trestles hold the runners this far off the ground while it is built
-TRESTLE_X = (-2.3, 0.0, 2.3)
-TRESTLE_HALF = RUNNER_Y + 0.5
+# the ribcage under the hull (Mark 2026-12-18: "Instead of like sleigh rails on the skiff can you make the bottom of the boat
+# have like wooden ribcage kinds? It'll just kinds tip over when it's not in use.. for now and that's ok."): a keel spine
+# fore and aft of the Levite Drive with curved ribs from the spine up to the hull's flat bottom, a stringer down each side
+KEEL_BOTTOM = -0.85                           # unchanged: the lowest point, the prefab's HoverHullBottomMeters
+SPINE_W, SPINE_H = 0.14, 0.12
+SPINE_IN, SPINE_FLAT = 0.9, 2.3               # each spine starts clear of the drive (frame radius 0.76), flat out to 2.3 m
+SPINE_END = (3.3, -3.15)                      # where the bow and stern spines curve up into the hull's keel line
+RIB_X = (0.98, 1.55, 2.1, 2.6)                # rib stations, the same fore and aft (mirrored)
+RIB_W, RIB_H = 0.085, 0.07                    # rib section: depth in the rib's plane, thickness fore and aft
+RIB_TOP, RIB_BULGE = 0.80, 0.95               # where a rib meets the bottom, and its widest, as fractions of the chine
+SUPPORT_LIFT = 0.5                            # the trestles hold the spine this far off the ground while it is built
+TRESTLE_X = (-1.9, 1.9)                       # one under each spine
+TRESTLE_HALF = 1.34
 COL_X, POST_TOP = -2.2, 0.97                  # the steering post (unchanged)
 SEAT_X = -2.65
 DECK_CUTS = (-3.6, -2.8, -1.6, 1.2, 2.4, 3.4)  # the five deck collider slabs (x), as before
@@ -532,18 +541,7 @@ def build_hull():
 			 (X_STERN - 0.08, 0.0, sheer(X_STERN) - 0.05), (X_STERN - 0.03, 0.0, sheer(X_STERN) + 0.18)]
 	chain(pm, stern, 0.1, 0.12, wood(32, 0.9), up=(0, 1, 0))
 	lash(pm, (X_BOW + 0.07, 0.0, sheer(X_BOW) - 0.02), (0.05, 0, 1), 0.1, 0.12, rope(33), turns=0.1, up=(0, 1, 0))
-	# runners: sled rails with turned-up ends, each on four posts up to the hull's underside
-	for side in (-1, 1):
-		y = side * RUNNER_Y
-		zb = RUNNER_BOTTOM + RUNNER_H / 2
-		chain(pm, [(-RUNNER_X - 0.6, y, zb + 0.32), (-RUNNER_X - 0.25, y, zb + 0.07), (-RUNNER_X + 0.1, y, zb), (RUNNER_X - 0.1, y, zb),
-				   (RUNNER_X + 0.3, y, zb + 0.08), (RUNNER_X + 0.62, y, zb + 0.36)], RUNNER_W, RUNNER_H, wood(40 + side), over=0.04)
-		for i, px in enumerate((-2.25, -1.05, 1.05, 2.25)):
-			# each post leans in to the flat of the bottom, clear of a folded wing lying along the flared side
-			yt = side * 0.5
-			top = hull_bottom_z(px, yt) + 0.06
-			timber(pm, (px, y, zb + RUNNER_H / 2 - 0.01), (px, yt, top), 0.08, 0.08, wood(50 + i + 4 * (side > 0)), up=(1, 0, 0))
-			lash(pm, (px, y, zb + RUNNER_H / 2 + 0.03), (0, 0, 1), 0.08, 0.08, rope(60 + i), turns=0.07, up=(1, 0, 0))
+	build_ribcage(pm)
 	# the wing hinge blocks on the gunwale (the wings' pins run through them)
 	for side in (-1, 1):
 		p, up, n = side_plane(WING_X)
@@ -552,6 +550,57 @@ def build_hull():
 			   up=up)
 		lash(pm, p - n * 0.02, (1, 0, 0), 0.11, 0.1, rope(72 + side), turns=0.06, up=up)
 	return pm
+
+
+def spine_z(x):
+	"""The spine's centre line at x (its bottom flat at KEEL_BOTTOM, then curving up into the hull's keel line)."""
+	end = SPINE_END[0] if x > 0 else SPINE_END[1]
+	flat = KEEL_BOTTOM + SPINE_H / 2
+	tip = keel(end) - SPINE_H / 2 + 0.04
+	u = float(smoothstep(SPINE_FLAT, abs(end), np.float64(abs(x))))
+	return flat + (tip - flat) * u ** 1.3
+
+
+def rib_points(x, n=9):
+	"""One rib at station x, port to starboard: from the hull's flat bottom down round a rounded U to the spine's top."""
+	C = chine_half(x)
+	ya, yb = RIB_TOP * C, RIB_BULGE * C
+	za = hull_bottom_z(x, ya) + 0.03
+	zs = spine_z(x) + SPINE_H / 2 + RIB_W / 2 - 0.02          # sits on the spine
+	pts = []
+	for t in np.linspace(0.0, 1.0, n):                        # t 0 = top on the left, 0.5 = the bottom, 1 = top on the right
+		v = abs(2 * t - 1)                                     # 1 at the tops, 0 at the bottom
+		th = v * math.pi / 2
+		y = math.sin(th) * yb
+		z = zs + (za - zs) * (1 - math.cos(th)) ** 1.2
+		if v > 0.999:
+			y = ya
+		pts.append((x, y if t < 0.5 else -y, z))
+	return pts
+
+
+def build_ribcage(pm):
+	"""The ribcage under the hull: a keel spine fore and aft of the drive, ribs round it, a stringer down each side."""
+	for sx, end in ((1, SPINE_END[0]), (-1, SPINE_END[1])):
+		xs = [SPINE_IN, 1.6, SPINE_FLAT, 2.6, 2.85, 3.05, abs(end)]
+		chain(pm, [(sx * x, 0.0, spine_z(sx * x)) for x in xs], SPINE_W, SPINE_H, wood(41 + sx, 0.9), over=0.04)
+		ribs = []
+		for i, rx in enumerate(RIB_X):
+			x = sx * rx
+			pts = rib_points(x)
+			ribs.append(pts)
+			chain(pm, pts, RIB_W, RIB_H, wood(50 + i + 4 * (sx > 0)), up=(1, 0, 0), over=0.02)
+			lash(pm, (x, 0.0, spine_z(x) + SPINE_H / 2 - 0.02), (0, 1, 0), SPINE_W * 0.6, RIB_H, rope(60 + i + 4 * (sx > 0)),
+				 turns=0.1, up=(1, 0, 0))
+			for k in (0, -1):
+				lash(pm, pts[k], (0, 0, 1), RIB_W, RIB_H, rope(70 + i + 4 * (sx > 0) + k), turns=0.06, up=(1, 0, 0))
+		# a stringer down each side through the ribs' bulges, lashed at every rib
+		for side in (-1, 1):
+			k = 2 if side > 0 else -3
+			line = [(p[k][0], p[k][1], p[k][2]) for p in ribs]
+			chain(pm, line, 0.06, 0.06, wood(80 + side + 3 * sx), over=0.05)
+			for q in line:
+				lash(pm, q, (1, 0, 0), 0.06, 0.06, rope(90 + side + 3 * sx), turns=0.06)
 
 
 def build_wing(side):
@@ -599,15 +648,18 @@ def build_wing(side):
 
 def build_supports():
 	pm = PanelModel(PPM)
-	ground = RUNNER_BOTTOM - SUPPORT_LIFT
-	top = RUNNER_BOTTOM - 0.06
+	ground = KEEL_BOTTOM - SUPPORT_LIFT
+	top = KEEL_BOTTOM - 0.06
 	for i, tx in enumerate(TRESTLE_X):
 		timber(pm, (tx, -TRESTLE_HALF, top), (tx, TRESTLE_HALF, top), 0.12, 0.12, wood(300 + i))
 		for side in (-1, 1):
 			for lean in (-1, 1):
-				timber(pm, (tx, side * (RUNNER_Y + 0.22), top), (tx + lean * 0.26, side * (TRESTLE_HALF + 0.08), ground), 0.08, 0.08,
+				timber(pm, (tx, side * (TRESTLE_HALF - 0.28), top), (tx + lean * 0.26, side * (TRESTLE_HALF + 0.08), ground), 0.08, 0.08,
 					   wood(310 + i * 4 + side + lean), up=(1, 0, 0), over=0.02)
-			lash(pm, (tx, side * (RUNNER_Y + 0.22), top), (0, 1, 0), 0.12, 0.12, rope(320 + i))
+			lash(pm, (tx, side * (TRESTLE_HALF - 0.28), top), (0, 1, 0), 0.12, 0.12, rope(320 + i))
+			# a chock on the beam either side of the spine, so it stands upright while it is built
+			timber(pm, (tx, side * (SPINE_W / 2 + 0.06), top + 0.06), (tx, side * (SPINE_W / 2 + 0.2), top + 0.06), 0.1, 0.09,
+				   wood(325 + i * 2 + side), up=(0, 0, 1))
 		timber(pm, (tx - 0.22, -TRESTLE_HALF, ground + 0.16), (tx + 0.22, TRESTLE_HALF, ground + 0.16), 0.06, 0.06, wood(330 + i))
 	for px in (-1.15, 1.15):
 		for side in (-1, 1):
