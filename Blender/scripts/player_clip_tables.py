@@ -706,8 +706,16 @@ class OneHand(Weapon):
 			(0.25, (-0.14, -0.32, 1.37), (-0.86, 0.50, 0.06), LOW, None),             # the fist out in front, the blade trailing out to the right: (0.75, -0.04, 1.41)
 			(0.44, (-0.24, -0.50, 1.30), (-0.24, -0.97, -0.08), LOW, None),           # the arm long, the blade swung round to ahead: (0.41, 1.19, 1.24)
 			(0.56, (-0.02, -0.60, 1.24), (0.245, -0.96, -0.117), LOW, (1, 0, -0.12)),  # contact, the arm long, the blade ahead: (-0.15, 1.28, 1.16)
-			(0.72, (0.449, -0.169, 1.26), (0.99, -0.122, 0.02), LOW, None),              # across the front, then turned 40 deg left (see above)
-			(1.00, (0.503, 0.046, 1.32), (0.726, 0.675, 0.12), LOW, None)],             # the arm across to the left, the blade out and back on the left side, turned 40 deg (see above)
+			# (Mark 2026-12-18, on 0.8.3838: "Elbow bends backwards, etc. can you make it so the joints MUST move in human
+			# ways?"): turned 40 deg left these two fists and FOLLOW "r" sat 50 cm left of the right shoulder and level with or
+			# behind it, where no right arm reaches: the solver laid the upper arm 54-60 deg further across the chest than a
+			# shoulder goes (create_player_anims.SHOULDER_ACROSS) and folded the elbow back. The fists now stay out in front
+			# of the left side of the chest (as his own 2026-12-16 finish keys did), the blades as drawn: offline on the
+			# 0.8.3838 arm dump (Tools/arm_audit/solve_replica.py) the upper arm stays inside the limit on every quarter
+			# frame of the light and heavy, with no elbow flips and no blade jumps after the blow (fists 10-15 cm further
+			# back left a 26-41 deg blade jump a frame after the blow). They were (0.449, -0.169, 1.26) and (0.503, 0.046, 1.32).
+			(0.72, (0.30, -0.30, 1.25), (0.99, -0.122, 0.02), LOW, None),                # across the front to the left
+			(1.00, (0.32, -0.22, 1.30), (0.726, 0.675, 0.12), LOW, None)],               # the fist in front of the left shoulder, the blade out and back on the left side
 		# (Mark 2026-12-16, watching the 0.8.3790 GIFs: "the overhead still has funky elbows"): from contact on the fist
 		# sat 24-34 cm from the leaning shoulder, so the arm folded 100-128 deg with the elbow jutting out in front and the
 		# fist pulled back to the belly. The fist now stays about an arm's length out (wrist 46-50 cm from the shoulder at
@@ -724,7 +732,7 @@ class OneHand(Weapon):
 		"l": ((-0.64, 0.24, 1.58), (-0.799, 0.391, 0.457), OUT),        # past a T and raised: the arm straight up and behind the shoulder line, the blade along it
 		# the fist carries on round to the left and up (Mark's frame 12 key drew it back to the middle), the blade up and back
 		# over the left shoulder: the backhand's raised finish, mirrored as far as the right arm reaches across (turned 40 deg left with the sweep end, 2026-12-17)
-		"r": ((0.389, 0.12, 1.40), (0.259, 0.936, 0.20), (-0.6, -0.6, -0.5)),
+		"r": ((0.28, -0.18, 1.38), (0.259, 0.936, 0.20), (-0.6, -0.6, -0.5)),            # was (0.389, 0.12, 1.40), past the shoulder's reach (see SWEEP "r")
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.14, -0.53, 0.76), (0.72, -0.28, -0.63), LOW),       # the arm still nearly long (it was folded back to the belly)

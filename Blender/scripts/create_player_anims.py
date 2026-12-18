@@ -80,6 +80,17 @@ ELBOW_ROLL = 35.0
 # solver keeps every frame inside MAX (the blade gives way first), and Tools/arm_audit.py checks an export the same way.
 WRIST_EASY = {"flex": 35.0, "ext": 30.0, "radial": 10.0, "ulnar": 20.0, "pron": 60.0, "sup": 60.0}
 WRIST_MAX = {"flex": 70.0, "ext": 60.0, "radial": 20.0, "ulnar": 35.0, "pron": 85.0, "sup": 85.0}
+# How far the upper arm swings across the front of the chest (degrees about the shoulder from straight out to the side,
+# 90 = straight ahead, 180 = straight across), as a person's does: about 130 with the arm level, more the more it points
+# up or down (the past-the-limit degrees are weighted by how level the arm is). Mark 2026-12-18 on 0.8.3838 ("Elbow bends
+# backwards, etc. can you make it so the joints MUST move in human ways? Cannot break those joints"): the forehand's fist
+# was drawn where only an upper arm laid 54-60 deg past this through the chest reaches, so the solver folded the elbow back
+# into the face and flipped it. A weapon's strike hand is now solved with its upper arm inside the limit on every frame:
+# SHOULDER_WALL is the cost per degree past it, and a fist no elbow can reach from inside it is carried out in front of
+# the chest until one can (across_reach). The elbow check fails a frame past it by more than SHOULDER_ACROSS_SLACK.
+SHOULDER_ACROSS = 130.0
+SHOULDER_WALL = 200.0
+SHOULDER_ACROSS_SLACK = 3.0
 BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blade to keep the wrist inside WRIST_MAX
 # A one-handed blade's strike arm (sword or dagger, the hand that holds it): how the solver weighs it, worked out frame by frame
 # on Tools/arm_audit/solve_replica.py (an offline copy of this solver run on the 0.8.3794 export) until every quarter frame of
@@ -134,6 +145,24 @@ def wrist_over(flex, dev, turn):
 	"""Degrees past WRIST_MAX, summed over the three ways a wrist turns (0 = a wrist a person could hold)."""
 	return (max(0.0, flex - WRIST_MAX["flex"]) + max(0.0, -flex - WRIST_MAX["ext"]) + max(0.0, dev - WRIST_MAX["radial"])
 			+ max(0.0, -dev - WRIST_MAX["ulnar"]) + max(0.0, turn - WRIST_MAX["pron"]) + max(0.0, -turn - WRIST_MAX["sup"]))
+
+
+def shoulder_across(chest, sh, elbow, sn="r"):
+	"""How far the upper arm (shoulder to elbow, armature space) points past SHOULDER_ACROSS across the chest, in degrees
+	weighted by how level the arm is (0 = a shoulder a person could hold). `chest` = the chest bone's turn (+x the body's
+	left, +y up, +z forward)."""
+	u = chest.transposed() @ (elbow - sh)
+	if u.length < 1e-6:
+		return 0.0
+	u = u.normalized()
+	lat = -u.x if sn == "r" else u.x
+	h = math.hypot(lat, u.z)
+	if h < 1e-6:
+		return 0.0
+	az = math.degrees(math.atan2(u.z, lat))
+	if az < -150.0:
+		az += 360.0
+	return max(0.0, az - SHOULDER_ACROSS) * h
 
 
 def wrist_cost(flex, dev, turn, aim=0.0, wall=8.0):
@@ -273,6 +302,19 @@ class Poser:
 			return sh + line.normalized() * FOLDED
 		return wrist
 
+	def across_reach(self, sn, chest, sh, wrist, tol=2.0):
+		"""A wrist this shoulder reaches with the upper arm inside SHOULDER_ACROSS: carried straight out in front of the
+		chest (2 cm steps, 40 cm at most) until some elbow on its ring is within `tol` degrees of it."""
+		fwd = chest.col[2].normalized()
+		w = wrist.copy()
+		for _ in range(21):
+			c, u, v, rad, _w = self.elbow_ring(sn, w)
+			if min(shoulder_across(chest, sh, c + (u * math.cos(a) + v * math.sin(a)) * rad, sn)
+					for a in (math.radians(i * 10) for i in range(36))) <= tol:
+				return w
+			w = w + fwd * 0.02
+		return w
+
 	def elbow_ring(self, sn, wrist):
 		"""Where the elbow can be for this wrist: centre, two axes across the shoulder-wrist line, radius, shoulder."""
 		sh = self.rig.matrix_world.inverted() @ self.world(f"upperarm_{sn}")
@@ -357,6 +399,10 @@ class Poser:
 		if prev is not None and len(prev) > 4 and 0 < now - prev[3] <= 3:
 			roll_from = (prev[1], prev[2], ELBOW_ROLL * (now - prev[3]), prev[4], now - prev[3])
 		reach = UPPER + FORE - 0.004
+		# a strike hand's upper arm stays inside SHOULDER_ACROSS (a hand held on a shaft goes where the shaft is)
+		chest = self.pb["chest"].matrix.to_3x3().normalized() if give and "chest" in self.pb else None
+		if chest is not None:
+			grip = self.across_reach(sn, chest, sh, grip)
 		asked = grip.copy()
 		limit = math.radians(give_deg if give_deg is not None else (T["give"] if T else BLADE_GIVE))
 
@@ -387,6 +433,8 @@ class Poser:
 			flex, dev, turn = self.wrist_angles(sn, m.to_3x3(), w, elbow, out)
 			val = (wrist_cost(flex, dev, turn, T["aim"], T["wall"]) if T else wrist_cost(flex, dev, turn)) \
 				+ (hint_weight * math.degrees(out.angle(hint))) ** 2
+			if chest is not None:
+				val += (SHOULDER_WALL * shoulder_across(chest, sh, elbow, sn)) ** 2
 			if wish0 is not None:
 				val += (edge_weight * math.degrees(e.angle(q @ wish0))) ** 2
 			tilt = math.degrees(bl.angle(blade0)) if (bx or by) else 0.0
@@ -1554,6 +1602,7 @@ def elbow_check(rig, action):
 		g = pb["grip_r"].matrix
 		row = {"f": f, "tip": g.translation + g.to_3x3().col[1].normalized() * 0.8}
 		shl, shr = pb["upperarm_l"].head, pb["upperarm_r"].head
+		chest = pb["chest"].matrix.to_3x3().normalized()
 		fwd = (shl - shr).normalized().cross(Vector((0, 0, 1))).normalized()
 		for sn in ("l", "r"):
 			sh, el, w = pb[f"upperarm_{sn}"].head.copy(), pb[f"forearm_{sn}"].head.copy(), pb[f"hand_{sn}"].head.copy()
@@ -1561,7 +1610,8 @@ def elbow_check(rig, action):
 			off = (el - sh) - line * (el - sh).dot(line)
 			row[sn] = {"bend": math.degrees((el - sh).angle(w - el)), "line": line, "off": off.length,
 					"dir": off.normalized() if off.length > 1e-6 else off, "jut": (el - w).dot(fwd),
-					"inside": max(poser.inside(el, ELBOW_RADIUS)[0], poser.inside(sh.lerp(el, 0.7), ELBOW_RADIUS)[0])}
+					"inside": max(poser.inside(el, ELBOW_RADIUS)[0], poser.inside(sh.lerp(el, 0.7), ELBOW_RADIUS)[0]),
+					"across": shoulder_across(chest, sh, el, sn)}
 		rows.append(row)
 	speed = [(rows[i + 1]["tip"] - rows[i]["tip"]).length for i in range(len(rows) - 1)] + [0.0]
 	peak = len(rows)
@@ -1585,6 +1635,8 @@ def elbow_check(rig, action):
 				fails.append(f"frame {f} {sn}: elbow {a['jut'] * 100:.0f} cm ahead of the wrist")
 			if a["inside"] > ELBOW_INSIDE:
 				fails.append(f"frame {f} {sn}: elbow {a['inside'] * 100:.1f} cm into the body")
+			if a["across"] > SHOULDER_ACROSS_SLACK:
+				fails.append(f"frame {f} {sn}: upper arm {a['across']:.0f} deg past the shoulder's reach across the chest")
 			if i and a["off"] > ELBOW_FLIP_OFF and rows[i - 1][sn]["off"] > ELBOW_FLIP_OFF:
 				p = rows[i - 1][sn]
 				t = math.degrees(a["dir"].angle(p["line"].rotation_difference(a["line"]) @ p["dir"]))

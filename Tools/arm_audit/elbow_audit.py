@@ -15,6 +15,10 @@ arm_audit.py checks the hand against the forearm; this checks the arm itself, on
   flip    the elbow may not roll round the shoulder-wrist line more than FLIP deg between two frames (1/30 s), the
           line's own turn taken out first, while it sits at least FLIP_OFF m off that line on both (a nearly straight
           arm's elbow can roll freely: it barely moves).
+  across  the upper arm may not swing further across the front of the chest than ACROSS deg about the shoulder (from
+          straight out to the side; 90 = ahead), weighted by how level it is, by more than ACROSS_SLACK (Mark 2026-12-18:
+          "can you make it so the joints MUST move in human ways? Cannot break those joints"). Read in the chest bone's
+          own axes (+x left, +y up, +z forward), so a turned chest carries the limit round with it.
 Facing = the shoulders' line crossed with up. The same rules run inside the Blender build (create_player_anims.py
 elbow_check, with the real body mesh for "in the body"); keep the two in step. A clip passes only with no frame over any limit.
 
@@ -30,6 +34,8 @@ BELLY_IN = 0.04
 BELLY_DEPTH = 0.14
 FLIP = 50.0
 FLIP_OFF = 0.08
+ACROSS = 130.0              # create_player_anims.SHOULDER_ACROSS
+ACROSS_SLACK = 3.0          # create_player_anims.SHOULDER_ACROSS_SLACK
 
 
 def nz(v):
@@ -56,6 +62,21 @@ def carry(a, b, v):
 	return v * c + np.cross(k, v) * sn + k * np.dot(k, v) * (1 - c)
 
 
+def across(b, sh, el, sn):
+	"""Degrees the upper arm points past ACROSS across the chest, weighted by how level it is (0 = inside)."""
+	if "chest" not in b:
+		return 0.0
+	u = nz(np.array(b["chest"])[:3, :3].T @ (el - sh))
+	lat = -u[0] if sn == "r" else u[0]
+	h = math.hypot(lat, u[2])
+	if h < 1e-6:
+		return 0.0
+	az = math.degrees(math.atan2(u[2], lat))
+	if az < -150.0:
+		az += 360.0
+	return max(0.0, az - ACROSS) * h
+
+
 def arm(b, sn):
 	sh, el, wr = pos(b, f"upperarm_{sn}"), pos(b, f"forearm_{sn}"), pos(b, f"hand_{sn}")
 	other = pos(b, f"upperarm_{'r' if sn == 'l' else 'l'}")
@@ -64,7 +85,7 @@ def arm(b, sn):
 	line = nz(wr - sh)
 	off = (el - sh) - line * np.dot(el - sh, line)
 	return {"bend": angle(el - sh, wr - el), "dir": nz(off), "off": float(np.linalg.norm(off)), "line": line, "jut": float(np.dot(el - wr, fwd)),
-			"fwd": float(np.dot(el - sh, fwd)), "up": float(el[2] - sh[2]), "out": float(np.dot(el - sh, out))}
+			"fwd": float(np.dot(el - sh, fwd)), "up": float(el[2] - sh[2]), "out": float(np.dot(el - sh, out)), "across": across(b, sh, el, sn)}
 
 
 def held(name):
@@ -101,6 +122,8 @@ def check(name, clip, sides="lr"):
 				fails.append((fr, sn, f"elbow {a['jut'] * 100:.0f} cm ahead of the wrist"))
 			if a["up"] < -0.10 and a["out"] < -BELLY_IN and abs(a["fwd"]) < BELLY_DEPTH:
 				fails.append((fr, sn, f"elbow in the body ({a['fwd'] * 100:+.0f} cm front, {-a['out'] * 100:.0f} cm in from the shoulder)"))
+			if a["across"] > ACROSS_SLACK:
+				fails.append((fr, sn, f"upper arm {a['across']:.0f} deg past the shoulder's reach across the chest"))
 			p = arms[i - 1] if i else None
 			if p is not None and a["off"] > FLIP_OFF and p["off"] > FLIP_OFF:
 				t = angle(a["dir"], carry(p["line"], a["line"], p["dir"]))

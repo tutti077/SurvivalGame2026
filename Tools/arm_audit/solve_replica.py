@@ -42,6 +42,8 @@ import create_player_model as pm  # noqa: E402  (the shim's)
 import player_clip_tables as tables  # noqa: E402
 
 UPPER = (pm.ELBOW - pm.SHOULDER).length
+SHOULDER_ACROSS = 130.0     # create_player_anims.SHOULDER_ACROSS: the upper arm reaches no further across the chest
+SHOULDER_WALL = 200.0       # ... its cost per degree past that (squared), create_player_anims.SHOULDER_WALL
 FORE = (pm.WRIST - pm.ELBOW).length
 HAND_LENGTH = 0.09
 FOLDED = 0.24
@@ -93,6 +95,15 @@ class Rig:
 				spread = max(spread, float(np.abs(ih.m - self.in_hand.m).max()))
 		self.spread = spread
 
+	def chest(self, clip, frame):
+		"""The chest's turn at a (fractional) frame: +x the body's left, +y up, +z forward (armature space)."""
+		fr = self.clips[clip]["frames"]
+		i = max(0, min(len(fr) - 1, int(math.floor(frame)) - 1))
+		j = min(len(fr) - 1, i + 1)
+		x = frame - math.floor(frame)
+		a, b = Matrix(fr[i]["bones"]["chest"]).to_quaternion(), Matrix(fr[j]["bones"]["chest"]).to_quaternion()
+		return a.slerp(b, x).to_matrix()
+
 	def shoulder(self, clip, frame):
 		fr = self.clips[clip]["frames"]
 		i = max(0, min(len(fr) - 1, int(math.floor(frame)) - 1))
@@ -100,6 +111,37 @@ class Rig:
 		x = frame - math.floor(frame)
 		a, b = Matrix(fr[i]["bones"]["upperarm_r"]).translation, Matrix(fr[j]["bones"]["upperarm_r"]).translation
 		return a.lerp(b, x)
+
+
+def shoulder_across(chest, sh, elbow, sn="r"):
+	"""How far the upper arm points past a person's reach across the chest, in degrees (0 = inside), weighted by how
+	level the arm is (create_player_anims.shoulder_across)."""
+	u = chest.transposed() @ (elbow - sh)
+	if u.length < 1e-6:
+		return 0.0
+	u = u.normalized()
+	lat = -u.x if sn == "r" else u.x
+	h = math.hypot(lat, u.z)
+	if h < 1e-6:
+		return 0.0
+	az = math.degrees(math.atan2(u.z, lat))
+	if az < -150.0:
+		az += 360.0
+	return max(0.0, az - SHOULDER_ACROSS) * h
+
+
+def across_reach(chest, sh, wrist, sn="r", tol=2.0):
+	"""A wrist the shoulder can reach without the upper arm passing SHOULDER_ACROSS: carried straight out in front of the
+	chest (2 cm steps, 40 cm at most) until some elbow on its ring is inside (create_player_anims.across_reach)."""
+	fwd = chest.col[2].normalized()
+	w = wrist.copy()
+	for _ in range(21):
+		c, u, v, rad, _w = elbow_ring(sh, w)
+		if min(shoulder_across(chest, sh, c + (u * math.cos(a) + v * math.sin(a)) * rad, sn)
+				for a in (math.radians(i * 10) for i in range(36))) <= tol:
+			return w
+		w = w + fwd * 0.02
+	return w
 
 
 def wrist_angles(axes, R, w, elbow, out):
@@ -175,6 +217,9 @@ class Solver:
 			roll_from = (prev[1], prev[2], S["roll"] * (now - prev[3]), prev[4], now - prev[3])
 		reach = UPPER + FORE - 0.004
 		limit = math.radians(S["give"] if give is None else give)
+		chest = self.rig.chest(self.rig.cur, now) if getattr(self.rig, "cur", None) and not S.get("no_shoulder") else None
+		if chest is not None and not S.get("no_reach"):
+			grip = across_reach(chest, sh, grip)
 
 		def tilted(bx, by):
 			if bx == 0.0 and by == 0.0:
@@ -202,6 +247,8 @@ class Solver:
 			elbow = c + out * rad
 			ang = wrist_angles(axes, m.to_3x3(), w, elbow, out)
 			val = wrist_cost(S, *ang) + (hint_weight * math.degrees(out.angle(hint))) ** 2
+			if chest is not None:
+				val += (SHOULDER_WALL * shoulder_across(chest, sh, elbow)) ** 2
 			if wish0 is not None:
 				ea = math.degrees(e.angle(q @ wish0))
 				if S.get("both_edges"):
@@ -359,6 +406,7 @@ def blow_time(grips, blades, last):
 def block(rig, name, S):
 	"""The sword hand of one clip, as the blockout solves it (the frames it keys), then every quarter frame between."""
 	keys, _, _ = tables.CLIPS[name]
+	rig.cur = name
 	clip = keys()
 	path = clip.get("sword") or []
 	if not path or clip.get("off") is not None or clip.get("side", "r") != "r":
@@ -755,7 +803,7 @@ def sample(rig, name, res):
 			off = (elbow - sh) - axis * (elbow - sh).dot(axis)
 			key = next((k for k in keys if abs(k["frame"] - at) < 1e-9), None)
 			g3 = m.to_3x3() @ rig.in_hand.to_3x3()
-			out.append(dict(at=at, ang=ang, bend=bend, off=off.length, dir=off.normalized() if off.length > 1e-6 else off,
+			out.append(dict(across=shoulder_across(rig.chest(name, at), sh, elbow), at=at, ang=ang, bend=bend, off=off.length, dir=off.normalized() if off.length > 1e-6 else off,
 							line=axis, tilt=key["tilt"] if key else None, key=key, blade=g3.col[1].normalized(),
 							edge=g3.col[2].normalized()))
 	return out
@@ -840,6 +888,8 @@ def report(name, res, samples, show_frames=False):
 		f = int(round(s["at"]))
 		if s["bend"] > 135:
 			faults.append(f"f{f} bend {s['bend']:.0f}")
+		if s["across"] > 3.0:
+			faults.append(f"f{f} shoulder {s['across']:.0f} past its reach across the chest")
 		if blow and f >= blow and s["bend"] > max(100.0, whole[-1]["bend"] + 15):
 			faults.append(f"f{f} folded {s['bend']:.0f}")
 		if i and s["off"] > 0.08 and whole[i - 1]["off"] > 0.08:
