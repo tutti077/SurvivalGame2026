@@ -6,7 +6,8 @@ using Sandbox.UI;
 namespace Survival;
 
 /// <summary>
-/// The tracked quest at the top centre of the screen (Mark 2026-12-17 playtest notes): its name and each objective with its
+/// The tracked quest at the top right of the screen, just left of the minimap (Mark 2026-12-17 playtest notes: "Tracked
+/// quests should appear top right of the screen to the left of the minimap"; it was at the top centre): its name and each objective with its
 /// count. Which quest is <see cref="QuestTracker.TrackedQuestId"/>: the quest line's next active quest by default, or the
 /// one picked with Track on the quest page; Untrack there hides it until another is tracked. Hidden while a full-screen
 /// page is open and while a boss bar holds the top of the screen. Built and ticked by <see cref="PlayerScreenHud"/>.
@@ -14,6 +15,9 @@ namespace Survival;
 public sealed class QuestTrackerHud : IDisposable
 {
 	const float TopInset = 16f;
+	/// <summary>The minimap frame sits 16px from the right edge and is <see cref="TerrainWorldMapFace.DefaultMinimapSize"/>
+	/// wide (<see cref="TerrainMinimapHud"/>); the tracker's right edge stays 14px clear of its left edge.</summary>
+	const float RightInset = 16f + TerrainWorldMapFace.DefaultMinimapSize + 14f;
 	const float NameFontSize = 17f;
 	const float LineFontSize = 14f;
 	/// <summary>Under the recipe / quest-complete banner (2700) and the menu (ZGameMenu), above the world.</summary>
@@ -36,10 +40,9 @@ public sealed class QuestTrackerHud : IDisposable
 		_root = new Panel { Parent = parent };
 		_root.Style.Set( "position", "absolute" );
 		_root.Style.Set( "top", $"{TopInset}px" );
-		_root.Style.Set( "left", "50%" );
-		_root.Style.Set( "transform", "translateX( -50% )" );
+		_root.Style.Set( "right", $"{RightInset}px" );
 		_root.Style.Set( "flex-direction", "column" );
-		_root.Style.Set( "align-items", "center" );
+		_root.Style.Set( "align-items", "flex-end" );
 		_root.Style.Set( "gap", "2px" );
 		_root.Style.Set( "pointer-events", "none" );
 		_root.Style.Set( "z-index", ZIndex.ToString() );
@@ -52,7 +55,7 @@ public sealed class QuestTrackerHud : IDisposable
 
 		_lines = new Panel { Parent = _root };
 		_lines.Style.Set( "flex-direction", "column" );
-		_lines.Style.Set( "align-items", "center" );
+		_lines.Style.Set( "align-items", "flex-end" );
 		_lines.Style.Set( "gap", "1px" );
 
 		QuestTracker.Changed += MarkDirty;

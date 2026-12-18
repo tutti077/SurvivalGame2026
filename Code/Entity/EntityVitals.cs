@@ -211,9 +211,30 @@ public sealed class EntityVitals : Component
 			// Quest credit goes to the pawn that landed the killing blow (before OnDied destroys us).
 			PlaytestLog.HostEntityKilled( this, attacker );
 			PlayerQuests.HostReportKill( this, attacker );
+			HostDropKillLoot();
 			OnDied?.Invoke();
 		}
 
 		return afterArmor;
+	}
+
+	/// <summary>
+	/// Host, on the killing blow: every feral drops 1-3 scrap (Mark 2026-12-17 playtest notes: "Killing a scav should drop
+	/// some scrap, 1-3 per all ferals"), and a Boneback 0-1 bone as well ("Killing a boneback should drop 0-1 bone as
+	/// well"). Robots and ascended drop nothing here. The pieces burst out around the body like a nest's loot.
+	/// </summary>
+	void HostDropKillLoot()
+	{
+		if ( Kind != EntityKind.Feral || !Scene.IsValid() )
+			return;
+
+		var scrap = Sandbox.Game.Random.Int( 1, 3 );
+		var bone = EnemyType == EnemyType.Boneback ? Sandbox.Game.Random.Int( 0, 1 ) : 0;
+		var loot = new[]
+		{
+			new HarvestLootItem( "resource_scrap", scrap, "Scrap" ),
+			new HarvestLootItem( "resource_femur", bone, "Bone" ),
+		};
+		HeldStackWorldDrop.SpawnLootBurst( Scene, loot, WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.6f ), GameObject );
 	}
 }
