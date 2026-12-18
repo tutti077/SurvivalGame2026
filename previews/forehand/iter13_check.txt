@@ -1,0 +1,19 @@
+[anims] onehand_heavy_r: frames 1-31, worst hand reach error 0.0 cm, forearm-to-blade 30-72 deg, wrist flexed up to 50 deg
+         tip step per frame (cm): 79 88 95 116 95 47 27 23 21 17 14 12 10 6 7 6 6 5 7 8 10 8 9 9 10 8 6 4 4 3
+[wrist-check] onehand_heavy_r: PASS - 0 of 242 arm samples past the limits; biggest forearm turn between quarter frames 11 deg (r at 1.25); hinge check 0.0 deg
+              worst: l ext 9  l flex 6  l pron -23  l radial 15  l sup 54  l ulnar 12  r ext 54  r flex 8  r pron 49  r radial 11  r sup 78  r ulnar 30
+[elbow-check] onehand_heavy_r: PASS  blow lands frame 6, most bent l 110 r 128
+[blade-check] onehand_heavy_r: tip path turns 17 deg at most between quarter frames (frame 5.5, limit 35)
+[blade-check] onehand_heavy_r: PASS  blow frame 6
+[anims] onehand_light_r: frames 1-22, worst hand reach error 0.0 cm, forearm-to-blade 28-67 deg, wrist flexed up to 52 deg
+         tip step per frame (cm): 100 119 126 109 58 34 30 26 17 12 7 7 6 10 12 12 13 15 11 9 7
+[wrist-check] onehand_light_r: PASS - 0 of 170 arm samples past the limits; biggest forearm turn between quarter frames 13 deg (r at 1.5); hinge check 0.0 deg
+              worst: l ext 9  l flex 6  l pron -21  l radial 6  l sup 53  l ulnar 9  r ext 55  r flex 12  r pron 70  r radial 10  r sup 77  r ulnar 28
+[elbow-check] onehand_light_r: PASS  blow lands frame 5, most bent l 111 r 128
+[blade-check] onehand_light_r: tip path turns 18 deg at most between quarter frames (frame 4.5, limit 35)
+[blade-check] onehand_light_r: PASS  blow frame 5
+[anims] onehand_wind_r: frames 1-28, worst hand reach error 0.0 cm, forearm-to-blade 20-76 deg, wrist flexed up to 51 deg
+         tip step per frame (cm): 1 4 4 7 9 10 11 13 14 10 7 10 20 19 38 32 28 29 27 19 8 2 3 4 4 4 2
+[wrist-check] onehand_wind_r: PASS - 0 of 218 arm samples past the limits; biggest forearm turn between quarter frames 6 deg (r at 18.75); hinge check 0.0 deg
+              worst: l ext 1  l flex 2  l pron -28  l radial 2  l sup 55  l ulnar 3  r ext 55  r flex 9  r pron 70  r radial 17  r sup 38  r ulnar 35
+[elbow-check] onehand_wind_r: PASS  wind-up, most bent l 111 r 128
