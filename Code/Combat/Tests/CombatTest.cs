@@ -1031,12 +1031,16 @@ public sealed class CombatTest : Component
 			LowerBlock();
 			// Spend some first: blocks have had no regen delay since 2026-12-14, so the bar is often full again by now
 			// and a full bar cannot rise.
-			VitalsAuthority.Instance?.TryApplyDeltas( _defenderGo, 0f, -30f, _defenderVitals, regenDelaySeconds: 0f );
+			var regenDrainFrom = _defenderVitals.CurrentStamina;
+			var regenDrained = VitalsAuthority.Instance?.TryApplyDeltas( _defenderGo, 0f, -30f, _defenderVitals, regenDelaySeconds: 0f );
+			var regenDrainTo = _defenderVitals.CurrentStamina;
 			await Task.Frame();
 			st = _defenderVitals.CurrentStamina;
 			await Task.DelaySeconds( 1.5f );
 			Check( "stamina regenerates once the guard is down", _defenderVitals.CurrentStamina > st + 1f,
-				$"stamina {st:0.##} -> {_defenderVitals.CurrentStamina:0.##} in 1.5 s with the guard down" );
+				$"stamina {st:0.##} -> {_defenderVitals.CurrentStamina:0.##} in 1.5 s with the guard down; "
+				+ $"the -30 drain returned {(regenDrained?.ToString() ?? "no authority")} ({regenDrainFrom:0.##} -> {regenDrainTo:0.##} of {_defenderVitals.CurrentStaminaMax:0.##}), "
+				+ $"infinite {_defenderVitals.InfiniteStamina}, test drain {_defenderVitals.DrainStaminaForTests}" );
 			await WaitSwingDone();
 		}
 
@@ -1712,12 +1716,17 @@ public sealed class CombatTest : Component
 		// 12. Exhaustion: an empty bar refuses swings until it refills to the recovery threshold.
 		await Reset( close, defenderFacesAttacker: true );
 		{
-			VitalsAuthority.Instance?.TryApplyDeltas( _attackerGo, 0f, -_attackerVitals.CurrentStamina, _attackerVitals );
+			var emptyFrom = _attackerVitals.CurrentStamina;
+			var emptied = VitalsAuthority.Instance?.TryApplyDeltas( _attackerGo, 0f, -_attackerVitals.CurrentStamina, _attackerVitals );
+			var emptyTo = _attackerVitals.CurrentStamina;
 			await Task.Frame();
 			await Task.Frame();
+			var emptyBeforeSwing = _attackerVitals.CurrentStamina;
 			var res = Swing();
 			Check( "an exhausted pawn cannot swing", !res.Accepted && _attackerVitals.IsExhausted,
-				$"exhausted {_attackerVitals.IsExhausted}, swing code {res.DebugCode}: {res.DebugDetail}" );
+				$"exhausted {_attackerVitals.IsExhausted}, swing code {res.DebugCode}: {res.DebugDetail}; "
+				+ $"the drain to empty returned {(emptied?.ToString() ?? "no authority")} ({emptyFrom:0.##} -> {emptyTo:0.##}, {emptyBeforeSwing:0.##} two frames later), "
+				+ $"infinite {_attackerVitals.InfiniteStamina}, test drain {_attackerVitals.DrainStaminaForTests}" );
 		}
 
 		// 13. Punch (F): lands PunchWindupSeconds after the click, locks the puncher for windup + lock (no spam), breaks a

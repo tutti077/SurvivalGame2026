@@ -39,7 +39,7 @@ public static class EnemyCampSpawner
 
 		// A picker id stamped directly (the test spawn button): take one of its layouts at random. World sites pick theirs
 		// by seed in EnemyCampSites and pass the layout's own id, which has no variants.
-		camp = EnemyCampCatalog.PickVariant( camp, Game.Random.Float( 0f, 1f ) );
+		camp = EnemyCampCatalog.PickVariant( camp, Sandbox.Game.Random.Float( 0f, 1f ) );
 
 		BuildNavMeshSync.EnsureBuildTraversalSettings( scene );
 
