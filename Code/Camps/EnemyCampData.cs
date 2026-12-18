@@ -18,6 +18,11 @@ public sealed class EnemyCampData
 	public float MaxTravelDistanceMeters { get; set; } = 80f;
 	public List<EnemyCampPieceData> Pieces { get; set; } = new();
 	public List<EnemyCampEntityData> Entities { get; set; } = new();
+	/// <summary>
+	/// Set = this id only picks a layout: each world camp site takes one of these camp ids, the same one every session
+	/// (seeded by the world and the site's cell). Its own pieces and entities are not used.
+	/// </summary>
+	public List<string> Variants { get; set; } = new();
 }
 
 /// <summary>A build piece in a camp layout. Offsets are camp-local meters (see <see cref="EnemyCampLayout"/>).</summary>
@@ -31,6 +36,8 @@ public sealed class EnemyCampPieceData
 	public float YawDegrees { get; set; }
 	/// <summary>True = placed as an unbuilt blueprint (ghost) instead of a finished piece.</summary>
 	public bool Blueprint { get; set; }
+	/// <summary>A container piece (the feral basket): the <see cref="PoiLootTable"/> id (<c>pois.json</c>) it is filled from when the camp is stamped. Empty = left empty.</summary>
+	public string Loot { get; set; } = string.Empty;
 }
 
 /// <summary>An entity in a camp layout. Offsets are camp-local meters (see <see cref="EnemyCampLayout"/>).</summary>

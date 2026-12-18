@@ -85,6 +85,8 @@ public sealed class PoiLootTable
 	/// <summary>[min, max] stacks per chest.</summary>
 	public int[] Stacks { get; set; } = { 2, 4 };
 	public List<PoiLootItem> Items { get; set; } = new();
+	/// <summary>Lines every container from this table gets on top of the rolled stacks (a camp's figurine basket).</summary>
+	public List<PoiLootItem> Always { get; set; } = new();
 
 	/// <summary>The stacks of one chest. Seeded by the site, so a world's chest holds the same thing every session; no item twice.</summary>
 	public List<(string ResourceId, int Count)> Roll( int seed )
@@ -116,6 +118,13 @@ public sealed class PoiLootTable
 			if ( string.IsNullOrWhiteSpace( pick.ResourceId ) )
 				continue;
 			result.Add( (pick.ResourceId.Trim(), rng.Next( Math.Min( pick.Min, pick.Max ), Math.Max( pick.Min, pick.Max ) + 1 )) );
+		}
+		// after the roll, so a table without them rolls exactly as before
+		foreach ( var item in Always ?? [] )
+		{
+			if ( item is null || string.IsNullOrWhiteSpace( item.ResourceId ) )
+				continue;
+			result.Add( (item.ResourceId.Trim(), rng.Next( Math.Min( item.Min, item.Max ), Math.Max( item.Min, item.Max ) + 1 )) );
 		}
 		return result;
 	}

@@ -43,6 +43,18 @@ public static class EnemyCampCatalog
 		EnsureLoaded();
 	}
 
+	/// <summary>
+	/// The layout a world site of <paramref name="camp"/> uses: <paramref name="camp"/> itself, or, when it lists
+	/// <see cref="EnemyCampData.Variants"/>, the one <paramref name="pick01"/> (0..1, seeded by the site) lands on.
+	/// </summary>
+	public static EnemyCampData PickVariant( EnemyCampData camp, float pick01 )
+	{
+		if ( camp?.Variants is not { Count: > 0 } )
+			return camp;
+		var index = Math.Clamp( (int)(pick01 * camp.Variants.Count), 0, camp.Variants.Count - 1 );
+		return TryGet( camp.Variants[index], out var variant ) ? variant : camp;
+	}
+
 	public static bool TryGet( string campId, out EnemyCampData camp )
 	{
 		EnsureLoaded();
@@ -71,6 +83,7 @@ public static class EnemyCampCatalog
 				entry.Id = entry.Id.Trim();
 				entry.Pieces ??= new List<EnemyCampPieceData>();
 				entry.Entities ??= new List<EnemyCampEntityData>();
+				entry.Variants ??= new List<string>();
 				Camps.Add( entry );
 				ById[entry.Id] = entry;
 			}

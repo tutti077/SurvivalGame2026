@@ -127,6 +127,35 @@
         { "resourceId": "resource_goldCoins",   "min": 2, "max": 8,  "weight": 1 },
         { "resourceId": "food_roasted_mushroom", "min": 1, "max": 2, "weight": 1 }
       ]
+    },
+    {
+      // Feral camp baskets (enemy_camps.json "loot", Mark 2026-12-18: "fill those baskets with like some wood, bone, roasted
+      // meats, and maybe like 1 basket per camp can have a feral statue in it"). "always" lines come on top of the roll.
+      "id": "feral_basket",
+      "stacks": [ 2, 4 ],
+      "items": [
+        { "resourceId": "resource_woodBasic",  "min": 4, "max": 10, "weight": 3 },
+        { "resourceId": "resource_femur",      "min": 1, "max": 3,  "weight": 2 },
+        { "resourceId": "food_roasted_bird",   "min": 1, "max": 2,  "weight": 1 },
+        { "resourceId": "food_roasted_fox",    "min": 1, "max": 2,  "weight": 1 },
+        { "resourceId": "food_roasted_whitetail", "min": 1, "max": 2, "weight": 1 },
+        { "resourceId": "food_roasted_lynx",   "min": 1, "max": 1,  "weight": 1 }
+      ]
+    },
+    {
+      "id": "feral_basket_figurine",
+      "stacks": [ 2, 3 ],
+      "items": [
+        { "resourceId": "resource_woodBasic",  "min": 4, "max": 10, "weight": 3 },
+        { "resourceId": "resource_femur",      "min": 1, "max": 3,  "weight": 2 },
+        { "resourceId": "food_roasted_bird",   "min": 1, "max": 2,  "weight": 1 },
+        { "resourceId": "food_roasted_fox",    "min": 1, "max": 2,  "weight": 1 },
+        { "resourceId": "food_roasted_whitetail", "min": 1, "max": 2, "weight": 1 },
+        { "resourceId": "food_roasted_lynx",   "min": 1, "max": 1,  "weight": 1 }
+      ],
+      "always": [
+        { "resourceId": "resource_scavFigurine", "min": 1, "max": 1 }
+      ]
     }
   ]
 }

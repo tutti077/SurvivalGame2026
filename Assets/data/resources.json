@@ -1218,6 +1218,14 @@
       "fallbackColor": "0.53,0.43,0.34,1"
     },
     {
+      // Game sheet Items row "Feral Figurine": Gold, from feral camps, stack 20 (Mark 2026-12-18: one camp basket holds it)
+      "id": "resource_scavFigurine",
+      "displayName": "Feral Figurine",
+      "icon": "ui/items/resource_scavFigurine.png",
+      "maxStack": 20,
+      "fallbackColor": "0.45,0.40,0.36,1"
+    },
+    {
       "id": "trophy_fox",
       "displayName": "Fox Head",
       "icon": "ui/items/trophy_fox.png",

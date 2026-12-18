@@ -64,6 +64,20 @@ public sealed class Campfire : Component, IWorldSaveState
 	[Sync] public int FuelUnits { get; private set; }
 	[Sync] public bool IsLit { get; private set; }
 
+	/// <summary>Host: a fire that never runs out (a feral camp's centre fire, Mark 2026-12-18: "a campfire in the middle that's lit for all the camps").</summary>
+	public bool KeepsBurning { get; private set; }
+
+	/// <summary>Host, from the camp spawner: fill the fire and keep it lit for good.</summary>
+	public void HostKeepBurning()
+	{
+		if ( !HasHostAuthority )
+			return;
+		KeepsBurning = true;
+		FuelUnits = Math.Max( 1, MaxFuelUnits );
+		_burnProgress = 0f;
+		SetLit( true );
+	}
+
 	float _burnProgress;
 	ModelRenderer _renderer;
 	/// <summary>Host: the burn zone is checked this often while lit (the status lasts 5 s, so this only needs to be quick enough to feel instant).</summary>
@@ -187,6 +201,13 @@ public sealed class Campfire : Component, IWorldSaveState
 
 	void TickBurn( float dt )
 	{
+		if ( KeepsBurning )
+		{
+			FuelUnits = Math.Max( 1, MaxFuelUnits );
+			SetLit( true );
+			return;
+		}
+
 		if ( FuelUnits <= 0 )
 		{
 			SetLit( false );

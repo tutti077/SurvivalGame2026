@@ -37,6 +37,10 @@ public static class EnemyCampSpawner
 			return null;
 		}
 
+		// A picker id stamped directly (the test spawn button): take one of its layouts at random. World sites pick theirs
+		// by seed in EnemyCampSites and pass the layout's own id, which has no variants.
+		camp = EnemyCampCatalog.PickVariant( camp, Game.Random.Float( 0f, 1f ) );
+
 		BuildNavMeshSync.EnsureBuildTraversalSettings( scene );
 
 		var ground = FindGround( scene, origin );
@@ -67,8 +71,12 @@ public static class EnemyCampSpawner
 				pieces.Add( spawnedPiece );
 				if ( spawnedPiece.IsValid() && spawnedPiece.Components.Get<BuildPiece>() is { } campPiece )
 					campPiece.WorldCampPiece = true;
-				if ( saveKey is not null )
-					WorldLootSave.HostAdoptGenerated( saveKey, spawnedPiece );
+				var fromSave = saveKey is not null && WorldLootSave.HostAdoptGenerated( saveKey, spawnedPiece );
+				if ( !fromSave && !string.IsNullOrWhiteSpace( piece.Loot ) )
+					PoiSpawner.FillLoot( spawnedPiece, $"Camp '{camp.Id}' piece {i}", piece.Loot, PoiSpawner.StableHash( $"{slotPrefix ?? camp.Id}:{i}" ) );
+				// every camp's fire burns for good (Mark 2026-12-18)
+				if ( spawnedPiece.IsValid() && spawnedPiece.Components.Get<Campfire>( FindMode.EverythingInSelfAndDescendants ) is { } fire )
+					fire.HostKeepBurning();
 			}
 			else
 				Log.Warning( $"[EnemyCampSpawner] Camp '{camp.Id}': failed to place piece '{piece.PieceId}'." );

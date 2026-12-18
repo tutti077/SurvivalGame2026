@@ -62,7 +62,7 @@ public static class PoiSpawner
 				buildPiece.WorldPoiPiece = true;
 			var fromSave = saveKey is not null && WorldLootSave.HostAdoptGenerated( saveKey, spawned );
 			if ( !fromSave && !string.IsNullOrWhiteSpace( piece.Loot ) )
-				FillLoot( spawned, layout, piece.Loot, StableHash( $"{seedKey ?? layout.Id}:{i}" ) );
+				FillLoot( spawned, $"Layout '{layout.Id}'", piece.Loot, StableHash( $"{seedKey ?? layout.Id}:{i}" ) );
 		}
 
 		Log.Info( $"[PoiSpawner] '{layout.Id}' at {ground}: {pieces.Count}/{layout.Pieces.Count} pieces." );
@@ -180,13 +180,13 @@ public static class PoiSpawner
 		return renderer;
 	}
 
-	/// <summary>Host: a POI chest takes its stacks from <paramref name="tableId"/> (<c>pois.json</c>, <c>lootTables</c>), once, when the structure is stamped.</summary>
-	static void FillLoot( GameObject piece, PoiLayoutData layout, string tableId, int seed )
+	/// <summary>Host: a POI or camp container takes its stacks from <paramref name="tableId"/> (<c>pois.json</c>, <c>lootTables</c>), once, when the structure is stamped.</summary>
+	internal static void FillLoot( GameObject piece, string context, string tableId, int seed )
 	{
 		var container = piece.Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
 		if ( container is null || !PoiCatalog.TryGetLootTable( tableId, out var table ) )
 		{
-			Log.Warning( $"[PoiSpawner] Layout '{layout.Id}': piece or loot table '{tableId}' cannot take loot." );
+			Log.Warning( $"[PoiSpawner] {context}: piece or loot table '{tableId}' cannot take loot." );
 			return;
 		}
 		foreach ( var (resourceId, count) in table.Roll( seed ) )
@@ -194,7 +194,7 @@ public static class PoiSpawner
 	}
 
 	/// <summary>The same number for the same text in every session (string.GetHashCode is not).</summary>
-	static int StableHash( string text )
+	internal static int StableHash( string text )
 	{
 		var hash = 17;
 		foreach ( var c in text )

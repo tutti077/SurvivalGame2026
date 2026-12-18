@@ -79,6 +79,7 @@
     "seed_blueberry": "models/seeds/blueberry_seed/blueberry_seed.vmdl",
     "trophy_scav": "models/trophies/scav_trophy/scav_trophy.vmdl",
     "trophy_boneback": "models/trophies/boneback_trophy/boneback_trophy.vmdl",
+    "resource_scavFigurine": "models/trophies/scav_figurine/scav_figurine.vmdl",
     "trophy_fox": "models/trophies/fox_trophy/fox_trophy.vmdl",
     "trophy_jay": "models/trophies/jay_trophy/jay_trophy.vmdl",
     "trophy_feralChieftain": "models/trophies/feral_chieftain_trophy/feral_chieftain_trophy.vmdl",

@@ -555,6 +555,85 @@
       "costs": []
     },
     {
+      // Feral camp pieces (Tools/item_models/feral_camp_models.py, Mark 2026-12-18): stamped by enemy_camps.json, never offered in the menu.
+      "id": "feral_hut_a",
+      "displayName": "Feral Hut",
+      "icon": "",
+      "prefab": "prefabs/build/feral_hut_a.prefab",
+      "fallbackColor": "0.55,0.2,0.14,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 51.48,
+      "halfHeight": 63.08,
+      "halfDepth": 53.94,
+      "costs": []
+    },
+    {
+      "id": "feral_hut_b",
+      "displayName": "Feral Hut",
+      "icon": "",
+      "prefab": "prefabs/build/feral_hut_b.prefab",
+      "fallbackColor": "0.55,0.2,0.14,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 58.38,
+      "halfHeight": 54.08,
+      "halfDepth": 54.90,
+      "costs": []
+    },
+    {
+      "id": "feral_fence_a",
+      "displayName": "Feral Fence",
+      "icon": "",
+      "prefab": "prefabs/build/feral_fence_a.prefab",
+      "fallbackColor": "0.47,0.42,0.35,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 7.42,
+      "halfHeight": 53.90,
+      "halfDepth": 29.86,
+      "costs": []
+    },
+    {
+      "id": "feral_fence_b",
+      "displayName": "Feral Fence (broken)",
+      "icon": "",
+      "prefab": "prefabs/build/feral_fence_b.prefab",
+      "fallbackColor": "0.47,0.42,0.35,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 14.32,
+      "halfHeight": 54.74,
+      "halfDepth": 28.32,
+      "costs": []
+    },
+    {
+      "id": "feral_banner",
+      "displayName": "Feral Banner",
+      "icon": "",
+      "prefab": "prefabs/build/feral_banner.prefab",
+      "fallbackColor": "0.55,0.16,0.12,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 24.80,
+      "halfHeight": 15.40,
+      "halfDepth": 70.34,
+      "costs": []
+    },
+    {
+      "id": "feral_basket",
+      "displayName": "Feral Basket",
+      "icon": "",
+      "prefab": "prefabs/build/feral_basket.prefab",
+      "fallbackColor": "0.72,0.58,0.36,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 15.22,
+      "halfHeight": 12.16,
+      "halfDepth": 8.80,
+      "costs": []
+    },
+    {
       // Roasting spit (create_camp_props.py): stands over a campfire. Free in the Furniture tab, no cooking function yet (Mark 2026-11-19); the abandoned structures stamp it too.
       "id": "roasting_spit",
       "displayName": "Roasting Spit",

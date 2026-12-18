@@ -181,6 +181,13 @@ public static class BuildModuleDimensions
 		// origin, width X / depth Y / height Z), so the box collider and ground-sit match the mesh.
 		// Chest: Rumple's chest shut and bbox-centred by Blender/scripts/split_chest_lid.py (chest_body + chest_lid), size it prints.
 		["chest"] = new( 0.826f, 0.614f, 0.491f ),
+		// Feral camp pieces (Tools/item_models/feral_camp_models.py, bbox-centred): the size it prints (engine Y, X, Z).
+		["feral_hut_a"] = new( 2.574f, 3.154f, 2.697f ),
+		["feral_hut_b"] = new( 2.919f, 2.704f, 2.745f ),
+		["feral_fence_a"] = new( 0.371f, 2.695f, 1.493f ),
+		["feral_fence_b"] = new( 0.716f, 2.737f, 1.416f ),
+		["feral_banner"] = new( 1.240f, 0.770f, 3.517f ),
+		["feral_basket"] = new( 0.761f, 0.608f, 0.440f ),
 		["vehicle_dune_buggy"] = new( 4.2f, 2.5f, 1.7f ),   // ghost / placement box only; the prefab authors the real colliders
 		// Hover platform: 3 × 2 build tiles of deck (6 × 4 m, create_hover_platform.py) plus the console; ghost box only.
 		["vehicle_hover_platform"] = new( 6f, 4f, 1.5f ),

@@ -30,42 +30,250 @@
       ]
     },
     {
-      // The world's generated camps (biome_population.json camp rows, EnemyCampSites). Feral layout (Mark prompt 26):
-      // a campfire in the middle, three thatch huts facing it, a ramshackle fence ring at 9.5 m with gaps, six scavs
-      // round the fire. Hut doors are the hut's local +X; the fence segment runs along its local X.
+      // The world's generated camps (biome_population.json camp rows, EnemyCampSites). Mark 2026-12-18: six feral camp
+      // layouts, each with 5-10 ferals (about 30% as many bonebacks as scavs), a lit campfire in the middle, two cloth huts
+      // facing it with a wicker basket inside each, broken cloth-and-rope fences and banners. Each world site takes one of
+      // the variants below by seed. Hut doors are the hut's local +X; fence pieces run along their local X.
       "id": "scav_camp_clover",
+      "displayName": "Scav Camp",
+      "wanderDistanceMeters": 20,
+      "maxTravelDistanceMeters": 70,
+      "variants": [ "scav_camp_clover_1", "scav_camp_clover_2", "scav_camp_clover_3", "scav_camp_clover_4", "scav_camp_clover_5", "scav_camp_clover_6" ]
+    },
+    {
+      // Feral camp 1 of 6: two long huts at the back, a fence ring with its way in at the front, a banner either side of the gap. 4 scavs and 1 boneback. The fire stays lit; one hut basket
+      // holds the Feral Figurine (loot table feral_basket_figurine), the other the plain feral_basket table.
+      "id": "scav_camp_clover_1",
       "displayName": "Scav Camp",
       "wanderDistanceMeters": 20,
       "maxTravelDistanceMeters": 70,
       "pieces": [
         { "pieceId": "furniture_campfire", "x": 0, "y": 0 },
-        { "pieceId": "camp_hut_a", "x": -6.5, "y": 0.5, "yawDegrees": -4.4 },
-        { "pieceId": "camp_hut_b", "x": 4.2, "y": 5.6, "yawDegrees": -126.9 },
-        { "pieceId": "camp_hut_b", "x": 3.6, "y": -5.9, "yawDegrees": 121.4 },
-        { "pieceId": "camp_fence_a", "x": 7.99, "y": 5.14, "yawDegrees": 122.7 },
-        { "pieceId": "camp_fence_b", "x": 6.22, "y": 7.18, "yawDegrees": 139.1 },
-        { "pieceId": "camp_fence_a", "x": 3.95, "y": 8.64, "yawDegrees": 155.5 },
-        { "pieceId": "camp_fence_a", "x": 1.35, "y": 9.4, "yawDegrees": 171.8 },
-        { "pieceId": "camp_fence_b", "x": -1.35, "y": 9.4, "yawDegrees": 188.2 },
-        { "pieceId": "camp_fence_a", "x": -3.95, "y": 8.64, "yawDegrees": 204.5 },
-        { "pieceId": "camp_fence_b", "x": -7.99, "y": 5.14, "yawDegrees": 237.3 },
-        { "pieceId": "camp_fence_a", "x": -9.12, "y": 2.68, "yawDegrees": 253.6 },
-        { "pieceId": "camp_fence_a", "x": -9.5, "y": 0.0, "yawDegrees": 270.0 },
-        { "pieceId": "camp_fence_a", "x": -6.22, "y": -7.18, "yawDegrees": 319.1 },
-        { "pieceId": "camp_fence_b", "x": -3.95, "y": -8.64, "yawDegrees": 335.5 },
-        { "pieceId": "camp_fence_a", "x": -1.35, "y": -9.4, "yawDegrees": 351.8 },
-        { "pieceId": "camp_fence_a", "x": 1.35, "y": -9.4, "yawDegrees": 368.2 },
-        { "pieceId": "camp_fence_b", "x": 3.95, "y": -8.64, "yawDegrees": 384.5 },
-        { "pieceId": "camp_fence_a", "x": 7.99, "y": -5.14, "yawDegrees": 417.3 },
-        { "pieceId": "camp_fence_b", "x": 9.12, "y": -2.68, "yawDegrees": 433.6 }
+        { "pieceId": "feral_hut_a", "x": -4.6, "y": 3.86, "yawDegrees": 320 },
+        { "pieceId": "feral_basket", "x": -5.17, "y": 4.34, "yawDegrees": 320, "loot": "feral_basket_figurine" },
+        { "pieceId": "feral_hut_a", "x": -4.6, "y": -3.86, "yawDegrees": 40 },
+        { "pieceId": "feral_basket", "x": -5.17, "y": -4.34, "yawDegrees": 40, "loot": "feral_basket" },
+        { "pieceId": "feral_fence_a", "x": 8.23, "y": 4.75, "yawDegrees": 120 },
+        { "pieceId": "feral_fence_a", "x": 6.53, "y": 6.9, "yawDegrees": 136.59 },
+        { "pieceId": "feral_fence_b", "x": 4.29, "y": 8.48, "yawDegrees": 153.17 },
+        { "pieceId": "feral_fence_a", "x": 1.69, "y": 9.35, "yawDegrees": 169.76 },
+        { "pieceId": "feral_fence_a", "x": -1.05, "y": 9.44, "yawDegrees": 186.34 },
+        { "pieceId": "feral_fence_b", "x": -3.7, "y": 8.75, "yawDegrees": 202.93 },
+        { "pieceId": "feral_fence_a", "x": -6.04, "y": 7.33, "yawDegrees": 219.51 },
+        { "pieceId": "feral_fence_a", "x": -7.89, "y": 5.3, "yawDegrees": 236.1 },
+        { "pieceId": "feral_fence_b", "x": -9.07, "y": 2.83, "yawDegrees": 252.68 },
+        { "pieceId": "feral_fence_a", "x": -9.5, "y": 0.12, "yawDegrees": 269.27 },
+        { "pieceId": "feral_fence_a", "x": -9.14, "y": -2.6, "yawDegrees": 285.86 },
+        { "pieceId": "feral_fence_b", "x": -8.02, "y": -5.1, "yawDegrees": 302.44 },
+        { "pieceId": "feral_fence_a", "x": -6.23, "y": -7.17, "yawDegrees": 319.03 },
+        { "pieceId": "feral_fence_a", "x": -3.92, "y": -8.65, "yawDegrees": 335.61 },
+        { "pieceId": "feral_fence_b", "x": -1.29, "y": -9.41, "yawDegrees": 352.2 },
+        { "pieceId": "feral_fence_a", "x": 1.45, "y": -9.39, "yawDegrees": 8.78 },
+        { "pieceId": "feral_fence_a", "x": 4.07, "y": -8.58, "yawDegrees": 25.37 },
+        { "pieceId": "feral_fence_b", "x": 6.35, "y": -7.06, "yawDegrees": 41.96 },
+        { "pieceId": "feral_fence_a", "x": 8.1, "y": -4.96, "yawDegrees": 58.54 },
+        { "pieceId": "feral_banner", "x": 9.42, "y": 1.83, "yawDegrees": 191 },
+        { "pieceId": "feral_banner", "x": 9.42, "y": -1.83, "yawDegrees": 169 }
       ],
       "entities": [
-        { "archetype": "Scav", "tier": 1, "x": 3.0, "y": 0.8, "yawDegrees": -165.1 },
-        { "archetype": "Scav", "tier": 1, "x": -2.6, "y": 2.4, "yawDegrees": -42.7 },
-        { "archetype": "Scav", "tier": 1, "x": -1.2, "y": -3.3, "yawDegrees": 70.0 },
-        { "archetype": "Scav", "tier": 1, "x": 1.8, "y": -2.6, "yawDegrees": 124.7 },
-        { "archetype": "Scav", "tier": 1, "x": -3.4, "y": -0.6, "yawDegrees": 10.0 },
-        { "archetype": "Scav", "tier": 1, "x": 0.6, "y": 3.6, "yawDegrees": -99.5 }
+        { "archetype": "Scav", "tier": 1, "x": 2.95, "y": 0.52, "yawDegrees": -170 },
+        { "archetype": "Scav", "tier": 1, "x": 0.56, "y": 3.15, "yawDegrees": -100 },
+        { "archetype": "Scav", "tier": 1, "x": 0.78, "y": -2.9, "yawDegrees": 105 },
+        { "archetype": "Scav", "tier": 1, "x": -3.4, "y": 0, "yawDegrees": 0 },
+        { "archetype": "Boneback", "tier": 1, "x": 5, "y": 0, "yawDegrees": -180 }
+      ]
+    },
+    {
+      // Feral camp 2 of 6: two round huts side by side, a half ring of fence behind them, the front open. 6 scavs and 2 bonebacks. The fire stays lit; one hut basket
+      // holds the Feral Figurine (loot table feral_basket_figurine), the other the plain feral_basket table.
+      "id": "scav_camp_clover_2",
+      "displayName": "Scav Camp",
+      "wanderDistanceMeters": 20,
+      "maxTravelDistanceMeters": 70,
+      "pieces": [
+        { "pieceId": "furniture_campfire", "x": 0, "y": 0 },
+        { "pieceId": "feral_hut_b", "x": -4.76, "y": 2.75, "yawDegrees": 330 },
+        { "pieceId": "feral_basket", "x": -5.24, "y": 3.02, "yawDegrees": 330, "loot": "feral_basket" },
+        { "pieceId": "feral_hut_b", "x": -4.76, "y": -2.75, "yawDegrees": 30 },
+        { "pieceId": "feral_basket", "x": -5.24, "y": -3.03, "yawDegrees": 30, "loot": "feral_basket_figurine" },
+        { "pieceId": "feral_fence_a", "x": -0.78, "y": 8.97, "yawDegrees": 185 },
+        { "pieceId": "feral_fence_b", "x": -3.45, "y": 8.31, "yawDegrees": 202.51 },
+        { "pieceId": "feral_fence_a", "x": -5.79, "y": 6.89, "yawDegrees": 220.01 },
+        { "pieceId": "feral_fence_a", "x": -7.59, "y": 4.83, "yawDegrees": 237.52 },
+        { "pieceId": "feral_fence_b", "x": -8.69, "y": 2.33, "yawDegrees": 255.03 },
+        { "pieceId": "feral_fence_a", "x": -8.99, "y": -0.4, "yawDegrees": 272.54 },
+        { "pieceId": "feral_fence_a", "x": -8.45, "y": -3.08, "yawDegrees": 290.04 },
+        { "pieceId": "feral_fence_b", "x": -7.14, "y": -5.48, "yawDegrees": 307.55 },
+        { "pieceId": "feral_fence_a", "x": -5.15, "y": -7.38, "yawDegrees": 325.06 },
+        { "pieceId": "feral_fence_a", "x": -2.7, "y": -8.59, "yawDegrees": 342.56 },
+        { "pieceId": "feral_banner", "x": -3, "y": 0, "yawDegrees": 0 }
+      ],
+      "entities": [
+        { "archetype": "Scav", "tier": 1, "x": 2.6, "y": 1.5, "yawDegrees": -150 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": 3.2, "yawDegrees": -90 },
+        { "archetype": "Scav", "tier": 1, "x": 2.6, "y": -1.5, "yawDegrees": 150 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": -3.2, "yawDegrees": 90 },
+        { "archetype": "Scav", "tier": 1, "x": -2.3, "y": 3.98, "yawDegrees": -60 },
+        { "archetype": "Scav", "tier": 1, "x": -2.3, "y": -3.98, "yawDegrees": 60 },
+        { "archetype": "Boneback", "tier": 1, "x": 5, "y": 0, "yawDegrees": -180 },
+        { "archetype": "Boneback", "tier": 1, "x": 3, "y": 5.2, "yawDegrees": -120 }
+      ]
+    },
+    {
+      // Feral camp 3 of 6: a long hut and a round hut facing each other across the fire, short broken runs of fence round about. 7 scavs and 2 bonebacks. The fire stays lit; one hut basket
+      // holds the Feral Figurine (loot table feral_basket_figurine), the other the plain feral_basket table.
+      "id": "scav_camp_clover_3",
+      "displayName": "Scav Camp",
+      "wanderDistanceMeters": 20,
+      "maxTravelDistanceMeters": 70,
+      "pieces": [
+        { "pieceId": "furniture_campfire", "x": 0, "y": 0 },
+        { "pieceId": "feral_hut_a", "x": 0, "y": 6, "yawDegrees": 270 },
+        { "pieceId": "feral_basket", "x": 0, "y": 6.75, "yawDegrees": 270, "loot": "feral_basket_figurine" },
+        { "pieceId": "feral_hut_b", "x": 0, "y": -5.5, "yawDegrees": 90 },
+        { "pieceId": "feral_basket", "x": 0, "y": -6.05, "yawDegrees": 90, "loot": "feral_basket" },
+        { "pieceId": "feral_fence_b", "x": 8.23, "y": -4.75, "yawDegrees": 60 },
+        { "pieceId": "feral_fence_a", "x": 9.24, "y": -2.2, "yawDegrees": 76.59 },
+        { "pieceId": "feral_fence_a", "x": -8.23, "y": 4.75, "yawDegrees": 240 },
+        { "pieceId": "feral_fence_b", "x": -9.24, "y": 2.2, "yawDegrees": 256.59 },
+        { "pieceId": "feral_fence_b", "x": -8.93, "y": -3.25, "yawDegrees": 290 },
+        { "pieceId": "feral_fence_a", "x": -7.63, "y": -5.66, "yawDegrees": 306.59 },
+        { "pieceId": "feral_banner", "x": 7, "y": 0, "yawDegrees": 180 },
+        { "pieceId": "feral_banner", "x": -7, "y": 0, "yawDegrees": 0 }
+      ],
+      "entities": [
+        { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
+        { "archetype": "Scav", "tier": 1, "x": 2.12, "y": 2.12, "yawDegrees": -135 },
+        { "archetype": "Scav", "tier": 1, "x": -2.12, "y": 2.12, "yawDegrees": -45 },
+        { "archetype": "Scav", "tier": 1, "x": -3, "y": 0, "yawDegrees": 0 },
+        { "archetype": "Scav", "tier": 1, "x": 2.12, "y": -2.12, "yawDegrees": 135 },
+        { "archetype": "Scav", "tier": 1, "x": -2.12, "y": -2.12, "yawDegrees": 45 },
+        { "archetype": "Scav", "tier": 1, "x": 4.35, "y": -1.16, "yawDegrees": 165 },
+        { "archetype": "Boneback", "tier": 1, "x": 4.33, "y": 2.5, "yawDegrees": -150 },
+        { "archetype": "Boneback", "tier": 1, "x": -4.7, "y": -1.71, "yawDegrees": 20 }
+      ]
+    },
+    {
+      // Feral camp 4 of 6: the huts together on one side, a tight fence ring with two gaps, a banner at the back. 8 scavs and 2 bonebacks. The fire stays lit; one hut basket
+      // holds the Feral Figurine (loot table feral_basket_figurine), the other the plain feral_basket table.
+      "id": "scav_camp_clover_4",
+      "displayName": "Scav Camp",
+      "wanderDistanceMeters": 20,
+      "maxTravelDistanceMeters": 70,
+      "pieces": [
+        { "pieceId": "furniture_campfire", "x": 0, "y": 0 },
+        { "pieceId": "feral_hut_a", "x": -5.17, "y": -1.88, "yawDegrees": 20 },
+        { "pieceId": "feral_basket", "x": -5.87, "y": -2.14, "yawDegrees": 20, "loot": "feral_basket" },
+        { "pieceId": "feral_hut_b", "x": -1.42, "y": -5.31, "yawDegrees": 75 },
+        { "pieceId": "feral_basket", "x": -1.57, "y": -5.84, "yawDegrees": 75, "loot": "feral_basket_figurine" },
+        { "pieceId": "feral_fence_a", "x": 4.25, "y": -7.36, "yawDegrees": 30 },
+        { "pieceId": "feral_fence_b", "x": 6.37, "y": -5.63, "yawDegrees": 48.54 },
+        { "pieceId": "feral_fence_a", "x": 7.83, "y": -3.31, "yawDegrees": 67.07 },
+        { "pieceId": "feral_fence_b", "x": 8.48, "y": -0.65, "yawDegrees": 85.61 },
+        { "pieceId": "feral_fence_a", "x": 8.24, "y": 2.08, "yawDegrees": 104.15 },
+        { "pieceId": "feral_fence_b", "x": 7.15, "y": 4.59, "yawDegrees": 122.68 },
+        { "pieceId": "feral_fence_a", "x": 5.32, "y": 6.63, "yawDegrees": 141.22 },
+        { "pieceId": "feral_fence_a", "x": -5.46, "y": 6.51, "yawDegrees": 220 },
+        { "pieceId": "feral_fence_a", "x": -7.25, "y": 4.44, "yawDegrees": 238.54 },
+        { "pieceId": "feral_fence_b", "x": -8.28, "y": 1.9, "yawDegrees": 257.07 },
+        { "pieceId": "feral_fence_a", "x": -8.46, "y": -0.83, "yawDegrees": 275.61 },
+        { "pieceId": "feral_fence_a", "x": -7.76, "y": -3.48, "yawDegrees": 294.15 },
+        { "pieceId": "feral_fence_b", "x": -6.25, "y": -5.76, "yawDegrees": 312.68 },
+        { "pieceId": "feral_fence_a", "x": -4.09, "y": -7.45, "yawDegrees": 331.22 },
+        { "pieceId": "feral_fence_a", "x": -1.51, "y": -8.36, "yawDegrees": 349.76 },
+        { "pieceId": "feral_fence_b", "x": 1.23, "y": -8.41, "yawDegrees": 8.29 },
+        { "pieceId": "feral_fence_a", "x": 3.84, "y": -7.58, "yawDegrees": 26.83 },
+        { "pieceId": "feral_banner", "x": -2.55, "y": -2.55, "yawDegrees": 45 }
+      ],
+      "entities": [
+        { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
+        { "archetype": "Scav", "tier": 1, "x": 1.5, "y": 2.6, "yawDegrees": -120 },
+        { "archetype": "Scav", "tier": 1, "x": -1.5, "y": 2.6, "yawDegrees": -60 },
+        { "archetype": "Scav", "tier": 1, "x": 1.6, "y": -2.77, "yawDegrees": 120 },
+        { "archetype": "Scav", "tier": 1, "x": 3.98, "y": 2.3, "yawDegrees": -150 },
+        { "archetype": "Scav", "tier": 1, "x": 3.98, "y": -2.3, "yawDegrees": 150 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": 4.6, "yawDegrees": -90 },
+        { "archetype": "Scav", "tier": 1, "x": -4.23, "y": 1.54, "yawDegrees": -20 },
+        { "archetype": "Boneback", "tier": 1, "x": 3.79, "y": -5.41, "yawDegrees": 125 },
+        { "archetype": "Boneback", "tier": 1, "x": 6.8, "y": 0, "yawDegrees": -180 }
+      ]
+    },
+    {
+      // Feral camp 5 of 6: huts either side of the way in, a straight wall of fence across the back with a broken end, two banners. 5 scavs and 2 bonebacks. The fire stays lit; one hut basket
+      // holds the Feral Figurine (loot table feral_basket_figurine), the other the plain feral_basket table.
+      "id": "scav_camp_clover_5",
+      "displayName": "Scav Camp",
+      "wanderDistanceMeters": 20,
+      "maxTravelDistanceMeters": 70,
+      "pieces": [
+        { "pieceId": "furniture_campfire", "x": 0, "y": 0 },
+        { "pieceId": "feral_hut_b", "x": 3, "y": 5.2, "yawDegrees": 240 },
+        { "pieceId": "feral_basket", "x": 3.28, "y": 5.67, "yawDegrees": 240, "loot": "feral_basket_figurine" },
+        { "pieceId": "feral_hut_a", "x": 3, "y": -5.2, "yawDegrees": 120 },
+        { "pieceId": "feral_basket", "x": 3.38, "y": -5.85, "yawDegrees": 120, "loot": "feral_basket" },
+        { "pieceId": "feral_fence_a", "x": -6.47, "y": 2.68, "yawDegrees": 247.5 },
+        { "pieceId": "feral_fence_a", "x": -7, "y": 0, "yawDegrees": 270 },
+        { "pieceId": "feral_fence_b", "x": -6.47, "y": -2.68, "yawDegrees": 292.5 },
+        { "pieceId": "feral_banner", "x": -1.7, "y": 2.94, "yawDegrees": 300 },
+        { "pieceId": "feral_banner", "x": -1.7, "y": -2.94, "yawDegrees": 60 }
+      ],
+      "entities": [
+        { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": 3, "yawDegrees": -90 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": -3, "yawDegrees": 90 },
+        { "archetype": "Scav", "tier": 1, "x": 3.64, "y": 2.1, "yawDegrees": -150 },
+        { "archetype": "Scav", "tier": 1, "x": 3.64, "y": -2.1, "yawDegrees": 150 },
+        { "archetype": "Boneback", "tier": 1, "x": -4.6, "y": 0, "yawDegrees": 0 },
+        { "archetype": "Boneback", "tier": 1, "x": -2.25, "y": 1.3, "yawDegrees": -30 }
+      ]
+    },
+    {
+      // Feral camp 6 of 6: the biggest: two long huts, a wide fence ring with three gaps and four banners. 8 scavs and 2 bonebacks. The fire stays lit; one hut basket
+      // holds the Feral Figurine (loot table feral_basket_figurine), the other the plain feral_basket table.
+      "id": "scav_camp_clover_6",
+      "displayName": "Scav Camp",
+      "wanderDistanceMeters": 20,
+      "maxTravelDistanceMeters": 70,
+      "pieces": [
+        { "pieceId": "furniture_campfire", "x": 0, "y": 0 },
+        { "pieceId": "feral_hut_a", "x": -3.25, "y": 5.63, "yawDegrees": 300 },
+        { "pieceId": "feral_basket", "x": -3.62, "y": 6.28, "yawDegrees": 300, "loot": "feral_basket" },
+        { "pieceId": "feral_hut_a", "x": -3.25, "y": -5.63, "yawDegrees": 60 },
+        { "pieceId": "feral_basket", "x": -3.63, "y": -6.28, "yawDegrees": 60, "loot": "feral_basket_figurine" },
+        { "pieceId": "feral_fence_a", "x": 10.63, "y": 2.85, "yawDegrees": 105 },
+        { "pieceId": "feral_fence_b", "x": 9.59, "y": 5.39, "yawDegrees": 119.32 },
+        { "pieceId": "feral_fence_a", "x": 7.96, "y": 7.59, "yawDegrees": 133.65 },
+        { "pieceId": "feral_fence_a", "x": 5.83, "y": 9.33, "yawDegrees": 147.97 },
+        { "pieceId": "feral_fence_b", "x": 3.35, "y": 10.48, "yawDegrees": 162.3 },
+        { "pieceId": "feral_fence_a", "x": 0.65, "y": 10.98, "yawDegrees": 176.62 },
+        { "pieceId": "feral_fence_a", "x": -8.43, "y": 7.07, "yawDegrees": 230 },
+        { "pieceId": "feral_fence_a", "x": -9.91, "y": 4.77, "yawDegrees": 244.32 },
+        { "pieceId": "feral_fence_b", "x": -10.78, "y": 2.17, "yawDegrees": 258.65 },
+        { "pieceId": "feral_fence_a", "x": -10.99, "y": -0.57, "yawDegrees": 272.97 },
+        { "pieceId": "feral_fence_a", "x": -10.5, "y": -3.27, "yawDegrees": 287.3 },
+        { "pieceId": "feral_fence_b", "x": -9.37, "y": -5.77, "yawDegrees": 301.62 },
+        { "pieceId": "feral_fence_b", "x": -1.91, "y": -10.83, "yawDegrees": 350 },
+        { "pieceId": "feral_fence_a", "x": 0.83, "y": -10.97, "yawDegrees": 4.32 },
+        { "pieceId": "feral_fence_b", "x": 3.52, "y": -10.42, "yawDegrees": 18.65 },
+        { "pieceId": "feral_fence_a", "x": 5.99, "y": -9.23, "yawDegrees": 32.97 },
+        { "pieceId": "feral_fence_b", "x": 8.08, "y": -7.46, "yawDegrees": 47.3 },
+        { "pieceId": "feral_fence_a", "x": 9.68, "y": -5.23, "yawDegrees": 61.62 },
+        { "pieceId": "feral_banner", "x": 11.2, "y": 0, "yawDegrees": 180 },
+        { "pieceId": "feral_banner", "x": -5.08, "y": 9.98, "yawDegrees": 297 },
+        { "pieceId": "feral_banner", "x": -5.94, "y": -9.5, "yawDegrees": 58 },
+        { "pieceId": "feral_banner", "x": -3.4, "y": 0, "yawDegrees": 0 }
+      ],
+      "entities": [
+        { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
+        { "archetype": "Scav", "tier": 1, "x": 1.5, "y": 2.6, "yawDegrees": -120 },
+        { "archetype": "Scav", "tier": 1, "x": 1.5, "y": -2.6, "yawDegrees": 120 },
+        { "archetype": "Scav", "tier": 1, "x": -2.6, "y": 1.5, "yawDegrees": -30 },
+        { "archetype": "Scav", "tier": 1, "x": 3.98, "y": 2.3, "yawDegrees": -150 },
+        { "archetype": "Scav", "tier": 1, "x": 3.98, "y": -2.3, "yawDegrees": 150 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": 4.6, "yawDegrees": -90 },
+        { "archetype": "Scav", "tier": 1, "x": 0, "y": -4.6, "yawDegrees": 90 },
+        { "archetype": "Boneback", "tier": 1, "x": 6.5, "y": 0, "yawDegrees": -180 },
+        { "archetype": "Boneback", "tier": 1, "x": -6.5, "y": 0, "yawDegrees": 0 }
       ]
     }
   ]

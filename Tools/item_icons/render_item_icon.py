@@ -40,6 +40,8 @@ ICONS = {
 	"basic_wingsuit": ("ui/items/basic_wingsuit.png", 35.0, 60.0),
 	# Mark 2026-12-17: the standing torch build piece (no Blender here, so the stand-in renderer draws its build-menu icon)
 	"standing_torch": ("ui/build/furniture_standing_torch.png", 35.0, 22.0),
+	# Mark 2026-12-18: the Feral Figurine (game sheet Items row, "Gold", from feral camps) goes in one camp basket
+	"scav_figurine": ("ui/items/resource_scavFigurine.png", 35.0, 22.0),
 }
 
 MODULES = [items_resources, items_held, items_wearables, items_nature, items_fish, items_metal, items_materials, items_heads,

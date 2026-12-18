@@ -58,7 +58,7 @@ public static class EnemyCampSites
 		BiomePopulationEntry entry,
 		TerrainVegetationScatter.ForestPatchField forest )
 	{
-		if ( chunkRoot is null || !chunkRoot.IsValid() || !EnemyCampCatalog.TryGet( entry.CampId, out var camp ) )
+		if ( chunkRoot is null || !chunkRoot.IsValid() || !EnemyCampCatalog.TryGet( entry.CampId, out var campRow ) )
 			return 0;
 
 		var spacing = Math.Clamp( entry.SpacingMeters, 64f, 4000f );
@@ -78,7 +78,10 @@ public static class EnemyCampSites
 					continue;   // another chunk owns it
 
 				var scene = chunkRoot.Scene;
-				var prefix = SlotPrefix( entry, cx, cy );
+				// a row whose camp lists variants: this site's own layout, the same every session; its id joins the slot
+				// prefix so a save written under another layout never lines up with this one's pieces or guards
+				var camp = EnemyCampCatalog.PickVariant( campRow, TerrainPreviewNoise.Hash01( worldSeed + 4790, cx, cy ) );
+				var prefix = ReferenceEquals( camp, campRow ) ? SlotPrefix( entry, cx, cy ) : $"{SlotPrefix( entry, cx, cy )}:{camp.Id}";
 				var origin = TerrainWorldUnits.MetersToEngine( new Vector3( site.X, site.Y, site.HeightMeters ) );
 				if ( Stamped.TryGetValue( prefix, out var root ) && root.IsValid() )
 				{
