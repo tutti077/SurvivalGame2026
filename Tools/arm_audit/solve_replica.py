@@ -20,7 +20,8 @@ Its 0.8.3801 additions (level_w, turn_w_level, held_fade_l, the settle pass) are
 	--set=two_pass=1 --set=level_w=15 --set=turn_w_level=30 --set=two_pass_smooth=10 --set=two_pass_tilt_w=8
 	--set=held_fade_l=0.3
 with which all 20 also pass the blade checks (no jump or snap after the blow, no jiggle, side cuts level at the blow).
-Its 0.8.3834 whole-strike smoothing (STRIKE_TUNE smooth) is --smooth on top of those. Each report line ends with the tip
+Its 0.8.3834 whole-strike smoothing (STRIKE_TUNE smooth) is --smooth on top of those.
+Its 0.8.3844 backhand finish (held_l 0.525, settle_hold_l) is --set=held_l=0.525 --set=settle_hold_l=1 on top. Each report line ends with the tip
 path's worst kink between quarter frames and the blade's turn per quarter frame up to the frame after the blow. The shim
 folder stands in for Blender's mathutils (numpy) and the model script's constants; it is put on the path here only.
 """
@@ -681,12 +682,25 @@ def settle_after_blow(rig, name, solved, blow, S, solver):
 		cum.append(cum[-1] + 2.0 * math.degrees(math.acos(min(1.0, d))))
 	total = cum[-1]
 	span = frames[-1] - frames[0]
+	# the backhand's follow-through keeps the first pass's own timing up to the held frame (the blade along the arm there),
+	# and only the way back to on guard is walked on the eased clock (create_player_anims STRIKE_TUNE settle_hold_l)
+	j0, f0, c0 = 0, frames[0], 0.0
+	if S.get("settle_hold_l") and name.startswith("onehand_") and name.endswith("_l"):
+		hold_f = 1.0 + tables.CLIPS[name][0]().get("edge_until", 0.0) * pm.FPS
+		j0 = max([jj for jj, f in enumerate(frames) if f <= hold_f + 1e-6] or [0])
+		f0, c0 = frames[j0], cum[j0]
 	targets = []
 	for j, f in enumerate(frames):
-		x = (f - frames[0]) / span if span > 0 else 1.0
-		lin = cum[j] / total if total > 1e-6 else 1.0
-		ez = (1.0 - (1.0 - x) ** S["ease_p"]) if S.get("ease_p") else ease_out(x)
-		want = (ez * S.get("ease_mix", 1.0) + lin * (1.0 - S.get("ease_mix", 1.0))) * total
+		if j <= j0 and j0 > 0:
+			targets.append(qs[j])
+			continue
+		x = (f - f0) / (frames[-1] - f0) if frames[-1] > f0 else 1.0
+		if j0 > 0:                                       # from the held frame on: the same ease-out onto the guard
+			want = c0 + ease_out(x) * (total - c0)
+		else:
+			lin = cum[j] / total if total > 1e-6 else 1.0
+			ez = (1.0 - (1.0 - x) ** S["ease_p"]) if S.get("ease_p") else ease_out(x)
+			want = (ez * S.get("ease_mix", 1.0) + lin * (1.0 - S.get("ease_mix", 1.0))) * total
 		k = max(0, min(len(cum) - 2, max(jj for jj in range(len(cum)) if cum[jj] <= want + 1e-9) if want > 0 else 0))
 		seg = cum[k + 1] - cum[k]
 		u = (want - cum[k]) / seg if seg > 1e-9 else 0.0

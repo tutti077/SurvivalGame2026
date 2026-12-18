@@ -113,6 +113,12 @@ BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blad
 #   level_w      a one-handed side cut's blade rising off the drawn blade's height costs this per degree (squared), from
 #                level_from frames before the blow to the blow: the right-to-left cut lands level
 #   turn_w_level the forearm-turn weight inside that window: the level is not bought with a sudden forearm turn
+#   (Mark 2026-12-18, on the 0.8.3841 GIFs, the backhand: "the players wrist tips just a little bit so the sword is closer to
+#   parallel with the arm near the end of the swing ... the arm should go like 10 degrees behind perfectly T posed"): held_l
+#   0.50 -> 0.525 (the elbow bent about 25 deg through the finish, was 40-44), and settle_hold_l below.
+#   settle_hold_l the backhand's settle pass keeps the first pass's own timing up to the held follow-through frame and
+#                eases out onto the guard only from there: walked on one ease-out clock from the frame after the blow, the
+#                blade was already turning back toward the guard through the finish, 42-57 deg off the forearm
 #   held_fade_l  the backhand's held arm length eases off from this fraction of the way between the blow and the last frame,
 #                so the arm can bend back onto the guard instead of snapping at the end
 #   settle       after the first pass, the blade's turn from the frame after the blow to the end is smoothed (settle_smooth
@@ -132,9 +138,9 @@ BLADE_GIVE = 40.0      # the most the solver tilts a weapon off its table's blad
 #                level_tol of the drawn blade's height at the blow (the hold easing in and out over level_feather frames).
 #                Tools/arm_audit/solve_replica.py --smooth runs the same pass outside Blender.
 STRIKE_TUNE = {"aim": 8.0, "wall": 12.0, "roll_w": 8.0, "turn_step": 48.0, "turn_w": 10.0, "give": 60.0, "give_after": 90.0,
-				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.50,
+				"after_lag": -2.0, "firm_after": 0.5, "tilt_w": 0.5, "plane_w": 4.0, "held_l": 0.525,
 				"level_w": 15.0, "level_from": 2.0, "turn_w_level": 30.0, "held_fade_l": 0.3,
-				"settle": True, "settle_smooth": 10, "settle_give": 12.0, "settle_tilt_w": 8.0, "settle_edge": 1.5,
+				"settle": True, "settle_hold_l": True, "settle_smooth": 10, "settle_give": 12.0, "settle_tilt_w": 8.0, "settle_edge": 1.5,
 				"smooth": True, "smooth_passes": 10, "smooth_rounds": 3, "smooth_mid": 6, "smooth_after": 4, "smooth_post": 30,
 				"smooth_post_from": 0.5, "smooth_k": 0.5, "smooth_h": 0.25, "smooth_give": 15.0, "smooth_tilt_w": 8.0,
 				"smooth_edge": 3.0, "smooth_wrist": 0.3, "level_tol": 6.0, "level_feather": 1.5}
@@ -1066,7 +1072,9 @@ def blockout(rig, names, force):
 				poser.curl(other, 1.0)
 			poser.key(frame, only=weapon)
 		if T and blow and T.get("settle"):
-			worst = max(worst, settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at))
+			hold_f = (1.0 + clip.get("edge_until", 0.0) * pm.FPS) if (T.get("settle_hold_l") and name.startswith("onehand_")
+																		and name.endswith("_l")) else None
+			worst = max(worst, settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at, hold_f))
 		if T and blow and T.get("smooth"):
 			worst = max(worst, smooth_strike(poser, side, solved, blow, lean, weapon, held_at, blades,
 											side_cut=bool(name.startswith("onehand_") and name[-2:] in ("_l", "_r"))))
@@ -1087,14 +1095,15 @@ def blockout(rig, names, force):
 	poser.reset()
 
 
-def settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at):
+def settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at, hold_f=None):
 	"""Second pass over a one-handed blade strike's follow-through and recovery (Mark 2026-12-17: the backhand "snaps in the
 	last last few ms, like the sword just randomly rotates ... The sword also seriously jiggles at the end of the
 	animation"). The first pass's blade, from the frame after the blow to the end, is smoothed (a frame that flips or rocks
 	is pulled onto its neighbours' line) and retimed to ease out onto the guard (fast as it leaves the follow-through,
 	slowing to a stop on the last frame); then each of those frames is solved again with that blade and edge as the drawn
-	ones, held close, the hand where the first pass put the grip. Tools/arm_audit/solve_replica.py settle_after_blow is
-	the same pass run outside Blender."""
+	ones, held close, the hand where the first pass put the grip. With `hold_f` (the backhand, STRIKE_TUNE settle_hold_l)
+	the frames up to the held follow-through keep their own (smoothed) blade and only the way back to on guard is eased.
+	Tools/arm_audit/solve_replica.py settle_after_blow is the same pass run outside Blender."""
 	T = STRIKE_TUNE
 	pb = poser.pb
 	idx = [i for i, k in enumerate(solved) if k[0] >= blow + 1 - 1e-6]
@@ -1120,10 +1129,17 @@ def settle_after_blow(poser, side, solved, blow, last, lean, weapon, held_at):
 	for j in range(1, len(qs)):
 		cum.append(cum[-1] + 2.0 * math.degrees(math.acos(min(1.0, abs(qs[j - 1].dot(qs[j]))))))
 	total, span = cum[-1], frames[-1] - frames[0]
+	j0, f0, c0 = 0, frames[0], 0.0
+	if hold_f is not None:                                       # the backhand's follow-through keeps its own timing
+		j0 = max([jj for jj, f in enumerate(frames) if f <= hold_f + 1e-6] or [0])
+		f0, c0 = frames[j0], cum[j0]
 	targets = []
 	for j, f in enumerate(frames):                               # the same path walked on an ease-out clock
-		x = (f - frames[0]) / span if span > 0 else 1.0
-		want = math.sin(x * math.pi * 0.5) * total
+		if 0 < j0 and j <= j0:
+			targets.append(qs[j])
+			continue
+		x = (f - f0) / (frames[-1] - f0) if frames[-1] > f0 else 1.0
+		want = c0 + math.sin(x * math.pi * 0.5) * (total - c0)
 		k = max([jj for jj in range(len(cum) - 1) if cum[jj] <= want + 1e-9] or [0])
 		seg = cum[k + 1] - cum[k]
 		u = (want - cum[k]) / seg if seg > 1e-9 else 0.0
