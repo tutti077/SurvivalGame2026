@@ -44,7 +44,7 @@ public sealed partial class TerrainWorldManager
 
 	// The elm tiles' extents in metres at scale 1 (Blender/scripts/create_elm_far_views.py prints them: the widest and
 	// tallest LOD3 of the six variants). Change them together with the bake.
-	const float FarElmHalfWidthMeters = 19f, FarElmHeightMeters = 31.5f, FarElmCapHeightMeters = 15.9f;
+	const float FarElmHalfWidthMeters = 19f, FarElmHeightMeters = 34.5f, FarElmCapHeightMeters = 17.3f;
 	// Six elm variants (0-5), then the four ash (6-9, Blender/scripts/create_ash_tree.py), three tiles each in the left half.
 	const int FarElmVariants = 10, FarAshFirstVariant = 6, FarAshVariants = 4;
 	// The conifer tiles' extents per group (Blender/scripts/create_conifer_far_views.py prints them). Change them with the bake.

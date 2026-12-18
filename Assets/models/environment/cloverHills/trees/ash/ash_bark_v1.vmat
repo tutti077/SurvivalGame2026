@@ -1,0 +1,10 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "1.000"
+	PixelNormalStrength "1.000"
+	TextureColor "models/environment/cloverHills/trees/ash/ash_bark_v1.png"
+	TextureNormal "models/environment/cloverHills/trees/ash/ash_bark_v1_normal.png"
+	TextureRoughness "models/environment/cloverHills/trees/ash/ash_bark_v1_rough.png"
+}
