@@ -402,7 +402,10 @@ public sealed partial class TerrainWorldManager
 		var clover = (c00.r * w00) + (c10.r * w10) + (c01.r * w01) + (c11.r * w11);
 		var redwood = (c00.g * w00) + (c10.g * w10) + (c01.g * w01) + (c11.g * w11);
 		var amber = (c00.b * w00) + (c10.b * w10) + (c01.b * w01) + (c11.b * w11);
-		return clover - Math.Max( redwood, amber ) >= GrassCloverLead;
+		if ( clover - Math.Max( redwood, amber ) < GrassCloverLead )
+			return false;
+		// Clover's bare slopes: no clumps on the rocky soil, thinned on the dirt (TerrainWorldManager.SlopeGrass.cs)
+		return IsCloverSlopeGrassy( world );
 	}
 
 	/// <summary>One line per session so the first play tells us what the grass did.</summary>
