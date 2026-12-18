@@ -702,8 +702,16 @@ class OneHand(Weapon):
 		# backhand's 79 right, so the 0.72 and 1.00 rows and FOLLOW "r" are turned 40 deg further left about the right
 		# shoulder (-0.23, -0.06): the solved tip now ends 81 deg left at the end of the light active phase (backhand 79
 		# right) and 77 left on the heavy (backhand 81). Tips (right, ahead, up) in the comments are as first drawn.
-		"r": [(0.00, (-0.16, -0.10, 1.40), (-0.70, 0.68, 0.22), LOW, None),          # fist in front of the right shoulder, the blade back over it: tip (0.66, -0.38, 1.56)
-			(0.25, (-0.14, -0.32, 1.37), (-0.86, 0.50, 0.06), LOW, None),             # the fist out in front, the blade trailing out to the right: (0.75, -0.04, 1.41)
+		# (Mark 2026-12-18: "It should be kinda like when a right handed pitcher throws a pitch, their elbow sticks out their
+		# arm goes back, their arm rotates forward and around to the left, and wraps around the waist of the player kinda
+		# ... Gotta ensure the bones don't break!"): cocked, the fist is up beside the right ear with the elbow out to the
+		# right and up (it was in front of the shoulder, the elbow hanging); the elbow then leads out to the side as the arm
+		# comes round, and after contact the arm wraps down across the front to the left hip (0.72, 1.00, FOLLOW) instead
+		# of staying at shoulder height. Offline on the 0.8.3838 dump: the light and the wind-up pass every check, the
+		# upper arm inside SHOULDER_ACROSS on every quarter frame without the reach net, most bent 112 (cocked); the heavy's
+		# blade is 11 deg off level the frame before contact (limit 10), a degree less leaves the wrist 1-3 deg past radial.
+		"r": [(0.00, (-0.27, 0.04, 1.55), (-0.55, 0.75, 0.35), (-0.8, 0.45, 0.3), None),   # fist up beside the right ear, the elbow out and up, the blade back over the shoulder
+			(0.25, (-0.22, -0.18, 1.42), (-0.86, 0.50, 0.06), (-0.9, 0.0, -0.15), None),  # the elbow leads out to the side, the fist and blade trailing
 			(0.44, (-0.24, -0.50, 1.30), (-0.24, -0.97, -0.08), LOW, None),           # the arm long, the blade swung round to ahead: (0.41, 1.19, 1.24)
 			(0.56, (-0.02, -0.60, 1.24), (0.245, -0.96, -0.117), LOW, (1, 0, -0.12)),  # contact, the arm long, the blade ahead: (-0.15, 1.28, 1.16)
 			# (Mark 2026-12-18, on 0.8.3838: "Elbow bends backwards, etc. can you make it so the joints MUST move in human
@@ -714,8 +722,8 @@ class OneHand(Weapon):
 			# 0.8.3838 arm dump (Tools/arm_audit/solve_replica.py) the upper arm stays inside the limit on every quarter
 			# frame of the light and heavy, with no elbow flips and no blade jumps after the blow (fists 10-15 cm further
 			# back left a 26-41 deg blade jump a frame after the blow). They were (0.449, -0.169, 1.26) and (0.503, 0.046, 1.32).
-			(0.72, (0.30, -0.30, 1.25), (0.99, -0.122, 0.02), LOW, None),                # across the front to the left
-			(1.00, (0.32, -0.22, 1.30), (0.726, 0.675, 0.12), LOW, None)],               # the fist in front of the left shoulder, the blade out and back on the left side
+			(0.72, (0.25, -0.42, 1.18), (0.95, -0.20, -0.15), LOW, None),                # across the front to the left, coming down
+			(1.00, (0.27, -0.38, 1.08), (0.90, 0.30, -0.30), LOW, None)],                # wrapping down in front of the left hip, the blade out to the left
 		# (Mark 2026-12-16, watching the 0.8.3790 GIFs: "the overhead still has funky elbows"): from contact on the fist
 		# sat 24-34 cm from the leaning shoulder, so the arm folded 100-128 deg with the elbow jutting out in front and the
 		# fist pulled back to the belly. The fist now stays about an arm's length out (wrist 46-50 cm from the shoulder at
@@ -732,7 +740,7 @@ class OneHand(Weapon):
 		"l": ((-0.64, 0.24, 1.58), (-0.799, 0.391, 0.457), OUT),        # past a T and raised: the arm straight up and behind the shoulder line, the blade along it
 		# the fist carries on round to the left and up (Mark's frame 12 key drew it back to the middle), the blade up and back
 		# over the left shoulder: the backhand's raised finish, mirrored as far as the right arm reaches across (turned 40 deg left with the sweep end, 2026-12-17)
-		"r": ((0.28, -0.18, 1.38), (0.259, 0.936, 0.20), (-0.6, -0.6, -0.5)),            # was (0.389, 0.12, 1.40), past the shoulder's reach (see SWEEP "r")
+		"r": ((0.22, -0.34, 1.00), (0.82, 0.42, -0.40), (-0.4, -0.7, -0.6)),            # wrapped round in front of the left hip, the blade drooping back past it (the pitcher's finish, see SWEEP "r")
 		# the blade stops beside the left hip still in line with the forearm, pointing down and a little ahead (it pointed
 		# back, which twisted the wrist round: Mark 2026-12-16 "the sword is in a weird position at the end")
 		"up": ((0.14, -0.53, 0.76), (0.72, -0.28, -0.63), LOW),       # the arm still nearly long (it was folded back to the belly)
