@@ -21,6 +21,7 @@ public sealed partial class PlayerAnimation
 	}
 
 	string _appliedWornModelsKey = string.Empty;
+	SkinnedModelRenderer _appliedWornModelsBody;
 	readonly List<WornModel> _wornModels = new();
 
 	void TickWornModels()
@@ -28,15 +29,30 @@ public sealed partial class PlayerAnimation
 		if ( _clothingEquipment is null || !_clothingEquipment.IsValid() )
 			return;
 
-		var body = ResolveBody();
+		// The player's own model hides every renderer of the engine body (HideEngineBody), these included, so a cowl,
+		// bandana or headdress worn on the engine head never showed on a player (playtest 2026-12-19: "Cant equip the
+		// bandana, or cowl"). While the own model draws, they sit on its head bone as its children, which that sweep keeps.
+		var onOwnModel = _ownModel is not null && _ownModel.IsValid() && _ownModelObject.IsValid();
+		var body = onOwnModel ? _ownModel : ResolveBody();
 		if ( body is null || !body.IsValid() )
 			return;
 
 		var key = _clothingEquipment.NetworkedWornModels ?? string.Empty;
-		if ( !string.Equals( key, _appliedWornModelsKey, StringComparison.Ordinal ) )
+		if ( !string.Equals( key, _appliedWornModelsKey, StringComparison.Ordinal ) || _appliedWornModelsBody != body )
 		{
 			_appliedWornModelsKey = key;
+			_appliedWornModelsBody = body;
 			RebuildWornModels( body, key );
+		}
+
+		// first person: like the own model, they only cast a shadow
+		if ( onOwnModel )
+		{
+			for ( var i = 0; i < _wornModels.Count; i++ )
+			{
+				if ( _wornModels[i].Object.IsValid() && _wornModels[i].Object.Components.Get<ModelRenderer>() is { } r && r.RenderType != _ownModel.RenderType )
+					r.RenderType = _ownModel.RenderType;
+			}
 		}
 
 		if ( _wornModels.Count == 0 || !TryGetFirstBoneTransform( body, HeadBoneCandidates, out var head ) )
