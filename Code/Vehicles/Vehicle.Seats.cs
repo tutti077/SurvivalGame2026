@@ -227,10 +227,24 @@ public sealed partial class Vehicle
 
 		// A standing seat (hover platform console) lets go onto the deck itself: a step to the seat's side
 		// or behind it, wherever the deck is under foot and nothing stands there.
-		if ( GetSeat( seatIndex ) is { Standing: true } && seatGo is { IsValid: true } && TryFindStandingExit( seatGo, out var deckFeet ) )
+		if ( GetSeat( seatIndex ) is { Standing: true } && seatGo is { IsValid: true } )
 		{
-			LastExitPlacement = "deck";
-			return deckFeet;
+			if ( TryFindStandingExit( seatGo, out var deckFeet ) )
+			{
+				LastExitPlacement = "deck";
+				return deckFeet;
+			}
+
+			// No step aside lands on the deck (the Skiff's deck is under 1 m wide either side of the tiller and ends 1 m
+			// behind it, the step is 1.2 m), so the driver used to be put over the side onto the ground. Mark 2026-12-19:
+			// "When i release the steering wheel on the skiff i want to remain standing on it." The feet stay where the
+			// driver stands: the default exit position tells the owner to keep its root where it is
+			// (PlayerMovement.ExitSeatLocal), which is the seat on the owner's own view of the moving hull.
+			if ( IsStandingSeatOnDeck( seatGo ) )
+			{
+				LastExitPlacement = "deck (where the driver stood)";
+				return default;
+			}
 		}
 		var sideSign = seatGo is { IsValid: true } && seatGo.LocalPosition.y < 0f ? -1f : 1f;
 		var bounds = GameObject.GetBounds();
@@ -296,6 +310,21 @@ public sealed partial class Vehicle
 		}
 
 		return false;
+	}
+
+	/// <summary>Standing seat: this vehicle's own deck lies within 0.75 m under the seat and a pawn fits standing there.</summary>
+	bool IsStandingSeatOnDeck( GameObject seatGo )
+	{
+		var spot = seatGo.WorldPosition;
+		var floor = Scene.Trace.Ray( spot + Vector3.Up * 20f, spot - Vector3.Up * 30f )
+			.WithoutTags( "player", "trigger", "worlddrop" )
+			.Run();
+		if ( !floor.Hit || floor.StartedSolid || floor.Normal.z < 0.5f || floor.GameObject is null || !floor.GameObject.IsValid() )
+			return false;
+		if ( floor.GameObject.Components.Get<Vehicle>( FindMode.EverythingInSelfAndAncestors ) != this )
+			return false;
+
+		return IsExitStandingRoomClear( floor.HitPosition + Vector3.Up * 2f );
 	}
 
 	bool TryFindExitFootingBeside( Vector3 from, Vector3 direction, float reach, float hullBottomZ, out Vector3 feet )
