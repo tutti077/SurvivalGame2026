@@ -241,13 +241,15 @@ static class BuildColliderSnap
 			return minZ == float.MaxValue ? 0f : minZ;
 		}
 
+		// A base-origin piece (the standing torch) has its box above the origin, not around it.
+		var solidCenter = BuildModuleDimensions.GetSolidCenterLocal( pieceId );
 		for ( var xi = -1; xi <= 1; xi += 2 )
 		{
 			for ( var yi = -1; yi <= 1; yi += 2 )
 			{
 				for ( var zi = -1; zi <= 1; zi += 2 )
 				{
-					var local = GetBoxCornerLocal( colliderHalf, xi, yi, zi );
+					var local = solidCenter + GetBoxCornerLocal( colliderHalf, xi, yi, zi );
 					var worldOffset = new Transform( Vector3.Zero, fullRot, Vector3.One ).PointToWorld( local );
 					minZ = Math.Min( minZ, worldOffset.z );
 				}

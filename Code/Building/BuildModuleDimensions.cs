@@ -383,12 +383,13 @@ public static class BuildModuleDimensions
 		}
 
 		var rotation = BuildColliderSnap.GetSnapFrame( pieceId, placementRotation );
+		var solidCenter = GetSolidCenterLocal( pieceId );
 		var offsets = new Vector3[8];
 		var index = 0;
 		for ( var xi = -1; xi <= 1; xi += 2 )
 		for ( var yi = -1; yi <= 1; yi += 2 )
 		for ( var zi = -1; zi <= 1; zi += 2 )
-			offsets[index++] = rotation * new Vector3( xi * half.x, yi * half.y, zi * half.z );
+			offsets[index++] = rotation * (solidCenter + new Vector3( xi * half.x, yi * half.y, zi * half.z ));
 
 		return ContactCentroidXY( offsets );
 	}
@@ -430,4 +431,28 @@ public static class BuildModuleDimensions
 	/// <summary>Collider-local half extents (same space as snap corner math).</summary>
 	public static Vector3 GetColliderHalfLocal( string pieceId ) =>
 		GetColliderScale( pieceId ) * 0.5f;
+
+	/// <summary>
+	/// Pieces whose origin is the middle of their base, not the middle of their box (Mark 2026-12-19: "The origin of the
+	/// standing torch should be the bottom of it"). Their model is authored standing on z = 0, and their solid is the same
+	/// table box lifted by its half height (<see cref="GetSolidCenterLocal"/>). Every other piece stays origin-centred.
+	/// </summary>
+	[Sandbox.SkipHotload]
+	static readonly HashSet<string> BaseOriginPieces = new( StringComparer.OrdinalIgnoreCase )
+	{
+		"furniture_standing_torch",
+	};
+
+	public static bool HasBaseOrigin( string pieceId ) =>
+		!string.IsNullOrWhiteSpace( pieceId ) && BaseOriginPieces.Contains( pieceId );
+
+	/// <summary>
+	/// Where the middle of the piece's solid box sits from its origin, in the snap frame (the same frame as the half
+	/// extents): zero for origin-centred pieces, straight up by the half height for a <see cref="HasBaseOrigin"/> piece.
+	/// The kit quarter turn is a yaw, so this offset is the same in the frame the mesh occupies.
+	/// </summary>
+	public static Vector3 GetSolidCenterLocal( string pieceId ) =>
+		HasBaseOrigin( pieceId )
+			? new Vector3( 0f, 0f, BuildColliderSnap.GetColliderHalfForPiece( pieceId ).z )
+			: Vector3.Zero;
 }

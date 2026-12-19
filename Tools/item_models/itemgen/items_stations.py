@@ -43,6 +43,14 @@ def centered(m):
 	return m.translate(-c[0], -c[1], -c[2])
 
 
+def based(m):
+	"""centered(), but the origin is the middle of the base (bbox bottom at z = 0) - for a build piece whose origin
+	is its foot (BuildModuleDimensions.HasBaseOrigin: the standing torch, Mark 2026-12-19)."""
+	m = centered(m)
+	lo, hi = m.bounds()
+	return m.translate(0, 0, -lo[2])
+
+
 def dark_iron():
 	return C((58, 60, 64), 8, streak="x", streak_amt=0.1)
 
@@ -469,7 +477,8 @@ def standing_torch(rng):
 	"""Mark 2026-12-17 ("Yes please" to a simple post with a flame and a light, in the build menu with the hammer): a
 	square post on a square foot, a rope band and a cloth-wrapped head charred on top. Boxes only (square panels).
 	The flame and the light are not modelled: StandingTorch adds FireFlames sprites and a PointLight on the head's top
-	face (+0.75 m in the centred frame), so the build ghost shows no fire."""
+	face (+1.5 m), so the build ghost shows no fire. Origin at the foot's underside (Mark 2026-12-19: "The origin of the
+	standing torch should be the bottom of it")."""
 	cells = [P.wood_handle(), P.cloth_cream(), P.ember(), P.rope(), P.wood_end()]
 	H = 1.5
 	m = Mesh()
@@ -480,4 +489,4 @@ def standing_torch(rng):
 	head = box((0.12, 0.12, 0.16), (0, 0, H - 0.08), mat=1, jitter=0.02, rng=rng)
 	paint(head, 2, lambda c, n: n[:, 2] > 0.9)
 	m.add(head)
-	return centered(m), cells
+	return based(m), cells

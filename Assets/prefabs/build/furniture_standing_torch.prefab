@@ -20,7 +20,7 @@
         "__guid": "8d0da9b8-6273-4c14-a5ab-e0752919a250",
         "__enabled": true,
         "Flags": 0,
-        "Center": "0,0,0",
+        "Center": "0,0,30",
         "ColliderFlags": 0,
         "Elasticity": null,
         "Friction": null,

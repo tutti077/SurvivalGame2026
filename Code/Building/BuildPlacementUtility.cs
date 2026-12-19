@@ -364,7 +364,8 @@ public static class BuildPlacementUtility
 		var reach = MathF.Abs( Vector3.Dot( frame * new Vector3( colliderHalf.x, 0f, 0f ), side ) )
 		            + MathF.Abs( Vector3.Dot( frame * new Vector3( 0f, colliderHalf.y, 0f ), side ) )
 		            + MathF.Abs( Vector3.Dot( frame * new Vector3( 0f, 0f, colliderHalf.z ), side ) );
-		var position = hitPosition + side * (reach + AnchorSideGapUnits);
+		// The solid's middle goes there; a base-origin piece's origin is under it.
+		var position = hitPosition + side * (reach + AnchorSideGapUnits) - frame * BuildModuleDimensions.GetSolidCenterLocal( data.Id );
 
 		var inRange = Vector3.DistanceBetween( rayOrigin, position ) <= maxRange;
 		return new BuildPlacementResult
@@ -599,7 +600,9 @@ public static class BuildPlacementUtility
 		Vector3 tableFrameHalf,
 		GameObject ignoreHierarchy = null )
 	{
-		var candidate = new Transform( position, BuildColliderSnap.GetSnapFrame( placingPieceId, rotation ) );
+		// Each box is tested about its solid's middle: the origin, or above it for a base-origin piece (the standing torch).
+		var candidateFrame = BuildColliderSnap.GetSnapFrame( placingPieceId, rotation );
+		var candidate = new Transform( position + candidateFrame * BuildModuleDimensions.GetSolidCenterLocal( placingPieceId ), candidateFrame );
 
 		foreach ( var piece in scene.GetAllComponents<BuildPiece>() )
 		{
@@ -612,9 +615,10 @@ public static class BuildPlacementUtility
 			if ( ignoreHierarchy.IsValid() && piece.GameObject == ignoreHierarchy )
 				continue;
 
+			var targetFrame = BuildColliderSnap.GetSnapWorldRotation( piece.GameObject, piece.PieceId );
 			var target = new Transform(
-				piece.GameObject.WorldPosition,
-				BuildColliderSnap.GetSnapWorldRotation( piece.GameObject, piece.PieceId ) );
+				piece.GameObject.WorldPosition + targetFrame * BuildModuleDimensions.GetSolidCenterLocal( piece.PieceId ),
+				targetFrame );
 			if ( Overlaps( candidate, tableFrameHalf, target, BuildColliderSnap.GetColliderHalfForPiece( piece.PieceId ) ) )
 				return true;
 		}

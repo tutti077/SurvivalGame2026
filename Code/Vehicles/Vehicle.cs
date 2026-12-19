@@ -314,7 +314,7 @@ public sealed partial class Vehicle : Component
 			return null;
 
 		var rotation = BuildColliderSnap.GetSnapWorldRotation( pieceRoot, pieceId );
-		var origin = pieceRoot.WorldPosition;
+		var origin = pieceRoot.WorldPosition + rotation * BuildModuleDimensions.GetSolidCenterLocal( pieceId );
 		var half = BuildColliderSnap.GetColliderHalfForPiece( pieceId );
 
 		var corners = new Vector3[8];

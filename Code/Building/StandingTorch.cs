@@ -15,8 +15,8 @@ public sealed class StandingTorch : Component
 {
 	const string FireChildName = "TorchFire";
 
-	[Property, Group( "Fire" ), Title( "Head top (m)" ), Description( "Height of the head's top face above the piece origin (the model is centred, 1.5 m tall)." )]
-	public float HeadTopMeters { get; set; } = 0.75f;
+	[Property, Group( "Fire" ), Title( "Head top (m)" ), Description( "Height of the head's top face above the piece origin (the origin is the foot's underside, the post is 1.5 m tall)." )]
+	public float HeadTopMeters { get; set; } = 1.5f;
 
 	[Property, Group( "Fire" ), Title( "Flame height (m)" ), Range( 0.1f, 2f )]
 	public float FlameHeightMeters { get; set; } = 0.45f;

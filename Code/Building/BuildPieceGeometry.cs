@@ -17,7 +17,7 @@ public static class BuildPieceGeometry
 	{
 		var rotation = BuildColliderSnap.GetSnapWorldRotation( piece.GameObject, piece.PieceId );
 		var half = BuildColliderSnap.GetColliderHalfForPiece( piece.PieceId );
-		var position = piece.GameObject.WorldPosition;
+		var position = piece.GameObject.WorldPosition + rotation * BuildModuleDimensions.GetSolidCenterLocal( piece.PieceId );
 
 		var mins = new Vector3( float.MaxValue );
 		var maxs = new Vector3( float.MinValue );
@@ -38,7 +38,7 @@ public static class BuildPieceGeometry
 	{
 		var rotation = BuildColliderSnap.GetSnapWorldRotation( piece.GameObject, piece.PieceId );
 		var half = BuildColliderSnap.GetColliderHalfForPiece( piece.PieceId );
-		var center = piece.GameObject.WorldPosition;
+		var center = piece.GameObject.WorldPosition + rotation * BuildModuleDimensions.GetSolidCenterLocal( piece.PieceId );
 
 		var local = rotation.Inverse * (point - center);
 		var clamped = new Vector3(

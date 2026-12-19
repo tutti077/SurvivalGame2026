@@ -61,8 +61,9 @@ static class BuildPieceCollider
 		}
 
 		var box = instance.Components.Get<BoxCollider>() ?? instance.Components.Create<BoxCollider>();
-		// Origin-centred like the snap corners — see BuildColliderSnap.GetCornerSnapLocal.
-		box.Center = Vector3.Zero;
+		// Origin-centred like the snap corners — see BuildColliderSnap.GetCornerSnapLocal; a base-origin piece (the
+		// standing torch) stands its box on the origin instead (BuildModuleDimensions.GetSolidCenterLocal).
+		box.Center = BuildModuleDimensions.GetSolidCenterLocal( pieceId );
 		box.Scale = size;
 		box.Static = !deckMounted;
 		box.IsTrigger = false;
