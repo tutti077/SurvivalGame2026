@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Sandbox;
 using Sandbox.UI;
 
@@ -33,6 +34,10 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 	SkinnedModelRenderer _lookHair;
 	string _lookBodyPath;
 	string _lookHairStyle;
+	/// <summary>Look mode: the worn pieces' player-model paths (<see cref="PlayerEquipment.NetworkedWornBodyModels"/>).</summary>
+	string _wornBodyModels = string.Empty;
+	string _lookWornKey;
+	List<SkinnedModelRenderer> _lookWorn;
 
 	public AugmentPlayerPreviewPanel()
 	{
@@ -128,19 +133,55 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 				_lookBodyPath = path;
 				_lookHair = null;
 				_lookHairStyle = null;
+				_lookWorn = null;
+				_lookWornKey = null;
 			}
 
 			CharacterLook.ApplySkin( _lookBody, path, look.SkinTone );
-			if ( _lookHair is not null && _lookHair.IsValid() && string.Equals( _lookHairStyle, look.HairStyle, StringComparison.Ordinal ) )
-			{
+
+			// a cap or helmet hides the hair, as on the pawn (PlayerAnimation.OwnModel.cs ApplyOwnLook)
+			var style = CharacterLook.HidesHair( _wornBodyModels ) ? CharacterLook.Bald : look.HairStyle;
+			if ( _lookHair is not null && _lookHair.IsValid() && string.Equals( _lookHairStyle, style, StringComparison.Ordinal ) )
 				CharacterLook.SetHairColor( _lookHair, look.HairColor );
-				return;
+			else
+			{
+				if ( _lookHair is not null && _lookHair.IsValid() )
+					_lookHair.GameObject.Destroy();
+				_lookHairStyle = style;
+				_lookHair = CharacterLook.CreateHair( _lookBody, style, look.HairColor );
 			}
-			if ( _lookHair is not null && _lookHair.IsValid() )
-				_lookHair.GameObject.Destroy();
-			_lookHairStyle = look.HairStyle;
-			_lookHair = CharacterLook.CreateHair( _lookBody, look.HairStyle, look.HairColor );
+
+			// the worn pieces as the pawn's player model wears them (PlayerAnimation.OwnModel.cs DressOwnModel)
+			if ( !string.Equals( _lookWornKey, _wornBodyModels, StringComparison.Ordinal ) )
+			{
+				if ( _lookWorn is not null )
+				{
+					foreach ( var worn in _lookWorn )
+					{
+						if ( worn.IsValid() )
+							worn.GameObject.Destroy();
+					}
+				}
+
+				_lookWornKey = _wornBodyModels;
+				_lookWorn = _wornBodyModels.Length == 0 ? null : PlayerModelDemo.Dress( _lookBody, _wornBodyModels.Split( '|' ) );
+			}
 		}
+	}
+
+	/// <summary>
+	/// Look mode: dress the player model in the pawn's worn pieces (<see cref="PlayerEquipment.NetworkedWornBodyModels"/> key).
+	/// Re-dresses only on change; without a look (the engine human) it is kept for when one is set.
+	/// </summary>
+	public void SetWornBodyModels( string key )
+	{
+		key ??= string.Empty;
+		if ( string.Equals( key, _wornBodyModels, StringComparison.Ordinal ) )
+			return;
+
+		_wornBodyModels = key;
+		if ( _built && _look is not null )
+			ApplyLook();
 	}
 
 	/// <summary>Spin the body about its feet (click-drag on the frame). Degrees, positive = clockwise from above.</summary>

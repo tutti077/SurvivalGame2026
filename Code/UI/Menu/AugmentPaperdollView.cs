@@ -414,6 +414,16 @@ public sealed class AugmentPaperdollView
 		_preview.SetSkin( animation?.BodySkin );
 		_preview.SetSuitTint( animation?.SuitTint ?? Color.White );
 		_preview.SetClothing( equipment?.NetworkedWornClothing ?? string.Empty );
+
+		// A player is drawn with the project's player model in the character's look (PlayerAnimation.OwnModel.cs), not the
+		// engine human the preview stands up with: show that model, as the main menu and the character page do (Mark
+		// 2026-12-17 playtest: the Augments page "uses the wrong player model").
+		var character = _augments.Components.Get<PlayerCharacter>();
+		if ( character is null || !character.IsValid() )
+			return;
+
+		_preview.SetWornBodyModels( equipment?.NetworkedWornBodyModels ?? string.Empty );
+		_preview.SetLook( character.Appearance );
 	}
 
 	// ── Shared slot / icon widgets (station bank + bag use these too) ───────────────────────
