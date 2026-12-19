@@ -43,12 +43,25 @@ public sealed partial class TerrainWorldManager
 			// its trees and spires kept no collision at all.
 			if ( col is null || !col.IsValid() || !chunk.VegetationNear )
 				continue;
+			// A tree chopped all the way out (stump broken, sapling broken, crown tree with no stump) switched its own
+			// colliders off with its renderers (ChopableTree.ApplyBrokenVisual). Turning them back on here left an
+			// invisible solid where the tree stood once its chunk came back into collision range, and on every reload of
+			// a world that remembered the tree as gone (playtest: "couldnt walk like there was a tree in front of me").
+			if ( IsOnBrokenTree( col ) )
+				continue;
 			if ( !col.Enabled )
 			{
 				col.Enabled = true;
 				done++;
 			}
 		}
+	}
+
+	/// <summary>The collider belongs to a <see cref="ChopableTree"/> that is gone (its stage keeps it hidden and not solid).</summary>
+	static bool IsOnBrokenTree( ModelCollider col )
+	{
+		var tree = col.Components.Get<ChopableTree>( FindMode.EverythingInSelfAndAncestors );
+		return tree is not null && tree.IsValid() && tree.IsBroken;
 	}
 
 	/// <summary>Hand a chunk's planned scatter to the per-frame spawner; a chunk with nothing to spawn is finalised at once.</summary>
