@@ -6,8 +6,8 @@ namespace Survival;
 
 /// <summary>
 /// <c>combat_test</c>: automated regression suite for melee combat. Run it in play mode in any scene
-/// (testscene1 is the reference; a scene without a <see cref="CombatAuthority"/> gets a temporary one
-/// on the test object for the run, so the suite never needs the user's scene). Rule checks run first, then two
+/// (testscene1 is the reference; a scene without a <see cref="CombatAuthority"/> or <see cref="VitalsAuthority"/> gets a
+/// temporary one on the test object for the run, so the suite never needs the user's scene). Rule checks run first, then two
 /// real <c>basicplayer</c> pawns (input, camera and HUD off) fight scripted rounds far above the
 /// scene through <see cref="CombatAuthority.ValidateAndApplyPrimaryMelee"/> — the same host path a
 /// player's swing takes. Expected numbers are read from the live tuning (weapon class, exchange rules, block
@@ -88,6 +88,15 @@ public sealed class CombatTest : Component
 			{
 				Log.Info( $"{Tag} scene has no CombatAuthority — using a temporary one for this run" );
 				GameObject.Components.Create<CombatAuthority>();
+			}
+
+			// Stamina drains, regen and exhaustion go through the host's VitalsAuthority (testscene1 and main have one;
+			// TerrainWorldManager makes one at runtime). Without it every drain the suite makes returns "no authority" and the
+			// stamina cases fail (lightingtest, 0.8.3849 PC run, Dec 18). Made before the pawns so they register on start.
+			if ( VitalsAuthority.Instance is null || !VitalsAuthority.Instance.IsValid() )
+			{
+				Log.Info( $"{Tag} scene has no VitalsAuthority — using a temporary one for this run" );
+				GameObject.Components.Create<VitalsAuthority>();
 			}
 
 			if ( !SpawnPawns() )
