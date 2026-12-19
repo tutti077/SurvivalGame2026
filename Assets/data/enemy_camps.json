@@ -182,7 +182,6 @@
         { "pieceId": "feral_fence_a", "x": -4.09, "y": -7.45, "yawDegrees": 331.22 },
         { "pieceId": "feral_fence_a", "x": -1.51, "y": -8.36, "yawDegrees": 349.76 },
         { "pieceId": "feral_fence_b", "x": 1.23, "y": -8.41, "yawDegrees": 8.29 },
-        { "pieceId": "feral_fence_a", "x": 3.84, "y": -7.58, "yawDegrees": 26.83 },
         { "pieceId": "feral_banner", "x": -2.55, "y": -2.55, "yawDegrees": 45 }
       ],
       "entities": [
