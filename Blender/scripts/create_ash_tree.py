@@ -118,8 +118,10 @@ ASH_BARK = dict(
 
 # ---------------------------------------------------------------------------- leaves: feathery, tufted at the tips
 
-# A fresher, slightly yellower mid green than the elm's deep green, so a lone ash reads apart in a grove.
-ASH_LEAF_RAMP = [(32, 50, 24), (44, 70, 32), (58, 92, 40), (74, 112, 50), (92, 132, 62), (114, 152, 78), (140, 172, 98)]
+# The elm's ramp turned 20 deg toward yellow, a touch lighter (+0.02) and fuller (+0.06 saturation): a fresh yellow-green
+# that still sits in the grove (Mark 2026-12-20: "I kinda want it to blend in, just barely be a bit different"; the
+# first ash ramp was only ~11 deg off the elm and did not read as different).
+ASH_LEAF_RAMP = [(37, 53, 25), (51, 72, 32), (66, 93, 41), (84, 114, 51), (106, 135, 62), (128, 155, 77), (155, 173, 99)]
 ASH_LEAF_LEN = (0.016, 0.024)       # leaflet length in card units (~6-9 cm on a 9 m card at 256 px: 2-3 texels)
 ASH_LEAF_BACK = (42000, 1.3, (1, 2, 2))
 ASH_LEAF_FRONT = (30000, 0.85, (3, 4, 4, 5))
