@@ -1999,6 +1999,7 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		if ( _menuController is null || !_menuController.IsMenuOpen )
 		{
+			_minimapHud.SetAboveMenuDim( false );
 			_minimapHud.SetVisible( true );
 			return;
 		}
@@ -2008,6 +2009,9 @@ public sealed class PlayerScreenHud : PanelComponent
 		                        || (panels & MenuPanelFlags.Settings) != 0
 		                        || (panels & MenuPanelFlags.AugmentStation) != 0
 		                        || (panels & MenuPanelFlags.Augments) != 0;
+		// Inventory and the other side menus keep the minimap in view, lit above the menu dim, so its +/- can be used
+		// there (Mark 2026-12-20).
+		_minimapHud.SetAboveMenuDim( !hideForFullscreen );
 		_minimapHud.SetVisible( !hideForFullscreen );
 	}
 

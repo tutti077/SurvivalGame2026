@@ -19,6 +19,11 @@ public sealed class TerrainWorldMapFace
 {
 	public const float DefaultMinimapSize = 180f;
 
+	/// <summary>True on the corner minimap: it reads <see cref="TerrainMinimapZoom.HudLevel"/>, the Map page reads <see cref="TerrainMinimapZoom.Level"/>.</summary>
+	public bool UsesHudZoom { get; init; }
+
+	float ZoomLevel => UsesHudZoom ? TerrainMinimapZoom.HudLevel : TerrainMinimapZoom.Level;
+
 	/// <summary>Local radar (no TerrainWorld): meters across the face at the widest zoom.</summary>
 	const float LocalRadarSpanMeters = 2400f;
 	/// <summary>The raid ring never shrinks below this on screen, however far out the map is zoomed.</summary>
@@ -535,7 +540,7 @@ public sealed class TerrainWorldMapFace
 	/// Zoom stage edge in UI pixels. The map texture is square and the face may be a rectangle, so
 	/// the stage is a square of the longer edge × zoom: the window crops the map, never stretches it.
 	/// </summary>
-	float StagePixels() => MathF.Max( HostWidthPixels(), HostHeightPixels() ) * TerrainMinimapZoom.Level;
+	float StagePixels() => MathF.Max( HostWidthPixels(), HostHeightPixels() ) * ZoomLevel;
 
 	void SetRaidRingVisible( bool visible )
 	{
@@ -548,7 +553,7 @@ public sealed class TerrainWorldMapFace
 		if ( _zoomStage is null || !_zoomStage.IsValid() )
 			return;
 
-		var zoom = TerrainMinimapZoom.Level;
+		var zoom = ZoomLevel;
 		var hostW = HostWidthPixels();
 		var hostH = HostHeightPixels();
 		var stage = MathF.Max( hostW, hostH ) * zoom;

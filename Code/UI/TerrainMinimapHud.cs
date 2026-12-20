@@ -10,7 +10,7 @@ public sealed class TerrainMinimapHud
 	const float ZoomButtonSize = 26f;
 	const float ZoomButtonGap = 4f;
 
-	readonly TerrainWorldMapFace _face = new();
+	readonly TerrainWorldMapFace _face = new() { UsesHudZoom = true };
 	Panel _frame;
 	Panel _zoomRow;
 	Panel _windRow;
@@ -158,9 +158,9 @@ public sealed class TerrainMinimapHud
 			OnActivated = () =>
 			{
 				if ( zoomIn )
-					TerrainMinimapZoom.TryZoomIn();
+					TerrainMinimapZoom.TryZoomInHud();
 				else
-					TerrainMinimapZoom.TryZoomOut();
+					TerrainMinimapZoom.TryZoomOutHud();
 				RefreshButtonStyles();
 			},
 		};
@@ -182,8 +182,8 @@ public sealed class TerrainMinimapHud
 
 	void RefreshButtonStyles()
 	{
-		var canOut = TerrainMinimapZoom.Level > TerrainMinimapZoom.Min + 0.001f;
-		var canIn = TerrainMinimapZoom.Level < TerrainMinimapZoom.Max - 0.001f;
+		var canOut = TerrainMinimapZoom.HudLevel > TerrainMinimapZoom.Min + 0.001f;
+		var canIn = TerrainMinimapZoom.HudLevel < TerrainMinimapZoom.Max - 0.001f;
 		if ( _zoomOutStyled != canOut )
 		{
 			StyleZoomButton( _zoomOutButton, canOut );
@@ -266,6 +266,28 @@ public sealed class TerrainMinimapHud
 
 		button.Activate();
 		return true;
+	}
+
+	/// <summary>
+	/// Under a menu that leaves the map in view (inventory, crafting, ...) the minimap sits above the menu dim, so it reads
+	/// as clearly as in play while its +/- are pressed (Mark 2026-12-20). The world HUD z-index otherwise.
+	/// </summary>
+	public const int ZIndexInPlay = 1600;
+	public const int ZIndexOverMenuDim = 1950;
+
+	int _zIndex = ZIndexInPlay;
+
+	public void SetAboveMenuDim( bool above )
+	{
+		if ( _frame is null || !_frame.IsValid() )
+			return;
+
+		var z = above ? ZIndexOverMenuDim : ZIndexInPlay;
+		if ( z == _zIndex )
+			return;
+
+		_zIndex = z;
+		_frame.Style.Set( "z-index", $"{z}" );
 	}
 
 	public void SetVisible( bool visible )
