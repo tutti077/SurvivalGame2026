@@ -1,0 +1,11 @@
+// The project's own player body (Blender/scripts/create_player_model.py): 512 px at 256 px/m, flat normals baked per four-sided face,
+// lit once per texture pixel (Mark 2026-12-09: "pixels to be all one color").
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.900"
+	PixelFlatShading "0.000"
+	PixelTexelLighting "1.000"
+	TextureColor "models/player/body/player_body_female_v1_skin01.png"
+}

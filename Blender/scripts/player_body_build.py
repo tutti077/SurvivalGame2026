@@ -250,6 +250,7 @@ MUSCLE = 1.0                       # every muscle's height is multiplied by this
 BROW_RIDGE = 0.007                 # m: how far the brow ridge stands out (face_relief)
 CHIN = 0.005                       # m: how far the chin stands out (face_relief)
 NIPPLES = True                     # paint() draws them
+DIRT = None                        # (strength, patch size m): darker dirt blotches painted over the skin (paint), or None
 TOP = None                         # (bottom, top) heights in m of a cloth band painted round the chest (paint), or None
 
 # ---- the body shapes (Mark 2026-12-16, the character creator: "a female player model ... same general size and shape of
@@ -257,48 +258,116 @@ TOP = None                         # (bottom, top) heights in m of a cloth band 
 #      in before build() and paint(); use_shape("male") puts the man's back. Same skeleton, same rings, same piece seams,
 #      same weights per ring: only where the rings sit and the soft bumps change, so every clip plays on her unchanged.
 SHAPE = "male"
-BUST = 0.050                       # m: how far the breast stands out of the chest (her muscles() table)
+BUST_SMOOTH = (2, 0.5)             # passes, strength: her bust is evened out after it is pushed out (add_muscles)
+BUST = 0.054                       # m: how far the breast stands out of the chest (her muscles() table)
+# Reworked 2026-12-20 (Mark: "female texturing looks weird and it's also not a great model can you accentuate the female
+# form and fix the model topology"): her torso rings now sit ON her form - T3 on the waist's narrowest line, T5 on the
+# bottom of the ribs, T6 in the crease under the bust, so the faces between T6 and A carry the bust and the loops run
+# round it instead of across it - with a clear hourglass (waist 0.66 of the hips), a slim neck, slim arms and calves,
+# a narrower jaw and a smaller nose. Same skeleton, same ring count, same seams and weights per ring.
 FEMALE = {
-	# narrower waist and chest, wider pelvis; the arm's opening (rings A..D) moves in only a little, so the shoulder joint fits
 	"TORSO": [
-		("P", 0.893, 0.176, 0.106, 0.128, 0.80),
-		("T1", 1.030, 0.174, 0.104, 0.120, 0.82),
-		("T2", 1.060, 0.160, 0.100, 0.100, 0.86),
-		("T3", 1.090, 0.146, 0.098, 0.092, 0.88),     # the waist
-		("T4", 1.150, 0.149, 0.102, 0.094, 0.88),
-		("T5", 1.210, 0.157, 0.110, 0.100, 0.88),
-		("T6", 1.270, 0.168, 0.118, 0.110, 0.88),
-		("A", 1.330, 0.180, 0.124, 0.120, 0.88),
-		("B", 1.385, 0.186, 0.126, 0.126, 0.90),
-		("C", 1.432, 0.185, 0.116, 0.124, 0.94),
-		("D", 1.476, 0.174, 0.104, 0.114, 1.0),
-		("E", 1.506, 0.118, 0.068, 0.092, 1.0),
-		("N0", 1.526, 0.068, 0.050, 0.072, 1.0),      # a slimmer neck
+		("P", 0.893, 0.184, 0.106, 0.128, 0.80),
+		("T1", 1.030, 0.176, 0.102, 0.116, 0.84),     # the high hip
+		("T2", 1.070, 0.158, 0.098, 0.100, 0.90),
+		("T3", 1.110, 0.139, 0.094, 0.088, 0.94),     # the waist, at its narrowest
+		("T4", 1.155, 0.141, 0.098, 0.090, 0.92),
+		("T5", 1.200, 0.148, 0.104, 0.096, 0.90),     # the bottom of the ribs
+		("T6", 1.246, 0.156, 0.110, 0.104, 0.88),     # the crease under the bust
+		("A", 1.330, 0.176, 0.118, 0.116, 0.88),
+		("B", 1.385, 0.183, 0.120, 0.122, 0.90),
+		("C", 1.432, 0.182, 0.110, 0.120, 0.94),
+		("D", 1.476, 0.170, 0.098, 0.110, 1.0),
+		("E", 1.506, 0.108, 0.062, 0.086, 1.0),
+		("N0", 1.526, 0.060, 0.046, 0.066, 1.0),      # a slim neck
 	],
-	"THIGH": [(0.17, 0.094, 0.086, 0.098, 0.110), (0.42, 0.088, 0.080, 0.094, 0.090), (0.70, 0.072, 0.069, 0.080, 0.074),
-		(0.90, 0.064, 0.061, 0.067, 0.062)],
+	# the neck's two rings and the jaw, chin and lips are narrower; from the nose up the head is the man's, so the hair fits
+	"HEAD": [
+		("N1", 1.538, 1.558, 0.043, 0.063, 0.053, 1.0, 0.33),
+		("N2", 1.545, 1.588, 0.038, 0.066, 0.053, 1.0, 0.67),
+		("J", None, None, 0.089, 0.085, 0.053, 1.0, 1.0),
+		("CH", 1.538, 1.622, 0.093, 0.088, 0.0555, 1.02, 1.0),
+		("LL", 1.550, 1.630, 0.096, 0.089, 0.0600, 1.02, 1.0),
+		("M", 1.5585, 1.636, 0.0975, 0.090, 0.0630, 1.02, 1.0),
+		("UL", 1.567, 1.642, 0.0985, 0.091, 0.0665, 1.02, 1.0),
+	] + HEAD[7:],
+	"NOSE_OUT": 0.019,
+	"NOSE_WIDE": (0.0132, 0.0064),
+	"UPPER_ARM": [(0.14, 0.060, 0.047, 0.050, 0.053), (0.42, 0.046, 0.044, 0.049, 0.048), (0.70, 0.040, 0.039, 0.044, 0.042),
+		(0.90, 0.037, 0.036, 0.040, 0.038)],
+	"ELBOW": (0.037, 0.040),
+	"FOREARM": [(0.10, 0.040, 0.037, 0.041, 0.039), (0.30, 0.042, 0.038, 0.042, 0.040), (0.58, 0.036, 0.033, 0.037, 0.035),
+		(0.82, 0.029, 0.028, 0.035, 0.033)],
+	"THIGH": [(0.17, 0.100, 0.087, 0.099, 0.112), (0.42, 0.090, 0.081, 0.093, 0.091), (0.70, 0.071, 0.068, 0.078, 0.073),
+		(0.90, 0.061, 0.059, 0.065, 0.060)],
+	"KNEE": (0.060, 0.058, 0.067, 0.057),
+	"SHIN": [(0.09, 0.060, 0.057, 0.059, 0.063), (0.30, 0.066, 0.060, 0.056, 0.086), (0.52, 0.053, 0.050, 0.049, 0.066),
+		(0.76, 0.040, 0.038, 0.040, 0.044), (0.93, 0.035, 0.033, 0.037, 0.038)],
 	"PEC": 0.0,
-	"GLUTE": 0.034,
-	"BLADE": 0.010,
-	"BROW_RIDGE": 0.0035,
-	"CHIN": 0.0030,
+	"GLUTE": 0.036,
+	"BLADE": 0.008,
+	"DELTOID": 0.020,
+	"BROW_RIDGE": 0.0030,
+	"CHIN": 0.0025,
+	"LIP": (0.70, 0.44, 0.40),
 	"NIPPLES": False,
-	"TOP": (1.228, 1.372),          # a plain band top in the trunks' cloth
+	"TOP": (1.222, 1.356),          # a band top in the trunks' cloth: from under the bust to under the armpit
 }
-# her share of each entry of muscles() in order (0 drops it): no chest muscle or bulge in the trunks, a softer belly and arms
-FEMALE_MUSCLE = (0.0, 1.0, 0.0, 0.3, 0.3, 0.3, 0.4, 0.3, 0.6, 0.5, 1.5, 0.0, 1.0, 1.0, 0.6, 0.7, 0.7, 0.8, 0.5, 0.6, 1.0,
-	0.6, 0.6, 1.0, 1.0, 1.0, 0.8, 1.0)
+# her share of each entry of muscles() in order (0 drops it): no chest muscle or bulge in the trunks, a soft belly, light
+# shoulders and arms
+FEMALE_MUSCLE = (0.0, 0.0, 0.0, 0.15, 0.15, 0.15, 0.5, 0.2, 0.3, 0.3, 1.5, 0.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.8, 0.3, 0.35, 1.0,
+	0.4, 0.5, 1.0, 1.0, 1.0, 0.7, 1.0)
+# ---- the scav (Mark 2026-12-20, his scav sheet: "skinny (85% player height)", primitive, wiry). The same skeleton, rings,
+#      seams and weights again: thin limbs and a narrow, flat torso with the muscles standing out sharper under thin skin,
+#      weathered skin with dirt blotches. The 85% is the entity's scale in game, not built in here.
+def _thin(rows, k, first=1):
+	return [tuple(r[:first]) + tuple(round(v * k, 4) for v in r[first:]) for r in rows]
+
+
+SCAV = {
+	"TORSO": [
+		("P", 0.893, 0.146, 0.092, 0.104, 0.80),
+		("T1", 1.030, 0.141, 0.090, 0.096, 0.82),
+		("T2", 1.060, 0.134, 0.086, 0.084, 0.86),
+		("T3", 1.090, 0.130, 0.084, 0.080, 0.88),     # a hollow waist
+		("T4", 1.150, 0.134, 0.088, 0.082, 0.88),
+		("T5", 1.210, 0.144, 0.096, 0.090, 0.88),
+		("T6", 1.270, 0.156, 0.106, 0.102, 0.88),     # the ribs stand wider than the belly
+		("A", 1.330, 0.170, 0.112, 0.112, 0.88),
+		("B", 1.385, 0.180, 0.114, 0.118, 0.90),
+		("C", 1.432, 0.180, 0.104, 0.116, 0.94),
+		("D", 1.476, 0.168, 0.094, 0.106, 1.0),
+		("E", 1.506, 0.104, 0.060, 0.084, 1.0),
+		("N0", 1.526, 0.062, 0.048, 0.068, 1.0),
+	],
+	"UPPER_ARM": _thin(UPPER_ARM, 0.80),
+	"ELBOW": (0.037, 0.040),
+	"FOREARM": _thin(FOREARM, 0.82),
+	"THIGH": _thin(THIGH, 0.80),
+	"KNEE": (0.056, 0.054, 0.064, 0.054),
+	"SHIN": _thin(SHIN, 0.82),
+	"PEC": 0.005,
+	"GLUTE": 0.016,
+	"DELTOID": 0.022,
+	"MUSCLE": 1.25,                 # thin skin: every muscle and groove reads sharper
+	"BROW_RIDGE": 0.0085,
+	"SKIN": (0.60, 0.44, 0.33),     # weathered
+	"CLOTH": (0.33, 0.27, 0.20),    # a hide wrap where the player has trunks
+	"DIRT": (0.16, 0.035),
+}
+SHAPES = {"female": FEMALE, "scav": SCAV}
 _MALE = {}
 
 
 def use_shape(name):
-	"""Swap the module's shape values: "male" (the values above) or "female" (FEMALE)."""
+	"""Swap the module's shape values: "male" (the values above), "female" (FEMALE) or "scav" (SCAV)."""
 	global SHAPE
 	g = globals()
 	if not _MALE:
-		_MALE.update({k: g[k] for k in FEMALE})
-	g.update(FEMALE if name == "female" else _MALE)
-	SHAPE = "female" if name == "female" else "male"
+		_MALE.update({k: g[k] for d in SHAPES.values() for k in d})
+	g.update(_MALE)
+	g.update(SHAPES.get(name, {}))
+	SHAPE = name if name in SHAPES else "male"
 
 
 def muscles(cpm):
@@ -347,11 +416,12 @@ def muscles(cpm):
 	table = [(c, rad, h * k) for (c, rad, h), k in zip(table, FEMALE_MUSCLE) if k != 0.0]
 	# Her own shapes (left half; MUSCLE scales these too): the bust, a fuller hip, seat and outer thigh
 	return table + [
-		(V((0.084, -0.112, 1.300)), (0.066, 0.058, 0.060), BUST),                     # the breast
-		(V((0.086, -0.122, 1.262)), (0.058, 0.050, 0.032), BUST * 0.30),              # its lower curve, so it sits and hangs a little
-		(V((0.165, 0.000, 0.960)), (0.045, 0.085, 0.095), 0.020),                     # the hip, over the hip bone
-		(V((0.095, 0.118, 0.885)), (0.070, 0.050, 0.060), 0.012),                     # the lower seat
-		(hp.lerp(kn, 0.18) + V((0.070, 0.0, 0.0)), (0.050, 0.070, 0.100), 0.012),     # the top of the thigh, outside
+		(V((0.080, -0.112, 1.302)), (0.066, 0.070, 0.064), BUST),                     # the breast: two, apart
+		(V((0.084, -0.120, 1.272)), (0.058, 0.058, 0.032), BUST * 0.45),              # its lower curve: full underneath, so it sits and hangs a little
+		(V((0.000, -0.120, 1.300)), (0.016, 0.060, 0.050), -0.003),                   # the hollow between them
+		(V((0.172, 0.000, 0.955)), (0.045, 0.090, 0.100), 0.016),                     # the hip, over the hip bone
+		(V((0.095, 0.120, 0.885)), (0.070, 0.050, 0.060), 0.014),                     # the lower seat
+		(hp.lerp(kn, 0.18) + V((0.074, 0.0, 0.0)), (0.050, 0.070, 0.110), 0.014),     # the top of the thigh, outside
 	]
 
 
@@ -370,6 +440,17 @@ def add_muscles(sk, cpm):
 			v.co.x = 0.0
 		elif v.co.x < 0.001:
 			v.co.x = 0.001                                 # the inside of a thigh never crosses to the other side
+	if SHAPE == "female":
+		# her bust is a tall bump on few faces: evened out over its neighbours, so it is a round form, not a stepped cone
+		bust = [v for v in bm.verts if 1.215 < v.co.z < 1.385 and v.co.y < -0.045 and v.co.x < 0.175]
+		for _ in range(BUST_SMOOTH[0]):
+			new = {}
+			for v in bust:
+				nb = [e.other_vert(v).co for e in v.link_edges]
+				if len(nb) >= 4:                           # not a vertex on the open centre line's edge
+					new[v] = v.co.lerp(sum(nb, Vector()) / len(nb), BUST_SMOOTH[1])
+			for v, co in new.items():
+				v.co = co
 
 
 def other_side(k):
@@ -436,6 +517,12 @@ def subdivide(sk):
 	mirror(sk)
 	bm = sk.bm
 	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+	# the skin is open at the neck, and on a slim body the recalculation can settle on "inside out" (it did on her reworked
+	# shape, 2026-12-20: every muscle was then pushed IN). The outermost face of the left hand has to face outward.
+	bm.normal_update()
+	far = max(bm.faces, key=lambda f: f.calc_center_median().x)
+	if far.normal.x < 0.0:
+		bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
 	bm.verts.index_update()
 	me = bpy.data.meshes.new("cage")
 	bm.to_mesh(me)
@@ -1253,11 +1340,28 @@ def paint(cpm, name, ob, tones=True):
 	col[cloth] = CLOTH
 	col[cloth & (z > WAISTBAND - 0.010)] = np.array(CLOTH) * 0.8
 	if TOP:                              # her band top: the torso piece between two heights, a darker hem at each edge
-		top = (PC == 0) & (z > TOP[0]) & (z < TOP[1])
+		# its top edge dips at the breastbone and under each arm (a soft sweetheart line), so no edge runs into the shoulder's seam
+		t_hi = TOP[1] - 0.016 * np.exp(-(P[:, 0] / 0.030) ** 2) - 0.020 * np.clip((P[:, 0] - 0.120) / 0.050, 0.0, 1.0)
+		top = (PC == 0) & (z > TOP[0]) & (z < t_hi)
 		col[top] = CLOTH
-		col[top & ((z < TOP[0] + 0.008) | (z > TOP[1] - 0.008))] = np.array(CLOTH) * 0.8
+		col[top & ((z < TOP[0] + 0.008) | (z > t_hi - 0.008))] = np.array(CLOTH) * 0.8
 		cloth = cloth | top
 
+	if DIRT:                             # blotches of dirt: a soft value noise over the body, darker and greyer where it is high
+		cell = P / DIRT[1]
+		base = np.floor(cell).astype(np.int64)
+		fr = cell - base
+		fr = fr * fr * (3.0 - 2.0 * fr)
+		noise = np.zeros(len(P))
+		for dx in (0, 1):
+			for dy in (0, 1):
+				for dz in (0, 1):
+					hv = np.array([_hash(int(a) + dx, int(b) + dy, int(c) + dz) for a, b, c in base])
+					wgt = (fr[:, 0] if dx else 1.0 - fr[:, 0]) * (fr[:, 1] if dy else 1.0 - fr[:, 1]) * (fr[:, 2] if dz else 1.0 - fr[:, 2])
+					noise += hv * wgt
+		dirt = np.clip((noise - 0.45) / 0.30, 0.0, 1.0) * DIRT[0]
+		dirt[cloth] *= 0.5
+		col *= (1.0 - dirt)[:, None] * (1.0 + dirt[:, None] * np.array([0.0, 0.02, 0.05]))
 	col *= (1.0 - AO_STRENGTH * ao)[:, None]
 	col *= (1.0 + GRAIN * 2.0 * grain)[:, None]
 	canvas = np.zeros((TEX, TEX, 4))             # colour, and a fourth channel: 1 on skin (the skin tones recolour only that)

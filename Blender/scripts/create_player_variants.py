@@ -11,7 +11,8 @@ again with "vmdl": it only re-copies the female vmdl.
 
 female   Assets/models/player/body/player_body_female_v1.{fbx,blend,png,vmat,vmdl} + _skinNN.png/.vmat
          player_body_build.build() with use_shape("female"): the same rings, piece seams, weights per ring, skeleton,
-         LODs and texture layout as the man, with a narrower waist and chest, a wider pelvis and thighs, a bust, a fuller
+         LODs and texture layout as the man (reworked 2026-12-20: torso rings moved onto her waist, rib and under-bust lines,
+         a slim neck, arms and calves, a narrower jaw, a smaller nose), with a narrower waist and chest, a wider pelvis and thighs, a bust, a fuller
          seat, softer muscles, a lighter brow and chin, and a band top painted in the trunks' cloth. The vmdl is
          player_body_v3.vmdl with the names swapped: the same clips and graph.
 hair     Assets/models/player/hair/hair_<id>.{fbx,blend,vmdl} + hair.png/.vmat (shared)
@@ -44,6 +45,8 @@ import create_player_model as PM  # noqa: E402
 import player_body_build as PB  # noqa: E402
 
 FEMALE = "player_body_female_v1"
+SCAV = "scav_body_v1"
+SCAV_REL = "models/entity/scav_body"
 BODY_VMDL = os.path.join(PM.MODEL_DIR, PM.NAME + ".vmdl")
 HAIR_REL = "models/player/hair"
 HAIR_DIR = os.path.join(PM.REPO, "Assets", *HAIR_REL.split("/"))
@@ -107,6 +110,35 @@ def flat_dir(a):
 
 
 # ------------------------------------------------------------------ the female body
+def build_scav(argv):
+	"""Assets/models/entity/scav_body/scav_body_v1.*: the scav's own body (player_body_build use_shape("scav")), no skin tone
+	copies. Same skeleton, clips and graph as the player: the vmdl is player_body_v3.vmdl with the names and folder swapped."""
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	sc = bpy.context.scene
+	sc.render.fps = PM.FPS
+	sc.unit_settings.system = "METRIC"
+	old_dir, old_rel, old_paint = PM.MODEL_DIR, PM.MODEL_REL, PB.paint
+	PM.MODEL_REL = SCAV_REL
+	PM.MODEL_DIR = os.path.join(PM.REPO, "Assets", *SCAV_REL.split("/"))
+	os.makedirs(PM.MODEL_DIR, exist_ok=True)
+	PB.paint = lambda cpm, name, ob, tones=True: old_paint(cpm, name, ob, tones=False)
+	PB.use_shape("scav")
+	try:
+		rig = PM.build_rig()
+		PM.build_body(rig, SCAV)
+	finally:
+		PB.use_shape("male")
+		PB.paint = old_paint
+		PM.MODEL_DIR, PM.MODEL_REL = old_dir, old_rel
+	with open(BODY_VMDL) as f:
+		s = f.read()
+	s = s.replace(f"{old_rel}/{PM.NAME}", f"{SCAV_REL}/{SCAV}")
+	s, n = re.subn(r"\b%s\b" % re.escape(PM.NAME), SCAV, s)
+	with open(os.path.join(PM.REPO, "Assets", *SCAV_REL.split("/"), SCAV + ".vmdl"), "w", newline="\n") as f:
+		f.write(s)
+	print(f"[variants] wrote {SCAV}.vmdl")
+
+
 def build_female(argv):
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	sc = bpy.context.scene
@@ -522,6 +554,10 @@ def build_all_hair(argv, only=None):
 
 def main():
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+	if "scav" in argv:
+		build_scav(argv)
+		print("[variants] DONE")
+		return
 	modes = [m for m in ("female", "hair", "vmdl") if m in argv] or ["female", "hair"]
 	if "female" in modes:
 		build_female(argv)
