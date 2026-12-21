@@ -1,0 +1,11 @@
+// The player's hair (Blender/scripts/create_player_variants.py): near-white greys, one pixel per face; the game
+// multiplies them by the hair colour (PixelTint, Code/Player/CharacterLook.cs). Faceted: four-sided face normals.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.800"
+	PixelFlatShading "0.000"
+	PixelTexelLighting "0.000"
+	TextureColor "models/player/hair/hair.png"
+}
