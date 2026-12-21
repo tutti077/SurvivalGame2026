@@ -501,12 +501,20 @@
 			"index": 9
 		},
 		{
+			"name": "land_hard",
+			"loop": false,
+			"fade": 0.04,
+			"group": "body",
+			"speed": 0.0,
+			"index": 10
+		},
+		{
 			"name": "mantle",
 			"loop": false,
 			"fade": 0.08,
 			"group": "body",
 			"speed": 0.0,
-			"index": 10
+			"index": 11
 		},
 		{
 			"name": "onehand_block_l",
@@ -686,7 +694,7 @@
 			"fade": 0.25,
 			"group": "body",
 			"speed": 0.0,
-			"index": 11
+			"index": 12
 		},
 		{
 			"name": "spear_block_l",
@@ -863,7 +871,7 @@
 			"fade": 0.06,
 			"group": "body",
 			"speed": 0.0,
-			"index": 12
+			"index": 13
 		},
 		{
 			"name": "swim_f",
@@ -871,7 +879,7 @@
 			"fade": 0.3,
 			"group": "body",
 			"speed": 0.0,
-			"index": 13
+			"index": 14
 		},
 		{
 			"name": "swim_idle",
@@ -879,7 +887,7 @@
 			"fade": 0.3,
 			"group": "body",
 			"speed": 0.0,
-			"index": 14
+			"index": 15
 		},
 		{
 			"name": "twohand_block_l",
@@ -1059,7 +1067,7 @@
 			"fade": 0.25,
 			"group": "body",
 			"speed": 0.0,
-			"index": 15
+			"index": 16
 		},
 		{
 			"name": "wingsuit_b",

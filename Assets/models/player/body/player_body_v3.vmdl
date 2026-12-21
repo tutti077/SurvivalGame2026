@@ -1726,6 +1726,29 @@
 					},
 					{
 						_class = "AnimFile"
+						name = "land_hard"
+						activity_name = ""
+						activity_weight = 1
+						weight_list_name = ""
+						fade_in_time = 0.04
+						fade_out_time = 0.04
+						looping = false
+						delta = false
+						worldSpace = false
+						hidden = false
+						anim_markup_ordered = false
+						disable_compression = false
+						disable_interpolation = false
+						enable_scale = false
+						source_filename = "models/player/body/animations/player@land_hard.fbx"
+						start_frame = -1
+						end_frame = -1
+						framerate = -1.0
+						take = 0
+						reverse = false
+					},
+					{
+						_class = "AnimFile"
 						name = "mantle"
 						activity_name = ""
 						activity_weight = 1

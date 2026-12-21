@@ -48,6 +48,12 @@ public sealed class PlayerMotionTuning
 	[JsonPropertyName( "landPitchMaxDegrees" )] public float LandPitchMaxDegrees { get; set; } = 14f;
 	[JsonPropertyName( "landMinSpeedMps" )] public float LandMinSpeedMps { get; set; } = 3.0f;
 
+	/// <summary>A landing at this fall speed or faster plays the deep land_hard crouch in place of land (m/s; a 4 m drop
+	/// lands at about 8.9).</summary>
+	[JsonPropertyName( "landHardSpeedMps" )] public float LandHardSpeedMps { get; set; } = 9.0f;
+	/// <summary>How long land_hard holds the body (its clip is 0.86 s).</summary>
+	[JsonPropertyName( "landHardSeconds" )] public float LandHardSeconds { get; set; } = 0.8f;
+
 	// ---- hanging on the grapple
 	/// <summary>Share of the rope's angle the hanging body takes (1 = it hangs straight along the rope from the hand).</summary>
 	[JsonPropertyName( "ropeAlignShare" )] public float RopeAlignShare { get; set; } = 1.0f;

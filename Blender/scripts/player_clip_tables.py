@@ -214,43 +214,51 @@ def idle_drift(t, loop=IDLE_LOOP):
 	return shift, breath, 0.0, 0.0
 
 
-def drift_hand(hand, shift, breath, lag=0.0):
+def drift_hand(hand, shift, breath, lag=0.0, gain=1.0):
 	"""A hand that rides the hips' sway (and sways a few millimetres more, a beat behind)."""
 	hand = dict(hand)
 	w = Vector(hand["wrist"])
-	hand["wrist"] = (w.x + 0.016 * shift + 0.004 * lag, w.y + 0.006 * lag, w.z + 0.004 * breath)
+	hand["wrist"] = (w.x + gain * (0.016 * shift + 0.004 * lag), w.y + gain * 0.006 * lag, w.z + gain * 0.004 * breath)
 	return hand
 
 
-def drift_key(k, t, loop=IDLE_LOOP, hips=True, look=True):
-	"""Lay the idle drift over a standing key `k` (made by stance()): hips, chest roll, breath in the shoulders, head look."""
+# Mark 2026-12-21: "Idle animation is like non existent" - the drift above moved the hips 2 cm and the head 9 degrees,
+# which nobody sees from the chase camera 6 m back. The bare idle plays it IDLE_GAIN times bigger (the weapon carry and
+# on-guard loops keep gain 1: their hands hold a weapon on the host's path).
+IDLE_GAIN = 2.5
+
+
+def drift_key(k, t, loop=IDLE_LOOP, hips=True, look=True, gain=1.0):
+	"""Lay the idle drift over a standing key `k` (made by stance()): hips, chest roll, breath in the shoulders, head look;
+	`gain` scales all of it (the head's look by half as much again: a look 2.5x as wide stares off to the side)."""
 	shift, breath, ly, lp = idle_drift(t, loop)
+	look_gain = 1.0 + (gain - 1.0) * 0.6
 	if hips:
 		hp = dict(k["hips"])
 		m = hp.get("move", (0, 0, 0))
-		hp["move"] = (m[0] + 0.02 * shift, m[1], m[2] - 0.006 * abs(shift))
-		hp["roll"] = hp.get("roll", 0) + 2.2 * shift
-		hp["yaw"] = hp.get("yaw", 0) + 1.5 * shift
+		hp["move"] = (m[0] + 0.02 * gain * shift, m[1], m[2] - 0.006 * gain * abs(shift))
+		hp["roll"] = hp.get("roll", 0) + 2.2 * gain * shift
+		hp["yaw"] = hp.get("yaw", 0) + 1.5 * gain * shift
 		k["hips"] = hp
 	sp = dict(k["spine"])
-	sp["roll"] = sp.get("roll", 0) - 2.8 * shift
-	sp["pitch"] = sp.get("pitch", 0) - 1.6 * breath
-	sp["yaw"] = sp.get("yaw", 0) + 1.2 * shift
+	sp["roll"] = sp.get("roll", 0) - 2.8 * gain * shift
+	sp["pitch"] = sp.get("pitch", 0) - 1.6 * gain * breath
+	sp["yaw"] = sp.get("yaw", 0) + 1.2 * gain * shift
 	k["spine"] = sp
 	if look:
 		hd = dict(k["head"])
-		hd["yaw"] = hd.get("yaw", 0) + ly
-		hd["pitch"] = hd.get("pitch", 0) + lp
-		hd["roll"] = hd.get("roll", 0) + 0.8 * shift
+		hd["yaw"] = hd.get("yaw", 0) + ly * look_gain
+		hd["pitch"] = hd.get("pitch", 0) + lp * look_gain
+		hd["roll"] = hd.get("roll", 0) + 0.8 * gain * shift
 		k["head"] = hd
 	k.setdefault("clavicle_r", {"pitch": 0.0, "yaw": 0.0, "roll": 0.0})
 	k.setdefault("clavicle_l", {"pitch": 0.0, "yaw": 0.0, "roll": 0.0})
-	k["clavicle_r"] = dict(k["clavicle_r"], roll=k["clavicle_r"].get("roll", 0) + 1.8 * breath)
-	k["clavicle_l"] = dict(k["clavicle_l"], roll=k["clavicle_l"].get("roll", 0) - 1.8 * breath)
+	k["clavicle_r"] = dict(k["clavicle_r"], roll=k["clavicle_r"].get("roll", 0) + 1.8 * gain * breath)
+	k["clavicle_l"] = dict(k["clavicle_l"], roll=k["clavicle_l"].get("roll", 0) - 1.8 * gain * breath)
 	return k
 
 
-def drift_loop(make, loop=IDLE_LOOP, step=1.0, **kw):
+def drift_loop(make, loop=IDLE_LOOP, step=1.0, gain=1.0, **kw):
 	"""A looping body track: `make(shift, breath, lag)` gives the standing key, the drift goes on top; a key every `step` s."""
 	out = []
 	n = int(round(loop / step))
@@ -258,7 +266,7 @@ def drift_loop(make, loop=IDLE_LOOP, step=1.0, **kw):
 		t = i * step
 		shift, breath, _, _ = idle_drift(t, loop)
 		lag, _, _, _ = idle_drift(t - 0.6, loop)
-		out.append((t, drift_key(make(shift, breath, lag), t, loop, **kw)))
+		out.append((t, drift_key(make(shift, breath, lag), t, loop, gain=gain, **kw)))
 	return out
 
 
@@ -1361,30 +1369,66 @@ def crouch_load(depth):
 					hr=open_hand("r", (-0.27, 0.12 + 0.16 * depth, 0.90 - 0.12 * depth), elbow=(-0.5, 0.9, -0.1)))
 
 
+# Mark 2026-12-21: "Running jumping, grapple sway all seem too light ... I want them like exaggerated so the player FEELS
+# like theyre playing a game". The game selects `jump` only once the feet are off the ground (vertical speed up), so the
+# clip used to open on its take-off crouch IN THE AIR and its "arms thrown up" only reached the chest. Now it opens on
+# the launch itself - the body stretched long, arched back, both arms flung overhead, toes pointed - then the knees snap
+# up to the chest at the top, the arms sweep out wide for balance, and the legs open out for the fall.
+def launch():
+	return body_key(move=(0, -0.02, 0.07), hips=(-10, 0, 0), spine=(-16, 0, 0), head=(-6, 0, 0),
+					fl=((0.11, 0.02, 0.15), 8, 58), fr=((-0.12, 0.10, 0.13), -16, 62),
+					hl=open_hand("l", (0.26, -0.10, 2.06), (0, 0.3, -1), (0.9, 0.3, 0.2)),
+					hr=open_hand("r", (-0.26, -0.06, 2.02), (0, 0.3, -1), (-0.9, 0.3, 0.2)))
+
+
+def tucked(depth, flutter=0.0):
+	"""High in the air: knees pulled up toward the chest (depth 1 = a full tuck), arms swept out wide for balance."""
+	zl, zr = 0.20 + 0.36 * depth + 0.05 * flutter, 0.16 + 0.40 * depth - 0.05 * flutter
+	return body_key(move=(0.01 * flutter, 0, 0.05 * depth), hips=(8 * depth, 0, 2 * flutter), spine=(6 + 22 * depth, 4 * flutter, -3 * flutter),
+					head=(-10 - 12 * depth, 0, 0),
+					fl=((0.14, -0.14 - 0.16 * depth, zl), 6, 30 - 12 * depth), fr=((-0.15, 0.08 - 0.14 * depth, zr), -14, 36 - 12 * depth),
+					hl=open_hand("l", (0.62, -0.10, 1.42 + 0.06 * flutter), (-0.4, 0.1, -1), (0.9, 0.4, -0.1)),
+					hr=open_hand("r", (-0.62, -0.08, 1.40 - 0.06 * flutter), (0.4, 0.1, -1), (-0.9, 0.4, -0.1)))
+
+
 def jump():
-	"""Loaded -> the push (legs straight, toes last, both arms thrown up) -> knees coming up at the top -> opening out."""
-	push = body_key(move=(0, -0.03, 0.05), hips=(-6, 0, 0), spine=(-10, 0, 0), head=(6, 0, 0),
-					fl=((0.115, -0.03, 0.14), 8, 44), fr=((-0.125, 0.07, 0.13), -22, 48),
-					hl=open_hand("l", (0.30, -0.30, 1.50), (0, 0.2, -1), (0.8, 0.4, 0.2)),
-					hr=open_hand("r", (-0.30, -0.28, 1.46), (0, 0.2, -1), (-0.8, 0.4, 0.2)))
-	return {"body": [(0.0, crouch_load(0.7)), (0.09, push), (0.20, airborne(0.15, 1.0, 0.4, reach=0.8)),
-					(0.36, airborne(0.5, 1.0, -0.3, reach=0.35)), (0.55, airborne(0.2, 0.9, -1))]}
+	"""Launch (stretched, arms overhead) -> knees snapping up -> a full tuck at the top -> opening out for the fall."""
+	return {"body": [(0.0, launch()), (0.12, tucked(0.55, 0.4)), (0.28, tucked(1.0, -0.3)), (0.50, airborne(0.35, 1.1, -1))]}
 
 
 def double_jump():
-	return {"body": [(0.0, airborne(0.15, 0.8)), (0.14, airborne(1.0, 0.1)), (0.30, airborne(0.6, 1.2, reach=0.4)), (0.50, airborne(0.1, 1.0))]}
+	"""A second kick in the air: a full tuck and a flip of the arms overhead, then open."""
+	return {"body": [(0.0, airborne(0.2, 0.9)), (0.10, tucked(1.0, 0.5)), (0.24, launch()), (0.42, tucked(0.6, -0.4)), (0.62, airborne(0.3, 1.1, -1))]}
 
 
 def fall():
-	"""A slow pedal: the legs and arms keep trading places so the body never hangs frozen."""
-	return {"body": [(0.0, airborne(0.2, 0.9, -1)), (0.45, airborne(0.12, 1.1, 1)), (0.9, airborne(0.2, 0.9, -1))]}
+	"""Arms and legs keep trading places, wider than a jog, so a long fall reads as falling, not floating."""
+	return {"body": [(0.0, airborne(0.28, 1.25, -1)), (0.35, airborne(0.12, 1.45, 1)), (0.7, airborne(0.28, 1.25, -1))]}
 
 
 def land():
-	"""The feet arrive, the knees and hips give, the arms come down and forward, then the body rises."""
-	deep = crouch_load(1.0)
-	mid = crouch_load(0.45)
-	return {"body": [(0.0, airborne(0.05, 0.7)), (0.07, crouch_load(0.6)), (0.16, deep), (0.30, mid), (0.46, body_key())]}
+	"""A short drop: the feet arrive, the knees and hips give deep, the arms swing down and forward, then the body
+	springs back up and settles."""
+	deep = crouch_load(1.25)
+	return {"body": [(0.0, airborne(0.05, 0.8)), (0.06, crouch_load(0.8)), (0.13, deep), (0.26, crouch_load(0.55)),
+					(0.36, body_key(move=(0, 0, 0.015))), (0.48, body_key())]}
+
+
+def land_hard():
+	"""A big drop (Mark 2026-12-21): the body slams down into a deep crouch - hips low, chest over the knees, the right
+	hand down by the right foot, the left arm out to the side for balance - holds a beat, then pushes up and stands.
+	(A left arm thrown back behind the body turned the forearm 100-160 degrees past a real wrist's range.)"""
+	slam = body_key(move=(0, 0.08, -0.42), hips=(20, 0, 0), spine=(46, 0, 0), head=(-46, 0, 0),
+					fr=((-0.15, 0.12, 0.09), -24, 0),
+					hl=open_hand("l", (0.50, -0.12, 0.72), (0, 0.2, -1), (0.6, 0.6, 0.0)),
+					hr=open_hand("r", (-0.22, -0.30, 0.20), (0, 0.2, -1), (-0.6, 0.6, 0.0), curl=0.4))
+	hold = body_key(move=(0, 0.07, -0.39), hips=(18, 0, 0), spine=(42, 0, 0), head=(-42, 0, 0),
+					fr=((-0.15, 0.12, 0.09), -24, 0),
+					hl=open_hand("l", (0.48, -0.10, 0.76), (0, 0.2, -1), (0.6, 0.6, 0.0)),
+					hr=open_hand("r", (-0.22, -0.29, 0.24), (0, 0.2, -1), (-0.6, 0.6, 0.0), curl=0.4))
+	rise = body_key(move=(0, 0.02, -0.10), hips=(5, 0, 0), spine=(10, 0, 0), head=(-8, 0, 0),
+					hl=open_hand("l", (0.28, 0.04, 0.92)), hr=open_hand("r", (-0.28, -0.06, 0.94)))
+	return {"body": [(0.0, airborne(0.05, 0.8)), (0.07, slam), (0.36, hold), (0.62, rise), (0.86, body_key())]}
 
 
 def stagger():
@@ -1416,8 +1460,8 @@ def grapple_dangle(lean=(0.0, 0.0)):
 	tx, ty = 0.40 * x, 0.42 * y              # where the feet lag to (right = -X, ahead = -Y); a lean that reads from the chase camera (2026-12-13)
 	def make(sway):
 		return body_key(
-			move=(tx * 0.45, ty * 0.45, 0.03), hips=(20 * y, 5 * sway, -18 * x), spine=(-5 + 8 * y, -6, 8 * x - 5), head=(-12, 0, 5 - 4 * x),
-			fl=((0.10 + tx + 0.02 * sway, 0.01 + ty + 0.07 * sway, 0.13), 6, 56), fr=((-0.10 + tx + 0.02 * sway, 0.07 + ty - 0.07 * sway, 0.20), -10, 62),
+			move=(tx * 0.45, ty * 0.45, 0.03), hips=(20 * y + 4 * sway, 10 * sway, -18 * x), spine=(-5 + 8 * y, -6, 8 * x - 5), head=(-12, 0, 5 - 4 * x),
+			fl=((0.10 + tx + 0.04 * sway, 0.01 + ty + 0.14 * sway, 0.13), 6, 56), fr=((-0.10 + tx + 0.04 * sway, 0.07 + ty - 0.14 * sway, 0.20), -10, 62),
 			hl=open_hand("l", (0.17, 0.0, 1.89), (-1, 0, 0), (0.9, -0.2, 0.0), curl=1.0),
 			hr=open_hand("r", (-0.31 + tx * 0.6, 0.0 + ty * 0.6 + 0.03 * sway, 0.96), elbow=(-0.8, 0.5, -0.2)))
 	return {"body": [(0.0, make(-1)), (1.1, make(1)), (2.2, make(-1))]}
@@ -1538,7 +1582,8 @@ def acrobatic_shot(landing):
 
 
 def idle():
-	return {"body": drift_loop(lambda sh, b, lag: stance(hand_l=drift_hand(hang("l"), sh, b, lag), hand_r=drift_hand(hang("r"), sh, b, lag)))}
+	g = IDLE_GAIN
+	return {"body": drift_loop(lambda sh, b, lag: stance(hand_l=drift_hand(hang("l"), sh, b, lag, g), hand_r=drift_hand(hang("r"), sh, b, lag, g)), gain=g)}
 
 
 def crouched(breath=0.0):
@@ -1563,7 +1608,7 @@ WEAPONS = [OneHand("onehand", stabs=False), Dagger("dagger", reach=0.88), Spear(
 CLIPS = {
 	# name: (clip, loop, blend seconds)
 	"idle": (idle, True, 0.25), "crouch_idle": (crouch_idle, True, 0.25),
-	"jump": (jump, False, 0.06), "double_jump": (double_jump, False, 0.06), "fall": (fall, True, 0.2), "land": (land, False, 0.05),
+	"jump": (jump, False, 0.06), "double_jump": (double_jump, False, 0.06), "fall": (fall, True, 0.2), "land": (land, False, 0.05), "land_hard": (land_hard, False, 0.04),
 	"stagger": (stagger, False, 0.06),
 	"grapple_shoot": (grapple_shoot, False, 0.05), "grapple_dangle": (grapple_dangle, True, 0.2),
 	"bow_idle": (bow_idle, True, 0.2), "bow_draw": (bow_draw, False, 0.12), "bow_aim": (bow_aim, True, 0.1), "bow_shoot": (bow_shoot, False, 0.03),

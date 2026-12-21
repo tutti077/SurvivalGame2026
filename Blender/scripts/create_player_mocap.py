@@ -66,12 +66,15 @@ SOURCES = {
 	"crouch_walk_l": ("139_14", "side", {"speed": 1.4, "mirror": "crouch_walk_r"}),
 }
 MAX_STRIDE = 1.3
-TRUNK_SWING = (0.15, 0.3)      # how much of the captured swing the pelvis and the ribcage keep (1 = as captured)
-HIPS_SWAY = (0.6, 1.0, 0.6)    # and of the pelvis's travel about its average place: side to side, fore and aft, up and down
+# Mark 2026-12-21: "Running jumping ... seem too light of an animation. I want them like exaggerated": the run kept 15 %
+# of the pelvis's swing and 30 % of the ribcage's, and 60 % of the hips' bob, and read as a stiff glide. More of each
+# now; still well short of the capture's full wring (the waist read as wringing itself at 1).
+TRUNK_SWING = (0.3, 0.45)      # how much of the captured swing the pelvis and the ribcage keep (1 = as captured)
+HIPS_SWAY = (0.8, 1.0, 1.3)    # and of the pelvis's travel about its average place: side to side, fore and aft, up and down
 HIPS_LEAN = 0.85               # the pelvis leans this share of the whole trunk's lean; the ribcage takes all of it. One straight line
                                # from hip joints to neck: a capture's own pelvis tips back (a hollow back), and an upright pelvis
                                # under a leaning chest creases the belly
-MAX_LEAN = 11.0                # degrees the trunk leans at most (the captured runner leans 20)
+MAX_LEAN = 15.0                # degrees the trunk leans at most (the captured runner leans 20; 11 until 2026-12-21)
 MAX_RATE = 2.0          # past this a capture turns into a blur: the clip keeps its place in the blend and the feet slide instead
 
 JOINTS = {
@@ -310,6 +313,7 @@ RUN_FIST = 0.8          # how far the fingers close on a run or a sprint (1 = a 
 # upper arm rolled 45 degrees every stride ("the biceps are like swaying", Mark 2026-12-13). What sideways travel the
 # elbow and the wrist still have about their average over the cycle keeps this share.
 ARM_SWAY = 0.2
+ARM_PUMP = 1.3          # on a run or sprint the elbow and wrist swing fore and aft and up this much further than captured (2026-12-21)
 POLE_SMOOTH = 3         # passes of a 1-2-1 average round the loop over each elbow pole
 TOE_OUT = 5.0           # degrees a planted foot points out from straight ahead
 FLAT = 0.02             # a foot whose ankle is within this of its lowest point (m) is standing flat
@@ -472,11 +476,12 @@ def bake(rig, poser, name, cyc, arm_scale):
 		steady[1] = steady[0]
 
 	# each arm as the captured ribcage saw it: elbow and wrist from the shoulder, in the chest's frame (x across, to the left)
-	arms, arm_mid = {}, {}
+	arms, arm_mid, arm_pump_mid = {}, {}, {}
 	for sn, _ in pm.SIDES:
 		arms[sn] = [tuple(trunks[i][1].inverted() @ (Vector(pos[f"{j}_{sn}"][i]) - Vector(pos[f"shoulder_{sn}"][i])) for j in ("elbow", "wrist"))
 					for i in range(cyc["count"] + 1)]
 		arm_mid[sn] = [sum(a[k].x for a in arms[sn][:-1]) / cyc["count"] for k in (0, 1)]
+		arm_pump_mid[sn] = [(sum(a[k].y for a in arms[sn][:-1]) / cyc["count"], sum(a[k].z for a in arms[sn][:-1]) / cyc["count"]) for k in (0, 1)]
 
 	mids = [(Vector(pos["hip_l"][i]) + Vector(pos["hip_r"][i])) * 0.5 for i in range(cyc["count"] + 1)]
 	home = sum(mids[:-1], Vector()) / cyc["count"]
@@ -521,6 +526,10 @@ def bake(rig, poser, name, cyc, arm_scale):
 			elbow, wrist = arms[sn][i][0].copy(), arms[sn][i][1].copy()
 			elbow.x = arm_mid[sn][0] + (elbow.x - arm_mid[sn][0]) * ARM_SWAY
 			wrist.x = arm_mid[sn][1] + (wrist.x - arm_mid[sn][1]) * ARM_SWAY
+			if cyc["speed"] > 3.0:
+				for j, p in ((0, elbow), (1, wrist)):
+					p.y = arm_pump_mid[sn][j][0] + (p.y - arm_pump_mid[sn][j][0]) * ARM_PUMP
+					p.z = arm_pump_mid[sn][j][1] + (p.z - arm_pump_mid[sn][j][1]) * ARM_PUMP
 			reach = (r_chest @ wrist) * arm_scale
 			hint = r_chest @ (elbow - wrist * 0.5)
 			if hint.length < 0.01:

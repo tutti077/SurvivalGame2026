@@ -45,6 +45,10 @@ public sealed partial class PlayerAnimation
 	Dictionary<string, int> _ownUpperClips;
 	float _ownAirSeconds;
 	TimeSince _ownSinceLanded = 10f;
+	/// <summary>The last landing was a big drop: land_hard shows in place of land.</summary>
+	bool _ownLandHard;
+	/// <summary>The pawn's vertical speed on the last frame in the air (units / s, + up).</summary>
+	float _ownAirVz;
 	bool _ownHeavy;
 	// Nothing snaps (Mark 2026-12-03: "blend between every action. EVERY action"). The graph's selectors ease every pose
 	// change; the three things a selector cannot do are done here:
@@ -395,12 +399,17 @@ public sealed partial class PlayerAnimation
 		if ( grounded )
 		{
 			if ( _ownAirSeconds > 0.3f )
+			{
 				_ownSinceLanded = 0f;
+				// a big drop slams into the deep land_hard crouch (data/player_motion.json landHardSpeedMps)
+				_ownLandHard = -_ownAirVz / OwnModelUnitsPerMeter >= PlayerMotionTuning.Current.LandHardSpeedMps && OwnBodyClip( "land_hard" ) != 0;
+			}
 			_ownAirSeconds = 0f;
 		}
 		else
 		{
 			_ownAirSeconds += frameDelta;
+			_ownAirVz = velocity.z;
 		}
 
 		var clip = 0;
@@ -418,6 +427,8 @@ public sealed partial class PlayerAnimation
 			clip = OwnBodyClip( "grapple_dangle" );
 		else if ( !grounded )
 			clip = OwnBodyClip( velocity.z > 60f && _ownAirSeconds < 0.45f ? "jump" : "fall" );
+		else if ( _ownLandHard && _ownSinceLanded < PlayerMotionTuning.Current.LandHardSeconds )
+			clip = OwnBodyClip( "land_hard" );
 		else if ( _ownSinceLanded < 0.4f )
 			clip = OwnBodyClip( "land" );
 		model.Set( "body", clip );

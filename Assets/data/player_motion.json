@@ -1,5 +1,5 @@
 {
-  "_comment": "The player body's live motion layer (PlayerAnimation.OwnModelMotion.cs): lean into speed-ups and stops, bank into turns, a forward tip on hard landings, the walk / run blend softening, and the body hanging along the grapple rope. Speeds m/s, heights m, angles degrees, times s; springs are Hz with a damping ratio (1 = no overshoot, lower swings past and settles). Never shown during attacks, guards, the bow, seats, swimming, the wingsuit, the mantle or a bed. player_motion 0|1 compares off / on, player_motion reload re-reads this file.",
+  "_comment": "The player body's live motion layer (PlayerAnimation.OwnModelMotion.cs): lean into speed-ups and stops, bank into turns, a forward tip on hard landings, the walk / run blend softening, the body hanging along the grapple rope, and which landing clip plays (land_hard at landHardSpeedMps or faster). Speeds m/s, heights m, angles degrees, times s; springs are Hz with a damping ratio (1 = no overshoot, lower swings past and settles). Never shown during attacks, guards, the bow, seats, swimming, the wingsuit, the mantle or a bed. player_motion 0|1 compares off / on, player_motion reload re-reads this file.",
   "enabled": true,
   "moveBlendSeconds": 0.12,
   "leanLagSeconds": 0.25,
@@ -15,6 +15,8 @@
   "landPitchDegreesPerMps": 1.2,
   "landPitchMaxDegrees": 14,
   "landMinSpeedMps": 3.0,
+  "landHardSpeedMps": 9.0,
+  "landHardSeconds": 0.8,
   "ropeAlignShare": 1.0,
   "ropeMaxDegrees": 60,
   "ropeSpringHz": 1.6,
