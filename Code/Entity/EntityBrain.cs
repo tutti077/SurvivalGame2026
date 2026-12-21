@@ -553,6 +553,7 @@ public sealed partial class EntityBrain : Component
 
 	void OnDamaged( Component attacker )
 	{
+		FeralVoiceOnDamaged();   // pained bark on any damaging hit (EntityBrain.Voice.cs)
 		if ( attacker is null || !attacker.GameObject.IsValid() )
 			return;
 
@@ -685,6 +686,7 @@ public sealed partial class EntityBrain : Component
 		if ( Vitals is not null && Vitals.IsDead )
 			return;
 
+		TickFeralVoiceIdleCall();
 		TickAwareness();
 
 		EntityCombat ??= Components.Get<EntityCombat>();
@@ -2052,6 +2054,7 @@ public sealed partial class EntityBrain : Component
 		_noticing = false;
 		_state = next;
 		_stateEnteredAt = Time.NowDouble;
+		FeralVoiceOnEnterState( next, prev );   // war cry when the chase starts (EntityBrain.Voice.cs)
 		_needsImmediatePathCheck = true;
 		_wanderStuckSince = 0d;
 
@@ -2971,6 +2974,7 @@ public sealed partial class EntityBrain : Component
 
 	void OnDeath()
 	{
+		HostFeralVoice( FeralVoiceDeath );   // the last, lower bark, before Enabled goes false (EntityBrain.Voice.cs)
 		_target = null;
 		BreachClaims.Release( this );
 		EntityAttackSlots.Release( this );
