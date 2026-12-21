@@ -20,6 +20,7 @@
       { "file": "scav_combat_styles.json", "about": "Scav difficulty levels: reaction times and the chance to block, guess the wrong guard, chamber or back-step." },
       { "file": "enemy_camps.json", "about": "Enemy camp layouts and who spawns there." },
       { "file": "bosses.json", "about": "Bosses: health, second form, health bar range." },
+      { "file": "boss_sites.json", "about": "Fixed boss spots: how many per world, which biome, how far apart, how many in-game days a killed one stays gone." },
       { "file": "raids.json", "about": "Base raids: enemy count, wave size and interval, spawn distances, aggro." }
     ]
   },

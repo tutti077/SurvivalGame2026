@@ -25,6 +25,8 @@ namespace Survival;
 /// <item><b>Stasis pods.</b> Every pod standing in the world (serial, where, door, power, whether its scooter was taken)
 /// comes back standing where it landed; an arrival pod comes back as its landing ends, open and powered down.</item>
 /// <item><b>The pod serial counter</b> (<see cref="StasisPodSerials"/>), which was its own live-written pod_serials.json.</item>
+/// <item><b>Killed fixed bosses</b> (<see cref="BossSites"/>, Mark 2026-12-21): each spot whose boss died, with the in-game hour
+/// it died, so the spot stays empty for its respawn days after a reload.</item>
 /// </list>
 /// Read at the world load (<see cref="Load"/>, before any chunk populates); the pods come back with the bases
 /// (<see cref="HostRestore"/>). Written only after that restore this session, never while the scene is torn down.
@@ -57,6 +59,8 @@ public static class WorldLootSave
 		public List<DeadSlotRecord> DeadSlots { get; set; } = new();
 		public List<PodRecord> Pods { get; set; } = new();
 		public long? NextPodSerial { get; set; }
+		/// <summary>Fixed boss spots whose boss was killed (<see cref="BossSites"/>): spot key -> game hours of the kill.</summary>
+		public Dictionary<string, double> BossSiteKills { get; set; }
 	}
 
 	sealed class GeneratedRecord
@@ -145,6 +149,7 @@ public static class WorldLootSave
 					BiomePopulationRegistry.HostRestoreDead( slot.Key, slot.Permanent, slot.SecondsLeft );
 			}
 			_pods = file.Pods?.Where( p => p is not null ).ToList() ?? new();
+			BossSites.HostRestoreKills( file.BossSiteKills );
 		}
 
 		StasisPodSerials.HostSetNext( nextSerial ?? StasisPodSerials.FirstSerial );
@@ -275,6 +280,7 @@ public static class WorldLootSave
 		}
 
 		file.NextPodSerial = StasisPodSerials.Peek();
+		file.BossSiteKills = BossSites.CopyKills();
 		return WorldSave.WriteFile( worldName, FileName, file );
 	}
 
@@ -302,5 +308,6 @@ public static class WorldLootSave
 		_live.Clear();
 		_pods = new();
 		StasisPodSerials.HostSetNext( StasisPodSerials.FirstSerial );
+		BossSites.HostRestoreKills( null );
 	}
 }

@@ -188,6 +188,7 @@ public static class ConsoleHelp
 		new( "Nav", "nav_dig_delay", "seconds", "Dug / filled ground is rebaked into nav this long after the last stroke there (default 10, at most 45 s after the first). Then scavs walk tunnels on nav.", "nav_dig_delay 3" ),
 		new( "Nav", "nav_probe", "", "Probe nav at the player's position and print what it finds.", "nav_probe" ),
 		new( "Nav", "campRings", "[1|0]", "Draw the enemy camp wander / max-travel rings.", "campRings 1" ),
+		new( "Nav", "boss_sites_list", "", "The fixed boss spots of this world (data/boss_sites.json: 10 Feral Chieftain spots in Clover Hills), nearest the camera first, with where each is and whether its boss stands, was killed (and when it comes back) or has not been stood this session.", "boss_sites_list" ),
 		new( "Nav", "boss_spawn", "[id] [metersAhead]", "Host: a boss from data/bosses.json (default scav_warlord) on the ground ahead of the camera (default 15 m), in any scene; the world save keeps it and its form / hit points.", "boss_spawn scav_warlord 20" ),
 		new( "Nav", "entity_memory", "", "Dump the host's chunk memory: entities that despawned far from every player (position, health, slot), restored when a player comes back.", "entity_memory" ),
 

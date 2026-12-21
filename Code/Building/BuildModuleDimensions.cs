@@ -188,6 +188,8 @@ public static class BuildModuleDimensions
 		["feral_fence_b"] = new( 0.716f, 2.737f, 1.416f ),
 		["feral_banner"] = new( 1.240f, 0.770f, 3.517f ),
 		["feral_basket"] = new( 0.761f, 0.608f, 0.440f ),
+		// Feral wall map (Tools/item_models/feral_wall_map.py): a 0.9 x 0.6 m hide sheet 3 cm thick, front = local +X.
+		["feral_wall_map"] = new( 0.900f, 0.030f, 0.600f ),
 		["vehicle_dune_buggy"] = new( 4.2f, 2.5f, 1.7f ),   // ghost / placement box only; the prefab authors the real colliders
 		// Hover platform: 3 × 2 build tiles of deck (6 × 4 m, create_hover_platform.py) plus the console; ghost box only.
 		["vehicle_hover_platform"] = new( 6f, 4f, 1.5f ),

@@ -31,6 +31,7 @@ public static class TuningDataReload
 		["data/biome_music.json"] = BiomeMusicCatalog.Reload,
 		["data/biome_population.json"] = BiomePopulationCatalog.Reload,
 		["data/bosses.json"] = BossCatalog.Reload,
+		["data/boss_sites.json"] = BossSiteCatalog.Reload,
 		["data/build_pieces.json"] = BuildPieceCatalog.ForceReload,
 		["data/crafting_recipes.json"] = CraftingRecipeCatalog.ForceReload,
 		["data/drying_rack.json"] = DryingRackCatalog.Reload,

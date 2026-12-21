@@ -38,6 +38,10 @@
       "displayName": "Scav Camp",
       "wanderDistanceMeters": 20,
       "maxTravelDistanceMeters": 70,
+      // Mark 2026-12-21: "like 10% of feral camps have a map somewhere on the wall that you read that tells you where the
+      // nearest one [Feral Chieftain] is": each world camp rolls this from the seed; the variants' "wallMap": true rows
+      // (a feral_wall_map hung facing out on a long hut's flat back cloth, or a banner pole, centred 1.35 m up) are stamped only where it hits.
+      "wallMapChance": 0.10,
       "variants": [ "scav_camp_clover_1", "scav_camp_clover_2", "scav_camp_clover_3", "scav_camp_clover_4", "scav_camp_clover_5", "scav_camp_clover_6" ]
     },
     {
@@ -73,7 +77,9 @@
         { "pieceId": "feral_fence_b", "x": 6.35, "y": -7.06, "yawDegrees": 41.96 },
         { "pieceId": "feral_fence_a", "x": 8.1, "y": -4.96, "yawDegrees": 58.54 },
         { "pieceId": "feral_banner", "x": 9.42, "y": 1.83, "yawDegrees": 191 },
-        { "pieceId": "feral_banner", "x": 9.42, "y": -1.83, "yawDegrees": 169 }
+        { "pieceId": "feral_banner", "x": 9.42, "y": -1.83, "yawDegrees": 169 },
+        // the wall map, only where the camp rolled wallMapChance (keep it the LAST row: the save keys pieces by index): on the back of the long hut at (-4.6, 3.86)
+        { "pieceId": "feral_wall_map", "x": -5.764, "y": 4.837, "z": 1.05, "yawDegrees": 140, "wallMap": true }
       ],
       "entities": [
         { "archetype": "Scav", "tier": 1, "x": 2.95, "y": 0.52, "yawDegrees": -170 },
@@ -106,7 +112,9 @@
         { "pieceId": "feral_fence_b", "x": -7.14, "y": -5.48, "yawDegrees": 307.55 },
         { "pieceId": "feral_fence_a", "x": -5.15, "y": -7.38, "yawDegrees": 325.06 },
         { "pieceId": "feral_fence_a", "x": -2.7, "y": -8.59, "yawDegrees": 342.56 },
-        { "pieceId": "feral_banner", "x": -3, "y": 0, "yawDegrees": 0 }
+        { "pieceId": "feral_banner", "x": -3, "y": 0, "yawDegrees": 0 },
+        // the wall map, only where the camp rolled wallMapChance (keep it the LAST row: the save keys pieces by index): on the back of the banner pole at (-3, 0) (both huts here are domed: no flat wall)
+        { "pieceId": "feral_wall_map", "x": -3.095, "y": 0, "z": 1.05, "yawDegrees": 180, "wallMap": true }
       ],
       "entities": [
         { "archetype": "Scav", "tier": 1, "x": 2.6, "y": 1.5, "yawDegrees": -150 },
@@ -139,7 +147,9 @@
         { "pieceId": "feral_fence_b", "x": -8.93, "y": -3.25, "yawDegrees": 290 },
         { "pieceId": "feral_fence_a", "x": -7.63, "y": -5.66, "yawDegrees": 306.59 },
         { "pieceId": "feral_banner", "x": 7, "y": 0, "yawDegrees": 180 },
-        { "pieceId": "feral_banner", "x": -7, "y": 0, "yawDegrees": 0 }
+        { "pieceId": "feral_banner", "x": -7, "y": 0, "yawDegrees": 0 },
+        // the wall map, only where the camp rolled wallMapChance (keep it the LAST row: the save keys pieces by index): on the back of the long hut at (0, 6)
+        { "pieceId": "feral_wall_map", "x": 0, "y": 7.52, "z": 1.05, "yawDegrees": 90, "wallMap": true }
       ],
       "entities": [
         { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
@@ -182,7 +192,9 @@
         { "pieceId": "feral_fence_a", "x": -4.09, "y": -7.45, "yawDegrees": 331.22 },
         { "pieceId": "feral_fence_a", "x": -1.51, "y": -8.36, "yawDegrees": 349.76 },
         { "pieceId": "feral_fence_b", "x": 1.23, "y": -8.41, "yawDegrees": 8.29 },
-        { "pieceId": "feral_banner", "x": -2.55, "y": -2.55, "yawDegrees": 45 }
+        { "pieceId": "feral_banner", "x": -2.55, "y": -2.55, "yawDegrees": 45 },
+        // the wall map, only where the camp rolled wallMapChance (keep it the LAST row: the save keys pieces by index): on the back of the long hut at (-5.17, -1.88)
+        { "pieceId": "feral_wall_map", "x": -6.598, "y": -2.4, "z": 1.05, "yawDegrees": 200, "wallMap": true }
       ],
       "entities": [
         { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
@@ -214,7 +226,9 @@
         { "pieceId": "feral_fence_a", "x": -7, "y": 0, "yawDegrees": 270 },
         { "pieceId": "feral_fence_b", "x": -6.47, "y": -2.68, "yawDegrees": 292.5 },
         { "pieceId": "feral_banner", "x": -1.7, "y": 2.94, "yawDegrees": 300 },
-        { "pieceId": "feral_banner", "x": -1.7, "y": -2.94, "yawDegrees": 60 }
+        { "pieceId": "feral_banner", "x": -1.7, "y": -2.94, "yawDegrees": 60 },
+        // the wall map, only where the camp rolled wallMapChance (keep it the LAST row: the save keys pieces by index): on the back of the long hut at (3, -5.2)
+        { "pieceId": "feral_wall_map", "x": 3.76, "y": -6.516, "z": 1.05, "yawDegrees": 300, "wallMap": true }
       ],
       "entities": [
         { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },
@@ -260,7 +274,9 @@
         { "pieceId": "feral_banner", "x": 11.2, "y": 0, "yawDegrees": 180 },
         { "pieceId": "feral_banner", "x": -5.08, "y": 9.98, "yawDegrees": 297 },
         { "pieceId": "feral_banner", "x": -5.94, "y": -9.5, "yawDegrees": 58 },
-        { "pieceId": "feral_banner", "x": -3.4, "y": 0, "yawDegrees": 0 }
+        { "pieceId": "feral_banner", "x": -3.4, "y": 0, "yawDegrees": 0 },
+        // the wall map, only where the camp rolled wallMapChance (keep it the LAST row: the save keys pieces by index): on the back of the long hut at (-3.25, 5.63)
+        { "pieceId": "feral_wall_map", "x": -4.01, "y": 6.946, "z": 1.05, "yawDegrees": 120, "wallMap": true }
       ],
       "entities": [
         { "archetype": "Scav", "tier": 1, "x": 3, "y": 0, "yawDegrees": -180 },

@@ -68,6 +68,8 @@ public sealed partial class PlayerInventoryInteraction
 			OwnerCommendCameraman( focused );
 		else if ( focused.Kind == HubKioskKind.PortalDial )
 			OwnerDialPortal( focused );
+		else if ( focused.Kind == HubKioskKind.WallMap )
+			OwnerReadWallMap( focused );
 		else
 			SetHubMenuOpen( true );
 	}

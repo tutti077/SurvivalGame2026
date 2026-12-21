@@ -19,6 +19,20 @@
       "hasSecondForm": true,
       "secondFormHealth": 300,
       "secondFormBarColor": "#2ecc40"
+    },
+    // The Clover Hills boss (Mark 2026-12-21: "I want a fixed spawn ... many spawns per map, like 10"): stands at the fixed
+    // spots of data/boss_sites.json (BossSites), never abandon-despawns there (0), and its kill also counts as
+    // "feral_chieftain" for the quest round_1_fight. Health, tier and bar range are PLACEHOLDERS until Mark sets them.
+    {
+      "id": "feral_chieftain",
+      "displayName": "Feral Chieftain",
+      "prefab": "prefabs/entity/feralChieftainT1.prefab",
+      "archetype": "Scav",
+      "tier": 3,
+      "health": 400,
+      "healthBarRangeMeters": 60,
+      "abandonDespawnSeconds": 0,
+      "hasSecondForm": false
     }
   ]
 }

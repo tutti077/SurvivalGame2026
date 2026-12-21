@@ -1307,6 +1307,7 @@ public sealed partial class TerrainWorldManager : Component
 		BiomePopulationCatalog.Reload();
 		EnemyCampCatalog.Reload();
 		PoiCatalog.Reload();
+		BossSiteCatalog.Reload();   // the fixed boss spots are planned again for this load (BossSites)
 		PipeSystemCatalog.Reload();   // also drops the planned routes: the settings of this load decide them
 		// The world save: the host reads the world's play state (felled trees, mined rocks, picked bushes into the scatter
 		// memory; the time of day, weather and wind; looted generated chests and dead population slots; the saved creatures into
@@ -3089,6 +3090,7 @@ public sealed partial class TerrainWorldManager : Component
 		BiomePopulationRespawnQueue.Clear();
 		EnemyCampSites.ClearWorldCamps();
 		PoiSites.ClearWorldPois();
+		BossSites.ClearWorld();
 		PipeRoutePlanner.ClearCache();
 		EntityChunkMemory.Get( Scene )?.Clear();
 		InvalidateMinimapHostCache();

@@ -89,7 +89,9 @@ public static class EnemyCampSites
 					continue;
 				}
 
-				var spawned = EnemyCampSpawner.TrySpawn( scene, camp.Id, origin, site.YawDegrees, prefix, entry );
+				// about one camp in ten hangs a wall map that points to the nearest Feral Chieftain (the picker row's chance, by seed)
+				var wallMap = TerrainPreviewNoise.Hash01( worldSeed + 4791, cx, cy ) < Math.Clamp( campRow.WallMapChance, 0f, 1f );
+				var spawned = EnemyCampSpawner.TrySpawn( scene, camp.Id, origin, site.YawDegrees, prefix, entry, wallMap );
 				if ( spawned is null )
 					continue;
 				Stamped[prefix] = spawned;
@@ -141,31 +143,18 @@ public static class EnemyCampSites
 		if ( TerrainPreviewNoise.Hash01( salt, cx, cy ) > Math.Clamp( weight01, 0f, 1f ) )
 			return false;
 
-		var landRadius = settings.LandRadiusMeters;
-		var spawnSq = SpawnClearanceMeters * SpawnClearanceMeters;
-		var useClearing = forest.Valid && forest.BiomeId == biome;
 		for ( var k = 0; k < CandidatesPerCell; k++ )
 		{
 			var x = (cx + 0.15f + (0.7f * TerrainPreviewNoise.Hash01( salt + 11 + (k * 2), cx, cy ))) * spacing;
 			var y = (cy + 0.15f + (0.7f * TerrainPreviewNoise.Hash01( salt + 12 + (k * 2), cx, cy ))) * spacing;
-			if ( (x * x) + (y * y) > landRadius * landRadius || (x * x) + (y * y) < spawnSq )
-				continue;
-			if ( useClearing && !forest.IsClearingDisc( x, y, ClearingRadiusMeters ) )
-				continue;
-
-			var center = backend.Sample( settings, x, y );
-			if ( !IsDryLand( center ) )
-				continue;
-			if ( TerrainPreviewBiomeResolver.ResolveLandOverlay( settings, center, x, y ).BiomeId != biome )
-				continue;
-			if ( !RingOk( settings, backend, x, y, center.HeightMeters ) )
+			if ( !TryCheckSite( settings, backend, biome, forest, x, y, out var heightMeters ) )
 				continue;
 
 			site = new Site
 			{
 				X = x,
 				Y = y,
-				HeightMeters = center.HeightMeters,
+				HeightMeters = heightMeters,
 				YawDegrees = TerrainPreviewNoise.Hash01( salt + 30, cx, cy ) * 360f,
 				CellX = cx,
 				CellY = cy,
@@ -174,6 +163,41 @@ public static class EnemyCampSites
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// One point against the site rules (class summary): inside the land disc, clear of the world spawn, in
+	/// <paramref name="biome"/>, open (a clearing where the biome has them), flat and dry. Pure (sampler + noise only), so
+	/// every machine agrees; shared by the cell planner and the fixed boss sites (<see cref="BossSites"/>).
+	/// <paramref name="heightMeters"/> is the ground height at the point.
+	/// </summary>
+	public static bool TryCheckSite(
+		TerrainPreviewSettings settings,
+		ITerrainPreviewBackend backend,
+		TerrainPreviewBiomeId biome,
+		in TerrainVegetationScatter.ForestPatchField forest,
+		float x,
+		float y,
+		out float heightMeters )
+	{
+		heightMeters = 0f;
+		var landRadius = settings.LandRadiusMeters;
+		var distSq = (x * x) + (y * y);
+		if ( distSq > landRadius * landRadius || distSq < SpawnClearanceMeters * SpawnClearanceMeters )
+			return false;
+		if ( forest.Valid && forest.BiomeId == biome && !forest.IsClearingDisc( x, y, ClearingRadiusMeters ) )
+			return false;
+
+		var center = backend.Sample( settings, x, y );
+		if ( !IsDryLand( center ) )
+			return false;
+		if ( TerrainPreviewBiomeResolver.ResolveLandOverlay( settings, center, x, y ).BiomeId != biome )
+			return false;
+		if ( !RingOk( settings, backend, x, y, center.HeightMeters ) )
+			return false;
+
+		heightMeters = center.HeightMeters;
+		return true;
 	}
 
 	static bool IsDryLand( in TerrainPreviewSample s )

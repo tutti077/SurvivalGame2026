@@ -49,6 +49,8 @@ public static class BiomePopulationScatter
 
 		// The structure points of interest (data/pois.json) are stamped on the same pass: host, collider up
 		PoiSites.ScatterChunk( chunkRoot, settings, backend, chunkSize, chunkMinX, chunkMinY, worldSeed, forest );
+		// ... and the fixed boss spots (data/boss_sites.json, the Feral Chieftain)
+		BossSites.ScatterChunk( chunkRoot, chunkSize, chunkMinX, chunkMinY );
 	}
 
 	static int ScatterEntry(

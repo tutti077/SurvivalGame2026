@@ -23,6 +23,12 @@ public sealed class EnemyCampData
 	/// (seeded by the world and the site's cell). Its own pieces and entities are not used.
 	/// </summary>
 	public List<string> Variants { get; set; } = new();
+	/// <summary>
+	/// Chance (0-1) that a world camp of this row hangs its wall map (the piece rows marked <see cref="EnemyCampPieceData.WallMap"/>),
+	/// rolled per camp site from the seed (Mark 2026-12-21: "like 10% of feral camps have a map somewhere on the wall"). Read
+	/// from the row the biome population names (the variant picker), so the variants share one number.
+	/// </summary>
+	public float WallMapChance { get; set; }
 }
 
 /// <summary>A build piece in a camp layout. Offsets are camp-local meters (see <see cref="EnemyCampLayout"/>).</summary>
@@ -38,6 +44,11 @@ public sealed class EnemyCampPieceData
 	public bool Blueprint { get; set; }
 	/// <summary>A container piece (the feral basket): the <see cref="PoiLootTable"/> id (<c>pois.json</c>) it is filled from when the camp is stamped. Empty = left empty.</summary>
 	public string Loot { get; set; } = string.Empty;
+	/// <summary>
+	/// The camp's wall map (<c>feral_wall_map</c>, read for the nearest Feral Chieftain): a world camp stamps this row only when
+	/// its site rolled the camp row's <see cref="EnemyCampData.WallMapChance"/>; the test camp key always stamps it.
+	/// </summary>
+	public bool WallMap { get; set; }
 }
 
 /// <summary>An entity in a camp layout. Offsets are camp-local meters (see <see cref="EnemyCampLayout"/>).</summary>

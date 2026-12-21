@@ -303,7 +303,11 @@ public sealed class PlayerQuests : Component
 
 	// ---- Kills ------------------------------------------------------------------------------
 
-	/// <summary>Host: an entity died from <paramref name="attacker"/>. Resolves the killer's pawn and species id.</summary>
+	/// <summary>
+	/// Host: an entity died from <paramref name="attacker"/>. Resolves the killer's pawn and species id. A boss reports its
+	/// <see cref="BossEntity.BossId"/> as well, so "Kill the Feral Chieftain" (match <c>feral_chieftain</c>) can complete
+	/// while the chieftain still counts as a scav.
+	/// </summary>
 	public static void HostReportKill( Component victim, Component attacker )
 	{
 		var quests = FindOnAttacker( attacker );
@@ -311,10 +315,12 @@ public sealed class PlayerQuests : Component
 			return;
 
 		var kind = ResolveKillKind( victim );
-		if ( string.IsNullOrWhiteSpace( kind ) )
-			return;
+		if ( !string.IsNullOrWhiteSpace( kind ) )
+			quests.HostReport( QuestEventIds.EntityKilled, kind );
 
-		quests.HostReport( QuestEventIds.EntityKilled, kind );
+		var boss = victim is not null && victim.IsValid() ? victim.Components.Get<BossEntity>( FindMode.EverythingInSelfAndAncestors ) : null;
+		if ( boss is not null && !string.IsNullOrWhiteSpace( boss.BossId ) && !string.Equals( boss.BossId, kind, StringComparison.OrdinalIgnoreCase ) )
+			quests.HostReport( QuestEventIds.EntityKilled, boss.BossId );
 	}
 
 	/// <summary>The <see cref="PlayerQuests"/> on the pawn that owns <paramref name="attacker"/> (arrow → shooter, melee → combat).</summary>

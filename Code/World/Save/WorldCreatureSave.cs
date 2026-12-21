@@ -187,6 +187,23 @@ public static class WorldCreatureSave
 	}
 
 	/// <summary>
+	/// Host, during the world load: a boss of <paramref name="bossId"/> saved with its spawn point within
+	/// <paramref name="toleranceUnits"/> (horizontally) of <paramref name="spawnPosition"/> waits to come back at the end of the
+	/// load, so a fixed boss spot (<see cref="BossSites"/>) must not stand a second one there.
+	/// </summary>
+	public static bool HostHasPendingBoss( string bossId, Vector3 spawnPosition, float toleranceUnits )
+	{
+		foreach ( var boss in _bosses )
+		{
+			if ( boss is null || !string.Equals( boss.Id, bossId, StringComparison.OrdinalIgnoreCase ) )
+				continue;
+			if ( (ToVector( boss.Spawn ) ?? ToVector( boss.P )) is { } spawn && (spawn - spawnPosition).WithZ( 0f ).Length <= toleranceUnits )
+				return true;
+		}
+		return false;
+	}
+
+	/// <summary>
 	/// Host / offline: write the part. Skipped (the section is left as it is) before this world's restore ran, and while the
 	/// scene is torn down: entities may already be gone then.
 	/// </summary>

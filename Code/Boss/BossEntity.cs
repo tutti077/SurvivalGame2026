@@ -47,6 +47,12 @@ public sealed class BossEntity : Component
 	/// <summary>Bar fill colour for the current form.</summary>
 	[Sync( SyncFlags.FromHost )] public string BarColorHex { get; private set; } = FirstFormBarColorHex;
 	[Sync( SyncFlags.FromHost )] public bool IsDefeated { get; private set; }
+	/// <summary>
+	/// A boss that lives at its spot and never abandon-despawns (bosses.json abandonDespawnSeconds 0, the fixed Feral Chieftain
+	/// spots of <see cref="BossSites"/>): its "spawned" banner shows when a player first comes within the bar range, not when
+	/// its chunk stands it up as someone passes nearby (BossHealthBarHud).
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public bool IsResident { get; private set; }
 
 	BossData _data;
 	/// <summary>True while our <see cref="OnLethalHit"/> is installed on the vitals (the whitelist forbids reading Delegate.Target to check).</summary>
@@ -92,6 +98,7 @@ public sealed class BossEntity : Component
 		HealthBarRange = TerrainWorldUnits.MetersToEngine( Math.Max( 0f, data.HealthBarRangeMeters ) );
 		BarColorHex = FirstFormBarColorHex;
 		IsDefeated = false;
+		IsResident = data.AbandonDespawnSeconds <= 0f;
 
 		if ( Vitals is null )
 		{
@@ -158,6 +165,8 @@ public sealed class BossEntity : Component
 	{
 		IsDefeated = true;
 		MirrorPool();
+		// A boss of a fixed spot (data/boss_sites.json): that spot stays empty for its respawn days
+		BossSites.HostBossDied( this );
 		// Sent from inside the death dispatch, before the brain's deferred destroy takes the object away.
 		RpcAnnounce( DisplayName, "killed" );
 	}

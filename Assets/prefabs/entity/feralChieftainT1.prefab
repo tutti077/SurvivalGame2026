@@ -297,6 +297,24 @@
         }
       },
       {
+        "__type": "Survival.BossEntity",
+        "__guid": "3c9b7e21-5f4a-4d8e-9b61-0a7c2e4f8d13",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "Vitals": {
+          "_type": "component",
+          "component_id": "977fd447-b294-517f-af9d-b2acb4094d99",
+          "go": "746d15e1-ac7d-5f80-824b-5f54557bd732",
+          "component_type": "EntityVitals"
+        }
+      },
+      {
         "__type": "Survival.EntityRagdoll",
         "__guid": "2f3f26fe-2a43-5c35-b407-b7e7e9bfb3cd",
         "__enabled": true,

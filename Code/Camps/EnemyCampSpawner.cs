@@ -25,8 +25,9 @@ public static class EnemyCampSpawner
 	/// <paramref name="slotPrefix"/> set = a generated world camp: guard <c>i</c> is population slot <c>{slotPrefix}:{i}</c>
 	/// with <paramref name="slotEntry"/>'s respawn rule, the placed pieces are kept on the root for a world reset, and each
 	/// piece is part of the world save (<see cref="WorldLootSave.CampKey"/>: gone stays gone, storage / parts / hit points kept).
+	/// <paramref name="wallMap"/> false leaves out the layout's wall-map rows (<see cref="EnemyCampPieceData.WallMap"/>).
 	/// </summary>
-	public static EnemyCamp TrySpawn( Scene scene, string campId, Vector3 origin, float yawDegrees, string slotPrefix, BiomePopulationEntry slotEntry )
+	public static EnemyCamp TrySpawn( Scene scene, string campId, Vector3 origin, float yawDegrees, string slotPrefix, BiomePopulationEntry slotEntry, bool wallMap = true )
 	{
 		if ( !scene.IsValid() )
 			return null;
@@ -53,6 +54,8 @@ public static class EnemyCampSpawner
 			var piece = camp.Pieces[i];
 			if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) )
 				continue;
+			if ( piece.WallMap && !wallMap )
+				continue;   // this camp did not roll its wall map
 
 			// A world camp's pieces are part of the world save: one broken or taken down earlier stays gone
 			var saveKey = slotPrefix is null ? null : WorldLootSave.CampKey( slotPrefix, i );

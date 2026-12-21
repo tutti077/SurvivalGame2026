@@ -634,6 +634,21 @@
       "costs": []
     },
     {
+      // Feral camp wall map (Mark 2026-12-21, Tools/item_models/feral_wall_map.py): a hide sheet with a crude map, hung on a
+      // camp hut; look at it and press E to pin the nearest Feral Chieftain (HubKiosk WallMap). Stamped by enemy_camps.json.
+      "id": "feral_wall_map",
+      "displayName": "Feral Wall Map",
+      "icon": "",
+      "prefab": "prefabs/build/feral_wall_map.prefab",
+      "fallbackColor": "0.78,0.64,0.44,1",
+      "tab": "building",
+      "hidden": true,
+      "halfWidth": 18.00,
+      "halfHeight": 0.60,
+      "halfDepth": 12.00,
+      "costs": []
+    },
+    {
       // Roasting spit (create_camp_props.py): stands over a campfire. Free in the Furniture tab, no cooking function yet (Mark 2026-11-19); the abandoned structures stamp it too.
       "id": "roasting_spit",
       "displayName": "Roasting Spit",

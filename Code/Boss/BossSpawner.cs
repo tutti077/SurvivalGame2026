@@ -12,7 +12,12 @@ namespace Survival;
 public static class BossSpawner
 {
 	public static bool TrySpawn( Scene scene, string bossId, Vector3 origin, float yawDegrees )
+		=> TrySpawn( scene, bossId, origin, yawDegrees, out _ );
+
+	/// <summary>As above, handing back the spawned boss (the fixed boss spots, <see cref="BossSites"/>, track theirs).</summary>
+	public static bool TrySpawn( Scene scene, string bossId, Vector3 origin, float yawDegrees, out BossEntity spawned )
 	{
+		spawned = null;
 		if ( !scene.IsValid() )
 			return false;
 
@@ -25,6 +30,7 @@ public static class BossSpawner
 		var instance = Spawn( scene, boss, origin, yawDegrees, origin, null );
 		if ( instance is null )
 			return false;
+		spawned = instance.Components.Get<BossEntity>();
 
 		var secondForm = boss.HasSecondForm ? $" + form 2 {boss.SecondFormHealth:0} HP" : string.Empty;
 		Log.Info( $"[BossSpawner] Boss '{boss.Id}' ({boss.DisplayName}) at {instance.WorldPosition}: {boss.Health:0} HP{secondForm}." );

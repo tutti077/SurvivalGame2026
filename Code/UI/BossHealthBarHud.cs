@@ -232,7 +232,8 @@ public sealed class BossHealthBarHud
 				continue;
 
 			var id = boss.GameObject.Id;
-			if ( _announced.Add( id ) )
+			// A resident boss (a fixed spot) is announced when this player first reaches it, not when it stands up.
+			if ( !boss.IsResident && _announced.Add( id ) )
 				ShowSpawnBanner( boss.DisplayName );
 
 			var engaged = _engaged.Contains( id );
@@ -241,6 +242,8 @@ public sealed class BossHealthBarHud
 			{
 				_engaged.Add( id );
 				engaged = true;
+				if ( boss.IsResident && _announced.Add( id ) )
+					ShowSpawnBanner( boss.DisplayName );
 			}
 
 			if ( !engaged )

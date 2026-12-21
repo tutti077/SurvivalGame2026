@@ -14,11 +14,17 @@ public enum HubKioskKind
 	Commend,
 	/// <summary>A ring gate's dial pedestal in the world: E powers up the <see cref="HubPortal"/> on the piece, no menu.</summary>
 	PortalDial,
+	/// <summary>
+	/// A feral camp's wall map (the <c>feral_wall_map</c> piece, Mark 2026-12-21): E pins the Feral Chieftain spot nearest the
+	/// map on the reader's own map (<see cref="BossSites"/>), no menu. Every player can read it; it is never used up.
+	/// </summary>
+	WallMap,
 }
 
 /// <summary>
-/// Something you look at and press E on: in the hub (its board / machine component sits on the same object), and the
-/// buildable ring gate's dial pedestal in the world (<see cref="HubKioskKind.PortalDial"/>, its portal on an ancestor).
+/// Something you look at and press E on: in the hub (its board / machine component sits on the same object), the
+/// buildable ring gate's dial pedestal in the world (<see cref="HubKioskKind.PortalDial"/>, its portal on an ancestor) and
+/// a feral camp's wall map (<see cref="HubKioskKind.WallMap"/>).
 /// </summary>
 [Title( "Hub Kiosk" )]
 public sealed class HubKiosk : Component

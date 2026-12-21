@@ -155,7 +155,6 @@
     },
     {
       "id": "round_1_fight",
-      "disabled": true,
       "displayName": "Round 1, Fight!",
       "summary": "Kill the Feral Chieftain",
       "description": "Description to come...",

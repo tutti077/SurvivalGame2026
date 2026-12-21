@@ -1,0 +1,19 @@
+{
+  // Fixed boss spots (Mark 2026-12-21: "Yes I want a fixed spawn, maybe we have it so like 10% of feral camps have a map
+  // somewhere on the wall that you read that tells you where the nearest one is? I want many spawns per map, like 10").
+  // BossSites plans `count` spots per world from the seed: in `biome`, on the same open / flat / dry / clearing ground as
+  // the scav camps, at least 300 m from the world spawn, no two closer than `minSpacingMeters`, spread over the biome.
+  // The chunk holding a spot stands the boss (bosses.json `bossId`) once per session; a killed spot stays empty for
+  // `respawnAfterDays` in-game days (kept in the world save). The console command boss_sites_list prints the spots.
+  "sites": [
+    {
+      "bossId": "feral_chieftain",
+      "biome": "CloverHills",
+      "count": 10,
+      "minSpacingMeters": 1000,
+      // PLACEHOLDER: 7 in-game days until a killed chieftain stands at its spot again - pending Mark's number.
+      "respawnAfterDays": 7,
+      "seedSalt": 0
+    }
+  ]
+}
