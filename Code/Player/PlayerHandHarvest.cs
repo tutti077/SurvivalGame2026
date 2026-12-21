@@ -385,7 +385,11 @@ public sealed class PlayerHandHarvest : Component
 			return false;
 		}
 
+		var dropZ = drop.GameObject.WorldPosition.z;
 		var ok = drop.TryPickup( inventory, byHand: true );
+		// reach for it: bend over for the ground, lean at the waist, reach up at eye level (PlayerAnimation.Actions.cs)
+		if ( ok && Components.Get<PlayerAnimation>() is { } pickAnim )
+			pickAnim.PlayAction( pickAnim.HarvestClipFor( dropZ ) );
 		if ( !ok && LogHandHarvest )
 			Log.Info( $"[PlayerHandHarvest] {GameObject.Name}: look pickup rejected — inventory full." );
 		return ok;
@@ -516,6 +520,9 @@ public sealed class PlayerHandHarvest : Component
 			     && _unlistedPlantModelsWarned.Add( plantModelPath ) )
 				Log.Warning( $"[PlayerHandHarvest] '{plantModelPath}' is not listed under any of this harvest's items in data/item_world_models.json, so the picked item drops as its catalog model and size, not as this plant." );
 			EmitHarvestNoise( node );
+			// reach for the plant at its own height (the middle of what is drawn)
+			if ( Components.Get<PlayerAnimation>() is { } pickAnim )
+				pickAnim.PlayAction( pickAnim.HarvestClipFor( plant is not null && plant.IsValid() ? plant.Bounds.Center.z : node.GameObject.WorldPosition.z ) );
 		}
 
 		if ( LogHandHarvest )

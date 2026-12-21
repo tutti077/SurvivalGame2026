@@ -1711,7 +1711,9 @@ STAND_IN = {"wind_up": "wind_stab", "light_up": "stab", "heavy_up": "stab"}     
 BOW_POSES = ("idle", "aim", "draw")
 BOW_ATTACKS = ("shoot",)
 CYCLED = ("wind_l", "wind_r", "wind_up", "wind_stab", "draw")      # the game moves these clips' playhead (the `wind` parameter)
-UPPER_CLIPS = ("grapple_shoot", "hold_item")
+# one-offs on the spine and arms over whatever the legs do (harvest_low bends the knees: it is a whole-body clip)
+UPPER_CLIPS = ("drop_item", "grapple_shoot", "hold_item", "harvest_mid", "harvest_high", "use_reach", "craft_loop",
+			   "eat_in", "eat_loop", "eat_out", "weapon_stow", "weapon_draw", "bola_spin")
 LOCO = ("idle", "crouch_idle")
 WINGSUIT = {"wingsuit": (0, 0), "wingsuit_l": (-1, 0), "wingsuit_r": (1, 0), "wingsuit_f": (0, 1), "wingsuit_b": (0, -1)}
 # hanging from the grapple: the body trails the way it is travelling (lean_x right, lean_y ahead)

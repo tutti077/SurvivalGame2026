@@ -17,6 +17,14 @@
 			"index": 2
 		},
 		{
+			"name": "bola_spin",
+			"loop": true,
+			"fade": 0.15,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 1
+		},
+		{
 			"name": "bow_aim",
 			"loop": true,
 			"fade": 0.1,
@@ -59,6 +67,14 @@
 			"group": "body",
 			"speed": 0.0,
 			"index": 3
+		},
+		{
+			"name": "craft_loop",
+			"loop": true,
+			"fade": 0.15,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 2
 		},
 		{
 			"name": "crouch_idle",
@@ -266,6 +282,38 @@
 			"index": 4
 		},
 		{
+			"name": "drop_item",
+			"loop": false,
+			"fade": 0.06,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 3
+		},
+		{
+			"name": "eat_in",
+			"loop": false,
+			"fade": 0.08,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 4
+		},
+		{
+			"name": "eat_loop",
+			"loop": true,
+			"fade": 0.05,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 5
+		},
+		{
+			"name": "eat_out",
+			"loop": false,
+			"fade": 0.08,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 6
+		},
+		{
 			"name": "fall",
 			"loop": true,
 			"fade": 0.2,
@@ -467,7 +515,31 @@
 			"fade": 0.05,
 			"group": "upper",
 			"speed": 0.0,
-			"index": 1
+			"index": 7
+		},
+		{
+			"name": "harvest_high",
+			"loop": false,
+			"fade": 0.08,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 8
+		},
+		{
+			"name": "harvest_low",
+			"loop": false,
+			"fade": 0.08,
+			"group": "body",
+			"speed": 0.0,
+			"index": 8
+		},
+		{
+			"name": "harvest_mid",
+			"loop": false,
+			"fade": 0.08,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 9
 		},
 		{
 			"name": "hold_item",
@@ -475,7 +547,7 @@
 			"fade": 0.2,
 			"group": "upper",
 			"speed": 0.0,
-			"index": 2
+			"index": 10
 		},
 		{
 			"name": "idle",
@@ -490,7 +562,7 @@
 			"fade": 0.06,
 			"group": "body",
 			"speed": 0.0,
-			"index": 8
+			"index": 9
 		},
 		{
 			"name": "land",
@@ -498,7 +570,7 @@
 			"fade": 0.05,
 			"group": "body",
 			"speed": 0.0,
-			"index": 9
+			"index": 10
 		},
 		{
 			"name": "land_hard",
@@ -506,7 +578,7 @@
 			"fade": 0.04,
 			"group": "body",
 			"speed": 0.0,
-			"index": 10
+			"index": 11
 		},
 		{
 			"name": "mantle",
@@ -514,7 +586,7 @@
 			"fade": 0.08,
 			"group": "body",
 			"speed": 0.0,
-			"index": 11
+			"index": 12
 		},
 		{
 			"name": "onehand_block_l",
@@ -694,7 +766,7 @@
 			"fade": 0.25,
 			"group": "body",
 			"speed": 0.0,
-			"index": 12
+			"index": 13
 		},
 		{
 			"name": "spear_block_l",
@@ -871,7 +943,7 @@
 			"fade": 0.06,
 			"group": "body",
 			"speed": 0.0,
-			"index": 13
+			"index": 14
 		},
 		{
 			"name": "swim_f",
@@ -879,7 +951,7 @@
 			"fade": 0.3,
 			"group": "body",
 			"speed": 0.0,
-			"index": 14
+			"index": 15
 		},
 		{
 			"name": "swim_idle",
@@ -887,7 +959,7 @@
 			"fade": 0.3,
 			"group": "body",
 			"speed": 0.0,
-			"index": 15
+			"index": 16
 		},
 		{
 			"name": "twohand_block_l",
@@ -1034,6 +1106,14 @@
 			"pose": 5
 		},
 		{
+			"name": "use_reach",
+			"loop": false,
+			"fade": 0.06,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 11
+		},
+		{
 			"name": "walk_b",
 			"loop": true,
 			"fade": 0.2,
@@ -1062,12 +1142,28 @@
 			"speed": 1.0
 		},
 		{
+			"name": "weapon_draw",
+			"loop": false,
+			"fade": 0.06,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 12
+		},
+		{
+			"name": "weapon_stow",
+			"loop": false,
+			"fade": 0.06,
+			"group": "upper",
+			"speed": 0.0,
+			"index": 13
+		},
+		{
 			"name": "wingsuit",
 			"loop": true,
 			"fade": 0.25,
 			"group": "body",
 			"speed": 0.0,
-			"index": 16
+			"index": 17
 		},
 		{
 			"name": "wingsuit_b",

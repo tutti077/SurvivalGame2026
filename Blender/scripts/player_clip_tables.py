@@ -1490,14 +1490,19 @@ def wingsuit(lean=(0.0, 0.0)):
 
 
 def mantle():
-	"""Pulling up over a ledge (the game lifts the pawn): hands on the edge overhead, press down, a knee comes up."""
-	def hands(z, y=-0.34):
-		return dict(hl=open_hand("l", (0.20, y, z), (0, 0.3, -1), (0.8, 0.2, -0.4), curl=0.7),
-					hr=open_hand("r", (-0.20, y, z), (0, 0.3, -1), (-0.8, 0.2, -0.4), curl=0.7))
-	hangk = body_key(spine=(-6, 0, 0), head=(-20, 0, 0), fl=((0.11, 0.02, 0.10), 6, 36), fr=((-0.12, 0.08, 0.12), -14, 40), **hands(1.86))
-	pull = body_key(spine=(8, 0, 0), head=(-10, 0, 0), fl=((0.12, -0.10, 0.22), 6, 20), fr=((-0.13, -0.02, 0.18), -14, 26), **hands(1.42))
-	press = body_key(spine=(24, 0, 0), head=(-22, 0, 0), fl=((0.12, 0.10, 0.14), 6, 30), fr=((-0.14, -0.30, 0.52), -10, -6), **hands(1.00, -0.30))
-	return {"body": [(0.0, hangk), (0.30, pull), (0.60, press), (0.90, crouch_load(0.5)), (1.10, body_key())]}
+	"""Pulling up over a ledge (the game lifts the pawn at 6 m/s, so the pull lasts about 0.3-0.45 s: Mark 2026-12-21,
+	"big and cartoony"). The old 1.1 s clip only ever showed its first third. Now all of it fits in 0.5 s: both hands slap
+	onto the edge overhead, an explosive pull with the right knee driven up to the chest, the chest thrown over the edge
+	as the hands press down, then the body pops up onto its feet."""
+	def hands(z, y=-0.34, spread=0.20):
+		return dict(hl=open_hand("l", (spread, y, z), (0, 0.3, -1), (0.8, 0.2, -0.4), curl=0.7),
+					hr=open_hand("r", (-spread, y, z), (0, 0.3, -1), (-0.8, 0.2, -0.4), curl=0.7))
+	grab = body_key(move=(0, 0.04, 0), spine=(-10, 0, 0), head=(-24, 0, 0), fl=((0.11, 0.04, 0.10), 6, 40), fr=((-0.12, 0.10, 0.12), -14, 44), **hands(1.92, -0.30, 0.26))
+	pull = body_key(move=(0, -0.02, 0.04), spine=(14, 0, 0), head=(-18, 0, 0), fl=((0.12, 0.06, 0.16), 6, 34), fr=((-0.13, -0.24, 0.58), -10, -4), **hands(1.36, -0.36))
+	press = body_key(move=(0, -0.10, 0.02), spine=(36, 0, 0), head=(-34, 0, 0), fl=((0.12, 0.12, 0.30), 6, 24), fr=((-0.14, -0.34, 0.40), -10, -10), **hands(1.00, -0.34, 0.18))
+	pop = body_key(move=(0, -0.04, 0.03), hips=(-4, 0, 0), spine=(-6, 0, 0), head=(4, 0, 0),
+				   hl=open_hand("l", (0.42, -0.08, 1.30), (0, 0.3, -1)), hr=open_hand("r", (-0.42, -0.06, 1.28), (0, 0.3, -1)))
+	return {"body": [(0.0, grab), (0.12, pull), (0.26, press), (0.38, crouch_load(0.7)), (0.50, pop), (0.66, body_key())]}
 
 
 def sit():
@@ -1558,6 +1563,159 @@ def flail():
 	return {"body": [(0.0, make(-1)), (0.35, make(1)), (0.7, make(-1))]}
 
 
+def drop_item():
+	"""Dropping something into the world (Mark 2026-12-21: "When a player drops something into the world maybe we have
+	their arm like reach out and it just kinda appears on the ground"): upper body only, over whatever the legs do. The
+	right arm swings out ahead and down with the chest dipping after it, the hand opens at full reach (the item shows
+	on the ground about then), and the arm swings back."""
+	reach = stance(pitch=22, yaw=-8, hand_l=hang("l"),
+				   hand_r={"wrist": (-0.26, -0.56, 0.98), "palm": (0.2, -0.2, -1), "curl": 0.8, "elbow": (-0.7, 0.3, -0.4)})
+	let_go = stance(pitch=26, yaw=-10, hand_l=hang("l"),
+					hand_r={"wrist": (-0.27, -0.60, 0.92), "palm": (0.2, -0.2, -1), "curl": 0.05, "elbow": (-0.7, 0.3, -0.4)})
+	back = stance(pitch=6, yaw=-2, hand_l=hang("l"),
+				  hand_r={"wrist": (-0.27, -0.22, 0.98), "palm": (1, 0.1, -0.3), "curl": 0.3, "elbow": (-0.5, 0.8, -0.3)})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.12, reach), (0.20, let_go), (0.34, back), (0.55, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+# ---- one-off actions (Mark 2026-12-21: "make these" - harvest / pick up, eat, reach for doors, levers and buttons,
+# craft at a bench like tying a knot, and the bola spin with the arm "generating force")
+def reach_key(z, bend, grab=0.2, ahead=0.50):
+	"""Reaching out with the right hand to something `z` m off the ground and `ahead` m in front: the body only bends
+	over as far as the height asks (bend 0 = upright, 1 = down to the ground)."""
+	hr = {"wrist": (-0.18, -ahead, z), "palm": (0.3, -0.3, -1) if z < 1.2 else (0.4, -0.6, 0.7), "curl": grab,
+		  "elbow": (-0.7, 0.3, -0.4) if z < 1.2 else (-0.5, 0, -0.9)}
+	return body_key(move=(0, 0.08 * bend, -0.20 * bend), hips=(16 * bend, 0, 0), spine=(4 + 36 * bend - (6 if z > 1.45 else 0), -6, 0),
+					head=(-26 * bend + (-14 if z > 1.45 else 6), 0, 0),
+					fr=((-0.125, 0.065 + 0.10 * bend, 0.09), -22, 0),
+					hl=open_hand("l", (0.24, 0.02 + 0.08 * bend, 0.90 - 0.20 * bend), elbow=(0.5, 0.8, -0.2)), hr=hr)
+
+
+def harvest(z, bend):
+	"""Reach out, close the hand on it, pull it back in to the hip."""
+	stand = body_key()
+	pull = body_key(spine=(6 * bend, -3, 0), hl=open_hand("l", (0.24, 0.0, 0.90)),
+					hr={"wrist": (-0.26, -0.18, 1.00), "palm": (1, 0, -0.3), "curl": 0.9, "elbow": (-0.6, 0.8, -0.2)})
+	return {"body": [(0.0, stand), (0.16, reach_key(z, bend, 0.15)), (0.24, reach_key(z, bend, 0.95)), (0.44, pull), (0.62, stand)]}
+
+
+def harvest_low():
+	return harvest(0.32, 1.0)
+
+
+def harvest_mid():
+	return harvest(0.95, 0.3)
+
+
+def harvest_high():
+	return harvest(1.62, 0.0)
+
+
+MOUTH = (-0.05, -0.16, 1.57)
+
+
+def eat_key(chew=0.0, at_mouth=1.0, chomp=0.0):
+	"""The right hand up at the mouth holding the food. `chomp` 1 = biting: the head ducks forward into the food and the
+	hand pushes in; 0 = chewing with the food pulled a hand's width away. `chew` -1..1 bobs the head and shoulders."""
+	away = 0.07 * (1 - chomp)
+	w = (MOUTH[0] - 0.12 * (1 - at_mouth), MOUTH[1] - away - 0.03 * chomp, MOUTH[2] - 0.55 * (1 - at_mouth) - 0.03 * chomp + 0.015 * chew)
+	cr = {"pitch": 0.0, "yaw": 0.0, "roll": 4 * chew}
+	k = stance(pitch=6 + 8 * chomp + 2 * chew, yaw=-8, head={"yaw": 4, "pitch": 6 + 16 * chomp + 6 * chew, "roll": 3 * chew}, hand_l=hang("l"),
+			   hand_r={"wrist": w, "palm": _env("EAT_PALM", (0.7, 0, -0.7)), "curl": 0.85, "elbow": _env("EAT_ELBOW", (-0.4, -0.3, -0.9))})
+	k["clavicle_r"], k["clavicle_l"] = dict(cr), dict(cr, roll=-4 * chew)
+	return k
+
+
+def eat_in():
+	"""Lifting the food to the mouth fast and taking the first big bite; eat_loop then chomps and chews for as long as
+	the eating lasts, eat_out lowers the hand (Mark 2026-12-21: the first eat sample was "not great": a hand parked at the
+	mouth with a little nod)."""
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.10, eat_key(0, 0.7)), (0.18, eat_key(0, 1, 1)), (0.30, eat_key(1, 1, 0))]}
+
+
+def eat_loop():
+	"""A big bite (the head ducks into the food), the food pulled away, three quick chews with the shoulders bouncing."""
+	return {"body": [(0.0, eat_key(1, 1, 0)), (0.10, eat_key(0, 1, 1)), (0.22, eat_key(1, 1, 0)), (0.34, eat_key(-1)), (0.46, eat_key(1)),
+					(0.58, eat_key(-1)), (0.70, eat_key(1, 1, 0))]}
+
+
+def eat_out():
+	return {"body": [(0.0, eat_key(1, 1, 0)), (0.14, eat_key(0, 0.5)), (0.30, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def use_reach():
+	"""Doors, levers and buttons: the right arm shoots out at chest height, the palm pushes, the arm comes back."""
+	def at(y, z, curl, pitch):
+		return stance(pitch=pitch, yaw=-10, hand_l=hang("l"),
+					  hand_r={"wrist": (-0.20, y, z), "palm": (0.6, -0.8, 0), "curl": curl, "elbow": (-0.7, 0.4, -0.5)})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.12, at(-0.52, 1.22, 0.1, 10)), (0.18, at(-0.62, 1.24, 0.25, 14)),
+					(0.32, at(-0.58, 1.22, 0.2, 12)), (0.52, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def craft_loop():
+	"""At a bench, tying a knot: head down over the hands at waist height, the hands loop round each other twice, then
+	yank apart to pull it tight."""
+	def k(lx, ly, lz, rx, ry, rz, pitch=12, head=26):
+		return stance(pitch=pitch, yaw=-4, head={"yaw": 4, "pitch": head, "roll": 0},
+					  hand_l={"wrist": (lx, ly, lz), "palm": (-0.3, -0.2, -1), "curl": 0.7, "elbow": (0.7, 0.5, -0.4)},
+					  hand_r={"wrist": (rx, ry, rz), "palm": (0.3, -0.2, -1), "curl": 0.7, "elbow": (-0.7, 0.5, -0.4)})
+	base = k(0.08, -0.40, 1.02, -0.08, -0.40, 1.02)
+	return {"body": [(0.0, base), (0.15, k(0.02, -0.46, 1.08, -0.10, -0.36, 0.98)), (0.30, k(-0.04, -0.40, 1.04, 0.04, -0.44, 1.02)),
+					(0.45, k(0.06, -0.36, 0.98, -0.02, -0.46, 1.08)), (0.60, k(0.02, -0.46, 1.06, -0.08, -0.38, 1.00)),
+					(0.74, k(0.08, -0.40, 1.02, -0.08, -0.40, 1.02)), (0.84, k(0.30, -0.36, 1.06, -0.30, -0.36, 1.06, 8, 22)),
+					(1.00, k(0.28, -0.38, 1.04, -0.28, -0.38, 1.04, 10, 24)), (1.20, base)]}
+
+
+def bola_spin():
+	"""The bola whirled over the head (Mark 2026-12-21: "arm should kinda rotate to pretend were generating force"; on
+	the first sample: "the bola seems stiff, maybe have the elbow bent a little and bola should be like a tiny bit behind
+	the head, not in front of it"): the hand drives a wide circle a little behind and above the head with the elbow
+	bent, and the chest and shoulders swing with each turn. One turn a loop; the game sets the rate with the spin."""
+	def k(a):
+		cx, cy, cz, r = -0.10, 0.08, 1.86, 0.18
+		w = (cx + r * math.cos(a), cy + r * math.sin(a), cz + 0.03 * math.sin(a))
+		st = stance(pitch=-4 + 3 * math.sin(a), yaw=-10 + 8 * math.cos(a), roll=-5 + 4 * math.sin(a),
+					hand_l=open_hand("l", (0.38, -0.16, 1.06), elbow=(0.6, 0.5, -0.4)),
+					hand_r={"wrist": w, "palm": _env("BOLA_PALM", (0.7, -0.7, 0)), "curl": 0.95, "elbow": _env("BOLA_ELBOW", (-0.9, -0.2, -0.3))})
+		st["clavicle_r"] = {"pitch": 0.0, "yaw": 4 * math.cos(a), "roll": 10 + 4 * math.sin(a)}
+		return st
+	return {"body": [(i * 0.6 / 8, k(2 * math.pi * i / 8)) for i in range(9)]}
+
+
+BACK_GRIP = (-0.14, 0.12, 1.66)   # the right hand reaching over the right shoulder to the upper back
+
+
+def weapon_stow():
+	"""Putting the weapon away on the back (Mark 2026-12-21: "should put it on our back I think and then it can
+	disappear"): the right hand swings the weapon up over the right shoulder, the chest turns into it, the hand lets go
+	behind the shoulder (the weapon disappears there) and comes back down."""
+	def up(w, curl, yaw, pitch):
+		return stance(pitch=pitch, yaw=yaw, hand_l=hang("l"),
+					  hand_r={"wrist": w, "palm": _env("STOW_PALM", (0.7, 0, -0.7)), "curl": curl, "elbow": _env("STOW_ELBOW", (-0.8, -0.4, 0.4))})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.12, up((-0.24, -0.20, 1.50), 0.9, -14, -2)),
+					(0.24, up(BACK_GRIP, 0.9, -20, -6)), (0.32, up(BACK_GRIP, 0.1, -18, -5)),
+					(0.42, stance(pitch=0, yaw=-8, hand_l=hang("l"), hand_r={"wrist": (-0.28, -0.12, 1.22), "palm": (1, 0, 0), "curl": 0.3, "elbow": (-0.6, 0.4, -0.6)})),
+					(0.58, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def weapon_draw():
+	"""The other way: the right hand reaches over the shoulder, grabs the new weapon off the back (it appears there) and
+	whips it forward into the hand."""
+	def up(w, curl, yaw, pitch):
+		return stance(pitch=pitch, yaw=yaw, hand_l=hang("l"),
+					  hand_r={"wrist": w, "palm": _env("STOW_PALM", (0.7, 0, -0.7)), "curl": curl, "elbow": _env("STOW_ELBOW", (-0.8, -0.4, 0.4))})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.08, up((-0.24, -0.20, 1.48), 0.3, -10, -2)),
+					(0.15, up(BACK_GRIP, 0.1, -18, -5)), (0.21, up(BACK_GRIP, 0.9, -20, -6)),
+					(0.27, up((-0.26, -0.06, 1.56), 0.9, -14, -2)), (0.36, up((-0.26, -0.34, 1.40), 0.9, -6, 4)),
+					(0.46, stance(pitch=2, yaw=-6, hand_l=hang("l"), hand_r={"wrist": (-0.28, -0.16, 1.18), "palm": (1, 0, 0), "curl": 0.6, "elbow": (-0.6, 0.4, -0.6)})),
+					(0.60, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def _env(name, default):
+	"""Search hook for hand directions against the wrist check: a 3-tuple from the environment, else the default."""
+	v = os.environ.get(name)
+	return tuple(float(x) for x in v.split(",")) if v else default
+
+
 def hold_item():
 	"""A torch or a throwable held up in the right hand; upper body only."""
 	def make(b):
@@ -1614,7 +1772,9 @@ CLIPS = {
 	"bow_idle": (bow_idle, True, 0.2), "bow_draw": (bow_draw, False, 0.12), "bow_aim": (bow_aim, True, 0.1), "bow_shoot": (bow_shoot, False, 0.03),
 	"mantle": (mantle, False, 0.08), "sit": (sit, True, 0.25), "swim_idle": ((lambda: swim(0)), True, 0.3),
 	"swim_f": ((lambda: swim(1)), True, 0.3), "climb": (climb, True, 0.15), "flail": (flail, True, 0.1),
-	"hold_item": (hold_item, True, 0.2),
+	"hold_item": (hold_item, True, 0.2), "drop_item": (drop_item, False, 0.06), "harvest_low": (harvest_low, False, 0.08), "harvest_mid": (harvest_mid, False, 0.08), "harvest_high": (harvest_high, False, 0.08),
+	"eat_in": (eat_in, False, 0.08), "eat_loop": (eat_loop, True, 0.05), "eat_out": (eat_out, False, 0.08), "use_reach": (use_reach, False, 0.06),
+	"craft_loop": (craft_loop, True, 0.15), "bola_spin": (bola_spin, True, 0.15), "weapon_stow": (weapon_stow, False, 0.06), "weapon_draw": (weapon_draw, False, 0.06),
 	"acrobatic_shot_air": ((lambda: acrobatic_shot(False)), True, 0.08), "acrobatic_shot_land": ((lambda: acrobatic_shot(True)), False, 0.05),
 	"wingsuit": (wingsuit, True, 0.25),
 	"wingsuit_l": ((lambda: wingsuit((-1, 0))), True, 0.25), "wingsuit_r": ((lambda: wingsuit((1, 0))), True, 0.25),

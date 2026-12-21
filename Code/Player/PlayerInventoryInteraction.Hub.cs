@@ -64,6 +64,8 @@ public sealed partial class PlayerInventoryInteraction
 		if ( focused is not { IsValid: true } || !(GameInput.Pressed( "Use" ) || GameInput.Pressed( "HandHarvest" )) )
 			return;
 
+		// reach out and press it (PlayerAnimation.Actions.cs)
+		Components.Get<PlayerAnimation>()?.PlayAction( "use_reach" );
 		if ( focused.Kind == HubKioskKind.Commend )
 			OwnerCommendCameraman( focused );
 		else if ( focused.Kind == HubKioskKind.PortalDial )

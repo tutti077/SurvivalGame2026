@@ -431,6 +431,10 @@ public sealed partial class PlayerAnimation
 			clip = OwnBodyClip( "land_hard" );
 		else if ( _ownSinceLanded < 0.4f )
 			clip = OwnBodyClip( "land" );
+		// a ground pickup bends the knees: the whole body while the pawn stands still (PlayerAnimation.Actions.cs)
+		var actionBody = OwnActionBody( grounded, clip, velocity.WithZ( 0f ).Length / OwnModelUnitsPerMeter );
+		if ( actionBody != 0 )
+			clip = actionBody;
 		model.Set( "body", clip );
 
 		// hanging from the rope the body trails the way it travels and leans into the pump the moment a direction is held
@@ -447,7 +451,8 @@ public sealed partial class PlayerAnimation
 		if ( leanWanted.Length > 1f )
 			leanWanted = leanWanted.Normal;
 		_ownLean = Vector2.Lerp( _ownLean, leanWanted, MathX.Clamp( frameDelta * OwnLeanRate, 0f, 1f ) );
-		model.Set( "upper", hanging && grounded && clip == 0 ? OwnUpperClip( "grapple_shoot" ) : 0 );
+		// the grapple's arm throw, else an action's upper-body clip (drop, reach, pickup, craft: PlayerAnimation.Actions.cs)
+		model.Set( "upper", hanging && grounded && clip == 0 ? OwnUpperClip( "grapple_shoot" ) : OwnActionUpper( actionBody != 0 ) );
 		model.Set( "lean_x", _ownLean.x );
 		model.Set( "lean_y", _ownLean.y );
 

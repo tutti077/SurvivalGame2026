@@ -191,6 +191,7 @@ public sealed class BuildDoor : Component, IWorldSaveState
 		}
 
 		IsOpen = !IsOpen;
+		user?.Components.Get<PlayerAnimation>()?.PlayAction( "use_reach" );
 
 		// Same bake a placement gets — the leaf is part of the piece's solid for entities.
 		BuildNavMeshSync.OnBuildPieceChanged( Scene, GameObject );

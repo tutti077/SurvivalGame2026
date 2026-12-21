@@ -69,6 +69,7 @@ public sealed class CircuitLever : Component, ICircuitDevice, IWorldSaveState
 
 		IsOn = !IsOn;
 		CircuitRegistry.MarkDirty();
+		user?.Components.Get<PlayerAnimation>()?.PlayAction( "use_reach" );
 
 		if ( LogLever )
 			Log.Info( $"[CircuitLever] {GameObject.Name}: {(IsOn ? "on" : "off")}{(user.IsValid() ? $" by {user.Name}" : string.Empty)}" );

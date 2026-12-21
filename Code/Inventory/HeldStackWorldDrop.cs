@@ -46,6 +46,8 @@ public static class HeldStackWorldDrop
 		var spawned = SpawnInventorySingles( scene, owner, held.ResourceId, dropCount, spawnPos, forward, toss: false, held.Wear, held.CrafterName, held.Tier );
 		if ( spawned <= 0 )
 			return false;
+		// the arm reaches out and lets go (PlayerAnimation.Actions.cs)
+		owner.Components.Get<PlayerAnimation>()?.PlayAction( "drop_item" );
 
 		held.Count -= spawned;
 		if ( held.Count <= 0 )
@@ -74,6 +76,7 @@ public static class HeldStackWorldDrop
 		var spawned = SpawnInventorySingles( scene, owner, held.ResourceId, held.Count, spawnPos, direction, toss: true, held.Wear, held.CrafterName, held.Tier );
 		if ( spawned <= 0 )
 			return false;
+		owner.Components.Get<PlayerAnimation>()?.PlayAction( "drop_item" );
 
 		held.Count -= spawned;
 		if ( held.Count <= 0 )
