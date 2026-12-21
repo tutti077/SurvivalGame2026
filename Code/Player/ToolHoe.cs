@@ -457,6 +457,7 @@ public sealed class ToolHoe : Component
 			return;
 
 		farming.OwnerRequestTill( _previewCenter, ReachMeters );
+		Pawn.Components.Get<PlayerAnimation>()?.PlayAction( "hoe_chop" );
 		if ( LogTilling )
 			Log.Info( $"[ToolHoe] Till requested at {_previewCenter}." );
 	}

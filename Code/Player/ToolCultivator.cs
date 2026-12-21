@@ -275,6 +275,7 @@ public sealed class ToolCultivator : Component
 		}
 
 		farming.OwnerRequestCultivate( SelectedSeedId, _aimCenter, YawDegrees );
+		Pawn.Components.Get<PlayerAnimation>()?.PlayAction( "cultivator_plant" );
 		_nextStockAt = 0;
 		if ( LogSowing )
 			Log.Info( $"[ToolCultivator] sow {SelectedSeedId} x{_validCount} at {_aimCenter} yaw {YawDegrees:0}" );

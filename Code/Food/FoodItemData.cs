@@ -19,5 +19,9 @@ public sealed class FoodItemData
 	public float DurationSeconds { get; set; }
 	public float RestoreHealth { get; set; }
 	public float RestoreStamina { get; set; }
+
+	/// <summary>A drink (Mark 2026-12-21: crafted drinks like smoothies): the player raises the cup and tips the head back
+	/// (the <c>drink</c> clip) instead of the eat. Optional in the json, false when left out.</summary>
+	public bool Drink { get; set; }
 	public string FallbackColor { get; set; } = "0.7,0.7,0.7,1";
 }

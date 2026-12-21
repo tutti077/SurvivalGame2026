@@ -452,7 +452,10 @@ public sealed partial class PlayerAnimation
 			leanWanted = leanWanted.Normal;
 		_ownLean = Vector2.Lerp( _ownLean, leanWanted, MathX.Clamp( frameDelta * OwnLeanRate, 0f, 1f ) );
 		// the grapple's arm throw, else an action's upper-body clip (drop, reach, pickup, craft: PlayerAnimation.Actions.cs)
-		model.Set( "upper", hanging && grounded && clip == 0 ? OwnUpperClip( "grapple_shoot" ) : OwnActionUpper( actionBody != 0 ) );
+		// (the bola's spin is its own loop over the head while it is wound up: PlayerAnimation.Bola.cs)
+		var actionUpper = OwnActionUpper( actionBody != 0 );
+		model.Set( "upper", hanging && grounded && clip == 0 ? OwnUpperClip( "grapple_shoot" )
+			: OwnBolaClipShown ? OwnUpperClip( "bola_spin" ) : actionUpper );
 		model.Set( "lean_x", _ownLean.x );
 		model.Set( "lean_y", _ownLean.y );
 
@@ -470,6 +473,8 @@ public sealed partial class PlayerAnimation
 			weapon = PlayerStrikeBlade.WeaponSet( profile.WeaponClass, profile.HeldModel );
 		else if ( swinging || guarding || IsCombatStanceShown || IsHitReactionActive )
 			weapon = 5;   // bare hands: the fist set (its stunned pose shows a hit on an unarmed pawn too)
+		// a melee weapon taken out or put away goes over the shoulder to the back (PlayerAnimation.Actions.cs)
+		OwnTrackWeaponSwap( weapon is >= 1 and <= 4 ? profile?.HeldModel : null );
 
 		int pose = 0, attack = 0, upcoming = 0;
 		var wind = 0f;

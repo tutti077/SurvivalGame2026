@@ -1610,17 +1610,20 @@ def harvest_high():
 	return harvest(1.62, 0.0)
 
 
-MOUTH = (-0.05, -0.16, 1.57)
-
-
 def eat_key(chew=0.0, at_mouth=1.0, chomp=0.0):
-	"""The right hand up at the mouth holding the food. `chomp` 1 = biting: the head ducks forward into the food and the
-	hand pushes in; 0 = chewing with the food pulled a hand's width away. `chew` -1..1 bobs the head and shoulders."""
-	away = 0.07 * (1 - chomp)
-	w = (MOUTH[0] - 0.12 * (1 - at_mouth), MOUTH[1] - away - 0.03 * chomp, MOUTH[2] - 0.55 * (1 - at_mouth) - 0.03 * chomp + 0.015 * chew)
+	"""The right hand up at the mouth holding the food. `chomp` 1 = biting: the head ducks forward into the food; 0 =
+	chewing with the food pulled a little away. `chew` -1..1 bobs the head and shoulders."""
+	# 2026-12-21 (Mark: "eat still looks like you're eating your arm"): the old target sat at eye height with the elbow tucked
+	# in front of the chest, so the forearm stood up across the face. Now the elbow hangs low and out to the side and the
+	# forearm comes up to the chin at a slant, the food at the lips. The hand stays a forearm's width out from the chin
+	# (pulled any closer the elbow flips up and out) and a bite is the whole chest leaning into the food
+	lips = (-0.04, -0.15, 1.52)     # chewing, measured off the posed mesh
+	o = _env("EAT_OFF", (-0.05, -0.08, -0.03))
+	away = 1 - at_mouth
+	w = (lips[0] + o[0] - 0.10 * away, lips[1] + o[1] - 0.06 * away - _envf("EAT_FWD", 0.01) * chomp, lips[2] + o[2] - 0.45 * away + 0.012 * chew - _envf("EAT_DROP", 0.03) * chomp)
 	cr = {"pitch": 0.0, "yaw": 0.0, "roll": 4 * chew}
-	k = stance(pitch=6 + 8 * chomp + 2 * chew, yaw=-8, head={"yaw": 4, "pitch": 6 + 16 * chomp + 6 * chew, "roll": 3 * chew}, hand_l=hang("l"),
-			   hand_r={"wrist": w, "palm": _env("EAT_PALM", (0.7, 0, -0.7)), "curl": 0.85, "elbow": _env("EAT_ELBOW", (-0.4, -0.3, -0.9))})
+	k = stance(pitch=6 + _envf("EAT_LEAN", 0) * chomp + 2 * chew, yaw=-8, head={"yaw": 4, "pitch": 6 + _envf("EAT_NOD", 20) * chomp + 6 * chew, "roll": 3 * chew}, hand_l=hang("l"),
+			   hand_r={"wrist": w, "palm": _env("EAT_PALM", (1, 0, 0)), "curl": 0.85, "elbow": _env("EAT_ELBOW", (-0.3, 0.3, -0.9))})
 	k["clavicle_r"], k["clavicle_l"] = dict(cr), dict(cr, roll=-4 * chew)
 	return k
 
@@ -1671,7 +1674,7 @@ def bola_spin():
 	the head, not in front of it"): the hand drives a wide circle a little behind and above the head with the elbow
 	bent, and the chest and shoulders swing with each turn. One turn a loop; the game sets the rate with the spin."""
 	def k(a):
-		cx, cy, cz, r = -0.10, 0.08, 1.86, 0.18
+		cx, cy, cz, r = -0.33, 0.05, 1.93, 0.15     # beside and above the head, a little behind (2026-12-21: the arm clipped the head at -0.10)
 		w = (cx + r * math.cos(a), cy + r * math.sin(a), cz + 0.03 * math.sin(a))
 		st = stance(pitch=-4 + 3 * math.sin(a), yaw=-10 + 8 * math.cos(a), roll=-5 + 4 * math.sin(a),
 					hand_l=open_hand("l", (0.38, -0.16, 1.06), elbow=(0.6, 0.5, -0.4)),
@@ -1679,6 +1682,193 @@ def bola_spin():
 		st["clavicle_r"] = {"pitch": 0.0, "yaw": 4 * math.cos(a), "roll": 10 + 4 * math.sin(a)}
 		return st
 	return {"body": [(i * 0.6 / 8, k(2 * math.pi * i / 8)) for i in range(9)]}
+
+
+# ---- tools, water, animals, emotes (Mark 2026-12-21: "Pickaxe should be a big 2 handed overhead slam into the ground,
+# player should put their whole body into it", hoe / cultivator, "a drowning animation, the player grabs their throat and
+# just kinda sinks", "a feed animation, player should kneel on one knee and stick their hand out", a drink, "emotes!!")
+def two_hands(grip_r, grip_l, palm_r=None, palm_l=None, elbow_r=None, elbow_l=None):
+	"""Both fists on one handle (right hand low by the butt, left above it)."""
+	pr, er = _env("TOOL_PALM", (0.2, -0.3, -1)), _env("TOOL_ELBOW", (-0.9, 0, 0.2))
+	return (open_hand("l", grip_l, palm_l or (-pr[0], pr[1], pr[2]), elbow_l or (-er[0], er[1], er[2]), curl=1.0),
+			open_hand("r", grip_r, palm_r or pr, elbow_r or er, curl=1.0))
+
+
+def tool_key(grip_r, grip_l, move=(0, 0, 0), hips=(0, 0, 0), spine=(0, 0, 0), head=(0, 0, 0), stride=0.0, palm=None, elbow=None, palm_l=None):
+	"""A two-handed tool pose; `stride` puts the left foot ahead and the right back for a planted swing. `palm` / `elbow`
+	(the right hand's; the left mirrors them) turn the fists for this key, which turns the handle with them."""
+	hl, hr = two_hands(grip_r, grip_l, palm, palm_l or ((-palm[0], palm[1], palm[2]) if palm else None),
+					   elbow, (-elbow[0], elbow[1], elbow[2]) if elbow else None)
+	fl = ((0.13, -0.045 - 0.18 * stride, 0.09), 10, 0)
+	fr = ((-0.14, 0.065 + 0.14 * stride, 0.09), -26, 0)
+	return body_key(move=move, hips=hips, spine=spine, head=head, fl=fl, fr=fr, hl=hl, hr=hr)
+
+
+def overhead_swing(weight=1.0, stride=0.6):
+	"""A straight up-and-down overhead swing (Mark 2026-12-21 on the first pickaxe: "needs to have it kinda behind the head,
+	were not slamming gandalfs staff into the ground ... like an overhead attack almost but it should be straight
+	up/down"): both fists come up the middle over the forehead with the head of the tool dropped back behind the head and
+	the back arched, then the whole body drives it straight down the middle into the ground ahead, no twist. `weight` 1 =
+	the pickaxe, all in; less = a lighter tool (the cultivator): a lower lift, less arch, less fold and knee drop."""
+	w = weight
+	sq = (6, 4, -10)       # body_key's idle hips / spine / head yaw, taken out so the swing runs square down the middle
+	tp = _env("TOP_PALM", (1, 0, 0))
+	lp, sp, spl = _env("LIFT_PALM", (1, 1, -1)), _env("SLAM_PALM", (1, -0.5, -0.5)), _env("SLAML_PALM", (-0.5, 1, 0))
+	te = _env("TOP_ELBOW", (-0.4, -0.8, 0.4))
+	rest = tool_key((-0.20, -0.30, 1.02), (-0.04, -0.36, 1.12), stride=stride)
+	lift = tool_key((-0.05, -0.26, 1.55 + 0.10 * w), (0.01, -0.24, 1.66 + 0.10 * w), move=(0, 0.02, 0.02 * w),
+					hips=(-4 * w, sq[0], 0), spine=(-10 * w, sq[1], 0), head=(6 * w, sq[2], 0), stride=stride, palm=lp, elbow=_env("LIFT_ELBOW", (-0.3, -0.4, -0.85)))
+	ty = _envf("TOP_Y", 0.10)
+	top = tool_key((-0.04, ty * w, 1.78 + 0.08 * w), (0.02, ty * w + 0.07, 1.75 + 0.08 * w), move=(0, 0.03 * w, 0.04 * w),
+				   hips=(-4 * w, sq[0], 0), spine=(-10 - 10 * w, sq[1], 0), head=(8 + 6 * w, sq[2], 0), stride=stride, palm=tp, elbow=te)
+	mp = _env("MID_PALM", (1, 1, -1))
+	mid = tool_key((-0.04, -0.46, 1.40 + 0.06 * (1 - w)), (0.02, -0.44, 1.49 + 0.06 * (1 - w)), move=(0, -0.02 * w, -0.08 * w),
+				   hips=(8 * w, sq[0], 0), spine=(14 * w, sq[1], 0), head=(-8 * w, sq[2], 0), stride=stride, palm=mp, elbow=_env("MID_ELBOW", (-0.3, -0.4, -0.85)))
+	sz = _envf("SLAM_Z", 0.48)
+	sy = _envf("SLAM_YAW", 0)
+	sx = _envf("SLAM_X", 0)
+	slam = tool_key((-0.04 + sx, -0.56 + 0.10 * (1 - w), sz + 0.12 * (1 - w)), (0.02 + sx, -0.66 + 0.10 * (1 - w), sz - 0.08 + 0.12 * (1 - w)),
+					move=(0, -0.06 * w, -0.30 * w - 0.12 * (1 - w)), hips=(24 * w + 8 * (1 - w), sq[0] + sy, 0), spine=(52 * w + 20 * (1 - w), sq[1] + sy, 0),
+					head=(-40 * w - 18 * (1 - w), sq[2], 0), stride=stride, palm=sp, palm_l=spl, elbow=_env("SLAM_ELBOW", (0, 0.5, -0.9)))
+	bounce = tool_key((-0.04, -0.54 + 0.10 * (1 - w), 0.72 + 0.20 * (1 - w)), (0.02, -0.64 + 0.10 * (1 - w), 0.64 + 0.20 * (1 - w)),
+					  move=(0, -0.04 * w, -0.20 * w - 0.06 * (1 - w)), hips=(18 * w + 6 * (1 - w), sq[0], 0), spine=(38 * w + 16 * (1 - w), sq[1], 0),
+					  head=(-34 * w - 14 * (1 - w), sq[2], 0), stride=stride, palm=sp, palm_l=spl)
+	return rest, lift, top, mid, slam, bounce
+
+
+def pickaxe_slam():
+	"""Hoisted straight up over the forehead with the pick dropped behind the head, the back arched and up on the toes,
+	then driven straight down into the rock ahead: the knees drop, the hips fire forward, the chest folds over, and it
+	bounces a little off the rock."""
+	# timed to the game's strike (ToolPickaxe: the hit lands 0.8 s after the click, one swing a second;
+	# PlayerAnimation.Pickaxe.cs whips from the top to the hit in the last 0.12 s)
+	rest, lift, top, mid, slam, bounce = overhead_swing(1.0)
+	return {"body": [(0.0, rest), (0.30, lift), (0.62, top), (0.70, mid), (0.80, slam), (0.88, slam), (1.0, rest)]}
+
+
+def hoe_chop():
+	"""Two hands on the handle, raised in front of the face, then chopped down into the soil a step ahead and pulled back."""
+	rest = tool_key((-0.20, -0.30, 1.02), (-0.04, -0.36, 1.12), stride=0.4)
+	up = tool_key((-0.12, -0.20, 1.62), (-0.02, -0.26, 1.74), move=(0, 0.03, 0.01), hips=(-4, -6, 0), spine=(-10, -6, 0), head=(8, 4, 0), stride=0.4)
+	chop = tool_key((-0.08, -0.56, 0.72), (0.00, -0.66, 0.62), move=(0, -0.04, -0.14), hips=(14, 0, 0), spine=(32, 0, 0), head=(-28, 0, 0), stride=0.4,
+					palm_l=_env("HOE_LPALM", (1, 0, -1)))
+	drag = tool_key((-0.12, -0.44, 0.80), (-0.04, -0.52, 0.72), move=(0, 0.0, -0.10), hips=(10, 0, 0), spine=(24, 0, 0), head=(-22, 0, 0), stride=0.4)
+	return {"body": [(0.0, rest), (0.18, up), (0.30, chop), (0.46, drag), (0.68, rest)]}
+
+
+def cultivator_plant():
+	"""The cultivator is a tool like the hoe (Mark 2026-12-21: "maybe it can use a similar animation as the pickaxe just
+	not as heavy"): the same straight up-and-down overhead swing, lighter - the tool comes up over the head without the
+	big arch, chops down into the soil without the deep knee drop, and it is quicker."""
+	rest, lift, top, mid, slam, bounce = overhead_swing(_envf("CULT_W", 0.45), stride=0.4)
+	return {"body": [(0.0, rest), (0.16, lift), (0.30, top), (0.36, mid), (0.42, slam), (0.52, slam), (0.76, rest)]}
+
+
+def drown():
+	"""Drowning: both hands clutch the throat, the head thrown back, the legs kick weaker and weaker; a loop the game
+	plays while the pawn sinks."""
+	# 2026-12-21 (Mark: "drown doesnt have hands on the throat"): the hands were crossed a hand's width in front of the
+	# chin. Now each hand closes on its own side of the neck under the jaw (the neck measured off the posed mesh), the
+	# elbows hanging down and out
+	nx, ny, nz = -0.05, _envf("DROWN_Y", -0.06), _envf("DROWN_Z", 1.42)
+	gx = _envf("DROWN_GX", 0.07)
+	gp, ge = _env("DROWN_PALM", (0.7, 0.5, 0.5)), _env("DROWN_ELBOW", (-0.5, -0.4, -0.75))
+
+	def k(kick, tilt):
+		return body_key(move=(0, 0.02, 0.02), hips=(6, 0, 1 * kick), spine=(-8 - 2 * tilt, 1 * kick, 1 * kick), head=(-30 - 6 * tilt, 5 * kick, 6 * kick),
+						fl=((0.12, -0.10 + 0.14 * kick, 0.20 + 0.08 * max(kick, 0)), 6, 50), fr=((-0.12, 0.08 - 0.14 * kick, 0.20 + 0.08 * max(-kick, 0)), -10, 54),
+						hl=open_hand("l", (nx + gx + _envf("DROWN_LX", 0.09), ny, nz + 0.01), _env("DROWN_LPALM", (-0.7, 0.6, 0.3)), _mirror(ge), curl=0.75),
+						hr=open_hand("r", (nx - gx, ny, nz), gp, ge, curl=0.75))
+	return {"body": [(0.0, k(-1, 0)), (0.22, k(1, 1)), (0.44, k(-1, 0.5)), (0.66, k(1, 1)), (0.88, k(-1, 0))]}
+
+
+def kneel(hand_r=None, hand_l=None, spine=(8, 0, 0), head=(-6, 0, 0)):
+	"""Down on the left knee: the right foot planted ahead, the left shin on the ground behind."""
+	return body_key(move=(0.0, 0.04, -0.44), hips=(4, 0, 0), spine=spine, head=head,
+					fl=((0.13, 0.34, 0.07), 8, -58), fr=((-0.13, -0.32, 0.09), -14, 0),
+					hl=hand_l or open_hand("l", (0.20, -0.30, 0.72), (0, 0.2, -1), (0.7, 0.4, -0.2), curl=0.4),
+					hr=hand_r)
+
+
+def feed():
+	"""Kneeling on one knee with the right hand held out low, palm up, offering food to an animal; held while feeding."""
+	out = open_hand("r", (-0.16, -0.66, 0.80), _env("FEED_PALM", (0.7, -0.3, 0.6)), _env("FEED_ELBOW", (-0.5, 0, -0.9)), curl=0.15)
+	offer = kneel(out, spine=(14, 0, 0), head=(-14, 0, 0))
+	nudge = kneel(open_hand("r", (-0.16, -0.70, 0.82), _env("FEED_PALM", (0.7, -0.3, 0.6)), _env("FEED_ELBOW", (-0.5, 0, -0.9)), curl=0.15), spine=(16, 0, 0), head=(-16, 0, 0))
+	return {"body": [(0.0, offer), (0.8, nudge), (1.6, offer)]}
+
+
+def drink():
+	"""Drinking from a cup in the right hand, standing (Mark 2026-12-21: "Drink should be like from a cup, were not drinking
+	ground water, also do just 1 handed drink"; then "player tips their head back but needs to be at the same time as the
+	arm slightly raises" - the eat for crafted drinks like smoothies): the cup comes up upright to the chin, then the arm
+	lifts it and the head goes back together, one motion, for a long swallow, and both come back down together. The
+	left arm hangs."""
+	up_p, tip_p = _env("CUP_PALM", (1, 0, 0)), _env("TIP_PALM", (1, 0, 0))
+	el = _env("CUP_ELBOW", (-0.3, 0.3, -0.9))
+	o = _env("CUP_OFF", (-0.05, -0.10, -0.10))
+	lips = (-0.04, -0.14, 1.53)
+
+	tel = _env("TIP_ELBOW", (-0.3, 0.3, -0.9))
+	to = _env("TIP_OFF", (0.0, 0.05, 0.09))
+
+	def k(tip, at, palm):
+		# the fist can only tip the cup about 45 degrees toward the face, so the head goes back to meet it; the rim at the lips
+		w = (lips[0] + o[0] + to[0] * tip - 0.06 * (1 - at), lips[1] + o[1] + to[1] * tip - 0.08 * (1 - at), lips[2] + o[2] + to[2] * tip - 0.30 * (1 - at))
+		return stance(pitch=4 + _envf("CUP_LEAN", 2) * tip, yaw=-6, head={"yaw": 2, "pitch": 4 - _envf("CUP_HEAD", 40) * tip, "roll": 0}, hand_l=hang("l"),
+					  hand_r={"wrist": w, "palm": palm, "curl": 0.9, "elbow": tel if tip > 0.5 else el})
+	rest = stance(hand_l=hang("l"), hand_r=hang("r"))
+	return {"body": [(0.0, rest), (0.22, k(0, 0.6, up_p)), (0.34, k(0, 1, up_p)), (0.58, k(1, 1, tip_p)), (0.95, k(1, 1, tip_p)),
+					(1.12, k(0, 1, up_p)), (1.24, k(0, 0.5, up_p)), (1.45, rest)]}
+
+
+def emote_wave():
+	"""A big friendly wave over the head, three times."""
+	def k(side):
+		return stance(yaw=-6, roll=-3 * side, hand_l=hang("l"),
+					  hand_r={"wrist": (-0.36 - 0.12 * side, -0.10, 1.86), "palm": _env("WAVE_PALM", (1, 0, 0)), "curl": 0.05, "elbow": _env("WAVE_ELBOW", (-0.7, -0.3, -0.6))})
+	down = stance(yaw=-3, hand_l=hang("l"), hand_r={"wrist": (-0.34, -0.14, 1.30), "palm": _env("WAVED_PALM", (1, 0, 0)), "curl": 0.3,
+														 "elbow": _env("WAVED_ELBOW", (-0.7, 0.3, -0.6))})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.10, down), (0.24, k(-1)), (0.42, k(1)), (0.60, k(-1)), (0.80, k(1)), (1.00, k(-1)),
+					(1.16, down), (1.36, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def emote_point():
+	"""Point straight ahead: the arm shoots out, the index finger out, the chest leans into it, held a beat."""
+	pt = stance(pitch=6, yaw=-14, hand_l=hang("l"),
+				hand_r={"wrist": (-0.22, -0.68, 1.42), "palm": (0.7, 0, -0.7), "curl": 1.0, "point": 1.0, "elbow": (-0.7, 0.3, -0.5)})
+	rise = stance(pitch=3, yaw=-8, hand_l=hang("l"),
+				  hand_r={"wrist": (-0.24, -0.40, 1.16), "palm": _env("PTUP_PALM", (0.7, 0, -0.7)), "curl": 0.9, "elbow": (-0.7, 0.4, -0.5)})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.08, rise), (0.16, pt), (0.90, pt), (1.03, rise),
+					(1.18, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def emote_cheer():
+	"""Both fists punched up overhead with a little hop, twice."""
+	up = body_key(move=(0, 0, 0.06), spine=(-10, 0, 0), head=(10, 0, 0),
+				  hl=open_hand("l", (0.24, -0.06, 2.02), _mirror(_env("CHEER_PALM", (0, -1, 0))), _mirror(_env("CHEER_ELBOW", (-0.9, 0.3, 0.2))), curl=1.0),
+				  hr=open_hand("r", (-0.24, -0.06, 2.02), _env("CHEER_PALM", (0, -1, 0)), _env("CHEER_ELBOW", (-0.9, 0.3, 0.2)), curl=1.0))
+	down = body_key(move=(0, 0.02, -0.08), spine=(6, 0, 0), head=(-4, 0, 0),
+					hl=open_hand("l", (0.30, -0.18, 1.40), (0, 0.3, -1), (0.9, 0.3, -0.3), curl=1.0),
+					hr=open_hand("r", (-0.30, -0.18, 1.40), (0, 0.3, -1), (-0.9, 0.3, -0.3), curl=1.0))
+	return {"body": [(0.0, body_key()), (0.14, down), (0.30, up), (0.50, down), (0.66, up), (0.90, down), (1.10, body_key())]}
+
+
+def emote_thumbs_up():
+	"""A thumbs up held out in front of the chest with a nod."""
+	tu = stance(pitch=2, yaw=-8, head={"yaw": 6, "pitch": 6, "roll": 0}, hand_l=hang("l"),
+				hand_r={"wrist": (-0.20, -0.44, 1.30), "palm": (1, 0, 0), "curl": 1.0, "thumb": 0.0, "elbow": (-0.7, 0.4, -0.6)})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.16, tu), (0.36, stance(pitch=2, yaw=-8, head={"yaw": 6, "pitch": -6, "roll": 0}, hand_l=hang("l"), hand_r=tu["hand_r"])),
+					(0.90, tu), (1.10, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def emote_dance():
+	"""A goofy little dance: hips swing side to side, the knees pump, the arms swing across the body. A loop."""
+	def k(side, dip):
+		return body_key(move=(0.05 * side, 0, -0.06 * dip), hips=(0, 10 * side, 8 * side), spine=(4, -14 * side, -8 * side), head=(-4, 10 * side, 6 * side),
+						hl=open_hand("l", (0.10 + 0.20 * side, -0.32, 1.20 + 0.10 * side), (0, 0.3, -1), (0.8, 0.3, -0.4), curl=0.6),
+						hr=open_hand("r", (-0.10 + 0.20 * side, -0.32, 1.20 - 0.10 * side), (0, 0.3, -1), (-0.8, 0.3, -0.4), curl=0.6))
+	return {"body": [(0.0, k(-1, 0)), (0.25, k(0, 1)), (0.5, k(1, 0)), (0.75, k(0, 1)), (1.0, k(-1, 0))]}
 
 
 BACK_GRIP = (-0.14, 0.12, 1.66)   # the right hand reaching over the right shoulder to the upper back
@@ -1690,7 +1880,7 @@ def weapon_stow():
 	behind the shoulder (the weapon disappears there) and comes back down."""
 	def up(w, curl, yaw, pitch):
 		return stance(pitch=pitch, yaw=yaw, hand_l=hang("l"),
-					  hand_r={"wrist": w, "palm": _env("STOW_PALM", (0.7, 0, -0.7)), "curl": curl, "elbow": _env("STOW_ELBOW", (-0.8, -0.4, 0.4))})
+					  hand_r={"wrist": w, "palm": _env("STOW_PALM", (0.8, 0, -0.6)), "curl": curl, "elbow": _env("STOW_ELBOW", (-0.8, -0.4, 0.4))})
 	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.12, up((-0.24, -0.20, 1.50), 0.9, -14, -2)),
 					(0.24, up(BACK_GRIP, 0.9, -20, -6)), (0.32, up(BACK_GRIP, 0.1, -18, -5)),
 					(0.42, stance(pitch=0, yaw=-8, hand_l=hang("l"), hand_r={"wrist": (-0.28, -0.12, 1.22), "palm": (1, 0, 0), "curl": 0.3, "elbow": (-0.6, 0.4, -0.6)})),
@@ -1702,12 +1892,24 @@ def weapon_draw():
 	whips it forward into the hand."""
 	def up(w, curl, yaw, pitch):
 		return stance(pitch=pitch, yaw=yaw, hand_l=hang("l"),
-					  hand_r={"wrist": w, "palm": _env("STOW_PALM", (0.7, 0, -0.7)), "curl": curl, "elbow": _env("STOW_ELBOW", (-0.8, -0.4, 0.4))})
-	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.08, up((-0.24, -0.20, 1.48), 0.3, -10, -2)),
-					(0.15, up(BACK_GRIP, 0.1, -18, -5)), (0.21, up(BACK_GRIP, 0.9, -20, -6)),
+					  hand_r={"wrist": w, "palm": _env("STOW_PALM", (0.8, 0, -0.6)), "curl": curl, "elbow": _env("STOW_ELBOW", (-0.8, -0.4, 0.4))})
+	return {"body": [(0.0, stance(hand_l=hang("l"), hand_r=hang("r"))), (0.05, stance(hand_l=hang("l"), hand_r={"wrist": (-0.27, -0.16, 1.10), "palm": (1, 0, 0), "curl": 0.3, "elbow": (-0.6, 0.4, -0.6)})),
+					(0.10, up((-0.24, -0.20, 1.48), 0.3, -10, -2)),
+					(0.16, up(BACK_GRIP, 0.1, -18, -5)), (0.21, up(BACK_GRIP, 0.9, -20, -6)),
 					(0.27, up((-0.26, -0.06, 1.56), 0.9, -14, -2)), (0.36, up((-0.26, -0.34, 1.40), 0.9, -6, 4)),
 					(0.46, stance(pitch=2, yaw=-6, hand_l=hang("l"), hand_r={"wrist": (-0.28, -0.16, 1.18), "palm": (1, 0, 0), "curl": 0.6, "elbow": (-0.6, 0.4, -0.6)})),
 					(0.60, stance(hand_l=hang("l"), hand_r=hang("r")))]}
+
+
+def _mirror(v):
+	"""A right hand's direction for the left hand (x flips)."""
+	return (-v[0], v[1], v[2])
+
+
+def _envf(name, default):
+	"""The same hook for one number."""
+	v = os.environ.get(name)
+	return float(v) if v else default
 
 
 def _env(name, default):
@@ -1775,6 +1977,10 @@ CLIPS = {
 	"hold_item": (hold_item, True, 0.2), "drop_item": (drop_item, False, 0.06), "harvest_low": (harvest_low, False, 0.08), "harvest_mid": (harvest_mid, False, 0.08), "harvest_high": (harvest_high, False, 0.08),
 	"eat_in": (eat_in, False, 0.08), "eat_loop": (eat_loop, True, 0.05), "eat_out": (eat_out, False, 0.08), "use_reach": (use_reach, False, 0.06),
 	"craft_loop": (craft_loop, True, 0.15), "bola_spin": (bola_spin, True, 0.15), "weapon_stow": (weapon_stow, False, 0.06), "weapon_draw": (weapon_draw, False, 0.06),
+	"pickaxe_slam": (pickaxe_slam, False, 0.08), "hoe_chop": (hoe_chop, False, 0.08), "cultivator_plant": (cultivator_plant, False, 0.1),
+	"drown": (drown, True, 0.2), "feed": (feed, True, 0.25), "drink": (drink, False, 0.2),
+	"emote_wave": (emote_wave, False, 0.12), "emote_point": (emote_point, False, 0.1), "emote_cheer": (emote_cheer, False, 0.1),
+	"emote_thumbs_up": (emote_thumbs_up, False, 0.1), "emote_dance": (emote_dance, True, 0.2),
 	"acrobatic_shot_air": ((lambda: acrobatic_shot(False)), True, 0.08), "acrobatic_shot_land": ((lambda: acrobatic_shot(True)), False, 0.05),
 	"wingsuit": (wingsuit, True, 0.25),
 	"wingsuit_l": ((lambda: wingsuit((-1, 0))), True, 0.25), "wingsuit_r": ((lambda: wingsuit((1, 0))), True, 0.25),

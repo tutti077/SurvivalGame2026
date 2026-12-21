@@ -236,6 +236,14 @@ public sealed partial class PlayerAnimation
 		return false;
 	}
 
+	/// <summary>The bola's spin as the baked <c>bola_spin</c> loop on the upper body (Mark 2026-12-21 approved it: elbow
+	/// bent, the whirl beside and a little behind the head, the chest swinging with each turn). False brings back the IK arm
+	/// below. The knot follows the drawn grip either way (<see cref="PlaceBolaProp"/>).</summary>
+	static readonly bool OwnBolaClip = true;
+
+	/// <summary>The spin clip shows: a bola wound up on a drawn third-person player body.</summary>
+	bool OwnBolaClipShown => OwnBolaClip && _bolaKnot is not null && _bolaKnot.IsValid() && _bolaArmEase > 0.05f && !_ownFirstPerson;
+
 	/// <summary>
 	/// The player model's right arm up over the head while the bola spins. <see cref="SolveTwoBoneArm"/> in
 	/// <see cref="TickBolaProp"/> only poses the engine body, which a player does not show. Same rule as the grapple's
@@ -246,7 +254,8 @@ public sealed partial class PlayerAnimation
 	/// </summary>
 	void ApplyOwnBolaArm()
 	{
-		var weight = _bolaKnot is not null && _bolaKnot.IsValid() ? _bolaArmEase : 0f;
+		// the baked spin (bola_spin) draws the arm now; this IK only runs if that clip is switched off
+		var weight = !OwnBolaClip && _bolaKnot is not null && _bolaKnot.IsValid() ? _bolaArmEase : 0f;
 		if ( weight <= 1e-3f || _ownFirstPerson || _ownTiltBones is null
 		     || _ownUpperBones[0] is null || _ownForeBones[0] is null || _ownHandBones[0] is null )
 		{

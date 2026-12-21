@@ -609,9 +609,13 @@ class Poser:
 		self.pb[f"pole_knee_{sn}"].location = self.rest[f"pole_knee_{sn}"].inverted() @ (
 			Vector(ankle) + fwd * 0.5 + V(0, 0, 0.4)) - V(0, 0, 0)
 
-	def curl(self, sn, amount, thumb=None):
+	def curl(self, sn, amount, thumb=None, point=0.0):
+		"""Close the fingers by `amount` (1 = a fist); `thumb` the thumb on its own; `point` 1 straightens the index
+		finger (a pointing hand, 2026-12-21 emotes)."""
 		for f, angles in FIST.items():
 			a = amount if (f != "thumb" or thumb is None) else thumb
+			if f == "index" and point:
+				a = a * (1.0 - point)
 			for i, deg in enumerate(angles, start=1):
 				name = f"{f}_{i:02d}_{sn}"
 				self.pb[name].rotation_quaternion = Quaternion((1, 0, 0), math.radians(deg * a) * self.curl_sign[name])
@@ -646,7 +650,7 @@ class Poser:
 			if h is None:
 				continue                                         # the weapon hand: solved per frame from the sword path
 			self.free_hand(sn, h["wrist"], h["palm"], h.get("elbow"), h.get("droop", 0.0))
-			self.curl(sn, h.get("curl", 0.25), h.get("thumb"))
+			self.curl(sn, h.get("curl", 0.25), h.get("thumb"), h.get("point", 0.0))
 		bpy.context.view_layer.update()
 
 	def key(self, frame, only=None, skip=()):
@@ -1713,7 +1717,8 @@ BOW_ATTACKS = ("shoot",)
 CYCLED = ("wind_l", "wind_r", "wind_up", "wind_stab", "draw")      # the game moves these clips' playhead (the `wind` parameter)
 # one-offs on the spine and arms over whatever the legs do (harvest_low bends the knees: it is a whole-body clip)
 UPPER_CLIPS = ("drop_item", "grapple_shoot", "hold_item", "harvest_mid", "harvest_high", "use_reach", "craft_loop",
-			   "eat_in", "eat_loop", "eat_out", "weapon_stow", "weapon_draw", "bola_spin")
+			   "eat_in", "eat_loop", "eat_out", "weapon_stow", "weapon_draw", "bola_spin", "drink",
+			   "emote_wave", "emote_point", "emote_thumbs_up")
 LOCO = ("idle", "crouch_idle")
 WINGSUIT = {"wingsuit": (0, 0), "wingsuit_l": (-1, 0), "wingsuit_r": (1, 0), "wingsuit_f": (0, 1), "wingsuit_b": (0, -1)}
 # hanging from the grapple: the body trails the way it is travelling (lean_x right, lean_y ahead)
@@ -2367,6 +2372,64 @@ def render(rig, name, out, count, views=None):
 			views=views or (("front", V(0, -1, 0.05)), ("side", V(-1, 0, 0.05)), ("top", V(0, -0.02, 1))), scale=2.4)
 
 
+# a prop the previews draw in the right fist for clips that are not a weapon class's own: class, shown from / to (s)
+# props shown in the previews of action clips, in grip_r space (Y runs along the handle out of the thumb side of the fist,
+# Z is a blade's edge): kind, shown from (s), shown until (s). Previews only; the game draws its own item models.
+PREVIEW_PROPS = {"weapon_stow": ("sword", 0.0, 0.32), "weapon_draw": ("sword", 0.21, 9.0),
+				 "pickaxe_slam": ("pickaxe", 0.0, 9.0), "hoe_chop": ("hoe", 0.0, 9.0), "cultivator_plant": ("cultivator", 0.0, 9.0),
+				 "drink": ("cup", 0.0, 9.0), "eat_in": ("food", 0.0, 9.0), "eat_loop": ("food", 0.0, 9.0), "eat_out": ("food", 0.0, 9.0)}
+
+# each prop as boxes: (centre, half sizes) in grip space
+PROP_BOXES = {
+	"sword": [((0, 0.42, 0), (0.006, 0.34, 0.022)), ((0, 0.075, 0), (0.012, 0.012, 0.07)), ((0, -0.04, 0), (0.014, 0.07, 0.014))],
+	"pickaxe": [((0, 0.36, 0), (0.016, 0.46, 0.016)), ((0, 0.80, 0.02), (0.022, 0.03, 0.27)), ((0, 0.80, 0.30), (0.012, 0.015, 0.04))],
+	"hoe": [((0, 0.42, 0), (0.014, 0.52, 0.014)), ((0, 0.92, 0.09), (0.008, 0.06, 0.11))],
+	"cultivator": [((0, 0.42, 0), (0.014, 0.52, 0.014)), ((0, 0.92, -0.02), (0.05, 0.012, 0.012))]
+				  + [((dx, 0.92, -0.08), (0.006, 0.006, 0.06)) for dx in (-0.045, 0, 0.045)],
+	"cup": [((0, 0.03, 0), (0.042, 0.065, 0.042))],
+	"food": [((0.004, 0.07, -0.05), (0.03, 0.04, 0.035))],
+}
+
+
+# Two-handed tools the game itself moves in the body's forward / up plane (PlayerAnimation.Pickaxe.cs: the haft and the
+# head stay in that plane, so the head can't lean sideways). The preview does the same: the haft is grip_r's own line with
+# its sideways part taken out, the head square to it in the plane.
+IN_PLANE_PROPS = ("pickaxe", "hoe", "cultivator")
+
+
+def place_in_plane(rig, ob):
+	g = rig.matrix_world @ rig.pose.bones["grip_r"].matrix
+	tail = rig.matrix_world @ rig.pose.bones["grip_r"].tail
+	y = g.to_3x3().col[1].copy()
+	y.x = 0.0
+	y = y.normalized() if y.length > 1e-4 else Vector((0, -1, 0))
+	z = g.to_3x3().col[2].copy()
+	z.x = 0.0
+	z = (z - y * z.dot(y))
+	z = z.normalized() if z.length > 1e-4 else Vector((0, 0, 1))
+	m = Matrix((y.cross(z), y, z)).transposed().to_4x4()
+	m.translation = tail
+	ob.parent = None
+	ob.matrix_world = m
+
+
+def preview_prop(rig, kind):
+	"""One preview prop object riding on grip_r (hidden until a clip shows it)."""
+	verts, faces = [], []
+	for (cx, cy, cz), (hx, hy, hz) in PROP_BOXES[kind]:
+		b = len(verts)
+		verts += [(cx + sx * hx, cy + sy * hy - 0.05, cz + sz * hz) for sy in (-1, 1) for sx in (-1, 1) for sz in (-1, 1)]
+		faces += [tuple(b + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))]
+	me = bpy.data.meshes.new(f"preview_prop_{kind}")
+	me.from_pydata(verts, [], faces)
+	ob = bpy.data.objects.new(f"preview_prop_{kind}", me)
+	bpy.context.scene.collection.objects.link(ob)
+	ob.parent, ob.parent_type, ob.parent_bone = rig, "BONE", "grip_r"   # bone children sit at the tail: -0.05
+	ob.matrix_parent_inverse = Matrix.Identity(4)
+	ob.hide_render = True
+	return ob
+
+
 def previews(rig, out, rest):
 	"""Frames for phone previews of the attacks (Tools/swing_previews/make_gifs.py turns them into GIFs): every clip
 	named (a name, or a prefix ending in *; none = every strike) rendered at twice the clip's rate, front quarter and side,
@@ -2393,7 +2456,7 @@ def previews(rig, out, rest):
 	views = (("front", V(0.25, -1, 0.12)), ("side", V(-1, -0.1, 0.08)))
 	proxy = bpy.data.objects.get("sword_proxy")
 	reach = {"dagger": (0.08, 0.28), "onehand": (0.12, 0.75), "spear": (0.7, 1.3), "twohand": (0.25, 1.05)}
-	blades = {}
+	blades, props = {}, {}
 	if proxy is None:                                   # no proxy in the file: a flat blade on grip_r for each weapon class,
 		for cls, (back, fwd) in reach.items():          # wide along the grip's Z (the edge), thin along X
 			ys, x, z = (-back, fwd), 0.006, 0.022
@@ -2413,6 +2476,11 @@ def previews(rig, out, rest):
 			proxy.hide_render = not name.startswith(("onehand", "dagger", "spear", "twohand"))
 		for cls, ob in blades.items():
 			ob.hide_render = not name.startswith(cls)
+		shown = PREVIEW_PROPS.get(name)
+		if shown and shown[0] not in props:
+			props[shown[0]] = preview_prop(rig, shown[0])
+		if proxy is not None and shown:
+			proxy.hide_render = True
 		lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
 		folder = os.path.join(out, name)
 		os.makedirs(folder, exist_ok=True)
@@ -2420,6 +2488,11 @@ def previews(rig, out, rest):
 		for i in range(steps + 1):
 			f = lo + i * 0.5
 			sc.frame_set(int(math.floor(f)), subframe=f - math.floor(f))
+			for kind, ob in props.items():                   # a prop that appears or goes away part way (weapon_stow / _draw)
+				t = (f - lo) / pm.FPS
+				ob.hide_render = not (shown and kind == shown[0] and shown[1] <= t <= shown[2])
+				if kind in IN_PLANE_PROPS and not ob.hide_render:
+					place_in_plane(rig, ob)
 			for view, direction in views:
 				cam.location = target + direction.normalized() * 6.0
 				cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
@@ -2427,7 +2500,7 @@ def previews(rig, out, rest):
 				bpy.ops.render.render(write_still=True)
 		print(f"[previews] {name}: {steps + 1} frames, frames {lo}-{hi}")
 	bpy.data.objects.remove(cam, do_unlink=True)
-	for ob in blades.values():
+	for ob in list(blades.values()) + list(props.values()):
 		bpy.data.objects.remove(ob, do_unlink=True)
 	print(f"[previews] {len(names)} clips: {' '.join(names)}")
 

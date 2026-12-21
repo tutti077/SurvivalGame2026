@@ -33,8 +33,10 @@ public sealed partial class PlayerAnimation
 	// (arm angle phi, haft angle psi) in degrees in the forward / up plane: 0 = straight ahead, 90 = straight up
 	const float PickaxeCarryPhi = -55f, PickaxeCarryPsi = 15f;
 	const float PickaxePeakPhi = 105f, PickaxePeakPsi = 200f;
-	/// <summary>Impact for an aim 30° down (the ground a few metres ahead); the aim pitch moves it up or down.</summary>
-	const float PickaxeImpactPhi = -40f, PickaxeImpactPsi = -15f;
+	/// <summary>Impact for an aim 30° down (the ground a few metres ahead); the aim pitch moves the arms up or down. The haft
+	/// is level at the hit whatever the aim, so the head strikes straight down (Mark 2026-12-21: "Make sure pickaxe strikes
+	/// the ground while the tool head is perfectly vertical, no slant"; it was -15°, tilting the head 15°).</summary>
+	const float PickaxeImpactPhi = -40f, PickaxeImpactPsi = 0f;
 
 	GameObject _pickaxeProp;
 	string _pickaxePropModelPath;
@@ -63,6 +65,9 @@ public sealed partial class PlayerAnimation
 		_pickaxeStrikeTotalSeconds = Math.Clamp( totalSeconds, 0.5f, 4f );
 		_pickaxeStrikeLandsSeconds = Math.Clamp( landsSeconds, PickaxeSlamSeconds + 0.05f, _pickaxeStrikeTotalSeconds - 0.05f );
 		_pickaxeStrikeStartedAt = Time.NowDouble;
+		// the whole body into it (Mark 2026-12-21): pickaxe_slam is timed to the 0.8 s hit and one swing a second; the arms
+		// stay on the haft through the IK below
+		ApplyActionLocally( "pickaxe_slam", _pickaxeStrikeTotalSeconds );
 	}
 
 	/// <summary>
@@ -203,7 +208,7 @@ public sealed partial class PlayerAnimation
 		var pitch = _pickaxeController is { IsValid: true } ? Math.Clamp( _pickaxeController.EyeAngles.pitch, -30f, 70f ) : 30f;
 		var lift = (30f - pitch) * 0.8f;
 		var impactPhi = PickaxeImpactPhi + lift;
-		var impactPsi = PickaxeImpactPsi + lift;
+		var impactPsi = PickaxeImpactPsi;
 
 		var lands = _pickaxeStrikeLandsSeconds;
 		var windup = lands - PickaxeSlamSeconds;

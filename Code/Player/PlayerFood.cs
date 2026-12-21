@@ -239,6 +239,8 @@ public sealed class PlayerFood : Component
 			return false;
 
 		ApplyFoodSlot( food );
+		// the eat (hand to the mouth, a few bites) or, for a crafted drink, the cup tipped back (PlayerAnimation.Actions.cs)
+		Components.Get<PlayerAnimation>()?.PlayAction( food.Drink ? "drink" : "eat" );
 		if ( food.RestoreHealth > 0f || food.RestoreStamina > 0f )
 			_vitals.RequestVitalsDelta( food.RestoreHealth, food.RestoreStamina );
 
