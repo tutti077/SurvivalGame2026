@@ -71,6 +71,13 @@
     ]
   },
   {
+    "id": "player",
+    "title": "Player",
+    "files": [
+      { "file": "player_motion.json", "about": "How the player body leans into speed-ups, stops and turns, tips on hard landings and hangs along the grapple rope; how softly the walk / run blend follows the speed. Read live (player_motion 0|1 compares off and on)." }
+    ]
+  },
+  {
     "id": "ui",
     "title": "UI",
     "files": [

@@ -381,8 +381,11 @@ public sealed partial class PlayerAnimation
 		// Overweight (carry weight limit on): the blend is held on the walk clips, so the body shuffles at the walk cadence
 		// instead of mixing in the jog (Mark 2026-12-15: "kinda shuffle their feet a bit instead of jogging").
 		var moveScale = movement.IsValid() ? movement.OverweightAnimMoveScale : 1f;
-		model.Set( "move_x", Vector3.Dot( velocity, facing.Right ) * moveScale / OwnModelUnitsPerMeter );
-		model.Set( "move_y", Vector3.Dot( velocity, facing.Forward ) * moveScale / OwnModelUnitsPerMeter );
+		// eased toward the speed (data/player_motion.json moveBlendSeconds): the controller reaches a run in ~0.1 s and the
+		// blend used to jump from the idle to the run with it (PlayerAnimation.OwnModelMotion.cs)
+		var move = OwnMotionMove( new Vector2( Vector3.Dot( velocity, facing.Right ), Vector3.Dot( velocity, facing.Forward ) ) * moveScale / OwnModelUnitsPerMeter, frameDelta );
+		model.Set( "move_x", move.x );
+		model.Set( "move_y", move.y );
 		var grounded = !controller.IsValid() || controller.IsOnGround;
 		// the only ease on the crouch (the graph's blend has no spring of its own): down or up in OwnDuckSeconds
 		_ownDuck = MathX.Approach( _ownDuck, controller.IsValid() && controller.IsDucking ? 1f : 0f, frameDelta / OwnDuckSeconds );
@@ -643,6 +646,10 @@ public sealed partial class PlayerAnimation
 
 		_ownHeldWanted = held;
 		_ownHeldProfile = profile;
+
+		// the lean / bank / rope tilt of the whole drawn body (PlayerAnimation.OwnModelMotion.cs); never while a weapon pose,
+		// strike, guard, the bow stance or draw shows, so the drawn blade stays on the host's path
+		DriveOwnMotion( body, movement, velocity, grounded, pose != 0 || attack != 0 || _ownStrike > 0f || _ownPlanted > 0.01f, frameDelta );
 	}
 
 	void FeedOwnHeavyGlint()

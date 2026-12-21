@@ -52,6 +52,7 @@ public static class TuningDataReload
 		["data/party_raids.json"] = PartyRaidCatalog.Reload,
 		["data/action_noise.json"] = ActionNoiseCatalog.Reload,
 		["data/pipe_systems.json"] = PipeSystemCatalog.Reload,
+		["data/player_motion.json"] = PlayerMotionTuning.ForceReload,
 		["data/player_strike_blade.json"] = PlayerStrikeBlade.ForceReload,
 		["data/pois.json"] = PoiCatalog.Reload,
 		["data/quests.json"] = QuestCatalog.ForceReload,
