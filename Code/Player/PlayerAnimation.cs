@@ -167,6 +167,7 @@ public sealed partial class PlayerAnimation : Component
 			return;
 
 		EnsureAnimTargets();
+		TickEmoteWheel();     // hold H, let go on an emote (PlayerAnimation.Emotes.cs); before the ragdoll return so an open wheel always closes
 		// A limp body: every pose pass stands down (PlayerAnimation.Ragdoll.cs).
 		if ( IsRagdolled )
 		{

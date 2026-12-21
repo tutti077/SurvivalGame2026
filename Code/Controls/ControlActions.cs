@@ -83,6 +83,8 @@ public static class ControlActions
 		new( "BuildSnapPrev", "Build: previous snap", ControlGroup.Interact, "Q", Exclusive: "build_snap" ),
 		new( "BuildSnapNext", "Build: next snap", ControlGroup.Interact, "E", Exclusive: "build_snap" ),
 		new( "BuildFineRotate", "Build: fine rotate", ControlGroup.Interact, "CTRL" ),
+		// Mark 2026-12-21: "Make the emote button H"; testscene1 keeps H for its boss spawn button (PlayerAnimation.Emotes.cs)
+		new( PlayerAnimation.EmoteWheelAction, "Emote wheel (hold)", ControlGroup.Interact, "H" ),
 
 		// Hotbar
 		new( "Slot1", "Hotbar slot 1", ControlGroup.Hotbar, "1" ),

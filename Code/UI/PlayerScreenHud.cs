@@ -61,6 +61,7 @@ public sealed class PlayerScreenHud : PanelComponent
 	HotbarHud _hotbarHud;
 	AugmentBindsHud _augmentBindsHud;
 	AugmentWheelHud _augmentWheelHud;
+	EmoteWheelHud _emoteWheelHud;
 	TerrainMinimapHud _minimapHud;
 	/// <summary>Refresh period for passive HUD readouts (minimap, cooldowns, food, status, boss / raid bars).</summary>
 	const float PassiveHudTickSeconds = 0.1f;
@@ -282,6 +283,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		using ( Prof( "pickups" ) ) _pickupNotifications?.Tick();
 		using ( Prof( "recipeUnlocks" ) ) _recipeUnlocks?.Tick();
 		using ( Prof( "augmentWheel" ) ) _augmentWheelHud?.Tick();
+		using ( Prof( "emoteWheel" ) ) _emoteWheelHud?.Tick();
 		using ( Prof( "buildMenu" ) ) _buildMenuHud?.Tick();
 		using ( Prof( "hoeMenu" ) ) _hoeMenuHud?.Tick();
 		using ( Prof( "cultivatorMenu" ) ) _cultivatorMenuHud?.Tick();
@@ -427,6 +429,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		_recipeUnlocks = null;
 		_augmentBindsHud?.Dispose();
 		_augmentWheelHud?.Dispose();
+		_emoteWheelHud?.Dispose();
 		_statusEffectsHud?.Dispose();
 		_statusEffectsHud = null;
 		_bossHealthBar?.Dispose();
@@ -1149,6 +1152,12 @@ public sealed class PlayerScreenHud : PanelComponent
 		_augmentBindsHud.Build( root, _augments );
 		_augmentWheelHud = new AugmentWheelHud();
 		_augmentWheelHud.Build( root, _augments );
+		// H: the emote wheel (PlayerAnimation.Emotes.cs)
+		if ( FindOnAncestors<PlayerAnimation>() is { } animation )
+		{
+			_emoteWheelHud = new EmoteWheelHud();
+			_emoteWheelHud.Build( root, animation );
+		}
 	}
 
 	void BuildBuildMenu( Panel root )
