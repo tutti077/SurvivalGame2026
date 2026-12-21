@@ -355,7 +355,39 @@ SCAV = {
 	"CLOTH": (0.33, 0.27, 0.20),    # a hide wrap where the player has trunks
 	"DIRT": (0.16, 0.035),
 }
-SHAPES = {"female": FEMALE, "scav": SCAV}
+def _wide(rows, kw, kd):
+	return [(r[0], r[1], round(r[2] * kw, 4), round(r[3] * kd, 4), round(r[4] * kd, 4), r[5]) for r in rows]
+
+
+# The boneback: player height, lean and muscled (Mark's sheet 2026-12-20). The player's own frame a little narrower, thin skin.
+BONEBACK = {
+	"TORSO": _wide(TORSO[:8], 0.93, 0.92) + TORSO[8:],
+	"UPPER_ARM": _thin(UPPER_ARM, 0.92),
+	"FOREARM": _thin(FOREARM, 0.93),
+	"THIGH": _thin(THIGH, 0.90),
+	"SHIN": _thin(SHIN, 0.92),
+	"MUSCLE": 1.45,
+	"BROW_RIDGE": 0.0085,
+	"SKIN": (0.58, 0.41, 0.31),
+	"CLOTH": (0.30, 0.20, 0.16),
+	"DIRT": (0.20, 0.035),
+}
+# The feral chieftain: heavy muscle on the same skeleton (Mark's render 2026-12-20).
+CHIEFTAIN = {
+	"TORSO": _wide(TORSO[:11], 1.10, 1.14) + _wide(TORSO[11:], 1.12, 1.10),
+	"UPPER_ARM": _thin(UPPER_ARM, 1.24),
+	"ELBOW": (0.050, 0.054),
+	"FOREARM": _thin(FOREARM, 1.20),
+	"THIGH": _thin(THIGH, 1.08),
+	"SHIN": _thin(SHIN, 1.12),
+	"PEC": 0.016,
+	"DELTOID": 0.046,
+	"MUSCLE": 1.5,
+	"BROW_RIDGE": 0.0095,
+	"SKIN": (0.70, 0.46, 0.33),
+	"CLOTH": (0.36, 0.22, 0.14),
+}
+SHAPES = {"female": FEMALE, "scav": SCAV, "boneback": BONEBACK, "chieftain": CHIEFTAIN}
 _MALE = {}
 
 

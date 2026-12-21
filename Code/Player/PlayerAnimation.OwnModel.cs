@@ -662,10 +662,10 @@ public sealed partial class PlayerAnimation
 	}
 
 	/// <summary>Up the handle in a grip bone's own space.</summary>
-	static readonly Vector3 OwnGripUp = new( 0f, 1f, 0f );
+	internal static readonly Vector3 OwnGripUp = new( 0f, 1f, 0f );
 	/// <summary>The cutting edge in a grip bone's own space: the side the clips lead a cut with (create_player_anims.py
 	/// `weapon_hand`: the grip's third axis is the edge, and a cut clip turns it into the blade's travel).</summary>
-	static readonly Vector3 OwnGripEdge = new( 0f, 0f, 1f );
+	internal static readonly Vector3 OwnGripEdge = new( 0f, 0f, 1f );
 
 	/// <summary>blade_test: the most the strike layer showed while the host's swing was still held (0 = never), since the
 	/// last <see cref="ResetOwnTiltPeaks"/>. Only kept while swing_path_watch is on.</summary>

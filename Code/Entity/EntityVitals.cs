@@ -12,7 +12,7 @@ namespace Survival;
 [Title( "Entity Vitals" )]
 public sealed class EntityVitals : Component
 {
-	[Property] public EnemyType EnemyType { get; set; } = EnemyType.Scav;
+	[Property, Sync( SyncFlags.FromHost )] public EnemyType EnemyType { get; set; } = EnemyType.Scav;
 
 	[Property] public int Tier { get; set; } = 1;
 

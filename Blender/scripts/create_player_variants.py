@@ -45,8 +45,12 @@ import create_player_model as PM  # noqa: E402
 import player_body_build as PB  # noqa: E402
 
 FEMALE = "player_body_female_v1"
-SCAV = "scav_body_v1"
-SCAV_REL = "models/entity/scav_body"
+# the ferals' own bodies: shape (player_body_build.SHAPES) -> (model, folder)
+FERAL_BODIES = {
+	"scav": ("scav_body_v1", "models/entity/scav_body"),
+	"boneback": ("boneback_body_v1", "models/entity/boneback_body"),
+	"chieftain": ("chieftain_body_v1", "models/entity/chieftain_body"),
+}
 BODY_VMDL = os.path.join(PM.MODEL_DIR, PM.NAME + ".vmdl")
 HAIR_REL = "models/player/hair"
 HAIR_DIR = os.path.join(PM.REPO, "Assets", *HAIR_REL.split("/"))
@@ -110,9 +114,10 @@ def flat_dir(a):
 
 
 # ------------------------------------------------------------------ the female body
-def build_scav(argv):
-	"""Assets/models/entity/scav_body/scav_body_v1.*: the scav's own body (player_body_build use_shape("scav")), no skin tone
+def build_feral(key, argv):
+	"""Assets/models/entity/<feral>_body/<feral>_body_v1.*: a feral's own body (player_body_build use_shape(key)), no skin tone
 	copies. Same skeleton, clips and graph as the player: the vmdl is player_body_v3.vmdl with the names and folder swapped."""
+	SCAV, SCAV_REL = FERAL_BODIES[key]
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	sc = bpy.context.scene
 	sc.render.fps = PM.FPS
@@ -122,7 +127,7 @@ def build_scav(argv):
 	PM.MODEL_DIR = os.path.join(PM.REPO, "Assets", *SCAV_REL.split("/"))
 	os.makedirs(PM.MODEL_DIR, exist_ok=True)
 	PB.paint = lambda cpm, name, ob, tones=True: old_paint(cpm, name, ob, tones=False)
-	PB.use_shape("scav")
+	PB.use_shape(key)
 	try:
 		rig = PM.build_rig()
 		PM.build_body(rig, SCAV)
@@ -554,8 +559,10 @@ def build_all_hair(argv, only=None):
 
 def main():
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-	if "scav" in argv:
-		build_scav(argv)
+	ferals = [k for k in FERAL_BODIES if k in argv]
+	if ferals:
+		for k in ferals:
+			build_feral(k, argv)
 		print("[variants] DONE")
 		return
 	modes = [m for m in ("female", "hair", "vmdl") if m in argv] or ["female", "hair"]

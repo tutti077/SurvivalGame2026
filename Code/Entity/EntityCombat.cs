@@ -1440,6 +1440,13 @@ public sealed partial class EntityCombat : Component
 	/// <summary>Every peer, every frame: sword hold, cocked pose through the windup, the strike at the release, the guard pose, rest after.</summary>
 	void TickAttackPresentation()
 	{
+		TickEngineBodyPresentation();
+		if ( _body is not null && _body.IsValid() )
+			TickOwnBody( Time.NowDouble );
+	}
+
+	void TickEngineBodyPresentation()
+	{
 		if ( !_bodySearched )
 		{
 			_bodySearched = true;
@@ -1624,6 +1631,8 @@ public sealed partial class EntityCombat : Component
 		_sword.WorldRotation = modelRot;
 		// The fist closes on the handle, not the pommel: the same 12 % up from the butt as the pawn (basicplayer MeleeDemoStickGripAlongLength).
 		_sword.WorldPosition = hold.Position - modelRot * (_swordFit.ButtPoint + _swordFit.HeadDir * (_swordFit.Length * SwordGripAlongLength));
+		if ( TryPlaceSwordOnOwnBody() )
+			modelRot = _sword.WorldRotation;
 		TickDeflectRecord();   // the strike's sword as placed, for where a blocked swing meets the guard (EntityCombat.SwingDeflect.cs)
 		TickTorch();   // scavs: the club's head burns as a torch (EntityCombat.Torch.cs)
 
