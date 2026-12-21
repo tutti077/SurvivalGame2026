@@ -225,7 +225,7 @@ def drift_hand(hand, shift, breath, lag=0.0, gain=1.0):
 # Mark 2026-12-21: "Idle animation is like non existent" - the drift above moved the hips 2 cm and the head 9 degrees,
 # which nobody sees from the chase camera 6 m back. The bare idle plays it IDLE_GAIN times bigger (the weapon carry and
 # on-guard loops keep gain 1: their hands hold a weapon on the host's path).
-IDLE_GAIN = 2.5
+IDLE_GAIN = 4.0
 
 
 def drift_key(k, t, loop=IDLE_LOOP, hips=True, look=True, gain=1.0):
@@ -1375,15 +1375,15 @@ def crouch_load(depth):
 # the launch itself - the body stretched long, arched back, both arms flung overhead, toes pointed - then the knees snap
 # up to the chest at the top, the arms sweep out wide for balance, and the legs open out for the fall.
 def launch():
-	return body_key(move=(0, -0.02, 0.07), hips=(-10, 0, 0), spine=(-16, 0, 0), head=(-6, 0, 0),
+	return body_key(move=(0, -0.02, 0.08), hips=(-14, 0, 0), spine=(-22, 0, 0), head=(-8, 0, 0),
 					fl=((0.11, 0.02, 0.15), 8, 58), fr=((-0.12, 0.10, 0.13), -16, 62),
-					hl=open_hand("l", (0.26, -0.10, 2.06), (0, 0.3, -1), (0.9, 0.3, 0.2)),
-					hr=open_hand("r", (-0.26, -0.06, 2.02), (0, 0.3, -1), (-0.9, 0.3, 0.2)))
+					hl=open_hand("l", (0.36, -0.08, 2.04), (0, 0.3, -1), (0.9, 0.3, 0.2)),
+					hr=open_hand("r", (-0.36, -0.04, 2.00), (0, 0.3, -1), (-0.9, 0.3, 0.2)))
 
 
 def tucked(depth, flutter=0.0):
 	"""High in the air: knees pulled up toward the chest (depth 1 = a full tuck), arms swept out wide for balance."""
-	zl, zr = 0.20 + 0.36 * depth + 0.05 * flutter, 0.16 + 0.40 * depth - 0.05 * flutter
+	zl, zr = 0.20 + 0.42 * depth + 0.05 * flutter, 0.16 + 0.46 * depth - 0.05 * flutter
 	return body_key(move=(0.01 * flutter, 0, 0.05 * depth), hips=(8 * depth, 0, 2 * flutter), spine=(6 + 22 * depth, 4 * flutter, -3 * flutter),
 					head=(-10 - 12 * depth, 0, 0),
 					fl=((0.14, -0.14 - 0.16 * depth, zl), 6, 30 - 12 * depth), fr=((-0.15, 0.08 - 0.14 * depth, zr), -14, 36 - 12 * depth),
@@ -1403,13 +1403,13 @@ def double_jump():
 
 def fall():
 	"""Arms and legs keep trading places, wider than a jog, so a long fall reads as falling, not floating."""
-	return {"body": [(0.0, airborne(0.28, 1.25, -1)), (0.35, airborne(0.12, 1.45, 1)), (0.7, airborne(0.28, 1.25, -1))]}
+	return {"body": [(0.0, airborne(0.35, 1.45, -1)), (0.32, airborne(0.10, 1.75, 1)), (0.64, airborne(0.35, 1.45, -1))]}
 
 
 def land():
 	"""A short drop: the feet arrive, the knees and hips give deep, the arms swing down and forward, then the body
 	springs back up and settles."""
-	deep = crouch_load(1.25)
+	deep = crouch_load(1.5)
 	return {"body": [(0.0, airborne(0.05, 0.8)), (0.06, crouch_load(0.8)), (0.13, deep), (0.26, crouch_load(0.55)),
 					(0.36, body_key(move=(0, 0, 0.015))), (0.48, body_key())]}
 
@@ -1457,11 +1457,11 @@ def grapple_dangle(lean=(0.0, 0.0)):
 	little against each other. lean = (right, ahead): the body trails the way it is travelling - the feet lag behind the
 	hand, the trunk tilts with them (a corner of the graph's lean_x / lean_y blend)."""
 	x, y = lean
-	tx, ty = 0.40 * x, 0.42 * y              # where the feet lag to (right = -X, ahead = -Y); a lean that reads from the chase camera (2026-12-13)
+	tx, ty = 0.60 * x, 0.62 * y              # where the feet lag to (right = -X, ahead = -Y); 0.40 / 0.42 until 2026-12-21 ("big and cartoony")
 	def make(sway):
 		return body_key(
-			move=(tx * 0.45, ty * 0.45, 0.03), hips=(20 * y + 4 * sway, 10 * sway, -18 * x), spine=(-5 + 8 * y, -6, 8 * x - 5), head=(-12, 0, 5 - 4 * x),
-			fl=((0.10 + tx + 0.04 * sway, 0.01 + ty + 0.14 * sway, 0.13), 6, 56), fr=((-0.10 + tx + 0.04 * sway, 0.07 + ty - 0.14 * sway, 0.20), -10, 62),
+			move=(tx * 0.45, ty * 0.45, 0.03), hips=(30 * y + 6 * sway, 14 * sway, -27 * x), spine=(-5 + 12 * y, -6, 12 * x - 5), head=(-12 - 6 * y, 0, 5 - 6 * x),
+			fl=((0.10 + tx + 0.05 * sway, 0.01 + ty + 0.20 * sway, 0.13 + 0.04 * max(sway, 0)), 6, 56), fr=((-0.10 + tx + 0.05 * sway, 0.07 + ty - 0.20 * sway, 0.20 + 0.04 * max(-sway, 0)), -10, 62),
 			hl=open_hand("l", (0.17, 0.0, 1.89), (-1, 0, 0), (0.9, -0.2, 0.0), curl=1.0),
 			hr=open_hand("r", (-0.31 + tx * 0.6, 0.0 + ty * 0.6 + 0.03 * sway, 0.96), elbow=(-0.8, 0.5, -0.2)))
 	return {"body": [(0.0, make(-1)), (1.1, make(1)), (2.2, make(-1))]}

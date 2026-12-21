@@ -69,12 +69,12 @@ MAX_STRIDE = 1.3
 # Mark 2026-12-21: "Running jumping ... seem too light of an animation. I want them like exaggerated": the run kept 15 %
 # of the pelvis's swing and 30 % of the ribcage's, and 60 % of the hips' bob, and read as a stiff glide. More of each
 # now; still well short of the capture's full wring (the waist read as wringing itself at 1).
-TRUNK_SWING = (0.3, 0.45)      # how much of the captured swing the pelvis and the ribcage keep (1 = as captured)
-HIPS_SWAY = (0.8, 1.0, 1.3)    # and of the pelvis's travel about its average place: side to side, fore and aft, up and down
+TRUNK_SWING = (0.5, 0.7)       # how much of the captured swing the pelvis and the ribcage keep (1 = as captured)
+HIPS_SWAY = (1.0, 1.0, 1.8)    # and of the pelvis's travel about its average place: side to side, fore and aft, up and down
 HIPS_LEAN = 0.85               # the pelvis leans this share of the whole trunk's lean; the ribcage takes all of it. One straight line
                                # from hip joints to neck: a capture's own pelvis tips back (a hollow back), and an upright pelvis
                                # under a leaning chest creases the belly
-MAX_LEAN = 15.0                # degrees the trunk leans at most (the captured runner leans 20; 11 until 2026-12-21)
+MAX_LEAN = 20.0                # degrees the trunk leans at most (the captured runner leans 20; 11 until 2026-12-21)
 MAX_RATE = 2.0          # past this a capture turns into a blur: the clip keeps its place in the blend and the feet slide instead
 
 JOINTS = {
@@ -313,7 +313,10 @@ RUN_FIST = 0.8          # how far the fingers close on a run or a sprint (1 = a 
 # upper arm rolled 45 degrees every stride ("the biceps are like swaying", Mark 2026-12-13). What sideways travel the
 # elbow and the wrist still have about their average over the cycle keeps this share.
 ARM_SWAY = 0.2
-ARM_PUMP = 1.3          # on a run or sprint the elbow and wrist swing fore and aft and up this much further than captured (2026-12-21)
+RUN_LEAN = 8.0          # a run or sprint leans this many degrees further forward than the capture (cartoony, 2026-12-21)
+FOOT_LIFT = 1.35        # and lifts each foot this much higher off the ground through its swing (knees up, heels kicked up)
+ARM_PUMP_STRAFE = 1.4   # the same on the diagonal strafe runs (run_l / run_r)
+ARM_PUMP = 2.0          # on a run or sprint the elbow and wrist swing fore and aft and up this much further than captured (2026-12-21)
 POLE_SMOOTH = 3         # passes of a 1-2-1 average round the loop over each elbow pole
 TOE_OUT = 5.0           # degrees a planted foot points out from straight ahead
 FLAT = 0.02             # a foot whose ankle is within this of its lowest point (m) is standing flat
@@ -426,6 +429,9 @@ def mirrored(cyc):
 
 # ------------------------------------------------------------------ onto the rig
 def bake(rig, poser, name, cyc, arm_scale):
+	# the diagonal strafe runs swing the arms across a turned chest: a full pump bent the outside wrist 64-70 degrees ulnar
+	pump = ARM_PUMP_STRAFE if name in ("run_l", "run_r") else ARM_PUMP
+	lean_more = cyc["speed"] > 3.0 and RUN_LEAN and name in ("run_f", "run_l", "run_r", "sprint_f")
 	old = bpy.data.actions.get(name)
 	if old is not None:
 		bpy.data.actions.remove(old)
@@ -458,6 +464,8 @@ def bake(rig, poser, name, cyc, arm_scale):
 		lean = math.degrees(whole.angle(V(0, 0, 1)))
 		if lean > MAX_LEAN:
 			whole = V(0, 0, 1).slerp(whole, MAX_LEAN / lean)
+		if lean_more:                                        # -Y is ahead; a backward run keeps the capture's lean
+			whole = (whole + V(0, -1, 0) * math.tan(math.radians(RUN_LEAN))).normalized()
 		return (frame_of(pos["hip_l"][i] - pos["hip_r"][i], V(0, 0, 1).slerp(whole, HIPS_LEAN)).to_quaternion(),
 				frame_of(pos["shoulder_l"][i] - pos["shoulder_r"][i], whole).to_quaternion())
 
@@ -483,6 +491,7 @@ def bake(rig, poser, name, cyc, arm_scale):
 		arm_mid[sn] = [sum(a[k].x for a in arms[sn][:-1]) / cyc["count"] for k in (0, 1)]
 		arm_pump_mid[sn] = [(sum(a[k].y for a in arms[sn][:-1]) / cyc["count"], sum(a[k].z for a in arms[sn][:-1]) / cyc["count"]) for k in (0, 1)]
 
+	foot_floor = {sn: min(Vector(pos[f"ankle_{sn}"][i]).z for i in range(cyc["count"] + 1)) for sn, _ in pm.SIDES}
 	mids = [(Vector(pos["hip_l"][i]) + Vector(pos["hip_r"][i])) * 0.5 for i in range(cyc["count"] + 1)]
 	home = sum(mids[:-1], Vector()) / cyc["count"]
 	slide = []
@@ -511,6 +520,8 @@ def bake(rig, poser, name, cyc, arm_scale):
 			parent = world
 		for sn, _ in pm.SIDES:
 			ankle = Vector(pos[f"ankle_{sn}"][i])
+			if cyc["speed"] > 3.0 and FOOT_LIFT != 1.0:
+				ankle.z = foot_floor[sn] + (ankle.z - foot_floor[sn]) * FOOT_LIFT
 			m = (rot[f"ankle_{sn}"][i].to_matrix() @ cyc["foot_fix"][sn].to_matrix() @ rest[f"ik_foot_{sn}"].to_3x3()).to_4x4()
 			m.translation = ankle
 			poser.control(f"ik_foot_{sn}", m)
@@ -528,8 +539,8 @@ def bake(rig, poser, name, cyc, arm_scale):
 			wrist.x = arm_mid[sn][1] + (wrist.x - arm_mid[sn][1]) * ARM_SWAY
 			if cyc["speed"] > 3.0:
 				for j, p in ((0, elbow), (1, wrist)):
-					p.y = arm_pump_mid[sn][j][0] + (p.y - arm_pump_mid[sn][j][0]) * ARM_PUMP
-					p.z = arm_pump_mid[sn][j][1] + (p.z - arm_pump_mid[sn][j][1]) * ARM_PUMP
+					p.y = arm_pump_mid[sn][j][0] + (p.y - arm_pump_mid[sn][j][0]) * pump
+					p.z = arm_pump_mid[sn][j][1] + (p.z - arm_pump_mid[sn][j][1]) * pump
 			reach = (r_chest @ wrist) * arm_scale
 			hint = r_chest @ (elbow - wrist * 0.5)
 			if hint.length < 0.01:

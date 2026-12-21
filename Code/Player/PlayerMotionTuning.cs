@@ -30,22 +30,22 @@ public sealed class PlayerMotionTuning
 	/// leans into (a speed-up leans forward, a stop leans back, a turn banks).</summary>
 	[JsonPropertyName( "leanLagSeconds" )] public float LeanLagSeconds { get; set; } = 0.25f;
 	/// <summary>Forward / back lean per m/s of that gap, degrees.</summary>
-	[JsonPropertyName( "leanDegreesPerMps" )] public float LeanDegreesPerMps { get; set; } = 3.0f;
+	[JsonPropertyName( "leanDegreesPerMps" )] public float LeanDegreesPerMps { get; set; } = 4.0f;
 	/// <summary>Steady forward lean per m/s of forward speed (on top of what the run clip leans), degrees.</summary>
-	[JsonPropertyName( "speedLeanDegreesPerMps" )] public float SpeedLeanDegreesPerMps { get; set; } = 1.0f;
-	[JsonPropertyName( "leanForwardMaxDegrees" )] public float LeanForwardMaxDegrees { get; set; } = 16f;
-	[JsonPropertyName( "leanBackMaxDegrees" )] public float LeanBackMaxDegrees { get; set; } = 12f;
+	[JsonPropertyName( "speedLeanDegreesPerMps" )] public float SpeedLeanDegreesPerMps { get; set; } = 1.5f;
+	[JsonPropertyName( "leanForwardMaxDegrees" )] public float LeanForwardMaxDegrees { get; set; } = 20f;
+	[JsonPropertyName( "leanBackMaxDegrees" )] public float LeanBackMaxDegrees { get; set; } = 15f;
 	/// <summary>Side bank into a turn or a strafe start, per m/s of the sideways gap, degrees.</summary>
-	[JsonPropertyName( "bankDegreesPerMps" )] public float BankDegreesPerMps { get; set; } = 3.0f;
-	[JsonPropertyName( "bankMaxDegrees" )] public float BankMaxDegrees { get; set; } = 15f;
+	[JsonPropertyName( "bankDegreesPerMps" )] public float BankDegreesPerMps { get; set; } = 4.0f;
+	[JsonPropertyName( "bankMaxDegrees" )] public float BankMaxDegrees { get; set; } = 20f;
 	/// <summary>Share of the ground lean kept in the air (not on the rope).</summary>
 	[JsonPropertyName( "airLeanShare" )] public float AirLeanShare { get; set; } = 0.5f;
 	/// <summary>The lean's spring: how quickly it follows (Hz) and how much it swings past (damping ratio).</summary>
 	[JsonPropertyName( "leanSpringHz" )] public float LeanSpringHz { get; set; } = 3.5f;
-	[JsonPropertyName( "leanSpringDamping" )] public float LeanSpringDamping { get; set; } = 0.45f;
+	[JsonPropertyName( "leanSpringDamping" )] public float LeanSpringDamping { get; set; } = 0.4f;
 	/// <summary>A landing tips the body forward by this much per m/s of fall speed past <see cref="LandMinSpeedMps"/>, degrees.</summary>
-	[JsonPropertyName( "landPitchDegreesPerMps" )] public float LandPitchDegreesPerMps { get; set; } = 1.2f;
-	[JsonPropertyName( "landPitchMaxDegrees" )] public float LandPitchMaxDegrees { get; set; } = 14f;
+	[JsonPropertyName( "landPitchDegreesPerMps" )] public float LandPitchDegreesPerMps { get; set; } = 1.6f;
+	[JsonPropertyName( "landPitchMaxDegrees" )] public float LandPitchMaxDegrees { get; set; } = 18f;
 	[JsonPropertyName( "landMinSpeedMps" )] public float LandMinSpeedMps { get; set; } = 3.0f;
 
 	/// <summary>A landing at this fall speed or faster plays the deep land_hard crouch in place of land (m/s; a 4 m drop
