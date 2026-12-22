@@ -8,10 +8,15 @@
   //   track    path under Assets, e.g. sounds/music/clover_hills_sketch_2.mp3 (loops)
   //   volume   the track's own level, 0-1 (BackgroundMusic's quiet 0.18)
   // fadeSeconds  how long a track takes to fade in or out when the camera's biome changes
+  // ocean    { track, volume }: plays instead of the biome's track while the camera is deeper under water than the
+  //          world's Lake Max Depth (50 m now; no lake, tarn or river gets that deep, so only real ocean does).
+  //          Mark 2026-12-22: "Ocean music should play only at a certain depth under water ... not like the lake or
+  //          river depth". Leave it out for no ocean music.
   "fadeSeconds": 4,
+  "ocean": { "track": "sounds/music/ocean_master_1.mp3", "volume": 0.18 },
   "biomes": [
-    // The sound guy's tracks (Mark 2026-12-21), matched by name. Ivory Alps is on Mountain as the nearest match. Not placed:
-    // ocean_master_1 (the camera's biome is never Water: afloat counts as Clover Hills). Older Clover Hills takes kept in
+    // The sound guy's tracks (Mark 2026-12-21), matched by name. Ivory Alps is on Mountain as the nearest match. ocean_master_1 is
+    // the "ocean" row above (deep under water only). Older Clover Hills takes kept in
     // the folder: CloverHillsSketch, clover_hills_sketch_2.
     { "biome": "CloverHills", "track": "sounds/music/clover_hills_master.mp3", "volume": 0.18 },
     { "biome": "RedwoodForest", "track": "sounds/music/redwood_forest_sketch.mp3", "volume": 0.18 },

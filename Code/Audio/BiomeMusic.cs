@@ -26,18 +26,26 @@ public static class BiomeMusicCatalog
 	/// <summary>Seconds a track takes to fade in or out when the camera's biome changes.</summary>
 	public static float FadeSeconds { get; private set; } = 4f;
 
+	/// <summary>
+	/// The deep-ocean track: plays instead of the biome's while the camera is further under water than the world's
+	/// Lake Max Depth (Mark 2026-12-22: only at the depth that is real ocean, never in a lake or river). Null = none.
+	/// </summary>
+	public static BiomeMusicData Ocean { get; private set; }
+
 	public static void EnsureLoaded()
 	{
 		if ( _loaded )
 			return;
 		_loaded = true;
 		Rows.Clear();
+		Ocean = null;
 		try
 		{
 			if ( !FileSystem.Mounted.FileExists( FilePath ) )
 				return;
 			var file = JsonSerializer.Deserialize<MusicFile>( FileSystem.Mounted.ReadAllText( FilePath ), JsonOptions );
 			FadeSeconds = Math.Max( 0f, file?.FadeSeconds ?? 4f );
+			Ocean = string.IsNullOrWhiteSpace( file?.Ocean?.Track ) ? null : file.Ocean;
 			foreach ( var row in file?.Biomes ?? new() )
 			{
 				if ( row is null || string.IsNullOrWhiteSpace( row.Track ) )
@@ -86,6 +94,7 @@ public static class BiomeMusicCatalog
 	{
 		public float FadeSeconds { get; set; } = 4f;
 		public List<BiomeMusicData> Biomes { get; set; } = new();
+		public BiomeMusicData Ocean { get; set; }
 	}
 }
 
@@ -101,6 +110,7 @@ public sealed class BiomeMusicSystem : GameObjectSystem
 	float _trackVolume;
 	float _gain;
 	float _appliedVolume = -1f;
+	bool _inDeepOcean;
 
 	/// <summary>The track playing now (null = silent) and its fade 0-1, for the console and tests.</summary>
 	public static string Describe( Scene scene )
@@ -108,7 +118,7 @@ public sealed class BiomeMusicSystem : GameObjectSystem
 		var system = scene?.GetSystem<BiomeMusicSystem>();
 		if ( system is null )
 			return "no BiomeMusicSystem";
-		return $"biome {AerialPerspective.CameraBiome?.ToString() ?? "none"}, track {system._track ?? "none"}, fade {system._gain:0.00}, volume {Math.Max( 0f, system._appliedVolume ):0.000}";
+		return $"biome {AerialPerspective.CameraBiome?.ToString() ?? "none"}, deep ocean {system._inDeepOcean}, track {system._track ?? "none"}, fade {system._gain:0.00}, volume {Math.Max( 0f, system._appliedVolume ):0.000}";
 	}
 
 	public BiomeMusicSystem( Scene scene ) : base( scene )
@@ -124,7 +134,11 @@ public sealed class BiomeMusicSystem : GameObjectSystem
 			return;
 		}
 
-		var row = AerialPerspective.CameraBiome is { } biome ? BiomeMusicCatalog.RowFor( biome ) : null;
+		BiomeMusicCatalog.EnsureLoaded();
+		_inDeepOcean = BiomeMusicCatalog.Ocean is not null && CameraInDeepOcean();
+		var row = _inDeepOcean
+			? BiomeMusicCatalog.Ocean
+			: AerialPerspective.CameraBiome is { } biome ? BiomeMusicCatalog.RowFor( biome ) : null;
 		var wanted = row?.Track;
 
 		// Another track (or none) is wanted: the one playing fades out first, then the new one starts from silence.
@@ -155,6 +169,21 @@ public sealed class BiomeMusicSystem : GameObjectSystem
 			return;
 		_music.Volume = volume;
 		_appliedVolume = volume;
+	}
+
+	/// <summary>
+	/// True while the camera is deeper under water than the world's Lake Max Depth: no lake, tarn or river gets that
+	/// deep, so only the ocean (which goes on to Ocean Max Depth) can put the camera there.
+	/// </summary>
+	bool CameraInDeepOcean()
+	{
+		var cam = Scene.Camera;
+		if ( cam is null || !cam.IsValid() )
+			return false;
+		var lakeMax = TerrainWorldManager.LakeMaxDepthMetersFor( Scene );
+		if ( lakeMax is null )
+			return false;
+		return TerrainWorldManager.TryGetWaterDepthMeters( Scene, cam.WorldPosition, out var depth ) && depth > lakeMax.Value;
 	}
 
 	bool Start( BiomeMusicData row )

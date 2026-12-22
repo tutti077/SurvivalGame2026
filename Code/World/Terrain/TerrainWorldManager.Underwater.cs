@@ -153,6 +153,23 @@ public sealed partial class TerrainWorldManager
 		return true;
 	}
 
+	/// <summary>
+	/// The loaded world's Lake Max Depth (m): the deepest any water enclosed by land gets, so water deeper than this is
+	/// ocean. Null when the scene has no loaded terrain world. Uses the same cached manager as
+	/// <see cref="TryGetWaterDepthMeters"/>, so call that first in the same frame.
+	/// </summary>
+	public static float? LakeMaxDepthMetersFor( Scene scene )
+	{
+		if ( scene is null || _waterProbeScene != scene || _waterProbeManager is null || !_waterProbeManager.IsValid() )
+		{
+			TryGetWaterDepthMeters( scene, Vector3.Zero, out _ );
+			if ( _waterProbeScene != scene || _waterProbeManager is null || !_waterProbeManager.IsValid() )
+				return null;
+		}
+		var settings = _waterProbeManager._loadSettings;
+		return settings is null ? null : Math.Max( 0f, settings.LakeMaxDepthMeters );
+	}
+
 	void DestroyUnderwater()
 	{
 		if ( _underwaterCamera is not null && _underwaterCamera.IsValid() && _underwaterCommands is not null )
