@@ -181,7 +181,7 @@ public sealed class Campfire : Component, IWorldSaveState
 			if ( !FeetInsideFire( go, origin, radius, height ) )
 				continue;
 
-			// A touch that sets a player alight plays the hurt thud once (Mark 2026-11-30); staying in the fire only tops
+			// A touch that sets a player alight plays the hurt grunt once (Mark 2026-11-30); staying in the fire only tops
 			// the 5 s back up, and a pawn's second collider in the zone finds it already burning.
 			var alreadyBurning = StatusEffects.Has( go, StatusEffectCatalog.OnFireId );
 			if ( StatusEffects.HostApply( go, StatusEffectCatalog.OnFireId ) && !alreadyBurning )

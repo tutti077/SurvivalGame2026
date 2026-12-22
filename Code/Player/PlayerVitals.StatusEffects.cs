@@ -86,33 +86,13 @@ public sealed partial class PlayerVitals
 	}
 
 	/// <summary>
-	/// Host / offline: the "player getting hurt" thud on every peer, at the pawn (Mark 2026-11-30: touching a lit campfire
-	/// "gives them the onfire debuff for 5s and plays the player getting hurt noise"). Same event a sword hit on a player
-	/// plays: the pawn's <see cref="PlayerCombat.HitPlayerSound"/> slot, else <c>melee_hit_player.sound</c>.
+	/// Host / offline: the "player getting hurt" noise on every peer (Mark 2026-11-30: touching a lit campfire "gives them
+	/// the onfire debuff for 5s and plays the player getting hurt noise"). Since 2026-12-22 that noise is Mark's hurt
+	/// recording (<see cref="HostHurtGrunt"/>, same 0.6 s gap as a hit); it was the sword-hit thud with the old synthesised
+	/// "ungh" in it, which is gone (Mark: "Player makes 2 sounds when they get hit ... remove the old one"). The burn's own
+	/// 2 / s ticks stay under the grunt's damage floor, so the touch is the one grunt.
 	/// </summary>
-	public void HostPlayHurtSound()
-	{
-		if ( !IsHostOrOffline )
-			return;
-
-		if ( GameObject.Network is { Active: true } )
-			RpcPlayHurtSound();
-		else
-			PlayHurtSoundLocal();
-	}
-
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void RpcPlayHurtSound() => PlayHurtSoundLocal();
-
-	void PlayHurtSoundLocal()
-	{
-		var evt = Components.Get<PlayerCombat>()?.HitPlayerSound ?? ResourceLibrary.Get<SoundEvent>( PlayerCombat.HitPlayerSoundDefaultPath );
-		if ( evt is null )
-			return;
-
-		var height = Components.Get<PlayerController>() is { IsValid: true } controller ? controller.BodyHeight * 0.5f : 36f;
-		Sound.Play( evt, WorldPosition + Vector3.Up * height );
-	}
+	public void HostPlayHurtSound() => HostHurtGrunt( HurtGruntMinDamage );
 
 	/// <summary>Host / offline: getting into water ends every effect marked <c>removedByWater</c> (on fire). Called from the wet probe.</summary>
 	void HostRemoveStatusEffectsDousedByWater()

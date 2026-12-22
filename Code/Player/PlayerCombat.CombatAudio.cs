@@ -28,7 +28,9 @@ public enum CombatAudioCue : byte
 /// miss-only swoosh was removed 2026-11-16). Each cue has an inspector <see cref="SoundEvent"/> slot; empty slots play the
 /// project's own events in <c>Assets/sounds/combat/</c>, synthesised by <c>Tools/combat_sounds/generate_combat_sounds.py</c>:
 /// a fleshy thud for a hit on a player and a duller clank for anything else (Mark 2026-11-16: the thud "sounds like we're
-/// hitting corrugated metal ... keep that for when we hit anything but another player"; 4 variants each),
+/// hitting corrugated metal ... keep that for when we hit anything but another player"; 4 variants each; the player thud
+/// is the impact only since 2026-12-22 - its baked-in synthesised "ungh" was a second voice beside the victim's own
+/// <see cref="PlayerVitals.HostHurtGrunt"/>, Mark: "Player makes 2 sounds when they get hit ... remove the old one"),
 /// a dry stick clack for a block - "CLACK CLACK" (5), clack + wooden clunk for a blocked heavy (3), and a double clack for a
 /// chamber, fixed pitch so it is always the same, and a parry "ting" (<c>melee_parry.sound</c>) - two swords meeting - for
 /// the timed parry (PlayerCombat.ParryWindow.cs). The events add a little random pitch.
@@ -87,7 +89,7 @@ public partial class PlayerCombat
 	internal CombatAudioCue TestLastCue { get; private set; }
 	internal int TestCueCount { get; private set; }
 
-	/// <summary>The fleshy "player getting hurt" thud - also played when a campfire sets a player alight (<see cref="PlayerVitals.HostPlayHurtSound"/>).</summary>
+	/// <summary>The fleshy thud of a weapon landing on a player (no voice: the victim's grunt is <see cref="PlayerVitals.HostHurtGrunt"/>).</summary>
 	internal const string HitPlayerSoundDefaultPath = "sounds/combat/melee_hit_player.sound";
 
 	/// <summary>The project event each cue plays when its inspector slot is empty.</summary>

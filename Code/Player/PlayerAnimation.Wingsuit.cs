@@ -15,7 +15,8 @@ namespace Survival;
 /// triangle was drawn, head on its tip. Presentation only - the root, collider and camera are untouched. The hit-reaction flail wins: the body stands back up for it and lies
 /// down again after.
 /// <para>The wing itself - the membrane that opens from the band on the suit, and the twist of the chest and arms in a
-/// turn - is <c>PlayerAnimation.WingsuitMembrane.cs</c>.</para>
+/// turn - is <c>PlayerAnimation.WingsuitMembrane.cs</c>. On the player model only the twist shows: its dark sheet out of
+/// the back is off (<see cref="WingsuitMembraneOnPlayerModel"/>, Mark 2026-12-22).</para>
 /// <para>Wingsuit levels (<c>PlayerMovement.WingsuitLevels.cs</c>): the drag and drift suits (1, 2) use the same laid-flat
 /// pose on an upright root, so they read belly-down; the hoverboard (5) skips the clip and the lay - the body stays on its
 /// graph, held in the grounded stance, standing on the folded suit as the board (<see cref="TickWingsuitBoard"/>).</para>

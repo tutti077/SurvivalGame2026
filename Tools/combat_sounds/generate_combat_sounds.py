@@ -250,7 +250,10 @@ def time_varying_formants(src, tracks):
 
 
 def grunt(i):
-    """The hit player's "ungh" (Mark 2026-11-16: "Maybe the player goes 'ungh'"). Formant speech synthesis, no recording:
+    """The hit player's old "ungh" (Mark 2026-11-16: "Maybe the player goes 'ungh'"). No longer mixed into hit_player since
+    2026-12-22 (Mark: "Player makes 2 sounds when they get hit ... remove the old one"): the voice is his own recording now,
+    sounds/player/hurt_grunt.sound from PlayerVitals.HurtGrunt.cs. Kept as the reference for the formant method the grapple
+    thwip and the feral calls reuse. Formant speech synthesis, no recording:
     a glottal pulse train (Rosenberg pulses, differentiated for lip radiation) with jitter and shimmer, pitch jumping up
     on the blow then falling (~150 -> ~95 Hz, a man's pained grunt), a breathy burst at the onset and creak (vocal fry)
     as it dies; through four formants gliding from the vowel in "uh" (640 / 1190 / 2390 / 3300 Hz) into the nasal "ng"
@@ -299,19 +302,13 @@ def grunt(i):
 
 
 def hit_player(i):
-    """A player got hit on bare flesh: the engine's real flesh impact, tail cut (see engine_flesh_body), and the hit
-    player's "ungh" a moment later (see grunt). History (Mark 2026-11-16): the engine's whole recording was "squelchy, like
-    a wet sponge"; synthesised thuds read as a kick drum, "corrugated metal" and "a trashcan being hit" - flesh needs a
-    real recording. Own seed per variant."""
-    rng = np.random.default_rng(6100 + i)
-    body = engine_flesh_body(i + 1)
-    voice = grunt(i)
-    at = int(SR * [0.045, 0.06, 0.05, 0.04][i])
-    n = max(len(body), at + len(voice))
-    x = np.zeros(n)
-    x[:len(body)] += body
-    x[at:at + len(voice)] += [0.55, 0.5, 0.6, 0.5][i] * voice * rng.uniform(0.95, 1.05)
-    return x
+    """A player got hit on bare flesh: the engine's real flesh impact, tail cut (see engine_flesh_body). Until 2026-12-22 the
+    hit player's synthesised "ungh" (see grunt) was mixed in 40-60 ms after it, so a hit played two voices once Mark's own
+    hurt recording came in (PlayerVitals.HurtGrunt.cs); the voice is gone and the thud alone is the weapon impact. The
+    committed WAVs were cut by subtracting the regenerated grunt from the old mix (exact to the 16-bit step), so they match
+    what this function writes. History (Mark 2026-11-16): the engine's whole recording was "squelchy, like a wet sponge";
+    synthesised thuds read as a kick drum, "corrugated metal" and "a trashcan being hit" - flesh needs a real recording."""
+    return engine_flesh_body(i + 1).copy()
 
 
 def burn_old_hit_draws(rng):

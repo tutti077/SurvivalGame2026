@@ -11,9 +11,11 @@ namespace Survival;
 /// <list type="bullet">
 /// <item><b>The band</b> is painted on the pawn's stasis suit (material group <c>wingsuit_band</c>, authored on the
 /// prefab; <c>Blender/scripts/create_stasis_suit.py</c>), so it is worn all the time and bends with the body. Players are
-/// drawn with the player model (<c>player_body_v3</c>), which has no such suit: there the stowed wing is not drawn (it was a
-/// strip rolled up along the band's line, a black line across the back: Mark 2026-12-17), and opening it unrolls the
-/// sheet from that line.</item>
+/// drawn with the player model (<c>player_body_v3</c>), which has no such suit: there no wing is drawn at all, stowed or
+/// out (<see cref="WingsuitMembraneOnPlayerModel"/>, off). Stowed it was a strip rolled up along the band's line, a black
+/// line across the back (Mark 2026-12-17, removed then); opened, the same dark sheet unrolled out of the back from that
+/// line to the ankles (Mark 2026-12-22: "Wingsuit still has the black thing that comes out of the players back when it
+/// deploys, remove that"). The glide pose and the turn twist stay.</item>
 /// <item><b>The membrane</b> is one small sheet rebuilt every frame from the body's bones while
 /// <see cref="PlayerMovement.IsWingsuitDeployed"/>: its top edge runs along the band (elbow, shoulder, under the neck,
 /// shoulder, elbow), its trailing edge is at the ankles, and it bellies up over the back with a light flutter. Opening
@@ -76,6 +78,16 @@ public sealed partial class PlayerAnimation
 	(BoneCollection.Bone Bone, int Kind)[] _ownWingsuitBones;
 	SkinnedModelRenderer _ownWingsuitBonesFor;
 
+	/// <summary>
+	/// Draw the wing's sheet on the player model (<c>player_body_v3</c>). Off: the sheet is the old stasis suit's wing, a
+	/// dark sheet that unrolled out of the back between the shoulders and down to the ankles on deploy, and Mark asked for it
+	/// gone (2026-12-17: "using the Wingsuit thing from the last player model even though it doesn't make sense here";
+	/// 2026-12-22: "the black thing that comes out of the players back when it deploys, remove that"). The glide clip, the
+	/// laid-flat body and the turn twist do not depend on it. Kept as a switch until the player model has a wing of its own.
+	/// </summary>
+	[Property, Group( "Wingsuit Wing" ), Title( "Membrane: draw on the player model" )]
+	public bool WingsuitMembraneOnPlayerModel { get; set; } = false;
+
 	[Property, Group( "Wingsuit Wing" ), Title( "Band: width when stowed (m)" ), Range( 0.01f, 0.12f ), Step( 0.005f ), Description( "The rolled-up wing worn across the back from elbow to elbow on the player model." )]
 	public float WingsuitBandWidthMeters { get; set; } = 0.045f;
 
@@ -122,9 +134,10 @@ public sealed partial class PlayerAnimation
 		if ( body is null || !body.IsValid() )
 			return;
 
-		// A player is drawn with the player model, not this body (PlayerAnimation.OwnModel.cs): the wing is built on it, and
-		// worn there as a band across the back while stowed (the engine suit's painted band is not drawn any more).
-		var own = _ownIsFeral == false && _ownModelObject.IsValid() && _ownModel.IsValid() ? _ownModel : null;
+		// A player is drawn with the player model, not this body (PlayerAnimation.OwnModel.cs): the twist is put on it, and the
+		// wing only when WingsuitMembraneOnPlayerModel is on (the engine suit's painted band is not drawn any more).
+		var player = _ownIsFeral == false;
+		var own = player && _ownModelObject.IsValid() && _ownModel.IsValid() ? _ownModel : null;
 
 		UpdateWingsuitTwistSignal( open && posed );
 		var shoulders = Rotation.Identity;
@@ -151,8 +164,10 @@ public sealed partial class PlayerAnimation
 				ReleaseOwnWingsuitTwist();
 			// Stowed, the wing is not drawn at all (Mark 2026-12-17: "our current player model is using the Wingsuit thing from
 			// the last player model even though it doesn't make sense here, there's just a black line on the players back"):
-			// the rolled-up band only made sense painted on the old stasis suit.
-			if ( _wingsuitMembraneOpen01 <= 0f )
+			// the rolled-up band only made sense painted on the old stasis suit. Out, neither (Mark 2026-12-22: "Wingsuit still
+			// has the black thing that comes out of the players back when it deploys, remove that"): the same dark sheet
+			// unrolling from that band line over the back to the ankles.
+			if ( !WingsuitMembraneOnPlayerModel || _wingsuitMembraneOpen01 <= 0f )
 			{
 				DestroyWingsuitMembrane();
 				return;
@@ -162,7 +177,9 @@ public sealed partial class PlayerAnimation
 		}
 
 		ReleaseOwnWingsuitTwist();
-		if ( _wingsuitMembraneOpen01 <= 0f )
+		// A player whose player model is not there this frame (being rebuilt for a new body) gets no sheet on the hidden
+		// engine body either: a new object there draws until the hidden-body sweep next runs (up to 0.5 s).
+		if ( player || _wingsuitMembraneOpen01 <= 0f )
 		{
 			DestroyWingsuitMembrane();
 			return;
