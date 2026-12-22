@@ -184,7 +184,7 @@ public static class BuildModuleDimensions
 		// Feral camp pieces (Tools/item_models/feral_camp_models.py, bbox-centred): the size it prints (engine Y, X, Z).
 		["feral_hut_a"] = new( 2.574f, 3.154f, 2.697f ),
 		["feral_hut_b"] = new( 2.919f, 2.704f, 2.745f ),
-		["feral_fence_a"] = new( 0.371f, 2.695f, 1.493f ),
+		["feral_fence_a"] = new( 0.377f, 2.695f, 1.493f ),
 		["feral_fence_b"] = new( 0.716f, 2.737f, 1.416f ),
 		["feral_banner"] = new( 1.240f, 0.770f, 3.517f ),
 		["feral_basket"] = new( 0.761f, 0.608f, 0.440f ),

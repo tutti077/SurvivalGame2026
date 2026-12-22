@@ -50,9 +50,11 @@ PPM = sk.PPM                                  # environment texel density (MODEL
 timber, rod, lash, prism, chamfer_rect, ngon, frame = sk.timber, sk.rod, sk.lash, sk.prism, sk.chamfer_rect, sk.ngon, sk.frame
 wood, rope, bone, _hash01 = sk.wood, sk.rope, sk.bone, sk._hash01
 
-RED = np.array([150.0, 42.0, 34.0])           # the camps' dyed cloth (the picture's torn red)
-UNDYED = sk.CLOTH
-SUN = np.array([232.0, 226.0, 208.0])         # the painted sun
+# The camps' main cloth: a pale tan-yellow hide (Mark 2026-12-22: "less red brown leather? Should be like lighter tan/yellow
+# kinds"; it was the picture's torn red, 150 42 34). The name RED is kept for the cloth's role, not its colour.
+RED = np.array([214.0, 182.0, 116.0])
+UNDYED = np.array([206.0, 194.0, 156.0])      # the second cloth, a paler grey-cream beside the tan
+SUN = np.array([84.0, 60.0, 40.0])            # the painted sun: dark umber, so it still reads on the pale cloth
 WICKER = np.array([196.0, 160.0, 104.0])      # Mark: "a tan wicker"
 CLOTH_T = 0.012
 
@@ -70,7 +72,7 @@ def cloth(seed, base=RED, suns=()):
 		slub = vn(x * 30, y * 30, z * 6, seed) * 0.5 + vn(x * 6, y * 6, z * 30, seed + 1) * 0.5
 		col = base[None, :] * (weave * (0.92 + 0.14 * slub))[:, None]
 		fade = smoothstep(0.55, 0.85, vn(x * 2.2, y * 2.2, z * 2.2, seed + 2))
-		col = col * (1 - 0.25 * fade)[:, None] + np.array([200.0, 170.0, 140.0]) * (0.25 * fade)[:, None]
+		col = col * (1 - 0.25 * fade)[:, None] + np.array([226.0, 208.0, 160.0]) * (0.25 * fade)[:, None]
 		dirt = smoothstep(0.7, 0.1, z) * (0.6 + 0.4 * vn(x * 9, y * 9, z * 9, seed + 3))
 		col *= (1 - 0.3 * dirt)[:, None]
 		for c, n, r in suns:
@@ -203,6 +205,36 @@ def hanging(pm, a, b, lengths, field, seed, wave=0.03, out=None):
 			S[i, j] = a + (b - a) * u + np.array([0, 0, -L * v]) + out * (w + 0.01 * v * v)
 			N[i, j] = out
 	return sheet(pm, S, N, field)
+
+
+def tattered(pm, a, b, length, field, seed, strips=5, gap=0.12, wave=0.035, out=None):
+	"""A cloth hung from a -> b torn into strips (Mark 2026-12-22: "not perfectly rounded strips on the fences, should be
+	tattered"): `strips` hanging strips of uneven width with narrow slits between them (gap = share of the run left open),
+	each its own length (0.45..1.0 of `length`), its bottom edge ragged (each column its own length, up to a fifth shorter,
+	one side of some strips torn back a quarter) and its own sway, a few strips twisted a little off the line. Every strip is a `hanging` sheet, so its
+	torn edge keeps MODEL_RULES rule 5 (no lone corner)."""
+	a, b = np.asarray(a, float), np.asarray(b, float)
+	rng = np.random.default_rng(seed)
+	strips = max(1, min(strips, int(float(np.linalg.norm(b - a)) / 0.13)))   # no strip under ~13 cm: thinner ones fold badly
+	w = rng.uniform(0.75, 1.25, strips)
+	w = w / w.sum() * (1.0 - gap)
+	g = gap / max(1, strips - 1)
+	u = 0.0
+	for k in range(strips):
+		u0, u1 = u, u + w[k]
+		u = u1 + g
+		pa, pb = a + (b - a) * u0, a + (b - a) * u1
+		L = length * rng.uniform(0.45, 1.0)
+		cols = 6
+		lens = [L * (1.0 - rng.uniform(0.0, 0.2)) for _ in range(cols)]
+		if rng.uniform() < 0.4:                     # a strip torn off short on one side
+			lens[int(rng.integers(0, 2)) * (cols - 1)] *= 0.75
+		o = None if out is None else np.asarray(out, float)
+		if o is not None and rng.uniform() < 0.5:   # some strips turned a little off the line
+			along = (b - a) / np.linalg.norm(b - a)
+			t = math.radians(rng.uniform(-14, 14))
+			o = o * math.cos(t) + along * math.sin(t)
+		hanging(pm, pa, pb, lens, field, seed + 7 * k, wave=wave * rng.uniform(0.6, 1.4), out=o)
 
 
 def stake(pm, foot, tip, r, field, point=0.16):
@@ -446,9 +478,8 @@ def build_fence_a():
 		a, b = on_stake(stakes[k], 1.02) + (0, 0.07, 0), on_stake(stakes[k + 1], 1.02) + (0, 0.07, 0)
 		pa = sag(a, b, 0.12, 20)
 		p0, p1 = pa[int(u0 * 20)], pa[int(u1 * 20)]
-		lens = [L * (0.55 + 0.45 * _hash01(k * 11 + j, seed + 60)) for j in range(8)]
 		sun = [((p0 + p1) / 2 + np.array([0, 0.02, -0.3]), (0, 1, 0), 0.07)] if k == 2 else []
-		hanging(pm, p0, p1, lens, cloth(seed + 70 + k, base, sun), seed + k, out=(0, 1, 0))
+		tattered(pm, p0, p1, L, cloth(seed + 70 + k, base, sun), seed + 60 + 13 * k, strips=4 + k % 2, out=(0, 1, 0))
 	charm(pm, on_stake(stakes[3], 1.15) + np.array([0, 0.07, 0]), 0.42, seed + 90, bones=3)
 	return pm
 
@@ -476,11 +507,9 @@ def build_fence_b():
 	timber(pm, (-0.85, 0.35, 0.03), (0.55, 0.55, 0.03), 0.06, 0.06, wood(seed + 50, 0.72), up=(0, 0, 1))
 	# two cloths, one off the top rope, one caught on the loose end
 	p0, p1 = pts[1], pts[4]
-	lens = [0.5 * (0.5 + 0.5 * _hash01(j, seed + 60)) for j in range(8)]
-	hanging(pm, p0 + (0, 0.015, 0), p1 + (0, 0.015, 0), lens, cloth(seed + 70, RED), seed, out=(0, 1, 0))
+	tattered(pm, p0 + (0, 0.015, 0), p1 + (0, 0.015, 0), 0.5, cloth(seed + 70, RED), seed + 60, strips=5, out=(0, 1, 0))
 	q0 = loose[1] + np.array([-0.08, 0.02, 0])
-	hanging(pm, q0, q0 + np.array([0.22, 0.0, -0.05]), [0.3, 0.22, 0.34, 0.18, 0.28, 0.2], cloth(seed + 71, UNDYED), seed + 1,
-			out=(0, 1, 0))
+	tattered(pm, q0, q0 + np.array([0.22, 0.0, -0.05]), 0.34, cloth(seed + 71, UNDYED), seed + 61, strips=2, out=(0, 1, 0))
 	charm(pm, on_stake(stakes[0], 1.2) + np.array([0, 0.07, 0]), 0.38, seed + 90, bones=2)
 	return pm
 
