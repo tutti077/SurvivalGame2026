@@ -54,6 +54,16 @@
   //   feralBreakOffCooldownSeconds  no second break-off this soon after one
   //   feralBreakOffDashMeters the break-off: a run this far off to its left or right (slanted a little away from you)
   //   feralBreakOffArcMin/MaxDegrees  then it comes back in this many degrees round you from where it left, and fights on
+  // Feral swing magnet (Mark 2026-12-22: "Can we somehow magnetize the feral attacks to the player? They miss every now and
+  // then when a real player would hit ... like make them lunge forward just a tad"; EntityCombat.Lunge.cs). Defaults, the
+  // same on every level, for Mark to tune. Not a guaranteed hit: guards, chambers, timing and dodging out still decide.
+  //   lungeExtraMeters        you stand past its reach by at most this, in front of it: the swing pulls it in (0 = off)
+  //   lungeMaxMeters          from just before its release to the release end it steps in at most this far, only as far
+  //                           as it takes to have you inside its reach (on its nav agent: walls stop it) (0 = off)
+  //   lungeConeDegrees        you must be within this many degrees of the way it swings; step out of it (or past the
+  //                           extra distance) once the lunge started and the lunge ends for that swing
+  //   lungeTurnDegreesPerSecond  in the last 0.3 s of a windup it turns toward you at most this fast (0 = off; a charge
+  //                           already turns after you the whole windup)
   "levels": [
     {
       "name": "Scav",
@@ -91,7 +101,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     },
     {
       "name": "Novice",
@@ -129,7 +143,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     },
     {
       "name": "Easy",
@@ -167,7 +185,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     },
     {
       "name": "Medium",
@@ -205,7 +227,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     },
     {
       "name": "Hard",
@@ -243,7 +269,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     },
     {
       "name": "Expert",
@@ -281,7 +311,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     },
     {
       "name": "God",
@@ -319,7 +353,11 @@
       "feralBreakOffCooldownSeconds": 8,
       "feralBreakOffDashMeters": 5,
       "feralBreakOffArcMinDegrees": 60,
-      "feralBreakOffArcMaxDegrees": 120
+      "feralBreakOffArcMaxDegrees": 120,
+      "lungeExtraMeters": 0.6,
+      "lungeMaxMeters": 0.5,
+      "lungeConeDegrees": 35,
+      "lungeTurnDegreesPerSecond": 120
     }
   ]
 }

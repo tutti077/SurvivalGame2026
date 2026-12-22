@@ -160,6 +160,10 @@ public sealed partial class EntityBrain : Component
 	const float FeralLineToleranceUnits = 8f;
 	/// <summary>Feral in-and-out: the line goal's re-issue interval (seconds).</summary>
 	const float FeralLineRepathSeconds = 0.15f;
+	/// <summary>Feral lunge (<see cref="FeralLunge"/>): its goal is re-issued this often - the whole lunge lasts about 0.3 s.</summary>
+	const float FeralLungeRepathSeconds = 0.05f;
+	/// <summary>Feral lunge: a goal the nav mesh only has further off than this (units, flat) is not lunged to.</summary>
+	const float FeralLungeNavSlackUnits = 16f;
 	/// <summary>Feral break-off (<see cref="TryBeginBreakOff"/>): the run off to the side is slanted this many degrees
 	/// away from the target (0 = straight sideways, 90 = straight back).</summary>
 	const float BreakOffSlantDegrees = 25f;
@@ -1816,6 +1820,12 @@ public sealed partial class EntityBrain : Component
 	/// </summary>
 	void TickFeralAttackMovement( float dist, bool waiting = false )
 	{
+		// The swing magnet (Mark 2026-12-22: "make them lunge forward just a tad"): from just before its release to the
+		// release end a player just past its reach, in front, pulls it straight in (EntityCombat.Lunge.cs).
+		if ( EntityCombat.TryGetLungeGoal( out var lungeGoal, out var lungeSpeed, out var lungeFresh )
+		     && FeralLunge( lungeGoal, lungeSpeed, lungeFresh ) )
+			return;
+
 		var strike = SwingReachUnits() * StrikeRingFraction;
 		var outRing = EntityCombat.OutOfReachUnits;
 		if ( waiting )
@@ -1879,6 +1889,35 @@ public sealed partial class EntityBrain : Component
 
 		_nextStepInAt = now + FeralLineRepathSeconds;
 		Agent.MoveTo( FeralLinePoint( ringUnits ) );
+	}
+
+	/// <summary>
+	/// A feral's swing magnet moves it (<see cref="EntityCombat.TryGetLungeGoal"/>, Mark 2026-12-22: "make them lunge
+	/// forward just a tad"): the nav agent walks it to <paramref name="goal"/> at its run or faster
+	/// (<paramref name="speedUnits"/>, the pace that gets there by the release end), so walls and the mesh stop it like any
+	/// other move. <paramref name="fresh"/>: the lunge's first frame, moved at once. False when the goal is off the nav mesh
+	/// (the in-and-out moves it instead).
+	/// </summary>
+	bool FeralLunge( Vector3 goal, float speedUnits, bool fresh )
+	{
+		if ( Locomotion is { IsCoasting: true } )
+			return false;
+
+		var now = Time.NowDouble;
+		if ( fresh )
+			_nextStepInAt = 0d;
+		if ( now < _nextStepInAt )
+			return true;
+		if ( !IsNavAgentReady() || !Scene.IsValid()
+		     || !EntityNavMeshUtility.TryProjectToNavMesh( Scene, goal, out var onNav, NavProjectTier.Fast )
+		     || (onNav - goal).WithZ( 0f ).Length > FeralLungeNavSlackUnits
+		     || MathF.Abs( onNav.z - goal.z ) > 48f )
+			return false;
+
+		ApplyAgentSpeedUnits( Math.Max( Math.Max( 160f, ChaseMoveSpeed ), speedUnits ) );
+		_nextStepInAt = now + FeralLungeRepathSeconds;
+		Agent.MoveTo( onNav );
+		return true;
 	}
 
 	/// <summary>

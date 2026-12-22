@@ -59,6 +59,20 @@ public sealed class ScavCombatStyle
 	/// max, the same way round it ran). Defaults 60 / 120.</summary>
 	public float FeralBreakOffArcMinDegrees { get; set; } = 60f;
 	public float FeralBreakOffArcMaxDegrees { get; set; } = 120f;
+
+	// ---- ferals only: the swing magnet (Mark 2026-12-22: "Can we somehow magnetize the feral attacks to the player? They
+	// miss every now and then when a real player would hit ... like make them lunge forward just a tad"). EntityCombat.Lunge.cs.
+	// Defaults, the same on every level, for Mark to tune; 0 in lungeMaxMeters or lungeExtraMeters turns the lunge off,
+	// 0 in lungeTurnDegreesPerSecond the turn assist.
+
+	/// <summary>A player standing past its reach by at most this (m), in front, pulls the feral's swing in. Default 0.6.</summary>
+	public float LungeExtraMeters { get; set; } = 0.6f;
+	/// <summary>The lunge moves it at most this far (m) per swing, just enough to bring the player inside its reach. Default 0.5.</summary>
+	public float LungeMaxMeters { get; set; } = 0.5f;
+	/// <summary>The player must be within this many degrees of its swing facing for the lunge and the turn assist. Default 35.</summary>
+	public float LungeConeDegrees { get; set; } = 35f;
+	/// <summary>In the last 0.3 s of a windup the body turns toward the player at most this fast (degrees / second). Default 120.</summary>
+	public float LungeTurnDegreesPerSecond { get; set; } = 120f;
 }
 
 /// <summary>

@@ -30,7 +30,8 @@ namespace Survival;
 	/// then let go anyway). No guard or step back while it charges, no spacing step after its attacks or a hit, no
 	/// stamina reserve, and its pauses are <see cref="FeralPauseScale"/> of the level's. Its brain moves it in and out on
 	/// the line to the target (never round it, Mark 2026-12-22) from <see cref="OwnStrikeInSeconds"/>,
-	/// <see cref="HasChainPlanned"/> and <see cref="OutOfReachUnits"/>.</item>
+	/// <see cref="HasChainPlanned"/> and <see cref="OutOfReachUnits"/>; a player just past its reach pulls its swing in
+	/// (turn assist and a short lunge, <see cref="TryGetLungeGoal"/>, Mark 2026-12-22).</item>
 	/// </list>
 	/// Backsteps are carried out by the brain (<see cref="IsBackingOff"/>, <see cref="BackstepDistanceUnits"/>). Yaw locks
 	/// from the click through the release; the body turns toward the target between swings and in the recovery. Against a
@@ -489,6 +490,8 @@ public sealed partial class EntityCombat : Component
 		SampleSelfVelocity();
 		if ( ownActive && own.Phase == MeleeSwingPhase.Windup && IsChargeSwing( in own ) )
 			TrackChargeAim();
+		else if ( ownActive && own.Phase == MeleeSwingPhase.Windup )
+			TickLungeTurn( in own );   // the feral magnet's turn assist (EntityCombat.Lunge.cs)
 		if ( !ownActive || own.Phase == MeleeSwingPhase.Recovery )
 		{
 			if ( _wantGuard && _threatFoe is not null && _threatFoe != _foe && _threatFoe.IsValid() )
