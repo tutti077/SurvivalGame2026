@@ -5,7 +5,16 @@
   "Decibels": 62,
   "SelectionMode": "Random",
   "Sounds": [
-    "sounds/combat/swing_01.vsnd"
+    "sounds/combat/swoosh_01.vsnd",
+    "sounds/combat/swoosh_02.vsnd",
+    "sounds/combat/swoosh_03.vsnd",
+    "sounds/combat/swoosh_04.vsnd",
+    "sounds/combat/swoosh_05.vsnd",
+    "sounds/combat/swoosh_06.vsnd",
+    "sounds/combat/swoosh_07.vsnd",
+    "sounds/combat/swoosh_08.vsnd",
+    "sounds/combat/swoosh_09.vsnd",
+    "sounds/combat/swoosh_10.vsnd"
   ],
   "Occlusion": true,
   "Reflections": true,

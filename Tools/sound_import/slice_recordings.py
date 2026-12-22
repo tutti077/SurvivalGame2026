@@ -6,7 +6,6 @@ sound clips and writes their .sound events. Each voice recording is a row of tak
                                      noise 2 -> ferals/feral_spot    (it sees the player, the "!")
                                      noise 5 -> ferals/feral_hurt    (it gets hurt; lower on death)
   player_hurt_noises.mp3  14 takes   noises 3-14 -> player/hurt_grunt (Mark: any except 1 and 2)
-  sword_swing.wav         1 take     -> combat/melee_swing           (an attack is unleashed)
   footsteps_wood.mp3      a walk     -> footsteps/footstep_wood      (the 6 loudest steps)
 
 The MP3s need a decoder, so this runs in Blender's Python (its `aud` module); writes 44.1 kHz 16-bit mono WAVs.
@@ -129,10 +128,8 @@ def main():
 		names.append(f"sounds/player/hurt_grunt_{n:02d}.vsnd")
 	write_event(os.path.join(OUT, "player", "hurt_grunt.sound"), names, 68, 0.85, (0.96, 1.04))
 
-	# sword swing: the whole (very quiet) file, brought up to level
-	swing = load("sword_swing.wav")
-	write_wav(os.path.join(OUT, "combat", "swing_01.wav"), clip(swing, 0, len(swing), 0.6, pad_in=0, pad_out=0))
-	write_event(os.path.join(OUT, "combat", "melee_swing.sound"), ["sounds/combat/swing_01.vsnd"], 62, 0.6, (0.92, 1.1))
+	# sword swing: since 2026-12-22 cut from Mark's new swoosh recording by Tools/sound_import/cut_swooshes.py
+	# (Mark: "Can you use this for sword swoosh sound? Delete the other"), not from here.
 
 	# wood footsteps: the 6 loudest steps of the walk, each from just before its hit to 0.22 s after
 	wood = load("footsteps_wood.mp3")
