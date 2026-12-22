@@ -10,8 +10,11 @@ namespace Survival;
 /// sees or searches where it heard something. Chasing hunts the live player while it sees them (and for the perception's
 /// <c>chaseCommitLosSeconds</c> after — it saw which way they went), then the last place it saw them led by how they were
 /// moving, then searches around there; <c>chaseLostLosSeconds</c> unseen ends the hunt. Close in, attackers take bearings on
-/// a ring around the player and at most two hold attack tokens (<see cref="EntityAttackSlots"/>). Retreating at low HP,
-/// committed until it got away or is cornered. Breaching (see <c>EntityBrain.Breach.cs</c>) when build pieces are what keeps
+/// a ring around the player and at most two hold attack tokens (<see cref="EntityAttackSlots"/>); a feral never circles
+/// there, it goes straight in for its swing and straight back out between them (<see cref="TickFeralAttackMovement"/>,
+/// Mark 2026-12-22). Retreating at low HP, committed until it got away or is cornered; for a feral, Retreating is
+/// instead a break-off when it is pretty hurt: off to its left or right and back in from another side
+/// (<see cref="TryBeginBreakOff"/>). Breaching (see <c>EntityBrain.Breach.cs</c>) when build pieces are what keeps
 /// the player out of reach. Raiding (see <c>EntityBrain.Raid.cs</c>) for entities spawned by a base raid.
 /// (Scav AI cleanup, Mark 2026-11-04: "The player tracking and entity states need work I think. Seems very artificial".)
 /// </summary>
@@ -148,6 +151,23 @@ public sealed partial class EntityBrain : Component
 	const float CircleYieldSeconds = 1.5f;
 	/// <summary>A backstep is stepped at this pace (m/s): a run overshot it by metres and dropped the fight into a chase.</summary>
 	const float BackstepSpeedMetersPerSecond = 4f;
+	/// <summary>Feral in-and-out (<see cref="TickFeralAttackMovement"/>): it starts its run in this long before the time the
+	/// run takes is up, for the agent's pick-up and re-path.</summary>
+	const float FeralArriveSlackSeconds = 0.15f;
+	/// <summary>Feral in-and-out: further out than its ring by this much (m) it runs there instead of stepping.</summary>
+	const float FeralLineRunMeters = 0.5f;
+	/// <summary>Feral in-and-out: within this of the out-of-reach distance (units) it stands still, facing in.</summary>
+	const float FeralLineToleranceUnits = 8f;
+	/// <summary>Feral in-and-out: the line goal's re-issue interval (seconds).</summary>
+	const float FeralLineRepathSeconds = 0.15f;
+	/// <summary>Feral break-off (<see cref="TryBeginBreakOff"/>): the run off to the side is slanted this many degrees
+	/// away from the target (0 = straight sideways, 90 = straight back).</summary>
+	const float BreakOffSlantDegrees = 25f;
+	/// <summary>Feral break-off: the run off to the side ends within this (units) of its goal, or after this long.</summary>
+	const float BreakOffDashReachUnits = 32f, BreakOffDashMaxSeconds = 2.5f;
+	/// <summary>Feral break-off: the way back in ends once it stands within this many degrees of its new side (and in its
+	/// charge range), or after this long whatever side it reached.</summary>
+	const float BreakOffArriveDegrees = 30f, BreakOffReturnMaxSeconds = 4f;
 
 	/// <summary>Within this an entity senses a player outside its sight cone (LOS still needed), meters.</summary>
 	const float ProximitySenseMeters = 3f;
@@ -181,6 +201,18 @@ public sealed partial class EntityBrain : Component
 	int _circleDir;
 	double _circleFlipAt;
 	double _circleYieldUntil;
+	/// <summary>Feral in-and-out: the last line move went out (away from the target), not in.</summary>
+	bool _feralLineOut;
+	/// <summary>Feral in-and-out: running in for the swing now winding up.</summary>
+	bool _feralRunningIn;
+	/// <summary>Retreating is a feral break-off (a run off to the side and back in), not the low-health flee.</summary>
+	bool _breakOff;
+	/// <summary>Break-off: on the way back in (false: still running off to the side).</summary>
+	bool _breakOffReturning;
+	/// <summary>Break-off: the bearing (world yaw from the target) it comes back in on.</summary>
+	float _breakOffReturnBearing;
+	double _breakOffLegStartedAt;
+	double _breakOffAllowedAt;
 	bool _noticing;
 	Vector3 _idleLookDir;
 
@@ -589,6 +621,10 @@ public sealed partial class EntityBrain : Component
 			_nextBreachRecheckAt = 0d;
 			return;
 		}
+
+		// A feral that is pretty hurt sometimes breaks off: off to its left or right and back in from another side.
+		if ( TryBeginBreakOff( player ) )
+			return;
 
 		EnterState( EnemyAiState.Chasing, player );
 		// Entering the chase reset the combat cycle; the step back from the hit starts after it.
@@ -1689,15 +1725,16 @@ public sealed partial class EntityBrain : Component
 			NoteSighting( _target );
 
 		// A feral charges on the move (Mark 2026-12-16: "charge attacks as they move forward and release them when theyre
-		// in range"): it keeps running in through its windup and the release, and presses straight back in in the recovery.
+		// in range") and goes in and out on the line to the target, never round it (Mark 2026-12-22: "They shouldn't be
+		// like rotating around the player, they should just back in and out while they attack").
 		var charges = EntityCombat.ChargesAttacks;
 
 		// Released swing: feet planted, yaw locked by the combat cycle. In the recovery the body re-aims, so it is
-		// already weaving again on the strike ring (a chained swing still starts in reach).
+		// already weaving again on the strike ring (a chained swing still starts in reach). A feral steps straight out.
 		if ( EntityCombat.IsSwingInFlight )
 		{
 			if ( charges )
-				StepInToRing( dist, StrikeRingFraction, run: true );
+				TickFeralAttackMovement( dist );
 			else if ( EntityCombat.IsRecovering )
 				CircleOnRing( dist, SwingReachUnits() * StrikeRingFraction );
 			else
@@ -1707,10 +1744,13 @@ public sealed partial class EntityBrain : Component
 		}
 
 		// Windup: keep stepping in at a walk so the swing lands where the player is now, not where they stood (a feral
-		// runs: its charge started out of reach).
+		// runs in, timed to arrive as its blade comes round).
 		if ( EntityCombat.IsWindingUp )
 		{
-			StepInToRing( dist, StrikeRingFraction, run: charges );
+			if ( charges )
+				TickFeralAttackMovement( dist );
+			else
+				StepInToRing( dist, StrikeRingFraction, run: false );
 			EntityCombat.TickCombat( _target );
 			return;
 		}
@@ -1718,7 +1758,10 @@ public sealed partial class EntityBrain : Component
 		// Backing off (EntityCombat: dodging a swing, spacing between its attacks, catching its breath): out of reach, facing in.
 		if ( EntityCombat.IsBackingOff )
 		{
-			BackOffFromTarget( dist );
+			if ( charges )
+				FeralStepOnLine( dist, EntityCombat.OutOfReachUnits, TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond ), closeOnly: false );
+			else
+				BackOffFromTarget( dist );
 			EntityCombat.TickCombat( _target );
 			return;
 		}
@@ -1742,14 +1785,133 @@ public sealed partial class EntityBrain : Component
 
 		// Two attack tokens per player: a holder closes in and swings, the rest keep to their ring just out of reach and
 		// face the player until one frees up — no more three scavs on one spot swinging on their own clocks. Neither
-		// plants: both circle on their ring (CircleOnRing).
+		// plants: both circle on their ring (CircleOnRing). A feral never circles: it waits out of reach on its line.
 		var ready = EntityCombat.IsReadyToSwing;
 		var hasToken = ready && EntityAttackSlots.TryTakeToken( _target, this );
 		EntityCombat.AttackPermitted = hasToken;
-		// A feral in its own (short) pause between attacks keeps to the strike ring instead of dropping back to wait.
-		var strikeRing = hasToken || (charges && !ready);
-		CircleOnRing( dist, SwingReachUnits() * (strikeRing ? StrikeRingFraction : WaitRingFraction) );
+		if ( charges )
+		{
+			TickFeralAttackMovement( dist, waiting: !hasToken );
+			EntityCombat.TickCombat( _target );
+			return;
+		}
+
+		CircleOnRing( dist, SwingReachUnits() * (hasToken ? StrikeRingFraction : WaitRingFraction) );
 		EntityCombat.TickCombat( _target );
+	}
+
+	/// <summary>
+	/// Attacking, a feral (Mark 2026-12-22: "They shouldn't be like rotating around the player, they should just back in
+	/// and out while they attack so players can kinda miss their own attacks while the feral lands theres"): it only ever
+	/// moves along the line between it and the target. Its swing winding up: it holds out of reach until the run in takes
+	/// as long as the rest of the windup, then runs straight in (<see cref="FeralArriveSlackSeconds"/> early), so it
+	/// arrives as the blade comes round. The release: still in. The recovery: straight back out to
+	/// <see cref="EntityCombat.OutOfReachUnits"/> at the backstep pace (unless a chained swing follows, which needs it in
+	/// reach). Between swings (the think pause, or waiting for an attack token): out there, facing in, until the next
+	/// charge. A player's swing aimed at it while it backs out whiffs; its own lands as it comes in. The pace of its swings
+	/// is the combat's (charge, think pause x0.3), so it attacks as often as before.
+	/// </summary>
+	void TickFeralAttackMovement( float dist, bool waiting = false )
+	{
+		var strike = SwingReachUnits() * StrikeRingFraction;
+		var outRing = EntityCombat.OutOfReachUnits;
+		if ( waiting )
+			outRing = Math.Max( outRing, SwingReachUnits() * WaitRingFraction );
+		var run = Math.Max( 160f, ChaseMoveSpeed );
+		var backstep = TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond );
+
+		var strikeRing = false;
+		if ( EntityCombat.IsWindingUp )
+		{
+			// Run-in time from here to the strike ring against the time left before the blade comes round. Once it runs in
+			// it keeps going for this swing (a target backing off would otherwise flip it in and out on the spot).
+			var travel = Math.Max( 0f, dist - (strike + TargetBodyRadiusUnits) ) / run;
+			strikeRing = _feralRunningIn || EntityCombat.OwnStrikeInSeconds <= travel + FeralArriveSlackSeconds;
+			_feralRunningIn = strikeRing;
+		}
+		else
+		{
+			_feralRunningIn = false;
+			if ( EntityCombat.IsSwingInFlight )
+				strikeRing = !EntityCombat.IsRecovering || EntityCombat.HasChainPlanned;
+		}
+
+		if ( strikeRing )
+			FeralStepOnLine( dist, strike, run, closeOnly: true );
+		else
+			FeralStepOnLine( dist, outRing, backstep, closeOnly: false );
+	}
+
+	/// <summary>
+	/// A feral steps along the line to the target to <paramref name="ringUnits"/> (centre to centre, before the body
+	/// radius) at <paramref name="speedUnits"/> (it runs while it is more than <see cref="FeralLineRunMeters"/> further out).
+	/// <paramref name="closeOnly"/>: it only closes in (stops anywhere inside the ring); otherwise it keeps that distance,
+	/// stepping back out if the target closes on it.
+	/// </summary>
+	void FeralStepOnLine( float dist, float ringUnits, float speedUnits, bool closeOnly )
+	{
+		var want = ringUnits + TargetBodyRadiusUnits;
+		var far = dist > want + TerrainWorldUnits.MetersToEngine( FeralLineRunMeters );
+		ApplyAgentSpeedUnits( far ? Math.Max( 160f, ChaseMoveSpeed ) : speedUnits );
+
+		var settled = closeOnly ? dist <= want : MathF.Abs( dist - want ) <= FeralLineToleranceUnits;
+		if ( settled )
+		{
+			if ( Agent is { IsNavigating: true } )
+				Agent.Stop();
+			return;
+		}
+
+		// Turning from in to out (or back) re-issues the move at once rather than on the next re-path tick.
+		var now = Time.NowDouble;
+		var goingOut = dist < want;
+		if ( goingOut != _feralLineOut )
+		{
+			_feralLineOut = goingOut;
+			_nextStepInAt = 0d;
+		}
+
+		if ( now < _nextStepInAt || !IsNavAgentReady() )
+			return;
+
+		_nextStepInAt = now + FeralLineRepathSeconds;
+		Agent.MoveTo( FeralLinePoint( ringUnits ) );
+	}
+
+	/// <summary>
+	/// The point <paramref name="ringUnits"/> out from the target on the line it stands on: its ring bearing follows the
+	/// side it stands on, so it goes straight in and out and never round. When another attacker already holds that side
+	/// (<see cref="EntityAttackSlots"/>) it keeps the bearing it took when it arrived, so a pack stays spread out.
+	/// </summary>
+	Vector3 FeralLinePoint( float ringUnits )
+	{
+		var live = GetLiveChasePoint( _target );
+		if ( !_chaseGoalReachesTarget )
+			return live;
+
+		var from = (GameObject.WorldPosition - _target.WorldPosition).WithZ( 0f );
+		var side = from.LengthSquared > 1f
+			? MathF.Atan2( from.y, from.x ) * 180f / MathF.PI
+			: GameObject.WorldRotation.Angles().yaw + 180f;
+		var bearing = side;
+		if ( !EntityAttackSlots.TryMoveBearing( _target, this, side ) )
+		{
+			bearing = EntityAttackSlots.ClaimBearing( _target, this, side );
+			if ( MathF.Abs( Angles.NormalizeAngle( bearing - side ) ) > SlotReclaimDegrees )
+			{
+				EntityAttackSlots.Release( this );
+				bearing = EntityAttackSlots.ClaimBearing( _target, this, side );
+			}
+		}
+
+		var rad = bearing * MathF.PI / 180f;
+		var goal = live + new Vector3( MathF.Cos( rad ), MathF.Sin( rad ), 0f ) * ringUnits;
+		if ( Scene.IsValid()
+		     && EntityNavMeshUtility.TryProjectToNavMesh( Scene, goal, out var onNav, NavProjectTier.Fast )
+		     && MathF.Abs( onNav.z - live.z ) <= 48f )
+			return onNav;
+
+		return live;
 	}
 
 	/// <summary>
@@ -1876,6 +2038,12 @@ public sealed partial class EntityBrain : Component
 
 	void TickRetreating()
 	{
+		if ( _breakOff )
+		{
+			TickBreakOff();
+			return;
+		}
+
 		// Committed to the flee: it turns and fights only when a player it can see is right on it (cornered), and then
 		// for a while. "Any player within 30 m → chase" flipped it back every frame — the next frame's low-HP check sent
 		// it fleeing again, and every flip reset the combat cycle, so it neither fled nor fought.
@@ -1921,6 +2089,159 @@ public sealed partial class EntityBrain : Component
 			_needsImmediatePathCheck = true;
 			TryIssueNavMove( _retreatGoal, 0f );
 		}
+	}
+
+	/// <summary>
+	/// Host, a feral hit by <paramref name="player"/> (Mark 2026-12-22: "The ferals should sometimes run away, like when
+	/// they get pretty hurt. Run to the left/right, then come back so they arrive at a different side of the player"):
+	/// at or under <see cref="ScavCombatStyle.FeralBreakOffHealthFraction"/> of its health, in melee, it rolls
+	/// <see cref="ScavCombatStyle.FeralBreakOffChance"/>. On a hit it enters <see cref="EnemyAiState.Retreating"/> as a
+	/// break-off (<see cref="TickBreakOff"/>): it runs <see cref="ScavCombatStyle.FeralBreakOffDashMeters"/> off to its left
+	/// or right (slanted <see cref="BreakOffSlantDegrees"/> away), then comes back in on a bearing
+	/// <see cref="ScavCombatStyle.FeralBreakOffArcMinDegrees"/>..<see cref="ScavCombatStyle.FeralBreakOffArcMaxDegrees"/> round
+	/// the target from where it left, the same way round, and fights on. Not for raiders (they fight to the death), bosses,
+	/// brawlers, swimmers or a feral with its swing committed; at most once per
+	/// <see cref="ScavCombatStyle.FeralBreakOffCooldownSeconds"/>.
+	/// </summary>
+	bool TryBeginBreakOff( GameObject player )
+	{
+		if ( EntityCombat is not { ChargesAttacks: true } combat || IsRaider || BrawlTeam != 0
+		     || Components.Get<BossEntity>() is not null )
+			return false;
+		if ( _state is not (EnemyAiState.Chasing or EnemyAiState.Attacking) || combat.IsMovementLocked )
+			return false;
+		if ( player is null || !player.IsValid() || Vitals is null || Vitals.IsDead || Locomotion is { IsSwimming: true } )
+			return false;
+
+		var now = Time.NowDouble;
+		if ( now < _breakOffAllowedAt )
+			return false;
+
+		var st = combat.CurrentStyle;
+		var max = Vitals.CurrentHealthMax > 1e-3f ? Vitals.CurrentHealthMax : Vitals.MaxHealth;
+		if ( max <= 1e-3f || Vitals.CurrentHealth / max > st.FeralBreakOffHealthFraction )
+			return false;
+
+		var origin = GameObject.WorldPosition;
+		if ( Vector3.DistanceBetween( origin, player.WorldPosition ) > TerrainWorldUnits.MetersToEngine( SlotEngageMeters ) )
+			return false;
+		if ( st.FeralBreakOffChance <= 0f || Sandbox.Game.Random.Float( 0f, 1f ) >= st.FeralBreakOffChance )
+			return false;
+
+		// Off to its left or right: the tangent round the target, slanted a little away from it.
+		var from = (origin - player.WorldPosition).WithZ( 0f );
+		var side = from.LengthSquared > 1f
+			? MathF.Atan2( from.y, from.x ) * 180f / MathF.PI
+			: GameObject.WorldRotation.Angles().yaw + 180f;
+		var dir = Sandbox.Game.Random.Float( 0f, 1f ) < 0.5f ? -1 : 1;
+		var dash = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, st.FeralBreakOffDashMeters ) );
+		Vector3 goal = default;
+		var found = false;
+		for ( var attempt = 0; attempt < 2 && !found; attempt++ )
+		{
+			if ( attempt == 1 )
+				dir = -dir;   // nowhere to run that way (a wall, the water): the other way
+			var heading = (side + dir * (90f - BreakOffSlantDegrees)) * MathF.PI / 180f;
+			var probe = origin + new Vector3( MathF.Cos( heading ), MathF.Sin( heading ), 0f ) * dash;
+			if ( Scene.IsValid()
+			     && EntityNavMeshUtility.TryProjectToNavMesh( Scene, probe, out var onNav, NavProjectTier.Full )
+			     && EntityChaseRouting.QueryPath( Scene, origin, onNav, Agent ).HasPath )
+			{
+				goal = onNav;
+				found = true;
+			}
+		}
+
+		if ( !found )
+			return false;
+
+		var arcMin = Math.Max( 0f, st.FeralBreakOffArcMinDegrees );
+		var arcMax = Math.Max( arcMin, st.FeralBreakOffArcMaxDegrees );
+		_breakOffAllowedAt = now + Math.Max( 0f, st.FeralBreakOffCooldownSeconds );
+		_target = player;
+		EnterState( EnemyAiState.Retreating, player );
+		_breakOff = true;
+		_breakOffReturning = false;
+		_breakOffReturnBearing = Angles.NormalizeAngle( side + dir * Sandbox.Game.Random.Float( arcMin, arcMax ) );
+		_breakOffLegStartedAt = now;
+		_retreatGoal = goal;
+		_needsImmediatePathCheck = true;
+		EntityCombat?.Duel( $"breaks off to its {(dir > 0 ? "right" : "left")}, back in at {Angles.NormalizeAngle( _breakOffReturnBearing - side ):0} deg round" );
+		return true;
+	}
+
+	/// <summary>
+	/// Retreating as a feral break-off (<see cref="TryBeginBreakOff"/>). First the run off to the side (it waits out the
+	/// stagger of the hit that sent it off, faces where it runs), ending at its goal or after
+	/// <see cref="BreakOffDashMaxSeconds"/>. Then back in to the point on its new bearing at its charge range, re-aimed at
+	/// the target's live position; once it stands within <see cref="BreakOffArriveDegrees"/> of that bearing inside its
+	/// charge range (or the target is already in its reach, or <see cref="BreakOffReturnMaxSeconds"/> ran out) the hunt
+	/// takes over and the in-and-out goes on from the new side.
+	/// </summary>
+	void TickBreakOff()
+	{
+		if ( !_target.IsValid() || !IsValidPlayerTarget( _target ) )
+		{
+			if ( TryFindVisiblePlayer( out var seen ) )
+				EnterState( EnemyAiState.Chasing, seen );
+			else
+				LoseTrailToSearch();
+			return;
+		}
+
+		if ( HasChaseSight( _target ) )
+			NoteSighting( _target );
+
+		var now = Time.NowDouble;
+		Locomotion?.SetLookTarget( null );
+
+		if ( !_breakOffReturning )
+		{
+			// Still staggered by the hit that sent it off: the run starts when it can move.
+			if ( EntityCombat is { IsStaggered: true } )
+			{
+				Agent?.Stop();
+				_breakOffLegStartedAt = now;
+				return;
+			}
+
+			ApplyAgentSpeed( run: true );
+			var anchor = Locomotion?.GetNavAnchorWorld() ?? GameObject.WorldPosition;
+			if ( Vector3.DistanceBetween( anchor.WithZ( 0f ), _retreatGoal.WithZ( 0f ) ) > BreakOffDashReachUnits
+			     && now - _breakOffLegStartedAt < BreakOffDashMaxSeconds )
+			{
+				if ( ShouldRunPathCheck() )
+					TryIssueNavMove( _retreatGoal, 0f );
+				return;
+			}
+
+			_breakOffReturning = true;
+			_breakOffLegStartedAt = now;
+			_needsImmediatePathCheck = true;
+		}
+
+		var dist = Vector3.DistanceBetween( GameObject.WorldPosition, _target.WorldPosition );
+		var from = (GameObject.WorldPosition - _target.WorldPosition).WithZ( 0f );
+		var side = from.LengthSquared > 1f ? MathF.Atan2( from.y, from.x ) * 180f / MathF.PI : _breakOffReturnBearing;
+		var arrived = MathF.Abs( Angles.NormalizeAngle( side - _breakOffReturnBearing ) ) <= BreakOffArriveDegrees
+		              && dist <= EngageRange;
+		if ( arrived || dist <= AttackRange || now - _breakOffLegStartedAt >= BreakOffReturnMaxSeconds )
+		{
+			EnterState( EnemyAiState.Chasing, _target );
+			return;
+		}
+
+		ApplyAgentSpeed( run: true );
+		var live = GetLiveChasePoint( _target );
+		var rad = _breakOffReturnBearing * MathF.PI / 180f;
+		var back = live + new Vector3( MathF.Cos( rad ), MathF.Sin( rad ), 0f ) * (EngageRange * 0.85f);
+		_retreatGoal = _chaseGoalReachesTarget && Scene.IsValid()
+		               && EntityNavMeshUtility.TryProjectToNavMesh( Scene, back, out var onNav, NavProjectTier.Fast )
+		               && MathF.Abs( onNav.z - live.z ) <= 48f
+			? onNav
+			: live;
+		if ( ShouldRunPathCheck( dist ) )
+			TryIssueNavMove( _retreatGoal, 0f, ClosePathCheckInterval, PathTargetMoveThreshold );
 	}
 
 	/// <summary>
@@ -2011,6 +2332,11 @@ public sealed partial class EntityBrain : Component
 		if ( IsRaider )
 			return false;
 
+		// A feral's retreat is the break-off (TryBeginBreakOff, Mark 2026-12-22: "Run to the left/right, then come back"),
+		// not the long flee that ended its hunt.
+		if ( EntityCombat is { ChargesAttacks: true } )
+			return false;
+
 		if ( Time.NowDouble < _retreatBlockedUntil )
 			return false;
 
@@ -2049,6 +2375,10 @@ public sealed partial class EntityBrain : Component
 		if ( next is not (EnemyAiState.Chasing or EnemyAiState.Attacking) )
 			EntityAttackSlots.Release( this );
 		Locomotion?.SetCombatStrafe( next == EnemyAiState.Attacking );
+
+		// A break-off is set up by TryBeginBreakOff after its own EnterState; any other state change ends it.
+		_breakOff = false;
+		_breakOffReturning = false;
 
 		var prev = _state;
 		_noticing = false;

@@ -28,7 +28,9 @@ namespace Survival;
 	/// inside its reach plus one windup's run; the body keeps turning after the target and the charge is let go once the
 	/// target, led to the blade's contact, is in reach (held at most <see cref="FeralChargeHoldMaxSeconds"/> past the windup,
 	/// then let go anyway). No guard or step back while it charges, no spacing step after its attacks or a hit, no
-	/// stamina reserve, and its pauses are <see cref="FeralPauseScale"/> of the level's.</item>
+	/// stamina reserve, and its pauses are <see cref="FeralPauseScale"/> of the level's. Its brain moves it in and out on
+	/// the line to the target (never round it, Mark 2026-12-22) from <see cref="OwnStrikeInSeconds"/>,
+	/// <see cref="HasChainPlanned"/> and <see cref="OutOfReachUnits"/>.</item>
 	/// </list>
 	/// Backsteps are carried out by the brain (<see cref="IsBackingOff"/>, <see cref="BackstepDistanceUnits"/>). Yaw locks
 	/// from the click through the release; the body turns toward the target between swings and in the recovery. Against a
@@ -241,6 +243,50 @@ public sealed partial class EntityCombat : Component
 
 	/// <summary>Host: its own swing is in the recovery (the body re-aims, the feet may move again).</summary>
 	public bool IsRecovering => Combat is not null && Combat.TryGetHostSwing( out var s ) && s.Phase == MeleeSwingPhase.Recovery;
+
+	// ---- host → brain: the feral in-and-out (Mark 2026-12-22: "They shouldn't be like rotating around the player, they
+	// should just back in and out while they attack so players can kinda miss their own attacks while the feral lands theres")
+
+	/// <summary>The difficulty level it fights at now (the brain reads the feral tuning from it).</summary>
+	internal ScavCombatStyle CurrentStyle => Style;
+
+	/// <summary>Host: still staggered by a hit it took (no attack until it ends).</summary>
+	public bool IsStaggered => Time.NowDouble < _stunnedUntil;
+
+	/// <summary>Host: its own swing in flight is part of a sequence with a chained follow-up still to press (a feral stays
+	/// in for it instead of stepping out in the recovery; the chain is only pressed in reach).</summary>
+	public bool HasChainPlanned =>
+		_sequenceActive && Combat is not null && Combat.TryGetHostSwing( out var own ) && own.ComboStep < _comboPlanned;
+
+	/// <summary>Host: seconds until its winding-up swing strikes (a planned heavy: until it lets it go); 0 when not winding
+	/// up or when a feral charge is already held past its windup. The brain times a feral's step back in with it, so the
+	/// feral arrives as the blade comes round instead of standing in reach through the windup.</summary>
+	public float OwnStrikeInSeconds
+	{
+		get
+		{
+			if ( Combat is null || !Combat.TryGetHostSwing( out var own ) || own.Phase != MeleeSwingPhase.Windup )
+				return 0f;
+
+			var windup = IsChargeSwing( in own ) && _chargeWindupSeconds > 0f ? _chargeWindupSeconds : own.WindupSeconds;
+			var strikeAfter = own.Sequence == _planSeq && _heavyPlanned ? Math.Max( windup, _heavyReleaseAfter ) : windup;
+			return (float)Math.Max( 0.0, own.StartedAt + strikeAfter - Time.NowDouble );
+		}
+	}
+
+	/// <summary>Host: a feral's distance (units, centre to centre, before the body radius) for stepping out of reach between
+	/// its swings: the opponent's reach (its own when the target has no <see cref="PlayerCombat"/>) plus the level's
+	/// <see cref="ScavCombatStyle.FeralOutStepMeters"/>.</summary>
+	public float OutOfReachUnits
+	{
+		get
+		{
+			var reach = _foe is not null
+				? _foe.GetMeleeAttackRangeUnits( MeleeAttackTypes.Right )
+				: Combat?.GetMeleeAttackRangeUnits( MeleeAttackTypes.Right ) ?? 76f;
+			return reach + TerrainWorldUnits.MetersToEngine( Math.Max( 0f, Style.FeralOutStepMeters ) );
+		}
+	}
 
 	/// <summary>Any of its own swings in flight, or one stored to chain — the brain must not cancel or retarget.</summary>
 	public bool IsMovementLocked => IsAttackCommitted;
@@ -519,8 +565,10 @@ public sealed partial class EntityCombat : Component
 				gap *= FeralPauseScale;
 			_nextOffenseAt = Math.Max( _nextOffenseAt, now + gap );
 			// Every sequence ends with a short step back out of reach (Mark 2026-12-01: "back up a little bit after every
-			// time they attack"); the brain circles out there until the think pause lets it back in. Not a feral: it presses
-			// straight back in (Mark 2026-12-16: "Instead of like walking backward and forward ... Just attack more!!").
+			// time they attack"); the brain circles out there until the think pause lets it back in. Not a feral: no spacing
+			// backstep (Mark 2026-12-16: "Instead of like walking backward and forward ... Just attack more!!"); its brain
+			// steps it straight back out along the line in the recovery and in again with the next charge (the in-and-out,
+			// Mark 2026-12-22, EntityBrain.TickFeralAttackMovement).
 			if ( _foe is not null && !feral )
 				BeginBackstep( Math.Min( gap, RandRange( 0.4f, 0.8f ) ), "spacing" );
 			AttackCycleFinished?.Invoke();
@@ -1425,7 +1473,8 @@ public sealed partial class EntityCombat : Component
 		return MathF.Abs( delta ) <= degrees;
 	}
 
-	void Duel( string what )
+	/// <summary>A <c>[Duel]</c> console line when <see cref="LogDuel"/> is on (the brain logs a feral's break-off through it too).</summary>
+	internal void Duel( string what )
 	{
 		if ( LogDuel )
 			Log.Info( $"[Duel] {GameObject.Name} t={Time.Now:0.000} {what}" );

@@ -38,6 +38,27 @@ public sealed class ScavCombatStyle
 	public float AfterBlockSwingMaxSeconds { get; set; } = 0.7f;
 	public float TakeoverPauseMinSeconds { get; set; } = 0.5f;
 	public float TakeoverPauseMaxSeconds { get; set; } = 1.0f;
+
+	// ---- ferals only (EntityKind.Feral, EntityCombat.ChargesAttacks). Mark 2026-12-22: "They shouldn't be like rotating
+	// around the player, they should just back in and out while they attack ... The ferals should sometimes run away, like
+	// when they get pretty hurt. Run to the left/right, then come back so they arrive at a different side of the player."
+	// The values below are defaults for Mark to tune (the same on every level for now).
+
+	/// <summary>Between its swings a feral steps straight back along the line to the target until it stands this far (m)
+	/// past the opponent's reach, then comes straight in again with its next charge. Default 0.6.</summary>
+	public float FeralOutStepMeters { get; set; } = 0.6f;
+	/// <summary>"Pretty hurt": at or under this share of its max health a hit it takes may make it break off. Default 0.5.</summary>
+	public float FeralBreakOffHealthFraction { get; set; } = 0.5f;
+	/// <summary>Chance, rolled on each player hit it takes while that hurt, that it breaks off. Default 0.35.</summary>
+	public float FeralBreakOffChance { get; set; } = 0.35f;
+	/// <summary>After a break-off it does not break off again for this long (seconds). Default 8.</summary>
+	public float FeralBreakOffCooldownSeconds { get; set; } = 8f;
+	/// <summary>The break-off run: this far (m) off to its left or right, slanted a little away from the target. Default 5.</summary>
+	public float FeralBreakOffDashMeters { get; set; } = 5f;
+	/// <summary>It comes back in at this many degrees round the target from where it broke off (random between min and
+	/// max, the same way round it ran). Defaults 60 / 120.</summary>
+	public float FeralBreakOffArcMinDegrees { get; set; } = 60f;
+	public float FeralBreakOffArcMaxDegrees { get; set; } = 120f;
 }
 
 /// <summary>

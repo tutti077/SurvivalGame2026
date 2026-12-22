@@ -44,6 +44,16 @@
   //   takeoverPauseMin/MaxSeconds  a group pacing its turns: an attack token it hands back stays shut to the other
   //                           attackers of the same target this long (max 2 attack at once; without it the waiting
   //                           ones swung the instant a token came back)
+  // Ferals only (Kind Feral: scavs, Boneback, Howler; Mark 2026-12-22: "they should just back in and out while they
+  // attack ... The ferals should sometimes run away, like when they get pretty hurt. Run to the left/right, then come
+  // back so they arrive at a different side of the player"). Defaults, the same on every level, for Mark to tune:
+  //   feralOutStepMeters      between its swings it steps straight back along the line to you until it stands this far
+  //                           past your reach, then comes straight in with the next charge (never circles round you)
+  //   feralBreakOffHealthFraction  "pretty hurt": at or under this share of its health a hit may make it break off
+  //   feralBreakOffChance     rolled on each hit you land while it is that hurt
+  //   feralBreakOffCooldownSeconds  no second break-off this soon after one
+  //   feralBreakOffDashMeters the break-off: a run this far off to its left or right (slanted a little away from you)
+  //   feralBreakOffArcMin/MaxDegrees  then it comes back in this many degrees round you from where it left, and fights on
   "levels": [
     {
       "name": "Scav",
@@ -74,7 +84,14 @@
       "takeoverPauseMinSeconds": 0.75,
       "takeoverPauseMaxSeconds": 1.5,
       "afterBlockSwingMinSeconds": 0.63,
-      "afterBlockSwingMaxSeconds": 1.13
+      "afterBlockSwingMaxSeconds": 1.13,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     },
     {
       "name": "Novice",
@@ -105,7 +122,14 @@
       "takeoverPauseMinSeconds": 0.69,
       "takeoverPauseMaxSeconds": 1.38,
       "afterBlockSwingMinSeconds": 0.56,
-      "afterBlockSwingMaxSeconds": 1.06
+      "afterBlockSwingMaxSeconds": 1.06,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     },
     {
       "name": "Easy",
@@ -136,7 +160,14 @@
       "takeoverPauseMinSeconds": 0.63,
       "takeoverPauseMaxSeconds": 1.25,
       "afterBlockSwingMinSeconds": 0.5,
-      "afterBlockSwingMaxSeconds": 1
+      "afterBlockSwingMaxSeconds": 1,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     },
     {
       "name": "Medium",
@@ -167,7 +198,14 @@
       "takeoverPauseMinSeconds": 0.56,
       "takeoverPauseMaxSeconds": 1.13,
       "afterBlockSwingMinSeconds": 0.44,
-      "afterBlockSwingMaxSeconds": 0.88
+      "afterBlockSwingMaxSeconds": 0.88,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     },
     {
       "name": "Hard",
@@ -198,7 +236,14 @@
       "takeoverPauseMinSeconds": 0.5,
       "takeoverPauseMaxSeconds": 1,
       "afterBlockSwingMinSeconds": 0.38,
-      "afterBlockSwingMaxSeconds": 0.75
+      "afterBlockSwingMaxSeconds": 0.75,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     },
     {
       "name": "Expert",
@@ -229,7 +274,14 @@
       "takeoverPauseMinSeconds": 0.44,
       "takeoverPauseMaxSeconds": 0.88,
       "afterBlockSwingMinSeconds": 0.31,
-      "afterBlockSwingMaxSeconds": 0.63
+      "afterBlockSwingMaxSeconds": 0.63,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     },
     {
       "name": "God",
@@ -260,7 +312,14 @@
       "takeoverPauseMinSeconds": 0.38,
       "takeoverPauseMaxSeconds": 0.75,
       "afterBlockSwingMinSeconds": 0.25,
-      "afterBlockSwingMaxSeconds": 0.5
+      "afterBlockSwingMaxSeconds": 0.5,
+      "feralOutStepMeters": 0.6,
+      "feralBreakOffHealthFraction": 0.5,
+      "feralBreakOffChance": 0.35,
+      "feralBreakOffCooldownSeconds": 8,
+      "feralBreakOffDashMeters": 5,
+      "feralBreakOffArcMinDegrees": 60,
+      "feralBreakOffArcMaxDegrees": 120
     }
   ]
 }
