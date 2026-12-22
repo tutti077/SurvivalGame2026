@@ -23,8 +23,9 @@ public enum CombatAudioCue : byte
 /// Combat audio cues (Mark 2026-11-14: "different audio cues for blocked attack, landed a hit, blocked heavy attack,
 /// chamber an attack"). The host decides every outcome, so it broadcasts the cue once and every peer plays it at the
 /// contact point, always on the <b>attacker's</b> combat component: the swing runtime for a
-/// landed hit, <see cref="ServerApplyBlockOutcome"/> for block / heavy block / chamber. A swing that hits nothing is
-/// silent (the miss swoosh was removed 2026-11-16, Mark: "that's bad ... it's playing mid-other audio clips"). Each cue has an inspector <see cref="SoundEvent"/> slot; empty slots play the
+/// landed hit, <see cref="ServerApplyBlockOutcome"/> for block / heavy block / chamber. A swing that hits nothing has
+/// no cue; every swing swooshes as it is unleashed (<see cref="ServerBroadcastSwingSound"/>, Mark 2026-12-21; the old
+/// miss-only swoosh was removed 2026-11-16). Each cue has an inspector <see cref="SoundEvent"/> slot; empty slots play the
 /// project's own events in <c>Assets/sounds/combat/</c>, synthesised by <c>Tools/combat_sounds/generate_combat_sounds.py</c>:
 /// a fleshy thud for a hit on a player and a duller clank for anything else (Mark 2026-11-16: the thud "sounds like we're
 /// hitting corrugated metal ... keep that for when we hit anything but another player"; 4 variants each),
@@ -51,6 +52,36 @@ public partial class PlayerCombat
 
 	[Property, Group( "Combat — Audio" ), Title( "Parry sound (empty = sounds/combat/melee_parry)" )]
 	public SoundEvent ParrySound { get; set; }
+
+	/// <summary>The swoosh of a swing as it is unleashed (Mark's recording, <c>Tools/sound_import/slice_recordings.py</c>).</summary>
+	const string SwingSoundPath = "sounds/combat/melee_swing.sound";
+
+	/// <summary>
+	/// Host, as a strike starts (<see cref="ServerOnStrikeStarted"/>: the windup is over and the blade is let go): the
+	/// swoosh on every peer, at the attacker's chest (Mark 2026-12-21: "whenever an attack is unleashed"). Not a
+	/// <see cref="CombatAudioCue"/>: those are exchange outcomes, and a swing that hits nothing still has none.
+	/// </summary>
+	void ServerBroadcastSwingSound()
+	{
+		TestSwingSoundCount++;
+		if ( GameObject.Network is { Active: true } )
+			RpcPlaySwingSound();
+		else
+			PlaySwingSoundLocal();
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void RpcPlaySwingSound() => PlaySwingSoundLocal();
+
+	void PlaySwingSoundLocal()
+	{
+		if ( Application.IsHeadless || ResourceLibrary.Get<SoundEvent>( SwingSoundPath ) is not { } evt )
+			return;
+		Sound.Play( evt, WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 1.2f ) );
+	}
+
+	/// <summary>Host, tests only: how many swings this component has sounded.</summary>
+	internal int TestSwingSoundCount { get; private set; }
 
 	/// <summary>Host, tests only: the last cue this component broadcast and how many it has.</summary>
 	internal CombatAudioCue TestLastCue { get; private set; }

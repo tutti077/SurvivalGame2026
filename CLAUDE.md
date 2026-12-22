@@ -457,6 +457,7 @@ Tools/tuning_editor/server.py, started by tuning_editor.bat at the root (the tun
 Tools/task_list/server.py, started by TaskList.bat at the root (the task list: a localhost page with the Development and Art task lists in priority order and an Overall tab of stages + notes with Development / Art / Sound / Clerical subtabs; Art fills itself in from the item / build piece / entity data, the clips and every vmdl, the others are hand-kept outlines (system > part > part); state in Tools/task_list/data/*.json, committed; render_previews.py renders each model's .blend to previews/auto/; README there)
 Tools/run_tests.py (runs the automated test suites in the open editor in one call: compile wait, play, RESULT lines, gate clear)
 Tools/client_test/Start-McpClient.ps1 (a joined local client started with -mcp, driven with sbox-cli --connect; scripts/*.csx run_csharp bodies; AGENTS "Testing a joined client")
+Tools/sound_import/slice_recordings.py (cuts Mark's recordings in Tools/sound_import/source/ into the feral alert / spot / hurt clips, the player hurt takes, the sword swing and the wood footsteps, with their .sound events; runs in Blender's Python for its MP3 decoder)
 Tools/small_textures/make_clovertree_cap.py (the clover tree's cut-face colour + roughness, 128 px)
 Tools/small_textures/make_smoke_puff.py (the smoke column's 128 px puff sprite, materials/environment/shared/smoke_puff.png)
 Tools/small_textures/make_wingsuit_membrane.py (the wingsuit membrane's 256 px vinyl texture + vmat, models/player/wingsuit/)

@@ -4,12 +4,15 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Placeholder footstep sounds (Mark 2026-12-17, Playtest notes "sounds"). The player model has no anim graph, so the
-/// engine's own footstep events never fire; instead every machine counts the distance its copy of each pawn walks on the
-/// ground and plays one step per stride. The stride grows with speed (about 0.6 m walking, 1.3 m sprinting). The surface
-/// comes from a short trace down: water, wood (build pieces), stone (rocks, boulders, caves) or dirt (everything else).
-/// Sneaking plays them at a third of the volume. The events are <c>Assets/sounds/footsteps/footstep_*.sound</c>,
-/// synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>.
+/// Footstep sounds (Mark 2026-12-17, Playtest notes "sounds"; 2026-12-21: "far too loud and slightly off time"). Every
+/// machine plays the steps of its copy of each pawn, timed to the feet of the body as it is drawn: a foot that was lifted
+/// and comes back down to the ground level of the stride is a step (<see cref="TickFootLandings"/>), so the sound falls on
+/// the landing in the walk and run clips at any speed. When the body is not being animated (hidden, culled) the feet do
+/// not move, and one step per stride of distance walked is played instead (about 0.6 m walking, 1.3 m sprinting). The
+/// surface comes from a short trace down: water, wood (build pieces), stone (rocks, boulders, caves) or dirt (everything
+/// else). Sneaking plays them at a third of the volume. The events are <c>Assets/sounds/footsteps/footstep_*.sound</c>:
+/// dirt, stone and water synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>, wood cut from Mark's
+/// recording by <c>Tools/sound_import/slice_recordings.py</c>.
 /// </summary>
 public partial class PlayerMovement
 {
@@ -22,9 +25,31 @@ public partial class PlayerMovement
 	bool _footstepHavePos;
 	float _footstepDistanceMeters;
 
+	/// <summary>A foot has landed when it has come down at least this far from the top of its swing, has slowed to under
+	/// <see cref="FootSettleMetersPerSecond"/> (a swinging foot comes down at 2-4 m/s) ...</summary>
+	const float FootDropMeters = 0.07f;
+	const float FootSettleMetersPerSecond = 0.8f;
+	/// <summary>... within this of the stride's ground level (the lower foot, see <see cref="TickFootLandings"/>).</summary>
+	const float FootNearGroundMeters = 0.06f;
+	/// <summary>The feet have not moved for this long while the pawn walks: the body is not animating, count distance instead.</summary>
+	const double FootStillSeconds = 0.35;
+	/// <summary>Never two steps closer together than this.</summary>
+	const double FootstepMinGapSeconds = 0.12;
+
+	PlayerAnimation _footstepAnimation;
+	float _footGroundMeters = float.MaxValue;
+	float _footLastLeft;
+	float _footLastRight;
+	float _footPeakLeft;
+	float _footPeakRight;
+	double _footMovedAt;
+	double _footstepPlayedAt;
+
 	/// <summary>Tests and the console: steps this machine has played for this pawn, and the last surface.</summary>
 	internal int TestFootstepCount { get; private set; }
 	internal string TestLastFootstepSurface { get; private set; }
+	/// <summary>Tests: how many of those steps were timed to a foot landing (the rest counted distance).</summary>
+	internal int TestFootLandingCount { get; private set; }
 
 	/// <summary>Every machine, every frame: plays a footstep each stride while the pawn walks on the ground.</summary>
 	void TickFootstepAudio()
@@ -72,13 +97,76 @@ public partial class PlayerMovement
 		if ( speed < 0.3f )
 			return;
 
+		var now = Time.NowDouble;
+		if ( !swimming && TickFootLandings( pos, dt, now, out var landed ) )
+		{
+			_footstepDistanceMeters = 0f;
+			if ( landed && now - _footstepPlayedAt >= FootstepMinGapSeconds )
+			{
+				_footstepPlayedAt = now;
+				TestFootLandingCount++;
+				PlayFootstep( pos, false );
+			}
+			return;
+		}
+
 		_footstepDistanceMeters += meters;
 		var stride = Math.Clamp( 0.45f + 0.17f * speed, 0.5f, 1.5f );
 		if ( _footstepDistanceMeters < stride )
 			return;
 
 		_footstepDistanceMeters = 0f;
+		_footstepPlayedAt = now;
 		PlayFootstep( pos, swimming );
+	}
+
+	/// <summary>
+	/// Reads both feet of the drawn body. False when there is no body or its feet have stood still for
+	/// <see cref="FootStillSeconds"/> (not animating: the caller counts distance). <paramref name="landed"/>: a foot came
+	/// down from its swing and stopped at the ground this frame. The ground level follows the lower foot: it drops with it
+	/// at once and rises 0.3 m/s between plants, so it holds through the flight of a run and finds a new pose's level quickly.
+	/// </summary>
+	bool TickFootLandings( Vector3 pos, float dt, double now, out bool landed )
+	{
+		landed = false;
+		_footstepAnimation ??= Components.Get<PlayerAnimation>();
+		var body = _footstepAnimation?.MirrorSourceBody;
+		if ( body is null || !body.TryGetBoneTransform( "foot_l", out var leftTx ) || !body.TryGetBoneTransform( "foot_r", out var rightTx ) )
+			return false;
+
+		var perMeter = TerrainWorldUnits.MetersToEngine( 1f );
+		var left = (leftTx.Position.z - pos.z) / perMeter;
+		var right = (rightTx.Position.z - pos.z) / perMeter;
+		var lastLeft = _footLastLeft;
+		var lastRight = _footLastRight;
+		_footLastLeft = left;
+		_footLastRight = right;
+
+		if ( MathF.Abs( left - lastLeft ) > 0.002f || MathF.Abs( right - lastRight ) > 0.002f )
+			_footMovedAt = now;
+		if ( now - _footMovedAt > FootStillSeconds )
+		{
+			_footGroundMeters = float.MaxValue;
+			_footPeakLeft = left;
+			_footPeakRight = right;
+			return false;
+		}
+
+		_footGroundMeters = Math.Min( _footGroundMeters + 0.3f * dt, Math.Min( left, right ) );
+		var settle = FootSettleMetersPerSecond * dt;
+		landed = FootLanded( left, lastLeft, settle, _footGroundMeters, ref _footPeakLeft )
+			| FootLanded( right, lastRight, settle, _footGroundMeters, ref _footPeakRight );
+		return true;
+	}
+
+	static bool FootLanded( float height, float last, float settle, float ground, ref float peak )
+	{
+		peak = Math.Max( peak, height );
+		if ( peak - height < FootDropMeters || height < last - settle || height - ground > FootNearGroundMeters )
+			return false;
+
+		peak = height;
+		return true;
 	}
 
 	bool TraceFootstepGround( Vector3 pos, out SceneTraceResult hit )

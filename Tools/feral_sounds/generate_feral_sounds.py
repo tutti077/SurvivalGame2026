@@ -1,18 +1,17 @@
 """Placeholder feral voices, synthesised (Mark 2026-12-20, Prompts tab: "Need to add a noise for Scavs bonebacks and feral
-chieftain to make."). Same source-filter idea as Tools/hurt_sounds/generate_hurt_sounds.py: a glottal pulse train through
+chieftain to make."). Same source-filter idea as the old player grunt generator: a glottal pulse train through
 formant resonators, here made rough (pitch jitter, a sub-harmonic for the growl, breath noise) so it reads as a wild man,
 not the player's grunt.
 
-Three events per feral, as the animals have (AnimalBrain.Voice.cs):
-  call   a low mutter / growl now and then while calm (idle, wander) with a player near
-  alarm  a war cry when it spots a player and starts the chase
-  hurt   a short pained bark on a hit, and once more, lower, on death
+One event per feral: call, a low mutter / growl now and then while calm (idle, wander) with a player near. The alert,
+spot and hurt sounds are Mark's recordings since 2026-12-22 (Tools/sound_import/slice_recordings.py), the same for every
+feral; the synthesised alarm and hurt sets were removed then.
 Three voices:
   scav       thin and raspy, the highest (a skinny man at 85% height)
   boneback   lower, with a gravel growl under it
   chieftain  the deepest and loudest, long roars
 
-Writes 44.1 kHz 16-bit mono WAVs and sounds/ferals/<feral>_{call,alarm,hurt}.sound to Assets/sounds/ferals/
+Writes 44.1 kHz 16-bit mono WAVs and sounds/ferals/<feral>_call.sound to Assets/sounds/ferals/
 (EntityBrain.Voice.cs plays them). numpy only.
 
     python Tools/feral_sounds/generate_feral_sounds.py
@@ -88,16 +87,6 @@ EVENTS = {
 		(0.70, [0.95, 1.0, 0.9, 0.85], (520, 1050, 2400), (400, 900, 2300), 0.06, 1.4),    # "hrrmm"
 		(0.55, [1.0, 0.92, 0.88], (600, 1150, 2450), (450, 1000, 2350), 0.05, 1.6),        # "huhh"
 		(0.85, [0.9, 1.0, 0.95, 0.85, 0.8], (480, 980, 2350), (560, 1100, 2400), 0.08, 1.2),
-	],
-	"alarm": [
-		(0.80, [1.15, 1.45, 1.5, 1.3, 1.1], (700, 1250, 2500), (760, 1200, 2450), 0.03, 0.9),  # "HAAH!"
-		(0.95, [1.2, 1.55, 1.6, 1.45, 1.2], (650, 1100, 2450), (720, 1300, 2500), 0.04, 0.8),  # "RAAAH!"
-		(0.70, [1.3, 1.5, 1.35, 1.15], (740, 1300, 2500), (680, 1150, 2450), 0.03, 1.0),
-	],
-	"hurt": [
-		(0.30, [1.4, 1.2, 0.95], (640, 1200, 2450), (540, 1000, 2350), 0.01, 2.4),         # "ugh"
-		(0.26, [1.5, 1.25, 1.0], (700, 1350, 2500), (560, 1100, 2400), 0.01, 2.6),         # "agh"
-		(0.36, [1.35, 1.15, 0.9, 0.85], (600, 1150, 2450), (500, 950, 2300), 0.012, 2.2),
 	],
 }
 

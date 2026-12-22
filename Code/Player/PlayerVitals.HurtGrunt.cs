@@ -3,10 +3,10 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// The player's pained "enngh" on a damaging hit (Mark 2026-12-17 playtest notes: "When player gets hurt they should make an
-/// enngh sound"; a synthesised placeholder for now, <c>Tools/hurt_sounds/generate_hurt_sounds.py</c>). The host plays it on
-/// every peer from <see cref="VitalsAuthority.TryApplyDeltas"/>, at most once per <see cref="HurtGruntMinGapSeconds"/>, and
-/// not for a scratch below <see cref="HurtGruntMinDamage"/> (a status tick, a graze).
+/// The player's pained noise on a damaging hit (Mark 2026-12-17 playtest notes: "When player gets hurt they should make an
+/// enngh sound"; since 2026-12-22 his own recordings: 12 takes cut by <c>Tools/sound_import/slice_recordings.py</c>, one
+/// picked at random). The host plays it on every peer from <see cref="VitalsAuthority.TryApplyDeltas"/>, at most once per
+/// <see cref="HurtGruntMinGapSeconds"/>, and not for a scratch below <see cref="HurtGruntMinDamage"/> (a status tick, a graze).
 /// </summary>
 public sealed partial class PlayerVitals
 {

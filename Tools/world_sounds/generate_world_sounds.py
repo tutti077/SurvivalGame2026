@@ -1,9 +1,9 @@
 """Placeholder world sounds (Mark 2026-12-17, Playtest notes "sounds"): footsteps, the wind and leaves loops, and a
-voice set for every animal species. Synthesised with numpy only, like Tools/hurt_sounds and Tools/grapple_sounds, so
+voice set for every animal species. Synthesised with numpy only, like Tools/grapple_sounds, so
 they can be swapped for recorded sounds later without touching code (the .sound events keep their names).
 
 Writes 22050 Hz mono 16-bit WAVs and .sound events:
-  Assets/sounds/footsteps/footstep_{dirt,stone,wood,water}.sound   (4 takes each)
+  Assets/sounds/footsteps/footstep_{dirt,stone,water}.sound   (4 takes each; wood is Mark's recording, Tools/sound_import)
   Assets/sounds/ambient/wind_loop.wav, leaves_loop.wav              (seamless loops, played by WorldAmbienceSystem)
   Assets/sounds/animals/<species>_{call,alarm,hurt}.sound           (2 takes each; stingray and largemouth are silent)
 
@@ -191,17 +191,6 @@ def step_stone(rng):
     scrape = spectral(noise(rng, n), band(2500, 8000)) * decay(n, 0.04) * 0.25
     body = spectral(noise(rng, n), band(80, 400)) * decay(n, 0.015) * 0.6
     return norm(c[:n] + norm(scrape) * 0.3 + norm(body) * 0.5) * adsr(n, 0.001, 0.04)
-
-
-def step_wood(rng):
-    n = secs(0.25)
-    t = np.arange(n) / SR
-    f = rng.uniform(0.92, 1.08)
-    knock = (np.sin(2 * np.pi * 180 * f * t) * decay(n, 0.07)
-             + 0.6 * np.sin(2 * np.pi * 420 * f * t) * decay(n, 0.04)
-             + 0.3 * np.sin(2 * np.pi * 760 * f * t) * decay(n, 0.02))
-    tick = spectral(noise(rng, n), band(1500, 5000)) * decay(n, 0.004)
-    return norm(norm(knock) + 0.35 * norm(tick)) * adsr(n, 0.001, 0.05)
 
 
 def step_water(rng):
@@ -492,14 +481,13 @@ def main():
     # footsteps
     out = os.path.join(ROOT, "footsteps")
     os.makedirs(out, exist_ok=True)
-    for surface, fn, db in (("dirt", step_dirt, 58), ("stone", step_stone, 60), ("wood", step_wood, 62),
-                            ("water", step_water, 60)):
+    for surface, fn, db in (("dirt", step_dirt, 58), ("stone", step_stone, 60), ("water", step_water, 60)):
         names = []
         for i in range(1, 5):
             name = f"{surface}_{i:02d}"
             write_wav(os.path.join(out, name + ".wav"), fn(rng), peak=0.8)
             names.append(f"sounds/footsteps/{name}.vsnd")
-        write_event(os.path.join(out, f"footstep_{surface}.sound"), names, db, volume=0.7, pitch=(0.92, 1.08))
+        write_event(os.path.join(out, f"footstep_{surface}.sound"), names, db, volume=0.3, pitch=(0.92, 1.08))
 
     # ambient loops (played straight from the .wav by WorldAmbienceSystem, so no .sound event)
     out = os.path.join(ROOT, "ambient")

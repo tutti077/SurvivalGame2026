@@ -178,6 +178,7 @@ public partial class PlayerCombat
 	/// </summary>
 	void ServerOnStrikeStarted( byte attackType )
 	{
+		ServerBroadcastSwingSound();
 		Components.Get<PlayerAnimation>()?.PlayMeleeSwingAttack( attackType, broadcastFromHost: true,
 			windupRemainingSeconds: 0f, applyLocally: !IsLocalCombatDriver() );
 	}

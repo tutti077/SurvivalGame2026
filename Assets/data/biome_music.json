@@ -4,12 +4,20 @@
   // Settings - Audio - Music slider. A biome without a row is silent: the track fades out at the border and starts from
   // its beginning the next time the camera comes back. Off the land (afloat) counts as Clover Hills, as for the air.
   // Scenes without a terrain world have no biome and play nothing from here (testscene1 has its own BackgroundMusic).
-  //   biome    CloverHills | RedwoodForest | AmberDunes | Mountain
+  //   biome    CloverHills | RedwoodForest | AmberDunes | Mountain | AzureCoast | Blackwater
   //   track    path under Assets, e.g. sounds/music/clover_hills_sketch_2.mp3 (loops)
   //   volume   the track's own level, 0-1 (BackgroundMusic's quiet 0.18)
   // fadeSeconds  how long a track takes to fade in or out when the camera's biome changes
   "fadeSeconds": 4,
   "biomes": [
-    { "biome": "CloverHills", "track": "sounds/music/clover_hills_sketch_2.mp3", "volume": 0.18 }
+    // The sound guy's tracks (Mark 2026-12-21), matched by name. Ivory Alps is on Mountain as the nearest match. Not placed:
+    // ocean_master_1 (the camera's biome is never Water: afloat counts as Clover Hills). Older Clover Hills takes kept in
+    // the folder: CloverHillsSketch, clover_hills_sketch_2.
+    { "biome": "CloverHills", "track": "sounds/music/clover_hills_master.mp3", "volume": 0.18 },
+    { "biome": "RedwoodForest", "track": "sounds/music/redwood_forest_sketch.mp3", "volume": 0.18 },
+    { "biome": "AmberDunes", "track": "sounds/music/amber_dunes_sketch_1.mp3", "volume": 0.18 },
+    { "biome": "Mountain", "track": "sounds/music/ivory_alps_sketch_2.mp3", "volume": 0.18 },
+    { "biome": "AzureCoast", "track": "sounds/music/azure_coast_sketch_2.mp3", "volume": 0.18 },
+    { "biome": "Blackwater", "track": "sounds/music/blackwater_sketch.mp3", "volume": 0.18 }
   ]
 }

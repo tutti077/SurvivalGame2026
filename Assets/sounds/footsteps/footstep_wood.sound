@@ -1,14 +1,16 @@
 {
   "UI": false,
-  "Volume": "0.7,0.7,0",
+  "Volume": "0.3,0.3,0",
   "Pitch": "0.92,1.08,0",
-  "Decibels": 62,
+  "Decibels": 58,
   "SelectionMode": "Random",
   "Sounds": [
     "sounds/footsteps/wood_01.vsnd",
     "sounds/footsteps/wood_02.vsnd",
     "sounds/footsteps/wood_03.vsnd",
-    "sounds/footsteps/wood_04.vsnd"
+    "sounds/footsteps/wood_04.vsnd",
+    "sounds/footsteps/wood_05.vsnd",
+    "sounds/footsteps/wood_06.vsnd"
   ],
   "Occlusion": true,
   "Reflections": true,

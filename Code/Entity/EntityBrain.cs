@@ -837,7 +837,10 @@ public sealed partial class EntityBrain : Component
 			_ => _noticing ? (byte)1 : (byte)0
 		};
 		if ( Awareness != level )
+		{
+			FeralVoiceOnAwareness( Awareness, level );   // the "?" and "!" noises (EntityBrain.Voice.cs)
 			Awareness = level;
+		}
 	}
 
 	void TickAmbientAlert( float dt )
@@ -2384,7 +2387,6 @@ public sealed partial class EntityBrain : Component
 		_noticing = false;
 		_state = next;
 		_stateEnteredAt = Time.NowDouble;
-		FeralVoiceOnEnterState( next, prev );   // war cry when the chase starts (EntityBrain.Voice.cs)
 		_needsImmediatePathCheck = true;
 		_wanderStuckSince = 0d;
 

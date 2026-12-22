@@ -380,6 +380,7 @@ public sealed class CombatTest : Component
 			var hp = _defenderVitals.CurrentHealth;
 			var wear = AttackerWear;
 			var cues = _attacker.TestCueCount;
+			var swooshes = _attacker.TestSwingSoundCount;
 			Swing();
 			await Task.Frame();
 			var early = Swing( dir: SwingDirs.Left );
@@ -390,8 +391,10 @@ public sealed class CombatTest : Component
 			Check( "an unchained press early in the windup expires from the host buffer", !_attacker.ServerHasActiveMeleeAttackAction,
 				"a swing started from a click made early in the previous windup" );
 			Check( "a miss does not wear the weapon", AttackerWear == wear, $"wear {wear} → {AttackerWear} on a miss" );
-			Check( "a miss is silent (swoosh removed, Mark 2026-11-16)", _attacker.TestCueCount == cues,
+			Check( "a miss has no outcome cue", _attacker.TestCueCount == cues,
 				$"{_attacker.TestCueCount - cues} cues, last {_attacker.TestLastCue}" );
+			Check( "a swing swooshes once as it is unleashed", _attacker.TestSwingSoundCount == swooshes + 1,
+				$"{_attacker.TestSwingSoundCount - swooshes} swooshes for one swing" );
 			Check( "out of reach misses", MathF.Abs( hp - _defenderVitals.CurrentHealth ) < 0.01f,
 				$"defender lost {hp - _defenderVitals.CurrentHealth:0.##} HP at {reach * 1.8f + 40f:0} u (reach {reach:0} u)" );
 		}
