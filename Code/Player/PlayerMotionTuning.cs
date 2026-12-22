@@ -35,9 +35,12 @@ public sealed class PlayerMotionTuning
 	[JsonPropertyName( "speedLeanDegreesPerMps" )] public float SpeedLeanDegreesPerMps { get; set; } = 1.5f;
 	[JsonPropertyName( "leanForwardMaxDegrees" )] public float LeanForwardMaxDegrees { get; set; } = 20f;
 	[JsonPropertyName( "leanBackMaxDegrees" )] public float LeanBackMaxDegrees { get; set; } = 15f;
-	/// <summary>Side bank into a turn or a strafe start, per m/s of the sideways gap, degrees.</summary>
-	[JsonPropertyName( "bankDegreesPerMps" )] public float BankDegreesPerMps { get; set; } = 4.0f;
-	[JsonPropertyName( "bankMaxDegrees" )] public float BankMaxDegrees { get; set; } = 20f;
+	/// <summary>Side bank into a turn or a strafe start, per m/s of the sideways gap, degrees. 4 until 2026-12-22 (Mark: "The
+	/// player seems to lean left/right while turning a SHITLOAD. Can you make that minimal?"), now a quarter of that.</summary>
+	[JsonPropertyName( "bankDegreesPerMps" )] public float BankDegreesPerMps { get; set; } = 1.0f;
+	/// <summary>The bank's limit, degrees (20 until 2026-12-22); the code never shows more than
+	/// <c>PlayerAnimation.OwnMotionBankCapDegrees</c> (3) whatever this says, the spring's swing past included.</summary>
+	[JsonPropertyName( "bankMaxDegrees" )] public float BankMaxDegrees { get; set; } = 3f;
 	/// <summary>Share of the ground lean kept in the air (not on the rope).</summary>
 	[JsonPropertyName( "airLeanShare" )] public float AirLeanShare { get; set; } = 0.5f;
 	/// <summary>The lean's spring: how quickly it follows (Hz) and how much it swings past (damping ratio).</summary>
@@ -57,7 +60,10 @@ public sealed class PlayerMotionTuning
 	// ---- hanging on the grapple
 	/// <summary>Share of the rope's angle the hanging body takes (1 = it hangs straight along the rope from the hand).</summary>
 	[JsonPropertyName( "ropeAlignShare" )] public float RopeAlignShare { get; set; } = 1.0f;
-	[JsonPropertyName( "ropeMaxDegrees" )] public float RopeMaxDegrees { get; set; } = 60f;
+	/// <summary>The most the whole body tilts toward the rope, degrees, in any direction (60 until 2026-12-22, Mark: "can you make
+	/// that like 5-10 degree lean at most?"). The code never shows more than 8 minus the dangle clip's own lean (3), so 5,
+	/// whatever this says (<c>PlayerAnimation.OwnGrappleTiltCapDegrees</c>).</summary>
+	[JsonPropertyName( "ropeMaxDegrees" )] public float RopeMaxDegrees { get; set; } = 5f;
 	/// <summary>The hanging body's spring: a slow one with little damping lets the legs trail the swing and swing past the bottom.</summary>
 	[JsonPropertyName( "ropeSpringHz" )] public float RopeSpringHz { get; set; } = 1.6f;
 	[JsonPropertyName( "ropeSpringDamping" )] public float RopeSpringDamping { get; set; } = 0.3f;

@@ -38,6 +38,37 @@ public partial class PlayerAnimation
 	bool _motionApplied;
 
 	/// <summary>
+	/// Hard cap on the side-to-side bank into a turn or a strafe start, degrees, on what the spring SHOWS (it swings past
+	/// its target, so the data's <c>bankMaxDegrees</c> alone was not a maximum). Mark 2026-12-22: "The player seems to lean
+	/// left/right while turning a SHITLOAD. Can you make that minimal?" - it was 4 degrees per m/s up to 20, about 25
+	/// with the overshoot; now <c>bankDegreesPerMps</c> 1 and never past this.
+	/// </summary>
+	const float OwnMotionBankCapDegrees = 3f;
+
+	/// <summary>
+	/// The hanging body's whole tilt from upright on the grapple, degrees, in any direction: this layer's rope tilt plus
+	/// the grapple_dangle clip's own lean blend (<see cref="OwnDangleLeanCapDegrees"/>, PlayerAnimation.OwnModel.cs). Mark
+	/// 2026-12-22: "The player leaning while grappling is really bad, can you make that like 5-10 degree lean at most?"
+	/// (it was up to 60 degrees here, more with the spring's swing past, plus 40 or so in the clip's corners).
+	/// </summary>
+	const float OwnGrappleTiltCapDegrees = 8f;
+
+	/// <summary>This layer's share of <see cref="OwnGrappleTiltCapDegrees"/>: the rest is the dangle clip's lean.</summary>
+	static float OwnMotionRopeCapDegrees( PlayerMotionTuning tuning )
+		=> Math.Clamp( tuning.RopeMaxDegrees, 0f, Math.Max( 0f, OwnGrappleTiltCapDegrees - OwnDangleLeanCapDegrees ) );
+
+	/// <summary>The bank's limit on the ground or in the air: the data's, never past <see cref="OwnMotionBankCapDegrees"/>.</summary>
+	static float OwnMotionBankLimitDegrees( PlayerMotionTuning tuning )
+		=> Math.Clamp( tuning.BankMaxDegrees, 0f, OwnMotionBankCapDegrees );
+
+	/// <summary><paramref name="v"/> shortened to <paramref name="max"/> if it is longer (the same limit in every direction).</summary>
+	static Vector2 OwnClampLength( Vector2 v, float max )
+	{
+		var length = v.Length;
+		return length > max && length > 1e-5f ? v * (max / length) : v;
+	}
+
+	/// <summary>
 	/// The walk / run blend's move parameters (m/s, body frame), eased toward the pawn's speed. Called from
 	/// <see cref="DriveOwnModel"/> in place of setting them straight from the velocity.
 	/// </summary>
@@ -104,11 +135,11 @@ public partial class PlayerAnimation
 			var pivot = body.WorldPosition + up * (tuning.RopePivotMeters * OwnModelUnitsPerMeter);
 			var toAnchor = movement.GrappleRopeAnchorWorld - pivot;
 			var along = Vector3.Dot( toAnchor, up );
-			var max = Math.Clamp( tuning.RopeMaxDegrees, 0f, 80f );
+			// limited as a length, not per axis: a diagonal swing must not tilt further than a straight one
 			target = along > 1f
-				? new Vector2(
-					Math.Clamp( MathX.RadianToDegree( MathF.Atan2( Vector3.Dot( toAnchor, forward ), along ) ) * tuning.RopeAlignShare, -max, max ),
-					Math.Clamp( MathX.RadianToDegree( MathF.Atan2( Vector3.Dot( toAnchor, right ), along ) ) * tuning.RopeAlignShare, -max, max ) )
+				? OwnClampLength( new Vector2(
+					MathX.RadianToDegree( MathF.Atan2( Vector3.Dot( toAnchor, forward ), along ) ) * tuning.RopeAlignShare,
+					MathX.RadianToDegree( MathF.Atan2( Vector3.Dot( toAnchor, right ), along ) ) * tuning.RopeAlignShare ), OwnMotionRopeCapDegrees( tuning ) )
 				: Vector2.Zero;
 			hz = tuning.RopeSpringHz;
 			damping = tuning.RopeSpringDamping;
@@ -124,7 +155,7 @@ public partial class PlayerAnimation
 			target = new Vector2(
 				Math.Clamp( (gapForward * tuning.LeanDegreesPerMps + Math.Max( 0f, speedForward ) * tuning.SpeedLeanDegreesPerMps) * share,
 					-tuning.LeanBackMaxDegrees, tuning.LeanForwardMaxDegrees ),
-				Math.Clamp( gapRight * tuning.BankDegreesPerMps * share, -tuning.BankMaxDegrees, tuning.BankMaxDegrees ) );
+				Math.Clamp( gapRight * tuning.BankDegreesPerMps * share, -OwnMotionBankLimitDegrees( tuning ), OwnMotionBankLimitDegrees( tuning ) ) );
 			hz = tuning.LeanSpringHz;
 			damping = tuning.LeanSpringDamping;
 		}
@@ -156,8 +187,41 @@ public partial class PlayerAnimation
 			_motionTilt += _motionTiltSpeed * h;
 		}
 		_motionTilt = new Vector2( Math.Clamp( _motionTilt.x, -75f, 75f ), Math.Clamp( _motionTilt.y, -75f, 75f ) );
+		CapOwnMotionTilt( tuning );
 
 		ApplyOwnMotion( tuning );
+	}
+
+	/// <summary>
+	/// The caps on what the spring shows (Mark 2026-12-22, <see cref="OwnMotionBankCapDegrees"/> and
+	/// <see cref="OwnGrappleTiltCapDegrees"/>): the bank on the ground and in the air, and the whole tilt on the rope. The
+	/// limits move between the two with <see cref="_motionRope"/> (0.2 s), so getting on or off the rope never jumps.
+	/// Speed pushing further out at a limit is dropped, so the spring comes back from the limit instead of hanging on it.
+	/// </summary>
+	void CapOwnMotionTilt( PlayerMotionTuning tuning )
+	{
+		var rope = Math.Clamp( _motionRope, 0f, 1f );
+		var ropeCap = OwnMotionRopeCapDegrees( tuning );
+		var bankCap = OwnMotionBankLimitDegrees( tuning ) + (ropeCap - OwnMotionBankLimitDegrees( tuning )) * rope;
+		var lengthCap = 75f + (ropeCap - 75f) * rope;
+
+		if ( Math.Abs( _motionTilt.y ) > bankCap )
+		{
+			var side = Math.Sign( _motionTilt.y );
+			_motionTilt = new Vector2( _motionTilt.x, side * bankCap );
+			if ( _motionTiltSpeed.y * side > 0f )
+				_motionTiltSpeed = new Vector2( _motionTiltSpeed.x, 0f );
+		}
+
+		var length = _motionTilt.Length;
+		if ( length > lengthCap && length > 1e-5f )
+		{
+			var dir = _motionTilt * (1f / length);
+			_motionTilt = dir * lengthCap;
+			var outward = _motionTiltSpeed.x * dir.x + _motionTiltSpeed.y * dir.y;
+			if ( outward > 0f )
+				_motionTiltSpeed -= dir * outward;
+		}
 	}
 
 	/// <summary>The body object's local tilt about its pivot (the feet on the ground, the hand on the rope).</summary>

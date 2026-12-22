@@ -88,6 +88,28 @@ public sealed partial class PlayerAnimation
 	const float OwnLeanFullSpeed = 4.5f;
 	const float OwnLeanSteerShare = 0.6f;
 	const float OwnLeanRate = 12f;
+	/// <summary>
+	/// The dangle clip's lean blend (lean_x / lean_y) is baked into grapple_dangle_l / _r / _f / _b
+	/// (player_clip_tables.py <c>grapple_dangle</c>): a full corner pitches the hips 30 degrees and the spine 12 more
+	/// (rolls 27 + 12 to the side) and trails the feet 0.6 m - this is that corner's trunk lean, degrees.
+	/// </summary>
+	const float OwnDangleCornerDegrees = 42f;
+	/// <summary>
+	/// The most of <see cref="OwnGrappleTiltCapDegrees"/> (8) the dangle clip's lean may take, degrees; the motion layer's
+	/// rope tilt gets the rest (PlayerAnimation.OwnModelMotion.cs). Mark 2026-12-22: "The player leaning while grappling is
+	/// really bad, can you make that like 5-10 degree lean at most?" - the blend ran to a full corner (about 42 degrees)
+	/// at 4.5 m/s; it now stops at <see cref="OwnDangleLeanCapDegrees"/> / <see cref="OwnDangleCornerDegrees"/> of a corner.
+	/// </summary>
+	const float OwnDangleLeanCapDegrees = 3f;
+	/// <summary>
+	/// The share of the dangle lean kept while a swing, strike, guard or the bow shows on the rope (Mark 2026-12-22: the
+	/// grapple lean "doesnt work with swinging sword at the same time so it looks wonky when you do"), and how long it
+	/// takes to ease down to it and back. The motion layer's rope tilt already fades to nothing then (fadeSeconds).
+	/// </summary>
+	const float OwnGrappleSwingLeanShare = 0.1f;
+	const float OwnGrappleSwingLeanSeconds = 0.12f;
+	/// <summary>0..1: how far the dangle lean has eased down for a swing on the rope (<see cref="OwnGrappleSwingLeanShare"/>).</summary>
+	float _ownLeanSwingQuiet;
 	/// <summary>The graph's `pose` for a weapon set's swap_mid clip (create_player_anims.py POSES), and its pose selector's
 	/// cross-fade in seconds.</summary>
 	const int OwnPoseSwapMid = 10;
@@ -448,16 +470,16 @@ public sealed partial class PlayerAnimation
 			var lean = velocity / (OwnModelUnitsPerMeter * OwnLeanFullSpeed) + steer * OwnLeanSteerShare;
 			leanWanted = new Vector2( Vector3.Dot( lean, facing.Right ), Vector3.Dot( lean, facing.Forward ) );
 		}
-		if ( leanWanted.Length > 1f )
-			leanWanted = leanWanted.Normal;
+		// at most OwnDangleLeanCapDegrees of the clip's baked corner (a full corner was a 42 degree trunk lean)
+		var leanCap = OwnDangleLeanCapDegrees / OwnDangleCornerDegrees;
+		if ( leanWanted.Length > leanCap )
+			leanWanted = leanWanted.Normal * leanCap;
 		_ownLean = Vector2.Lerp( _ownLean, leanWanted, MathX.Clamp( frameDelta * OwnLeanRate, 0f, 1f ) );
 		// the grapple's arm throw, else an action's upper-body clip (drop, reach, pickup, craft: PlayerAnimation.Actions.cs)
 		// (the bola's spin is its own loop over the head while it is wound up: PlayerAnimation.Bola.cs)
 		var actionUpper = OwnActionUpper( actionBody != 0 );
 		model.Set( "upper", hanging && grounded && clip == 0 ? OwnUpperClip( "grapple_shoot" )
 			: OwnBolaClipShown ? OwnUpperClip( "bola_spin" ) : actionUpper );
-		model.Set( "lean_x", _ownLean.x );
-		model.Set( "lean_y", _ownLean.y );
 
 		// ---- the weapon set on the spine and arms
 		var profile = ResolvePresentationMainHandProfile();
@@ -677,9 +699,18 @@ public sealed partial class PlayerAnimation
 		_ownHeldWanted = held;
 		_ownHeldProfile = profile;
 
+		// the dangle clip's lean, eased down to OwnGrappleSwingLeanShare while a swing, strike, guard or the bow shows, so
+		// the hips do not tip the swing (Mark 2026-12-22: "doesnt work with swinging sword at the same time")
+		var stanceBusy = pose != 0 || attack != 0 || upcoming != 0 || _ownStrike > 0f || _ownPlanted > 0.01f;
+		_ownLeanSwingQuiet = MathX.Approach( _ownLeanSwingQuiet, stanceBusy ? 1f : 0f, frameDelta / OwnGrappleSwingLeanSeconds );
+		var quiet = _ownLeanSwingQuiet * _ownLeanSwingQuiet * (3f - 2f * _ownLeanSwingQuiet);
+		var leanShown = _ownLean * (1f - (1f - OwnGrappleSwingLeanShare) * quiet);
+		model.Set( "lean_x", leanShown.x );
+		model.Set( "lean_y", leanShown.y );
+
 		// the lean / bank / rope tilt of the whole drawn body (PlayerAnimation.OwnModelMotion.cs); never while a weapon pose,
 		// strike, guard, the bow stance or draw shows, so the drawn blade stays on the host's path
-		DriveOwnMotion( body, movement, velocity, grounded, pose != 0 || attack != 0 || _ownStrike > 0f || _ownPlanted > 0.01f, frameDelta );
+		DriveOwnMotion( body, movement, velocity, grounded, stanceBusy, frameDelta );
 	}
 
 	void FeedOwnHeavyGlint()
