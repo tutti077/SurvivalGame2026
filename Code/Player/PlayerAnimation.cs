@@ -1082,7 +1082,11 @@ public sealed partial class PlayerAnimation : Component
 
 	void EnsureMeleeDemoStick()
 	{
-		if ( !ShowMeleeDemoStick || IsWristBladeHand() )
+		// The wingsuit out (glide or board) stows the weapon: TickWingsuitPose destroyed the stick, but this re-built it
+		// later the same frame (TickHoldPose before it, TickMeleeDemoStickTransform after) as a NEW object every frame, which
+		// the player model's hidden-body sweep (rebuilt twice a second) never caught - so it drew at the hidden body's hand
+		// beside the drawn body's own weapon (Mark 2026-12-22: "Player has 2 weapons in their hand while gliding").
+		if ( !ShowMeleeDemoStick || IsWristBladeHand() || IsWingsuitOut() )
 		{
 			DestroyMeleeDemoStick();
 			return;

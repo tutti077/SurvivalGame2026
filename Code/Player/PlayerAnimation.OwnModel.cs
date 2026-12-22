@@ -475,6 +475,15 @@ public sealed partial class PlayerAnimation
 			weapon = 5;   // bare hands: the fist set (its stunned pose shows a hit on an unarmed pawn too)
 		// a melee weapon taken out or put away goes over the shoulder to the back (PlayerAnimation.Actions.cs)
 		OwnTrackWeaponSwap( weapon is >= 1 and <= 4 ? profile?.HeldModel : null );
+		// The wingsuit out stows the weapon (IsWingsuitOut): no weapon set, so the upper body is the glide clip's own and
+		// both arms spread, and nothing in the grip. A weapon set here kept its carry pose on the trunk and arms over the
+		// glide (the graph's weapon layer; only `loose` of the clip's arms showed through), so the drawn body held its
+		// weapon in front while the wing's top edge, built from those elbows and shoulders, ran through the torso (Mark
+		// 2026-12-22: "2 weapons in their hand while gliding ... that wingsuit thing ... still spawns inside my player").
+		// The swap tracker above still sees the real weapon, so opening and closing the suit plays no stow / draw clip.
+		var wingsuitOut = IsWingsuitOut();
+		if ( wingsuitOut )
+			weapon = 0;
 
 		int pose = 0, attack = 0, upcoming = 0;
 		var wind = 0f;
@@ -570,7 +579,7 @@ public sealed partial class PlayerAnimation
 		// the F punch (shove) is a one-shot sequence on the engine body; here it is the left punch of the fist set, whatever
 		// the right hand holds (the held model stays in the right fist)
 		var held = weapon;
-		if ( weapon != 6 && IsPlayingCombatSequence( CombatRecoveryAnims.MeleePunchLeft ) )
+		if ( weapon != 6 && !wingsuitOut && IsPlayingCombatSequence( CombatRecoveryAnims.MeleePunchLeft ) )
 		{
 			weapon = 5;
 			pose = 3;

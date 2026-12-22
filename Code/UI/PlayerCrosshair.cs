@@ -34,6 +34,15 @@ namespace Survival;
 /// whole frame at 120 fps. Only the attack triangle still uses overlay lines, and only while a melee
 /// weapon is out, with a fan small enough to cover 8 px.
 /// </para>
+/// <para>
+/// One crosshair object (Mark 2026-12-22: "The yellow circle in the middle no longer lines up with the other crosshair
+/// circle, can we make those one object you update together instead of an overlay of sorts?"): every ring hangs from one
+/// zero-size <c>_reticle</c> panel on the screen centre, and a ring's yellow charge (the heavy's on the centre ring, the
+/// bow's power on the bow ring) is part of that ring (<see cref="RingUi"/>), centred by the same rule at the same size and
+/// set in the same call - it used to be a second panel laid over the ring and placed by margins while the ring was placed
+/// by a transform. The overlay-line parts (teardrop, threat marker, hit ticks) are placed from the same centre and scaled
+/// by the HUD's AutoScreenScale like the rings, so nothing drifts off the rings at another resolution.
+/// </para>
 /// </summary>
 [Title( "Player Crosshair" )]
 public sealed class PlayerCrosshair : Component
@@ -86,10 +95,13 @@ public sealed class PlayerCrosshair : Component
 	PlayerScreenHud _hud;
 
 	Panel _host;
+	/// <summary>The crosshair itself: one zero-size panel on the screen centre that every ring hangs from, so all of its
+	/// circles share one parent and one centre (Mark 2026-12-22, the yellow circle drifting off the white one).</summary>
+	Panel _reticle;
+	/// <summary>The centre ring; its yellow heavy charge is the ring's own fill (<see cref="RingUi.Apply"/>), not a second panel.</summary>
 	RingUi _base;
+	/// <summary>The bow's aim-cone ring with its yellow power fill.</summary>
 	RingUi _bow;
-	RingFillUi _bowFill;
-	RingFillUi _heavyFill;
 	RingUi _lock;
 	/// <summary>Practice readout under the crosshair: the last hit's damage and turn bonus (settings: show damage information).</summary>
 	Label _damageInfo;
@@ -141,8 +153,7 @@ public sealed class PlayerCrosshair : Component
 		float baseOuterEdge;
 		if ( grappleMode )
 		{
-			_heavyFill.Apply( false, 0f, 0f, default, 0f );
-			_base.Apply( true, GrappleRingRadius, GrappleRingWidth, CrosshairWhite, null );
+			_base.Apply( true, GrappleRingRadius, GrappleRingWidth, CrosshairWhite );
 			baseOuterEdge = GrappleRingRadius + GrappleRingWidth * 0.5f;
 		}
 		else
@@ -154,8 +165,8 @@ public sealed class PlayerCrosshair : Component
 			var blinkOn = blink >= 0f && (blink * HeavyBlinkCount) % 1f < 0.5f;
 			var ringColor = blinkOn ? CrosshairWhite : heavy >= 1f ? HeavyChargedRing : CrosshairWhite;
 			var ringWidth = blinkOn ? BaseLineWidth * HeavyBlinkWidthScale : BaseLineWidth;
-			_base.Apply( true, BaseRadius, ringWidth, ringColor, null );
-			_heavyFill.Apply( heavy >= 0f && heavy < 1f, BaseRadius, BaseLineWidth, HeavyChargedRing, heavy );
+			// One call: the ring and its yellow fill are one object with one centre.
+			_base.Apply( true, BaseRadius, ringWidth, ringColor, null, heavy >= 0f && heavy < 1f ? heavy : -1f, HeavyChargedRing );
 			baseOuterEdge = BaseRadius + BaseLineWidth * 0.5f;
 		}
 
@@ -165,40 +176,52 @@ public sealed class PlayerCrosshair : Component
 			var power = _combat.BowPowerFraction( _combat.BowDrawCharge01 );
 			var charged = power >= 1f;
 			var radius = Math.Max( BaseRadius, _combat.GetBowDrawRingRadiusPixels() );
-			_bow.Apply( true, radius, BaseLineWidth, charged ? BowChargedRing : BowDrawRing, null );
-			_bowFill.Apply( !charged, radius, BaseLineWidth, BowChargedRing, power );
+			_bow.Apply( true, radius, BaseLineWidth, charged ? BowChargedRing : BowDrawRing, null, charged ? -1f : power, BowChargedRing );
 		}
 		else
-		{
-			_bow.Apply( false, 0f, 0f, default, null );
-			_bowFill.Apply( false, 0f, 0f, default, 0f );
-		}
+			_bow.Apply( false, 0f, 0f, default );
+
+		// The crosshair's centre on screen and its panel-to-screen scale, worked out once a frame: the lock ring's slide
+		// and every overlay-line part (hit ticks, threat marker, attack teardrop) are placed from these, so those parts
+		// stay on the rings at any resolution or UI scale (the rings are AutoScreenScale panels; the overlay lines are
+		// screen pixels and used to be drawn at the 1080p design size).
+		var cam = BuildViewCamera.Resolve( GameObject );
+		var hasCenter = TryGetScreenCenter( cam, out var screenCenter );
+		var uiScale = MathF.Max( 0.001f, _host.ScaleToScreen );
 
 		if ( grappleMode && _movement.HasValidAimTarget )
-			ApplyInnerLockRing();
+			ApplyInnerLockRing( hasCenter, screenCenter, uiScale );
 		else
-			_lock.Apply( false, 0f, 0f, default, null );
-
-		var hit = _combat?.ArrowHitConfirm01 ?? 0f;
-		if ( hit > 0f )
-			DrawArrowHitTick( hit );
-
-		if ( _combat is not null && _combat.TryGetIncomingAttack( out var threatSide, out var threatCue ) )
-			DrawThreatMarker( threatSide, ThreatColor( threatCue ) );
+			_lock.Apply( false, 0f, 0f, default );
 
 		ApplyDamageInfo( _combat is not null && _combat.TryGetDamageInfoText( out var damageText ) ? damageText : null );
 
+		if ( !hasCenter )
+			return;
+
+		var hit = _combat?.ArrowHitConfirm01 ?? 0f;
+		if ( hit > 0f )
+			DrawArrowHitTick( cam, screenCenter, uiScale, hit );
+
+		if ( _combat is not null && _combat.TryGetIncomingAttack( out var threatSide, out var threatCue ) )
+			DrawThreatMarker( cam, screenCenter, uiScale, threatSide, ThreatColor( threatCue ) );
+
 		// The attack teardrop is a filled triangle — still overlay lines, only while a melee weapon is out.
 		if ( weaponOut && _combat is not null )
-		{
-			var cam = BuildViewCamera.Resolve( GameObject );
-			if ( cam.IsValid() )
-			{
-				var rect = cam.ScreenRect;
-				var center = new Vector2( rect.Left + rect.Width * 0.5f, rect.Top + rect.Height * 0.5f );
-				DrawArrow( cam, center, _combat.GetTeardropScreenDirection(), baseOuterEdge );
-			}
-		}
+			DrawArrow( cam, screenCenter, _combat.GetTeardropScreenDirection(), baseOuterEdge, uiScale );
+	}
+
+	/// <summary>The screen centre the crosshair sits on (the view camera's rect centre, as the grapple assist and the melee
+	/// aim read it), in screen pixels.</summary>
+	static bool TryGetScreenCenter( CameraComponent cam, out Vector2 center )
+	{
+		center = default;
+		if ( !cam.IsValid() )
+			return false;
+
+		var rect = cam.ScreenRect;
+		center = new Vector2( rect.Left + rect.Width * 0.5f, rect.Top + rect.Height * 0.5f );
+		return true;
 	}
 
 	bool ShouldShow()
@@ -268,12 +291,19 @@ public sealed class PlayerCrosshair : Component
 		_host.Style.Set( "pointer-events", "none" );
 		_hostShown = null;
 
-		// Draw order = creation order: base, its heavy charge, bow ring, its yellow charge, lock ring on top.
-		_base = new RingUi( _host );
-		_heavyFill = new RingFillUi( _host );
-		_bow = new RingUi( _host );
-		_bowFill = new RingFillUi( _host );
-		_lock = new RingUi( _host );
+		// The crosshair: one zero-size panel on the screen centre; every ring is its child, centred on it by one rule.
+		_reticle = new Panel { Parent = _host };
+		_reticle.Style.Set( "position", "absolute" );
+		_reticle.Style.Set( "left", "50%" );
+		_reticle.Style.Set( "top", "50%" );
+		_reticle.Style.Width = Length.Pixels( 0f );
+		_reticle.Style.Height = Length.Pixels( 0f );
+		_reticle.Style.Set( "pointer-events", "none" );
+
+		// Draw order = creation order: base (with its heavy charge), bow ring (with its yellow charge), lock ring on top.
+		_base = new RingUi( _reticle );
+		_bow = new RingUi( _reticle );
+		_lock = new RingUi( _reticle );
 
 		// A fixed-width line centred under the crosshair, so its text never moves anything.
 		_damageInfo = new Label { Parent = _host, Text = "" };
@@ -308,10 +338,9 @@ public sealed class PlayerCrosshair : Component
 		if ( _host is not null && _host.IsValid() )
 			_host.Delete();
 		_host = null;
+		_reticle = null;
 		_base = null;
 		_bow = null;
-		_bowFill = null;
-		_heavyFill = null;
 		_lock = null;
 		_damageInfo = null;
 		_damageInfoShown = null;
@@ -327,70 +356,112 @@ public sealed class PlayerCrosshair : Component
 		_host.Style.Set( "display", shown ? "flex" : "none" );
 	}
 
-	void ApplyInnerLockRing()
+	void ApplyInnerLockRing( bool hasCenter, Vector2 screenCenter, float uiScale )
 	{
 		Vector2? offset = null;
-		if ( _movement.TryGetAimLockScreenPoint( out var assistPoint ) )
+		if ( hasCenter && _movement.TryGetAimLockScreenPoint( out var assistPoint ) )
 		{
-			var cam = BuildViewCamera.Resolve( GameObject );
-			if ( cam.IsValid() )
-			{
-				var rect = cam.ScreenRect;
-				var center = new Vector2( rect.Left + rect.Width * 0.5f, rect.Top + rect.Height * 0.5f );
-				var delta = assistPoint - center;
-				if ( delta.Length > InnerCenterSnapPixels )
-				{
-					// Screen pixels → panel units.
-					var scale = MathF.Max( 0.001f, _host.ScaleToScreen );
-					offset = delta / scale;
-				}
-			}
+			var delta = assistPoint - screenCenter;
+			// Screen pixels → panel units.
+			if ( delta.Length > InnerCenterSnapPixels )
+				offset = delta / uiScale;
 		}
 
 		_lock.Apply( true, InnerRingRadius, InnerRingWidth, GrappleYellow, offset );
 	}
 
 	/// <summary>
-	/// One bordered ring: a black circle-border panel with a coloured one on top, both centred on
-	/// the screen (or offset from it). Styles are written only when a rounded value changes.
+	/// One crosshair ring and its charge fill as ONE object (Mark 2026-12-22: "The yellow circle in the middle no longer
+	/// lines up with the other crosshair circle, can we make those one object you update together instead of an overlay
+	/// of sorts?"). A zero-size anchor under the crosshair's <c>_reticle</c> holds the black edge, the coloured ring and
+	/// the fill; all three are centred on that anchor by the same layout rule (<see cref="Place"/>: left 0 / top 0, a
+	/// margin of minus half the size; no transform, so the fill's clipping box is never under one), and the fill is the
+	/// coloured ring's size - the ring's own colour cut off at the top. It cannot sit beside the ring at any resolution or
+	/// UI scale. An offset (the grapple lock sliding to the attach point) moves the anchor, so every part
+	/// moves with it. Styles are written only when a rounded value changes.
 	/// </summary>
 	sealed class RingUi
 	{
+		readonly Panel _anchor;
 		readonly Panel _black;
 		readonly Panel _color;
+		/// <summary>The fill: a box the size of <see cref="_color"/>, centred the same way, with a window anchored on its
+		/// bottom edge (as tall as the fill, clipping) and a ring the size of <see cref="_color"/> anchored on the window's
+		/// bottom edge - so the fill's ring lies exactly on the coloured ring.</summary>
+		readonly Panel _fillBox;
+		readonly Panel _fillWindow;
+		readonly Panel _fillRing;
 		bool? _visible;
+		bool? _fillVisible;
 		float _radius = -1f;
 		float _lineWidth = -1f;
+		float _fillHeight = -1f;
+		/// <summary>The radius / line width the fill was last shaped at (it is shaped only while it shows).</summary>
+		float _fillRadius = -1f;
+		float _fillLineWidth = -1f;
 		Color _tint;
+		Color _fillTint;
 		Vector2 _offset = new( float.NaN, float.NaN );
 
-		public RingUi( Panel parent )
+		public RingUi( Panel reticle )
 		{
-			_black = MakeCircle( parent );
-			_color = MakeCircle( parent );
+			_anchor = new Panel { Parent = reticle };
+			_anchor.Style.Set( "position", "absolute" );
+			_anchor.Style.Set( "left", "0" );
+			_anchor.Style.Set( "top", "0" );
+			_anchor.Style.Width = Length.Pixels( 0f );
+			_anchor.Style.Height = Length.Pixels( 0f );
+			_anchor.Style.Set( "pointer-events", "none" );
+			_anchor.Style.Set( "display", "none" );
+
+			_black = Centred( _anchor );
+			_color = Centred( _anchor );
+
+			_fillBox = Centred( _anchor );
+			_fillBox.Style.Set( "display", "none" );
+
+			_fillWindow = new Panel { Parent = _fillBox };
+			_fillWindow.Style.Set( "position", "absolute" );
+			_fillWindow.Style.Set( "left", "0" );
+			_fillWindow.Style.Set( "bottom", "0" );
+			_fillWindow.Style.Set( "overflow", "hidden" );
+			_fillWindow.Style.Set( "background-color", "transparent" );
+			_fillWindow.Style.Set( "pointer-events", "none" );
+
+			_fillRing = new Panel { Parent = _fillWindow };
+			_fillRing.Style.Set( "position", "absolute" );
+			_fillRing.Style.Set( "left", "0" );
+			_fillRing.Style.Set( "bottom", "0" );
+			_fillRing.Style.Set( "box-sizing", "border-box" );
+			_fillRing.Style.Set( "background-color", "transparent" );
+			_fillRing.Style.Set( "pointer-events", "none" );
 		}
 
-		static Panel MakeCircle( Panel parent )
+		/// <summary>A part centred on the ring's anchor (see <see cref="Place"/>).</summary>
+		static Panel Centred( Panel anchor )
 		{
-			var p = new Panel { Parent = parent };
+			var p = new Panel { Parent = anchor };
 			p.Style.Set( "position", "absolute" );
-			p.Style.Set( "left", "50%" );
-			p.Style.Set( "top", "50%" );
-			p.Style.Set( "transform", "translate(-50%, -50%)" );
+			p.Style.Set( "left", "0" );
+			p.Style.Set( "top", "0" );
 			p.Style.Set( "box-sizing", "border-box" );
 			p.Style.Set( "background-color", "transparent" );
 			p.Style.Set( "pointer-events", "none" );
-			p.Style.Set( "display", "none" );
 			return p;
 		}
 
-		public void Apply( bool visible, float radius, float lineWidth, Color tint, Vector2? offset )
+		/// <summary>
+		/// The whole ring in one call: visibility, radius, line width and colour, the offset of its centre from the
+		/// crosshair centre (panel units), and the fill - <paramref name="fill01"/> of the ring from the bottom up in
+		/// <paramref name="fillTint"/>, hidden when outside (0, 1).
+		/// </summary>
+		public void Apply( bool visible, float radius, float lineWidth, Color tint, Vector2? offset = null,
+			float fill01 = -1f, Color fillTint = default )
 		{
 			if ( _visible != visible )
 			{
 				_visible = visible;
-				_black.Style.Set( "display", visible ? "flex" : "none" );
-				_color.Style.Set( "display", visible ? "flex" : "none" );
+				_anchor.Style.Set( "display", visible ? "flex" : "none" );
 			}
 
 			if ( !visible )
@@ -406,129 +477,107 @@ public sealed class PlayerCrosshair : Component
 				Shape( _color, radius, lineWidth, tint );
 			}
 
-			// Offset from screen centre (lock ring sliding to the aim-assist point): a margin on top of
-			// the 50% anchor, rounded to half a panel pixel so a steady aim writes nothing.
+			// Offset from the crosshair centre (lock ring sliding to the aim-assist point): a margin on the anchor, so the
+			// ring's parts move as one; rounded to half a panel pixel so a steady aim writes nothing.
 			var off = offset ?? Vector2.Zero;
 			off = new Vector2( MathF.Round( off.x * 2f ) * 0.5f, MathF.Round( off.y * 2f ) * 0.5f );
 			if ( off != _offset )
 			{
 				_offset = off;
-				_black.Style.Set( "margin-left", Px( off.x ) );
-				_black.Style.Set( "margin-top", Px( off.y ) );
-				_color.Style.Set( "margin-left", Px( off.x ) );
-				_color.Style.Set( "margin-top", Px( off.y ) );
+				_anchor.Style.Set( "margin-left", Px( off.x ) );
+				_anchor.Style.Set( "margin-top", Px( off.y ) );
 			}
+
+			ApplyFill( fill01 > 0f && fill01 < 1f, fill01, fillTint );
 		}
 
-		public static void Shape( Panel p, float radius, float lineWidth, Color color )
+		void ApplyFill( bool visible, float fill01, Color fillTint )
 		{
-			var size = 2f * (radius + lineWidth * 0.5f);
-			p.Style.Width = Length.Pixels( size );
-			p.Style.Height = Length.Pixels( size );
-			p.Style.Set( "border-width", Px( lineWidth ) );
-			p.Style.Set( "border-radius", Px( size ) );
-			p.Style.Set( "border-color", Rgba( color ) );
-		}
-
-		public static string Px( float v ) => v.ToString( "0.##", CultureInfo.InvariantCulture ) + "px";
-
-		static string Rgba( Color c ) =>
-			$"rgba({(int)MathF.Round( c.r * 255f )},{(int)MathF.Round( c.g * 255f )},{(int)MathF.Round( c.b * 255f )},{c.a.ToString( "0.###", CultureInfo.InvariantCulture )})";
-	}
-
-	/// <summary>
-	/// A ring that shows only its lower part: a clip box anchored on the ring's bottom edge, as tall as the fill, with the
-	/// full ring inside it. Laid over a <see cref="RingUi"/> of the same radius it reads as that ring filling up
-	/// (the bow's power charge). Styles are written only when a rounded value changes.
-	/// </summary>
-	sealed class RingFillUi
-	{
-		readonly Panel _clip;
-		readonly Panel _ring;
-		bool? _visible;
-		float _radius = -1f;
-		float _lineWidth = -1f;
-		float _height = -1f;
-		Color _tint;
-
-		public RingFillUi( Panel parent )
-		{
-			_clip = new Panel { Parent = parent };
-			_clip.Style.Set( "position", "absolute" );
-			_clip.Style.Set( "left", "50%" );
-			_clip.Style.Set( "top", "50%" );
-			_clip.Style.Set( "overflow", "hidden" );
-			_clip.Style.Set( "background-color", "transparent" );
-			_clip.Style.Set( "pointer-events", "none" );
-			_clip.Style.Set( "display", "none" );
-
-			_ring = new Panel { Parent = _clip };
-			_ring.Style.Set( "position", "absolute" );
-			_ring.Style.Set( "left", "0" );
-			_ring.Style.Set( "top", "0" );
-			_ring.Style.Set( "box-sizing", "border-box" );
-			_ring.Style.Set( "background-color", "transparent" );
-			_ring.Style.Set( "pointer-events", "none" );
-		}
-
-		public void Apply( bool visible, float radius, float lineWidth, Color tint, float fill01 )
-		{
-			if ( _visible != visible )
+			if ( _fillVisible != visible )
 			{
-				_visible = visible;
-				_clip.Style.Set( "display", visible ? "flex" : "none" );
+				_fillVisible = visible;
+				_fillBox.Style.Set( "display", visible ? "flex" : "none" );
 			}
 
 			if ( !visible )
 				return;
 
-			radius = MathF.Round( radius * 4f ) * 0.25f;
-			var size = 2f * (radius + lineWidth * 0.5f);
-			if ( MathF.Abs( radius - _radius ) > 1e-3f || MathF.Abs( lineWidth - _lineWidth ) > 1e-3f || tint != _tint )
+			// The fill box and its ring are the coloured ring's size: same radius, same line width, same centring.
+			var size = 2f * (_radius + _lineWidth * 0.5f);
+			if ( MathF.Abs( _radius - _fillRadius ) > 1e-3f || MathF.Abs( _lineWidth - _fillLineWidth ) > 1e-3f
+			     || fillTint != _fillTint )
 			{
-				_radius = radius;
-				_lineWidth = lineWidth;
-				_tint = tint;
-				_height = -1f;
-				RingUi.Shape( _ring, radius, lineWidth, tint );
-				_clip.Style.Width = Length.Pixels( size );
-				_clip.Style.Set( "margin-left", RingUi.Px( -size * 0.5f ) );
+				_fillRadius = _radius;
+				_fillLineWidth = _lineWidth;
+				_fillTint = fillTint;
+				_fillHeight = -1f;
+				Place( _fillBox, size );
+				_fillWindow.Style.Width = Length.Pixels( size );
+				Shape( _fillRing, _radius, _lineWidth, fillTint, centre: false );
 			}
 
-			// Half a panel pixel per step; the clip's bottom edge stays on the ring's bottom edge.
+			// Half a panel pixel per step; the window's bottom edge stays on the ring's bottom edge.
 			var height = MathF.Round( size * Math.Clamp( fill01, 0f, 1f ) * 2f ) * 0.5f;
-			if ( MathF.Abs( height - _height ) > 1e-3f )
+			if ( MathF.Abs( height - _fillHeight ) > 1e-3f )
 			{
-				_height = height;
-				_clip.Style.Height = Length.Pixels( height );
-				_clip.Style.Set( "margin-top", RingUi.Px( size * 0.5f - height ) );
-				_ring.Style.Set( "margin-top", RingUi.Px( height - size ) );
+				_fillHeight = height;
+				_fillWindow.Style.Height = Length.Pixels( height );
 			}
 		}
+
+		/// <summary>The one centring rule of every part of a ring: a <paramref name="size"/> square whose centre is the
+		/// anchor's point (left 0 / top 0 set at creation, margins of minus half the size).</summary>
+		static void Place( Panel p, float size )
+		{
+			p.Style.Width = Length.Pixels( size );
+			p.Style.Height = Length.Pixels( size );
+			p.Style.Set( "margin-left", Px( -size * 0.5f ) );
+			p.Style.Set( "margin-top", Px( -size * 0.5f ) );
+		}
+
+		/// <summary>A bordered circle of <paramref name="radius"/> (to the line's middle); centred on the anchor by
+		/// <see cref="Place"/>, or only sized when <paramref name="centre"/> is false (the fill's ring, which sits on its
+		/// window's bottom edge).</summary>
+		static void Shape( Panel p, float radius, float lineWidth, Color color, bool centre = true )
+		{
+			var size = 2f * (radius + lineWidth * 0.5f);
+			if ( centre )
+				Place( p, size );
+			else
+			{
+				p.Style.Width = Length.Pixels( size );
+				p.Style.Height = Length.Pixels( size );
+			}
+
+			p.Style.Set( "border-width", Px( lineWidth ) );
+			p.Style.Set( "border-radius", Px( size ) );
+			p.Style.Set( "border-color", Rgba( color ) );
+		}
+
+		static string Px( float v ) => v.ToString( "0.###", CultureInfo.InvariantCulture ) + "px";
+
+		static string Rgba( Color c ) =>
+			$"rgba({(int)MathF.Round( c.r * 255f )},{(int)MathF.Round( c.g * 255f )},{(int)MathF.Round( c.b * 255f )},{c.a.ToString( "0.###", CultureInfo.InvariantCulture )})";
 	}
 
-	/// <summary>Arrow hit confirm: four short diagonal ticks round the centre, black-edged, fading out.</summary>
-	void DrawArrowHitTick( float alpha01 )
+	/// <summary>Arrow hit confirm: four short diagonal ticks round the centre, black-edged, fading out. Sizes are panel units
+	/// (the rings' units) times <paramref name="uiScale"/>, so the ticks keep their place round the rings at any resolution.</summary>
+	static void DrawArrowHitTick( CameraComponent cam, Vector2 center, float uiScale, float alpha01 )
 	{
-		var cam = BuildViewCamera.Resolve( GameObject );
-		if ( !cam.IsValid() )
-			return;
-
-		var rect = cam.ScreenRect;
-		var center = new Vector2( rect.Left + rect.Width * 0.5f, rect.Top + rect.Height * 0.5f );
 		var hud = cam.Overlay;
 		var black = BorderBlack.WithAlpha( BorderBlack.a * alpha01 );
 		var red = ArrowHitRed.WithAlpha( alpha01 );
 		// A little pop outward as it appears.
 		var push = (1f - alpha01) * 3f;
+		var k = uiScale;
 		for ( var i = 0; i < 4; i++ )
 		{
 			var a = (45f + 90f * i) * (MathF.PI / 180f);
 			var d = new Vector2( MathF.Cos( a ), MathF.Sin( a ) );
-			var p0 = center + d * (HitTickInner + push);
-			var p1 = center + d * (HitTickOuter + push);
-			hud.DrawLine( p0 - d * BorderWidth, p1 + d * BorderWidth, HitTickWidth + BorderWidth * 2f, black );
-			hud.DrawLine( p0, p1, HitTickWidth, red );
+			var p0 = center + d * ((HitTickInner + push) * k);
+			var p1 = center + d * ((HitTickOuter + push) * k);
+			hud.DrawLine( p0 - d * (BorderWidth * k), p1 + d * (BorderWidth * k), (HitTickWidth + BorderWidth * 2f) * k, black );
+			hud.DrawLine( p0, p1, HitTickWidth * k, red );
 		}
 	}
 
@@ -543,15 +592,11 @@ public sealed class PlayerCrosshair : Component
 		return ArrowHitRed;
 	}
 
-	/// <summary>Incoming attack: a triangle (<see cref="ThreatColor"/>) on the side the guard has to be on, pointing at the centre.</summary>
-	void DrawThreatMarker( byte side, Color color )
+	/// <summary>Incoming attack: a triangle (<see cref="ThreatColor"/>) on the side the guard has to be on, pointing at the
+	/// centre. Panel-unit sizes times <paramref name="uiScale"/>, like the rings.</summary>
+	static void DrawThreatMarker( CameraComponent cam, Vector2 center, float uiScale, byte side, Color color )
 	{
-		var cam = BuildViewCamera.Resolve( GameObject );
-		if ( !cam.IsValid() )
-			return;
-
-		var rect = cam.ScreenRect;
-		var center = new Vector2( rect.Left + rect.Width * 0.5f, rect.Top + rect.Height * 0.5f );
+		var k = uiScale;
 		var dir = side switch
 		{
 			SwingDirs.Left => new Vector2( -1f, 0f ),
@@ -559,19 +604,20 @@ public sealed class PlayerCrosshair : Component
 			_ => new Vector2( 0f, -1f )
 		};
 
-		var basePos = center + dir * ThreatBaseRadius;
-		var tipPos = center + dir * (ThreatBaseRadius - ThreatTipLength);
-		DrawTriangleFan( cam, tipPos - dir * BorderWidth * 2f, basePos + dir * BorderWidth, dir, ThreatHalfWidth + BorderWidth * 1.5f, BorderBlack );
-		DrawTriangleFan( cam, tipPos, basePos, dir, ThreatHalfWidth, color );
+		var basePos = center + dir * (ThreatBaseRadius * k);
+		var tipPos = center + dir * ((ThreatBaseRadius - ThreatTipLength) * k);
+		DrawTriangleFan( cam, tipPos - dir * (BorderWidth * 2f * k), basePos + dir * (BorderWidth * k), dir,
+			(ThreatHalfWidth + BorderWidth * 1.5f) * k, BorderBlack, k );
+		DrawTriangleFan( cam, tipPos, basePos, dir, ThreatHalfWidth * k, color, k );
 	}
 
-	static void DrawTriangleFan( CameraComponent cam, Vector2 tipPos, Vector2 baseCenter, Vector2 dir, float halfWidth, Color color )
+	static void DrawTriangleFan( CameraComponent cam, Vector2 tipPos, Vector2 baseCenter, Vector2 dir, float halfWidth, Color color, float uiScale )
 	{
 		var perp = new Vector2( -dir.y, dir.x );
 		var pLeft = baseCenter + perp * halfWidth;
 		var pRight = baseCenter - perp * halfWidth;
 		const int fanSegments = 10;
-		const float fanLineWidth = 2f;
+		var fanLineWidth = 2f * uiScale;
 		var hud = cam.Overlay;
 		for ( var i = 0; i <= fanSegments; i++ )
 			hud.DrawLine( tipPos, Vector2.Lerp( pLeft, pRight, i / (float)fanSegments ), fanLineWidth, color );
@@ -579,20 +625,23 @@ public sealed class PlayerCrosshair : Component
 
 	// ── Attack teardrop (overlay lines, melee weapon out only) ───────────────────────────────
 
-	/// <summary>Filled directional triangle off the base rim (attack teardrop), black-bordered.</summary>
-	static void DrawArrow( CameraComponent cam, Vector2 center, Vector2 dir, float rimRadius )
+	/// <summary>Filled directional triangle off the base rim (attack teardrop), black-bordered. <paramref name="rimRadius"/> and
+	/// the arrow's sizes are panel units (the centre ring's), times <paramref name="uiScale"/> to screen pixels, so the arrow
+	/// starts on the ring's rim at any resolution or UI scale.</summary>
+	static void DrawArrow( CameraComponent cam, Vector2 center, Vector2 dir, float rimRadius, float uiScale )
 	{
 		var len = dir.Length;
 		if ( len < 1e-5f )
 			return;
 		dir /= len;
 
+		var k = uiScale;
 		// Inflated black triangle behind, exact white triangle on top.
-		DrawArrowFan( cam, center, dir, rimRadius - BorderWidth, ArrowTipLength + BorderWidth * 2f, ArrowHalfWidth + BorderWidth, BorderBlack );
-		DrawArrowFan( cam, center, dir, rimRadius, ArrowTipLength, ArrowHalfWidth, CrosshairWhite );
+		DrawArrowFan( cam, center, dir, (rimRadius - BorderWidth) * k, (ArrowTipLength + BorderWidth * 2f) * k, (ArrowHalfWidth + BorderWidth) * k, BorderBlack, k );
+		DrawArrowFan( cam, center, dir, rimRadius * k, ArrowTipLength * k, ArrowHalfWidth * k, CrosshairWhite, k );
 	}
 
-	static void DrawArrowFan( CameraComponent cam, Vector2 center, Vector2 dir, float rimRadius, float tipLength, float halfWidth, Color color )
+	static void DrawArrowFan( CameraComponent cam, Vector2 center, Vector2 dir, float rimRadius, float tipLength, float halfWidth, Color color, float uiScale )
 	{
 		var rim = center + dir * rimRadius;
 		var perp = new Vector2( -dir.y, dir.x );
@@ -602,7 +651,7 @@ public sealed class PlayerCrosshair : Component
 
 		// 2 px lines across an 8 px base: 8 steps overlap fully; 48 was 6× the draws for the same pixels.
 		const int fanSegments = 8;
-		const float fanLineWidth = 2f;
+		var fanLineWidth = 2f * uiScale;
 		var hud = cam.Overlay;
 		for ( var i = 0; i <= fanSegments; i++ )
 		{

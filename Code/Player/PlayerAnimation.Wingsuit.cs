@@ -47,6 +47,18 @@ public sealed partial class PlayerAnimation
 
 	PlayerMovement _wingsuitMovement;
 
+	/// <summary>
+	/// The suit is out (the glide or the board; synced, so every peer agrees): nothing is held. The engine body builds no
+	/// held prop (<see cref="EnsureMeleeDemoStick"/>) and the player model holds no weapon and keeps no weapon set on its
+	/// arms (<c>DriveOwnModel</c>), so the glide clip owns both arms - what <see cref="TickWingsuitPose"/> always meant by
+	/// "no floating weapon over the spread hands" (Mark 2026-12-22: "Player has 2 weapons in their hand while gliding").
+	/// </summary>
+	bool IsWingsuitOut()
+	{
+		_wingsuitMovement ??= Components.Get<PlayerMovement>();
+		return _wingsuitMovement is { IsWingsuitDeployed: true };
+	}
+
 	/// <summary>Ticked from OnUpdate and OnPreRender after the facing / look ticks, so the laid-flat body lands last.</summary>
 	void TickWingsuitPose()
 	{
@@ -68,7 +80,8 @@ public sealed partial class PlayerAnimation
 				LayWingsuitBody( body );
 			}
 
-			// No floating weapon over the spread hands - TickHoldPose re-creates it after.
+			// No floating weapon over the spread hands; nothing re-creates it while the suit is out (IsWingsuitOut), TickHoldPose
+			// does once it closes.
 			DestroyMeleeDemoStick();
 			TickWingsuitWing( open: true, posed: true );
 			return;
