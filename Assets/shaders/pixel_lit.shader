@@ -747,6 +747,19 @@ float3 RingFog( float3 vColor, float3 vPositionWs )
 float g_flRingSmoke < Attribute( "RingSmoke" ); Default( 0.0 ); >;
 StructuredBuffer<float4> g_RingSmokeData < Attribute( "RingSmokeData" ); >;
 
+// Ring light (Mark 2026-12-23: far trees in a band past the real ones drew as flat dark red-brown silhouettes, "like the
+// LOD shading is failing here"). The ring is a camera command list at BeforePostProcess; under the Borealis renderer
+// (engine 26.12.08a, the 2026-12-15 primary-sun / world-ambient change) the sun constants, its cascades and the world
+// ambient are not trusted to be bound there, and a ring tree with no light is black plus RingFog: a flat dark
+// silhouette. With RingOwnLight 1 (ring draws only, TerrainWorldManager.FarTrees) the ring takes the lit light and the
+// fill from its own attributes instead: RingLightDirection (toward the sun or moon that is up), RingLightColor (its
+// LightColor), RingLightAmbient (the world's AmbientLightColor). No sun shadow, no local lights, no screen AO (it is
+// drawn after the AO pass and was never occluded); the far ring starts at Tree Objects Range (330 m), past every caster.
+float g_flRingOwnLight < Attribute( "RingOwnLight" ); Default( 0.0 ); >;
+float3 g_vRingLightDirection < Attribute( "RingLightDirection" ); Default3( 0.0, 0.0, 1.0 ); >;
+float3 g_vRingLightColor < Attribute( "RingLightColor" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vRingLightAmbient < Attribute( "RingLightAmbient" ); Default3( 0.0, 0.0, 0.0 ); >;
+
 float RingSmokeTransmittance( float3 vToPixel )
 {
 	int columns = min( (int)g_RingSmokeData[0].x, RING_SMOKE_COLUMNS );
@@ -1011,7 +1024,17 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	// directional light (the moon by day, or the sun when the moon was added last) arrives as an "extra sun" in the light
 	// list below, so the loop skips only the light these constants already drew, matched by direction as the water does.
 	float3 vFastSunDir = 0.0;
-	if ( g_DirectionalLightEnabled )
+	// Far-tree ring: its own sun / moon and fill (see RingOwnLight above), nothing from the engine's light constants
+	bool bRingOwnLight = g_flRingOwnLight > 0.5;
+	if ( bRingOwnLight )
+	{
+		float3 L = normalize( g_vRingLightDirection );
+		float f = QuantizeLight( min( saturate( dot( N, L ) ), PixelDirectMax ), PixelSunSteps, 0.0 ) * flSkyLight;
+		vDirectDiffuse += g_vRingLightColor * f;
+		float3 H = normalize( L + V );
+		vDirectSpecular += g_vRingLightColor * ( pow( saturate( dot( N, H ) ), flGloss ) * flSpecWeight * f );
+	}
+	else if ( g_DirectionalLightEnabled )
 	{
 		float3 L = normalize( -g_DirectionalLightDirection.xyz );
 		vFastSunDir = L;
@@ -1034,7 +1057,7 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	}
 
 	// Local lights from the cluster list (plus baked ones when a probe / lightmap is bound).
-	uint nLightCount = Light::Count( i.vPositionSs );
+	uint nLightCount = bRingOwnLight ? 0 : Light::Count( i.vPositionSs );
 	[loop]
 	for ( uint n = 0; n < nLightCount; n++ )
 	{
@@ -1073,10 +1096,16 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	// Far impostor cards: no screen-space AO. The LOD3 ring they continue is drawn after the AO pass (command list,
 	// never in the depth prepass) and so is never occluded; cards baked into the far chunks ARE in the prepass and the
 	// dense little geometry occluded itself 1.4-1.8x darker than the ring whenever ambient light led (night / dusk, 2026-10-20).
-	if ( PixelFarCard > 0.5 )
+	if ( PixelFarCard > 0.5 || bRingOwnLight )
 	{
 		vDiffuseAO = float3( 1.0, 1.0, 1.0 );
 		vSpecularAO = float3( 1.0, 1.0, 1.0 );
+	}
+	// Far-tree ring: the world's flat fill from its attribute, no sky reflection (a few pixels per tree, rough bark / leaves)
+	if ( bRingOwnLight )
+	{
+		lt.vIndirectDiffuse.rgb = g_vRingLightAmbient;
+		lt.vIndirectSpecular.rgb = float3( 0.0, 0.0, 0.0 );
 	}
 	// Underground: the sky fill and its reflections reach dug ground by the same share (flSkyLight above)
 	lt.vIndirectDiffuse.rgb *= vDiffuseAO * flSkyLight;

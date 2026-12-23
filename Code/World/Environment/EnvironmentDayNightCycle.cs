@@ -368,6 +368,39 @@ public sealed class EnvironmentDayNightCycle : Component
 		return Time.Now - _liveSunAt < 1f;
 	}
 
+	static Vector3 _liveLitToLight = Vector3.Up;
+	static Color _liveLitColor = Color.Black;
+	static Color _liveAmbient = Color.Black;
+
+	/// <summary>
+	/// The light that lights the world now (the sun by day, the moon by night: the primary light) as the running cycle last
+	/// set it: toward it, its colour, and the world's flat fill (the sun's SkyColor, which UpdateCelestial also gives
+	/// <c>SceneWorld.AmbientLightColor</c>); false when no cycle has run in the last second. The far-tree ring lights itself
+	/// from these (Mark 2026-12-23: the ring drew as flat dark silhouettes; TerrainWorldManager.FarTrees, pixel_lit
+	/// RingOwnLight).
+	/// </summary>
+	public static bool TryGetLitLight( out Vector3 toLight, out Color color, out Color ambient )
+	{
+		toLight = _liveLitToLight;
+		color = _liveLitColor;
+		ambient = _liveAmbient;
+		return Time.Now - _liveSunAt < 1f;
+	}
+
+	void RememberLitLight( DirectionalLight lit )
+	{
+		if ( lit is null || !lit.IsValid() )
+		{
+			_liveLitColor = Color.Black;
+			return;
+		}
+		// The light shines along its forward (UpdateCelestial: LookAt( -dir )), so toward it is minus that
+		_liveLitToLight = (-lit.WorldRotation.Forward).Normal;
+		_liveLitColor = lit.LightColor;
+		// The fill UpdateCelestial gave the world this frame (SceneWorld.AmbientLightColor = the sun's SkyColor)
+		_liveAmbient = SunLight is not null && SunLight.IsValid() ? SunLight.SkyColor : Color.Black;
+	}
+
 	/// <summary>Snap to the top of the sun's arc (cycle 0.25). Local to this peer — the cycle is not synced.</summary>
 	public void JumpToNoon()
 	{
@@ -567,7 +600,9 @@ public sealed class EnvironmentDayNightCycle : Component
 		_liveSunDirection = sunDir.Normal;
 		_liveSunAt = Time.Now;
 		UpdateCelestial( MoonLight, MoonDisk, moonElev01, isSun: false, dayWeight, 1f );
-		KeepLitLightPrimary( Vector3.Dot( sunDir.Normal, Vector3.Up ) > 0.02f ? SunLight : MoonLight );
+		var lit = Vector3.Dot( sunDir.Normal, Vector3.Up ) > 0.02f ? SunLight : MoonLight;
+		KeepLitLightPrimary( lit );
+		RememberLitLight( lit );
 		UpdateSky( look, sunDir, StarVisibility( dayWeight ), dayWeight );
 	}
 

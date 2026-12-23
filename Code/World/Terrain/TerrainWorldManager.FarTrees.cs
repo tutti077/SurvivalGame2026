@@ -33,6 +33,15 @@ public sealed partial class TerrainWorldManager
 	[Property, Group( "Vegetation" ), Title( "Far Trees — Range (m)" ), Range( 600f, 8000f ), Step( 100f ), Description( "Far trees are drawn out to this distance from the camera; nothing beyond." )]
 	public float VegetationFarCardRangeMeters { get; set; } = 1200f;
 
+	/// <summary>
+	/// Mark 2026-12-23: "I'm seeing this for trees far away, like the LOD shading is failing here" - a band of trees past
+	/// the real ones drew as flat dark red-brown silhouettes: the ring (a camera command list) getting no sun and no fill
+	/// under the Borealis renderer, so only its own fog showed. On: the ring lights itself from the day cycle's lit light
+	/// and fill (pixel_lit RingOwnLight); off: the engine's light constants as before. Live: <c>far_trees_light 0|1</c>.
+	/// </summary>
+	[Property, Group( "Vegetation" ), Title( "Far Trees — Own Light" ), Description( "The far-tree ring lights itself from the day cycle's sun / moon and ambient instead of the engine's light constants (which a camera command list does not get under Borealis). Scenes without a day cycle keep the engine path." )]
+	public bool VegetationFarOwnLight { get; set; } = true;
+
 	[Property, Group( "Vegetation" ), Title( "Far Trees — Fallback Model" ), Description( "Used for a tree prefab whose model has no <model>_far.vmdl beside it (the elm script writes one per variant)." )]
 	public string VegetationFarCardModel { get; set; } = "models/environment/cloverHills/trees/elm/environment_elm1_v76_far.vmdl";
 
@@ -366,6 +375,20 @@ public sealed partial class TerrainWorldManager
 				_farBandAttributes[b].Set( "RingSmoke", 1f );
 				_farBandAttributes[b].Set( "RingSmokeData", FarSmokeOcclusionBuffer );
 			}
+		}
+
+		// The ring lights itself (Mark 2026-12-23, VegetationFarOwnLight): the day cycle's lit light and fill, refreshed on
+		// every rebuild like the fog below; without a running cycle it falls back to the engine's light constants.
+		var cycleLit = EnvironmentDayNightCycle.TryGetLitLight( out var litToLight, out var litColor, out var litAmbient );
+		var ownLight = VegetationFarOwnLight && cycleLit;
+		for ( var b = 0; b < FarFadeBands; b++ )
+		{
+			_farBandAttributes[b].Set( "RingOwnLight", ownLight ? 1f : 0f );
+			if ( !ownLight )
+				continue;
+			_farBandAttributes[b].Set( "RingLightDirection", litToLight );
+			_farBandAttributes[b].Set( "RingLightColor", new Vector3( litColor.r, litColor.g, litColor.b ) );
+			_farBandAttributes[b].Set( "RingLightAmbient", new Vector3( litAmbient.r, litAmbient.g, litAmbient.b ) );
 		}
 
 		// The ring is not in the scene depth the fog pass reads, so it draws after that pass and fogs itself

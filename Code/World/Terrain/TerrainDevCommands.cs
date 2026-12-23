@@ -118,6 +118,20 @@ public static partial class TerrainDevCommands
 		Log.Info( $"[TerrainDev] far trees {( manager.VegetationFarCardsEnabled ? "on" : "off" )}" );
 	}
 
+	/// <summary>Usage: <c>far_trees_light [0|1]</c> — the far-tree ring lights itself from the day cycle (1) or takes the engine's light constants (0), live (Mark 2026-12-23: dark far trees).</summary>
+	[ConCmd( "far_trees_light" )]
+	public static void ConCmdFarTreesLight( string on = "1" )
+	{
+		var scene = global::Sandbox.Game.ActiveScene;
+		var manager = scene.IsValid() ? scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault() : null;
+		if ( manager is null || !manager.IsValid() )
+			return;
+
+		manager.VegetationFarOwnLight = on != "0";
+		manager.MarkFarRingDirty();
+		Log.Info( $"[TerrainDev] far trees own light {( manager.VegetationFarOwnLight ? "on" : "off" )}" );
+	}
+
 	/// <summary>Usage: <c>terrain_tp_river [index] [mid|source|mouth]</c> — park the fly camera over river N (its middle, its source or its mouth) looking downstream; no argument lists the rivers.</summary>
 	[ConCmd( "terrain_tp_river" )]
 	public static void ConCmdTeleportRiver( int index = -1, string where = "mid" )
