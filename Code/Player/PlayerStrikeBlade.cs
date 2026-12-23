@@ -244,6 +244,24 @@ public static class PlayerStrikeBlade
 	}
 
 	/// <summary>
+	/// The inverse of <see cref="TryReleaseProgress"/>: how long into a release of <paramref name="releaseSeconds"/> the
+	/// damage arc reaches <paramref name="progress01"/>. False when this pawn has no table for the attack.
+	/// </summary>
+	public static bool TryReleaseSecondsAt( PlayerCombat pc, byte attackType, float progress01, float releaseSeconds, out float releaseElapsed )
+	{
+		var clip = ClipFor( pc, attackType );
+		if ( clip is null )
+		{
+			releaseElapsed = 0f;
+			return false;
+		}
+
+		var clipSeconds = clip.From + Math.Clamp( progress01, 0f, 1f ) * (clip.Seconds - clip.From);
+		releaseElapsed = clipSeconds / Math.Max( 1f, clip.Seconds / Math.Max( 1e-4f, releaseSeconds ) );
+		return true;
+	}
+
+	/// <summary>
 	/// The strike clip's playhead (0..1 over the whole clip: the graph's <c>swing</c>) <paramref name="sinceRelease"/>
 	/// seconds after the release opened, on the clock <see cref="TryReleaseProgress"/> reads the hit path with: a release of
 	/// <paramref name="releaseSeconds"/> shorter than the clip's sweep plays it faster, and the follow-through keeps that

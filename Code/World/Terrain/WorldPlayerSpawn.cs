@@ -60,6 +60,10 @@ public sealed partial class WorldPlayerSpawn : Component
 		public string Key = "";
 		/// <summary>False for a second connection on an account already playing (local test clients): no file is read or written for it.</summary>
 		public bool Persist = true;
+		/// <summary>A joiner's Steam id, player id and character name as read while its connection was live (HostStampClientRecord).</summary>
+		public string JoinSteamKey = "";
+		public string JoinPlayerId = "";
+		public string JoinCharacterName;
 		/// <summary>Their file for this save, read once when they arrived (null = first visit: pod).</summary>
 		public PlayerWorldSave Saved;
 		public GameObject Pawn;

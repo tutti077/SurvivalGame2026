@@ -185,7 +185,16 @@ public static class MeleeAttackPath
 	internal struct Landing
 	{
 		public float YawDegrees;
+
+		/// <summary>Damage-arc progress (0..1) at which the tip first comes onto a body standing straight ahead; below 0 =
+		/// the path never does (or a feral / designed path): callers fall back to
+		/// <see cref="PlayerCombat.ChamberContactLeadSeconds"/>.</summary>
+		public float FrontProgress01;
 	}
+
+	/// <summary>Half the width of the body the front-contact scan aims at (pawn units), and the height the tip must be under.</summary>
+	const float FrontContactHalfWidthUnits = 10f;
+	const float FrontContactMaxHeightUnits = 80f;
 
 	/// <summary>Largest turn an overhead or thrust is given to land on the centre line, degrees.</summary>
 	const float LandingYawLimitDegrees = 15f;
@@ -196,17 +205,20 @@ public static class MeleeAttackPath
 		// ferals and designed paths are not turned
 		var classId = pc.GetMeleeWeaponTimings().ClassId;
 		if ( PlayerStrikeBlade.FrameCount( pc, attackType ) < 2 || MeleeArcDesignCatalog.TryGetActive( classId, attackType, out _ ) )
-			return default;
+			return new Landing { FrontProgress01 = -1f };
 
 		const int steps = 60;
 		var side = attackType is MeleeAttackTypes.Left or MeleeAttackTypes.Right;
 		var crossed = false;
 		Vector3 front = default, previous = default;
 		var frontX = float.MinValue;
+		var frontProgress = -1f;
 		for ( var i = 0; i <= steps; i++ )
 		{
 			PlayerStrikeBlade.TryEvaluate( pc, attackType, i / (float)steps, out var fist, out var dir );
 			BladeFromFist( pc, fist, dir, out var tip, out _ );
+			if ( frontProgress < 0f && tip.x > 0f && MathF.Abs( tip.z ) <= FrontContactHalfWidthUnits && tip.y <= FrontContactMaxHeightUnits )
+				frontProgress = i / (float)steps;
 			if ( tip.x > frontX )
 			{
 				frontX = tip.x;
@@ -220,9 +232,9 @@ public static class MeleeAttackPath
 		}
 
 		if ( crossed )
-			return default;
+			return new Landing { FrontProgress01 = frontProgress };
 
-		return new Landing { YawDegrees = Math.Clamp( MathF.Atan2( front.z, Math.Max( 1f, front.x ) ) * 180f / MathF.PI, -LandingYawLimitDegrees, LandingYawLimitDegrees ) };
+		return new Landing { FrontProgress01 = frontProgress, YawDegrees = Math.Clamp( MathF.Atan2( front.z, Math.Max( 1f, front.x ) ) * 180f / MathF.PI, -LandingYawLimitDegrees, LandingYawLimitDegrees ) };
 	}
 
 	/// <summary>Tip and heel of the held blade from a clip's fist and blade direction (pawn-local).</summary>

@@ -7,15 +7,17 @@ namespace Survival;
 /// <summary>
 /// Placeholder outdoor ambience (Mark 2026-12-17, Playtest notes "sounds"): a wind loop whose volume follows
 /// <see cref="WindSystem.Strength01"/> (gusts included), and a leaves-rustling loop that follows the wind times how many
-/// trees (<see cref="ChopableTree"/>) stand within 15 m of the camera. Both are 2D loops on the default (sound effects)
-/// mixer, so the Settings sound effects slider scales them. Client-local; only runs in scenes with a
+/// trees (<see cref="ChopableTree"/>) stand within 15 m of the camera. Both are 2D looping sounds (a <c>.sound</c> event
+/// each, the wav compiled with its loop flag) on the default (sound effects) mixer, so the Settings sound effects slider
+/// scales them. They are NOT <c>MusicPlayer</c> streams: two of those made ~12 MB of garbage a second and cost ~1.2 ms a
+/// frame at 170 fps (terrainTest, 2026-12-23); a sound handle costs nothing measurable. Client-local; only runs in scenes with a
 /// <see cref="WindSystem"/> (the game world), muffled under water. The loops are
 /// <c>Assets/sounds/ambient/*_loop.wav</c>, synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>.
 /// </summary>
 public sealed class WorldAmbienceSystem : GameObjectSystem
 {
-	const string WindPath = "sounds/ambient/wind_loop.wav";
-	const string LeavesPath = "sounds/ambient/leaves_loop.wav";
+	const string WindPath = "sounds/ambient/wind_loop.sound";
+	const string LeavesPath = "sounds/ambient/leaves_loop.sound";
 
 	/// <summary>Loudest the wind loop gets (at wind strength 1).</summary>
 	public static float WindMaxVolume { get; set; } = 0.45f;
@@ -30,8 +32,8 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 	const int TreesForFullRustle = 10;
 	const float FadePerSecond = 0.6f;
 
-	MusicPlayer _wind;
-	MusicPlayer _leaves;
+	SoundHandle _wind;
+	SoundHandle _leaves;
 	float _windVolume;
 	float _leavesVolume;
 	float _treeFactor;
@@ -85,19 +87,29 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 		_windVolume = Approach( _windVolume, windTarget, step );
 		_leavesVolume = Approach( _leavesVolume, leavesTarget, step );
 
-		// A missing or unplayable file is tried again every few seconds, not every frame.
-		if ( (_wind is null || _leaves is null) && _sinceStartTry > 5f )
+		// A loop that is not playing (not started yet, or its file ended: one compiled without the loop flag) starts
+		// again; a missing event is tried again every few seconds, not every frame.
+		var windDown = !IsPlaying( _wind );
+		var leavesDown = !IsPlaying( _leaves );
+		if ( (windDown || leavesDown) && (_eventsFound || _sinceStartTry > 5f) )
 		{
 			_sinceStartTry = 0f;
-			_wind ??= StartLoop( WindPath );
-			_leaves ??= StartLoop( LeavesPath );
+			if ( windDown )
+				_wind = StartLoop( WindPath );
+			if ( leavesDown )
+				_leaves = StartLoop( LeavesPath );
+			_eventsFound = _wind is not null && _leaves is not null;
 		}
 
-		if ( _wind is not null )
+		if ( IsPlaying( _wind ) )
 			_wind.Volume = _windVolume;
-		if ( _leaves is not null )
+		if ( IsPlaying( _leaves ) )
 			_leaves.Volume = _leavesVolume;
 	}
+
+	bool _eventsFound;
+
+	static bool IsPlaying( SoundHandle handle ) => handle is { IsValid: true, IsStopped: false };
 
 	int CountTreesNear( Vector3 at )
 	{
@@ -115,28 +127,28 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 	static float Approach( float value, float target, float step )
 		=> value < target ? Math.Min( target, value + step ) : Math.Max( target, value - step );
 
-	static MusicPlayer StartLoop( string path )
+	static SoundHandle StartLoop( string path )
 	{
-		if ( !FileSystem.Mounted.FileExists( path ) )
+		var evt = ResourceLibrary.Get<SoundEvent>( path );
+		if ( evt is null )
 			return null;
 
-		var player = MusicPlayer.Play( FileSystem.Mounted, path );
-		if ( player is null )
+		var handle = Sound.Play( evt, Vector3.Zero );
+		if ( handle is not { IsValid: true } )
 			return null;
 
-		player.ListenLocal = true;
-		player.Repeat = true;
-		player.Volume = 0f;
-		return player;
+		handle.ListenLocal = true;   // at the listener: no distance, no pan
+		handle.Volume = 0f;
+		return handle;
 	}
 
 	void Stop()
 	{
-		_wind?.Stop();
-		_wind?.Dispose();
+		if ( IsPlaying( _wind ) )
+			_wind.Stop( 0f );
 		_wind = null;
-		_leaves?.Stop();
-		_leaves?.Dispose();
+		if ( IsPlaying( _leaves ) )
+			_leaves.Stop( 0f );
 		_leaves = null;
 		_windVolume = 0f;
 		_leavesVolume = 0f;

@@ -152,10 +152,10 @@ public partial class PlayerCombat
 	// ------------------------------------------------------------------ the arrow's cue
 
 	/// <summary>The incoming blow's arrow is in its parry press window on this machine (see the class summary).</summary>
-	bool IsInParryPressWindow( double toHostContactSeconds )
+	bool IsInParryPressWindow( double toHostReleaseSeconds )
 	{
 		// A client's press counts a round trip early on the host and it sees the swing a trip late: one trip later here.
-		var toArrowEnd = toHostContactSeconds - ChamberContactLeadSeconds + OwnerOneWayLatencySeconds();
+		var toArrowEnd = toHostReleaseSeconds + OwnerOneWayLatencySeconds();
 		return toArrowEnd <= ParryWindowSeconds && toArrowEnd >= 0.0;
 	}
 }

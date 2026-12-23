@@ -462,7 +462,7 @@ public sealed class InventoryTest : Component
 
 	/// <summary>
 	/// An inventory drop: its dropper's magnet waits the 5 s, anyone else's takes it once it lands, and a look + E pickup
-	/// takes it at any time - the dropper's own included, still in the air (Mark 2026-12-02).
+	/// takes it once it has been out 2 s - the dropper's own included, long before its magnet may (Mark 2026-12-02, 2026-12-16).
 	/// </summary>
 	async System.Threading.Tasks.Task RunWorldDropCases()
 	{
@@ -483,12 +483,22 @@ public sealed class InventoryTest : Component
 		if ( landedGo.Components.Get<Rigidbody>() is { } body )
 			body.MotionEnabled = false;
 
+		// The look pickup opens once the drop has been out LookPickupDelaySeconds (Mark 2026-12-16: the 2 s pickup prompt);
+		// from then on its own dropper takes it by hand long before the magnet's 5 s. Held still so it stays in reach.
+		if ( airGo.Components.Get<Rigidbody>() is { } airBody )
+			airBody.MotionEnabled = false;
+
 		var handHarvest = _pawnGo.Components.Get<PlayerHandHarvest>();
 		var bagBefore = _bag.CountResource( StackA );
-		var tookInAir = handHarvest is not null && handHarvest.HostTryPickupDrop( airGo.Id );
-		Check( "a look pickup takes the dropper's own drop at once, even in the air",
-			tookInAir && _bag.CountResource( StackA ) == bagBefore + 1,
-			$"hand harvest {handHarvest is not null}, took {tookInAir}, {StackA} {bagBefore} -> {_bag.CountResource( StackA )}" );
+		var tookAtOnce = handHarvest is not null && handHarvest.HostTryPickupDrop( airGo.Id );
+		var waitFrom = Time.NowDouble;
+		while ( Time.NowDouble - waitFrom < WorldDroppedResource.LookPickupDelaySeconds + 0.1 )
+			await Task.Frame();
+
+		var tookAfterDelay = handHarvest is not null && handHarvest.HostTryPickupDrop( airGo.Id );
+		Check( "a look pickup takes the dropper's own drop once the pickup delay is over, not before",
+			!tookAtOnce && tookAfterDelay && _bag.CountResource( StackA ) == bagBefore + 1,
+			$"hand harvest {handHarvest is not null}, took at once {tookAtOnce}, took after {WorldDroppedResource.LookPickupDelaySeconds} s {tookAfterDelay}, {StackA} {bagBefore} -> {_bag.CountResource( StackA )}" );
 
 		for ( var i = 0; i < 10; i++ )
 			await Task.Frame();

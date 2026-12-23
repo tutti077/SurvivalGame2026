@@ -181,7 +181,8 @@ public partial class PlayerCombat
 			return false;
 
 		side = LatchedMarkerSide( best, bestType, now );
-		_incomingIconContactAt = PredictedIncomingContactAt( best, bestType );
+		_incomingIconReleaseAt = PredictedIncomingReleaseAt( best, bestType );
+		_incomingIconContactAt = double.IsNaN( _incomingIconReleaseAt ) ? double.NaN : _incomingIconReleaseAt + ContactLeadSecondsFor( best, bestType );
 		PruneIncomingLatch( now );
 		return true;
 	}

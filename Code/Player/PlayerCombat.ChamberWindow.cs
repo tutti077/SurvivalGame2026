@@ -27,7 +27,8 @@ namespace Survival;
 /// </summary>
 public partial class PlayerCombat
 {
-	/// <summary>A blade reaches the body about this long after its release opens (scavs time their chamber with it too).</summary>
+	/// <summary>A blade reaches the body about this long after its release opens (scavs time their chamber with it too).
+	/// The owner's marker reads the swing's own strike clip instead where it has one (<see cref="ContactLeadSecondsFor"/>).</summary>
 	public const float ChamberContactLeadSeconds = 0.08f;
 
 	/// <summary>The blue arrow comes on this long before the incoming blade lands …</summary>
@@ -139,6 +140,9 @@ public partial class PlayerCombat
 	/// <summary>When the threat the marker shows is due to land on this machine's clock (NaN: unknown).</summary>
 	double _incomingIconContactAt = double.NaN;
 
+	/// <summary>When that threat's swing is due to release - the end of its arrow (NaN: unknown).</summary>
+	double _incomingIconReleaseAt = double.NaN;
+
 	/// <summary>
 	/// Owner HUD: <see cref="TryGetIncomingAttackSide"/> plus what the marker should say now - plain, or inside the chamber
 	/// window and / or the parry press window (PlayerCombat.ParryWindow.cs). The two overlap, so the cue is a set of flags.
@@ -154,7 +158,7 @@ public partial class PlayerCombat
 			var toContact = _incomingIconContactAt - Time.NowDouble;
 			if ( toContact <= ChamberWindowOpenSeconds && toContact >= ChamberWindowCloseSeconds )
 				cue |= IncomingAttackCue.ChamberWindow;
-			if ( IsInParryPressWindow( toContact ) )
+			if ( IsInParryPressWindow( _incomingIconReleaseAt - Time.NowDouble ) )
 				cue |= IncomingAttackCue.ParryWindow;
 		}
 
@@ -162,27 +166,60 @@ public partial class PlayerCombat
 	}
 
 	/// <summary>
-	/// When <paramref name="attacker"/>'s swing of <paramref name="attackType"/> is due to land here: the host reads the
-	/// swing itself, a client the release time the host sent with the latched side. NaN when neither knows.
+	/// When <paramref name="attacker"/>'s swing of <paramref name="attackType"/> is due to release: the host reads the swing
+	/// itself, a client the release time the host sent with the latched side. NaN when neither knows.
 	/// </summary>
-	double PredictedIncomingContactAt( GameObject attacker, byte attackType )
+	double PredictedIncomingReleaseAt( GameObject attacker, byte attackType )
 	{
 		if ( !attacker.IsValid() )
 			return double.NaN;
 
 		if ( attacker.Components.Get<PlayerCombat>( FindMode.EverythingInSelfAndDescendants ) is { _serverMeleeAttack: { } runtime }
 		     && runtime.TryGetLatchedSide( this, out _ ) )
-			return runtime.PredictedReleaseSandbox + ChamberContactLeadSeconds;
+			return runtime.PredictedReleaseSandbox;
 
 		if ( _hostIncomingSides.TryGetValue( attacker.Id, out var sent ) && sent.Type == attackType
 		     && Time.Now - sent.At < HostIncomingSideMaxAgeSeconds )
-			return sent.ReleaseAt + ChamberContactLeadSeconds;
+			return sent.ReleaseAt;
 
 		return double.NaN;
 	}
 
+	/// <summary>When that swing is due to land here: its release plus the blade's travel (<see cref="ContactLeadSecondsFor"/>).</summary>
+	double PredictedIncomingContactAt( GameObject attacker, byte attackType )
+	{
+		var release = PredictedIncomingReleaseAt( attacker, attackType );
+		return double.IsNaN( release ) ? double.NaN : release + ContactLeadSecondsFor( attacker, attackType );
+	}
+
+	/// <summary>
+	/// How long after its release <paramref name="attacker"/>'s swing reaches a body in front of it. A player's strike
+	/// clip says when its blade comes round (the forehand takes ~0.15 s of its 0.2 s release since the 2026-12-19 clips,
+	/// the marker's fixed 0.08 s painted the chamber window 0.07 s early); a feral or a path without a table keeps
+	/// <see cref="ChamberContactLeadSeconds"/>. The scan is cached per weapon (<see cref="GetMeleeLanding(byte, bool)"/>).
+	/// </summary>
+	internal static float ContactLeadSecondsFor( GameObject attacker, byte attackType )
+	{
+		if ( !attacker.IsValid() || attacker.Components.Get<PlayerCombat>( FindMode.EverythingInSelfAndDescendants ) is not { } pc )
+			return ChamberContactLeadSeconds;
+
+		var front = pc.GetMeleeLanding( attackType ).FrontProgress01;
+		if ( front < 0f )
+			return ChamberContactLeadSeconds;
+
+		var heavy = pc.MeleePathIsHeavy;
+		var scale = pc._serverMeleeAttack is { } swing ? swing.WindupScale : 1f;
+		var release = heavy ? Math.Max( 0.04f, pc.GetMeleeWeaponTimings().HeavyActiveSeconds ) : MeleeAttackPath.GetActiveDurationSeconds( pc );
+		return PlayerStrikeBlade.TryReleaseSecondsAt( pc, attackType, front, release, out var seconds )
+			? seconds * scale
+			: ChamberContactLeadSeconds;
+	}
+
 	/// <summary>combat_test: when this pawn's marker expects <paramref name="attacker"/>'s swing to land (NaN: unknown).</summary>
 	internal double TestPredictedIncomingContactAt( GameObject attacker, byte attackType ) => PredictedIncomingContactAt( attacker, attackType );
+
+	/// <summary>combat_test: when this pawn's marker expects <paramref name="attacker"/>'s swing to release - the arrow's end (NaN: unknown).</summary>
+	internal double TestPredictedIncomingReleaseAt( GameObject attacker, byte attackType ) => PredictedIncomingReleaseAt( attacker, attackType );
 }
 
 /// <summary>What the incoming-attack marker says besides its side (each training mode paints its own window; the windows

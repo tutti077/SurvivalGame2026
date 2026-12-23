@@ -1525,26 +1525,45 @@ public sealed class CombatTest : Component
 			}
 
 			// A mirrored tap before the window opens is still winding up when the blade lands: no chamber, the defender is hit.
-			await Reset( close, defenderFacesAttacker: true );
+			// The gap between the two chamber rules is ~65 ms wide, so a slow frame can carry the tap out of it: a try whose
+			// measured tap-to-hit time left the gap is not judged and the case runs again (up to three tries).
+			for ( var attempt = 0; attempt < 3; attempt++ )
 			{
+				await Reset( close, defenderFacesAttacker: true );
 				var defenderHp = _defenderVitals.CurrentHealth;
 				var previousHit = _attacker.LastMeleeHitResult;
 				Swing( dir: SwingDirs.Right );
 				var startedAt = Time.NowDouble;
 				// The tap sits in the gap between the two chamber rules: earlier than the window, later than a tap whose
-				// release would meet the contact (the timed chamber: the mirrored side's windup - the tolerance).
+				// release would meet the contact (the timed chamber: the mirrored side's windup - the tolerance). Aimed at the
+				// middle of the gap, plus the ~0.02 s the hit lands before the predicted contact (the body's hull is met
+				// before its centre line).
 				var timedEdge = t.WindupSeconds * SideScale( mirrorDir ) - _defender.ChamberToleranceSeconds;
-				var early = PlayerCombat.ChamberWindowHostSeconds + Math.Max( 0.02, (timedEdge - PlayerCombat.ChamberWindowHostSeconds) * 0.6 );
+				var early = PlayerCombat.ChamberWindowHostSeconds + Math.Max( 0.02, (timedEdge - PlayerCombat.ChamberWindowHostSeconds) * 0.5 ) + 0.02;
 				await WaitUntil( () => Time.NowDouble - startedAt >= contactDelay - early, 2f );
+				var tappedAt = Time.NowDouble - startedAt;
 				Swing( _defender, _defenderGo, dir: mirrorDir );
 				await WaitUntil( () => !_attacker.LastMeleeHitResult.Equals( previousHit ) || _defenderVitals.CurrentHealth < defenderHp - 0.01f
 				                       || !_attacker.ServerHasActiveMeleeAttackAction, 2f );
-				Check( "a mirrored tap before the chamber window does not chamber",
-					!_attacker.LastMeleeHitResult.WasChambered && _defenderVitals.CurrentHealth < defenderHp - 0.01f,
-					$"chambered {_attacker.LastMeleeHitResult.WasChambered}, defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP "
-					+ $"(tap {early:0.###} s before the contact, window {PlayerCombat.ChamberWindowHostSeconds} s)" );
+				var landedAt = Time.NowDouble - startedAt;
+				var lead = landedAt - tappedAt;
+				var inGap = lead >= PlayerCombat.ChamberWindowHostSeconds + 0.01 && lead <= Math.Max( timedEdge, PlayerCombat.ChamberWindowHostSeconds + 0.02 );
+				if ( inGap || attempt == 2 )
+				{
+					Check( "a mirrored tap before the chamber window does not chamber",
+						!_attacker.LastMeleeHitResult.WasChambered && _defenderVitals.CurrentHealth < defenderHp - 0.01f,
+						$"chambered {_attacker.LastMeleeHitResult.WasChambered}, defender lost {defenderHp - _defenderVitals.CurrentHealth:0.##} HP "
+						+ $"(tap planned {early:0.###} s before the {contactDelay:0.###} s contact, window {PlayerCombat.ChamberWindowHostSeconds} s; "
+						+ $"tapped at {tappedAt:0.###} s, the blade landed at {landedAt:0.###} s, try {attempt + 1})" );
+				}
+				else
+				{
+					Log.Info( $"{Tag} the tap landed {lead:0.###} s before the hit, outside the {PlayerCombat.ChamberWindowHostSeconds}-{timedEdge:0.###} s gap: not judged, running the case again" );
+				}
 				await WaitSwingDone();
 				await WaitUntil( () => !_defender.ServerHasActiveMeleeAttackAction && !_defender.IsHitReactionActive, 2f );
+				if ( inGap )
+					break;
 			}
 		}
 
@@ -1563,7 +1582,7 @@ public sealed class CombatTest : Component
 			var predicted = _defender.TestPredictedIncomingContactAt( _attackerGo, _attacker.TestSwingAttackType );
 			// Press like a player: on the first frame the arrow turns yellow (a single sample at a planned time missed the
 			// 0.1 s window on an editor frame spike, 2026-11-28). The arrow ends at the predicted release.
-			var arrowEnd = predicted - PlayerCombat.ChamberContactLeadSeconds;
+			var arrowEnd = _defender.TestPredictedIncomingReleaseAt( _attackerGo, _attacker.TestSwingAttackType );
 			var cueAtPress = IncomingAttackCue.Plain;
 			if ( !double.IsNaN( predicted ) )
 			{
@@ -2211,12 +2230,18 @@ public sealed class CombatTest : Component
 	/// </summary>
 	async System.Threading.Tasks.Task StepDamageCase( string name, float distance, float stepSign, bool wantAbove )
 	{
+		var metersPerSecond = _attackerMovement.WalkSpeedMetersPerSecond * _attackerMovement.StrafeSpeedScale;
+		var unitsPerMeter = _attackerGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ).BodyHeight / 1.8f;
+		// The defender stands where the step will have carried the attacker when the blade comes round (the strike clip's
+		// own contact time): a step away from the blade otherwise walks the target out of the cut before it lands.
 		await Reset( distance, defenderFacesAttacker: true );
+		var stepSeconds = 0.04f + PlayerCombat.ContactLeadSecondsFor( _attackerGo, MeleeAttackTypes.Right );
+		var stepUnits = metersPerSecond * unitsPerMeter * stepSeconds;
+		var bearing = stepSign * MathF.Atan2( stepUnits, distance ) * 180f / MathF.PI;
+		await Reset( MathF.Sqrt( distance * distance + stepUnits * stepUnits ), defenderFacesAttacker: true, defenderBearingDegrees: bearing );
 		var t = _attacker.GetMeleeWeaponTimings();
 		var hp = _defenderVitals.CurrentHealth;
 		_attacker.LastTurnDamageScale = 1f;
-		var metersPerSecond = _attackerMovement.WalkSpeedMetersPerSecond * _attackerMovement.StrafeSpeedScale;
-		var unitsPerMeter = _attackerGo.Components.Get<PlayerController>( FindMode.EverythingInSelf ).BodyHeight / 1.8f;
 		var startedAt = Time.NowDouble;
 		Swing( dir: SwingDirs.Right );
 		await WaitUntil( () => Time.NowDouble - startedAt >= t.WindupSeconds - 0.04f, 2f );
@@ -2232,7 +2257,7 @@ public sealed class CombatTest : Component
 		var scale = _attacker.LastTurnDamageScale;
 		var want = _attacker.GetMeleeDamage( turnScale: scale );
 		Check( name, dealt > 0.5f && (wantAbove ? scale > 1.05f : scale < 0.95f) && MathF.Abs( dealt - want ) < 0.51f,
-			$"dealt {dealt:0.##} (want {want:0.##} at x{scale:0.###}, standing {_attacker.GetMeleeDamage():0.##}), strafing at {stepSign * metersPerSecond:0.##} m/s" );
+			$"dealt {dealt:0.##} (want {want:0.##} at x{scale:0.###}, standing {_attacker.GetMeleeDamage():0.##}), strafing at {stepSign * metersPerSecond:0.##} m/s, defender at {bearing:0}°" );
 	}
 
 	/// <summary>The attacker lets go of the button of its last swing (a held heavy strikes now).</summary>

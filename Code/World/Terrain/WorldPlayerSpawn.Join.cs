@@ -370,13 +370,22 @@ public sealed partial class WorldPlayerSpawn
 	void HostStampClientRecord( PlayerRecord player, Connection caller = null )
 	{
 		caller ??= player.Connection;
-		if ( !player.Persist || player.IsLocal || caller is null )
+		if ( !player.Persist || player.IsLocal )
 			return;
-		var steam = SteamKeyOf( caller );
-		if ( string.Equals( steam, CharacterRoster.AccountKey, StringComparison.Ordinal ) )
-			return;   // the host's own account: its own folders, no client record
-		ClientSaveRecord.Write( player.Key, steam, _joinPlayerIds.GetValueOrDefault( caller.Id, "" ),
-			_joinCharacterLocks.GetValueOrDefault( caller.Id )?.Name, _manager?.WorldName );
+
+		// The ids are taken while the connection is live and kept on the record: the leave save runs with the connection
+		// already gone, and a gone connection reads Steam id 0 - that stamped "local" over the record on every leave, so
+		// the next join matched neither id and started fresh (0.8.3902 to 0.8.3914: a rejoin lost the inventory).
+		if ( caller is not null && SteamKeyOf( caller ) is var live && live != "local" )
+		{
+			player.JoinSteamKey = live;
+			player.JoinPlayerId = _joinPlayerIds.GetValueOrDefault( caller.Id, player.JoinPlayerId );
+			player.JoinCharacterName = _joinCharacterLocks.GetValueOrDefault( caller.Id )?.Name ?? player.JoinCharacterName;
+		}
+
+		if ( player.JoinSteamKey.Length == 0 || string.Equals( player.JoinSteamKey, CharacterRoster.AccountKey, StringComparison.Ordinal ) )
+			return;   // never seen live, or the host's own account: its own folders, no client record
+		ClientSaveRecord.Write( player.Key, player.JoinSteamKey, player.JoinPlayerId, player.JoinCharacterName, _manager?.WorldName );
 	}
 
 	static List<ScatterRow> HostScatterRows()
