@@ -132,6 +132,21 @@ public static partial class TerrainDevCommands
 		Log.Info( $"[TerrainDev] far trees own light {( manager.VegetationFarOwnLight ? "on" : "off" )}" );
 	}
 
+	/// <summary>Usage: <c>tree_tiers</c> — which tier draws the trees round the camera: tree objects per LOD level and per wind-fade band, near chunks the far ring still covers, the camera's height, the far terrain (Mark 2026-12-23: "black LOD2 trees", "a secondary terrain mesh underneath").</summary>
+	[ConCmd( "tree_tiers" )]
+	public static void ConCmdTreeTiers()
+	{
+		var scene = global::Sandbox.Game.ActiveScene;
+		var manager = scene.IsValid() ? scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault() : null;
+		if ( manager is null || !manager.IsValid() )
+		{
+			Log.Warning( "[TerrainDev] tree_tiers: no TerrainWorldManager in the scene" );
+			return;
+		}
+
+		Log.Info( $"[TerrainDev] tree tiers: {manager.DescribeTreeTiers()}" );
+	}
+
 	/// <summary>Usage: <c>terrain_tp_river [index] [mid|source|mouth]</c> — park the fly camera over river N (its middle, its source or its mouth) looking downstream; no argument lists the rivers.</summary>
 	[ConCmd( "terrain_tp_river" )]
 	public static void ConCmdTeleportRiver( int index = -1, string where = "mid" )

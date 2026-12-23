@@ -200,4 +200,58 @@ public sealed partial class TerrainWorldManager
 		_lodCheckCursor = (start + checkedCount) % Math.Max( 1, _loaded.Count );
 	}
 
+	/// <summary>
+	/// Dev (<c>tree_tiers</c>, Mark 2026-12-23: "We still have the black LOD2 trees I think"): where the camera's trees are
+	/// drawn from - real tree objects per LOD level and per wind-fade band (camera to root, 3-D; the elm / ash materials
+	/// fade their sway over 300-360 m), the loaded chunks inside Tree Objects Range the far ring still draws (their clones
+	/// not all standing), the camera's height over the ground and whether the far terrain is shown under the near square.
+	/// </summary>
+	internal string DescribeTreeTiers()
+	{
+		if ( !TryGetStreamTransform( out var camEngine, out _ ) )
+			return "no camera";
+		var cam = TerrainWorldUnits.EngineToMeters( camEngine );
+		var perLevel = new int[4];
+		int nearBand = 0, fadeBand = 0, pastBand = 0;
+		float fadeMin = float.MaxValue, fadeMax = 0f;
+		foreach ( var entry in _loaded.Values )
+		{
+			foreach ( var state in entry.LodTrees )
+			{
+				if ( state.Renderer is null || !state.Renderer.IsValid() )
+					continue;
+				perLevel[Math.Clamp( state.Level, 0, 3 )]++;
+				var d = (state.PosMeters - cam).Length;
+				if ( d < 300f )
+					nearBand++;
+				else if ( d <= 360f )
+				{
+					fadeBand++;
+					fadeMin = Math.Min( fadeMin, d );
+					fadeMax = Math.Max( fadeMax, d );
+				}
+				else
+					pastBand++;
+			}
+		}
+
+		var ringOverNear = 0;
+		if ( _loadSettings is not null )
+		{
+			var chunkSize = Math.Max( 32f, ChunkSizeMeters );
+			var worldRadius = _loadSettings.TotalWorldRadiusMeters;
+			foreach ( var entry in _loaded.Values )
+			{
+				if ( entry.HasLargeTrees && !ChunkHasRealTrees( entry.Coord ) && ChunkDistanceMeters( entry.Coord, cam, worldRadius, chunkSize ) <= VegetationObjectRangeMeters )
+					ringOverNear++;
+			}
+		}
+
+		var height = TrySampleMeshedGroundMeters( cam.x, cam.y, out var ground ) ? $"{cam.z - ground:0} m" : "?";
+		var fadeText = fadeBand > 0 ? $" ({fadeMin:0}-{fadeMax:0} m)" : "";
+		return $"camera {height} over the ground; tree objects LOD0 {perLevel[0]} / LOD1 {perLevel[1]} / LOD2 {perLevel[2]} / LOD3 {perLevel[3]}; "
+			+ $"by camera distance: <300 m {nearBand}, wind fade 300-360 m {fadeBand}{fadeText}, >360 m {pastBand}; "
+			+ $"near chunks the far ring still draws {ringOverNear}; far ring {(FarRingHidden || !_farActive ? "off" : "on")}, own light {(VegetationFarOwnLight ? "on" : "off")}; "
+			+ $"far terrain {(FarTerrainEnabled ? $"on, {_far.Count} chunks, sunk {FarSinkMeters:0.#} m under the near square" : "off")}";
+	}
 }

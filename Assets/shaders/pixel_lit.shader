@@ -211,6 +211,13 @@ StaticCombo( S_FAR_SINK, F_FAR_SINK, Sys( ALL ) );
 		float flFadeEnd = max( WindFadeEndMeters, WindFadeStartMeters + 1.0 ) * WIND_UNITS_PER_METER;
 		float flDistance = distance( vRootWs, g_vCameraPositionWs );
 		float flFade = 1.0 - smoothstep( flFadeStart, flFadeEnd, flDistance );
+		// Fade in STEPS, not smoothly (Mark 2026-12-23: "We still have the black LOD2 trees I think"): the colour pass
+		// draws only where its depth EQUALS the depth prepass's, so a tree must sway to the last bit alike in both. Inside
+		// the fade band (Fade Start..End, 300-360 m on the elm / ash) any tiny difference in this distance between the two
+		// passes moved the sway, the colour pass drew nothing and the tree showed flat black plus fog; nearer (fade 1) and
+		// farther (fade 0) the value is exact and the trees were fine. Eight steps: a tree differs only in the rare frame
+		// its distance sits on a step's edge. The step itself moves a 360 m tree's top by an eighth of its lean.
+		flFade = floor( flFade * 8.0 + 0.5 ) / 8.0;
 
 		// WindGust is ONE value for the whole scene this frame, so every tree in view bends with the same gust at
 		// the same moment, all of them downwind (Mark 2026-10-12: a gust must read as one event across the forest).
