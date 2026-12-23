@@ -48,11 +48,23 @@ public sealed class BuildPiece : Component
 	static bool IsGhostMaterial( Material material ) =>
 		material is not null && ( material == _blueprintGhostMaterial || material == _invalidGhostMaterial );
 
+	/// <summary>
+	/// A renderer's own material override and shadow mode from before it first wore a ghost, handed back when the ghost
+	/// comes off. Taking the ghost back to <c>null</c> lost a prefab's own override (vehicle_dune_buggy's chest_brown), so
+	/// the standard-mode preview after a red spot, or a built part, was not the piece as it stands (Mark's playtest notes:
+	/// "before we place a piece it should show it as a solid object if were in std mode").
+	/// </summary>
+	static readonly Dictionary<ModelRenderer, (Material Override, ModelRenderer.ShadowRenderType Shadows)> _ownLook = new();
+	static int _ownLookPruneAt = 512;
+
 	/// <summary>Swap every renderer to <paramref name="ghost"/>, or (null) take back whichever ghost it wore.</summary>
 	static void ApplyGhostMaterial( GameObject root, Material ghost )
 	{
 		if ( !root.IsValid() )
 			return;
+
+		if ( _ownLook.Count > _ownLookPruneAt )
+			PruneOwnLook();
 
 		foreach ( var renderer in root.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 		{
@@ -61,15 +73,47 @@ public sealed class BuildPiece : Component
 
 			if ( ghost is not null )
 			{
+				if ( !IsGhostMaterial( renderer.MaterialOverride ) )
+					_ownLook[renderer] = (renderer.MaterialOverride, renderer.RenderType);
+
 				renderer.MaterialOverride = ghost;
 				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
 			}
 			else if ( IsGhostMaterial( renderer.MaterialOverride ) )
 			{
-				renderer.MaterialOverride = null;
-				renderer.RenderType = ModelRenderer.ShadowRenderType.On;
+				if ( _ownLook.Remove( renderer, out var own ) )
+				{
+					renderer.MaterialOverride = own.Override;
+					renderer.RenderType = own.Shadows;
+				}
+				else
+				{
+					renderer.MaterialOverride = null;
+					renderer.RenderType = ModelRenderer.ShadowRenderType.On;
+				}
 			}
 		}
+	}
+
+	/// <summary>Drop the kept looks of renderers that were destroyed while still a ghost (placed blueprints that were
+	/// torn down, hammer previews).</summary>
+	static void PruneOwnLook()
+	{
+		List<ModelRenderer> gone = null;
+		foreach ( var renderer in _ownLook.Keys )
+		{
+			if ( renderer is null || !renderer.IsValid() )
+				( gone ??= new List<ModelRenderer>() ).Add( renderer );
+		}
+
+		if ( gone is not null )
+		{
+			foreach ( var renderer in gone )
+				_ownLook.Remove( renderer );
+		}
+
+		// A big base of live blueprints keeps many entries; prune again only once the table has doubled.
+		_ownLookPruneAt = Math.Max( 512, _ownLook.Count * 2 );
 	}
 
 	// Opaque on purpose: a tint with alpha below 1 moves the piece into the translucent pass, where other objects draw
@@ -173,8 +217,10 @@ public sealed class BuildPiece : Component
 	public void Configure( string pieceId, bool blueprint, bool previewGhost )
 	{
 		PieceId = pieceId ?? string.Empty;
-		IsBlueprint = blueprint;
+		// Preview first: the IsBlueprint [Change] callback skips previews, and set the other way round a fresh hammer
+		// preview in blueprint mode briefly took the placed-blueprint tags.
 		IsPreviewGhost = previewGhost;
+		IsBlueprint = blueprint;
 
 		_halfExtents = BuildColliderSnap.GetColliderHalfForPiece( PieceId );
 
