@@ -84,6 +84,8 @@ public sealed partial class WorldPlayerSpawn : Component
 		public bool CharacterSettled;
 		/// <summary>The pawn's character at the last capture (every position-save tick and every save): what a leave or the scene end writes once the pawn is gone.</summary>
 		public PlayerCharacterState CharacterLive;
+		/// <summary>The pawn's bag, hotbar, worn gear or augments changed on the host since the last capture: captured at the end of this frame (WorldPlayerSpawn.Character.cs).</summary>
+		public bool CharacterDirty;
 		public RealTimeSince SinceSpawn;
 		/// <summary>Host: said to everyone a moment after the pawn spawns (a "this world only" character back after <c>character_unlock</c>, WorldPlayerSpawn.CharacterLock.cs); null = nothing.</summary>
 		public string AnnounceAfterSpawn;
@@ -240,6 +242,7 @@ public sealed partial class WorldPlayerSpawn : Component
 			TrackPawn( player );
 			TickApplyCharacter( player );
 			TickAnnounceAfterSpawn( player );
+			TickCaptureChangedCharacter( player );
 		}
 
 		if ( _nextSave <= 0f )
@@ -438,6 +441,7 @@ public sealed partial class WorldPlayerSpawn : Component
 
 		player.Pawn = instance;
 		player.SinceSpawn = 0f;
+		HostWatchCharacter( player, instance );
 		player.LastSavedPos = at;
 		// Their bed in this world (a claim kept by the world save, or made before a reconnect) is theirs again.
 		if ( player.Persist )

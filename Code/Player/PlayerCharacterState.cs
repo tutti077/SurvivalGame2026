@@ -324,6 +324,24 @@ public sealed class PlayerCharacterState
 		return list;
 	}
 
+	/// <summary>Filled stacks and items in total across bag, hotbar, worn gear and augments (socketed and banked).</summary>
+	public (int Stacks, int Items) CountItems()
+	{
+		var stacks = 0;
+		var items = 0;
+		foreach ( var list in new[] { Inventory, Hotbar, Equipment, AugmentSockets, AugmentBank } )
+		{
+			foreach ( var slot in list ?? new() )
+			{
+				if ( slot is null || slot.Count <= 0 || string.IsNullOrWhiteSpace( slot.Id ) )
+					continue;
+				stacks++;
+				items += slot.Count;
+			}
+		}
+		return (stacks, items);
+	}
+
 	/// <summary>One line for the console: how much the character holds.</summary>
 	public string Describe()
 	{

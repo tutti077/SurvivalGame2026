@@ -97,7 +97,8 @@ public sealed partial class WorldPlayerSpawn
 		_sinceJoinAsk = 0f;
 		// The character's "this world only" state goes along: the host checks it before anything of the world is sent (WorldPlayerSpawn.CharacterLock.cs)
 		var character = CharacterRoster.Selected;
-		RpcHostJoinRequest( character.Id, character.DisplayName, character.LockedWorldId, character.LockedWorldName, character.LeftLockedWorldId, character.IsFresh );
+		// The player id goes along too: the host gives back a kept character only when Steam id and player id both match (PlayerIdentity)
+		RpcHostJoinRequest( character.Id, PlayerIdentity.LocalPlayerId, character.DisplayName, character.LockedWorldId, character.LockedWorldName, character.LeftLockedWorldId, character.IsFresh );
 	}
 
 	/// <summary>Client: the host's whole answer is in - take the world once (the terrain then loads it).</summary>
@@ -180,14 +181,17 @@ public sealed partial class WorldPlayerSpawn
 
 	/// <summary>Host: each joiner's picked character (<see cref="CharacterRoster"/> id, "" = their original), from their join request.</summary>
 	static readonly Dictionary<Guid, string> _joinCharacterIds = new();
+	/// <summary>Host: each joiner's player id (<see cref="PlayerIdentity"/>, "" = none or not a valid one), from their join request.</summary>
+	static readonly Dictionary<Guid, string> _joinPlayerIds = new();
 
-	/// <summary>Client → host: send me your world (answered once per connection, when the host's world is ready), with the picked character and its "this world only" state.</summary>
+	/// <summary>Client → host: send me your world (answered once per connection, when the host's world is ready), with the picked character, its player id and its "this world only" state.</summary>
 	[Rpc.Host( NetFlags.Reliable )]
-	static void RpcHostJoinRequest( string characterId, string characterName, string lockId, string lockName, string leftLockId, bool fresh )
+	static void RpcHostJoinRequest( string characterId, string playerId, string characterName, string lockId, string lockName, string leftLockId, bool fresh )
 	{
 		if ( !Networking.IsHost || Rpc.Caller is not { } caller )
 			return;
 		_joinCharacterIds[caller.Id] = CharacterRoster.SanitizeId( characterId );
+		_joinPlayerIds[caller.Id] = PlayerIdentity.Sanitize( playerId );
 		_joinCharacterLocks[caller.Id] = new JoinCharacterLock
 		{
 			Name = PlayerCharacter.SanitizeName( characterName ),
@@ -222,12 +226,14 @@ public sealed partial class WorldPlayerSpawn
 		if ( !HostCharacterLockAllows( caller, out var lockVerdict ) )
 			return;   // "this world only": a character not made for this world, or one locked to another (WorldPlayerSpawn.CharacterLock.cs)
 
-		var key = HostKeyFor( caller, out var persist );
+		var key = HostKeyFor( caller, out var persist, out var keyNote );
 		var saved = persist ? PlayerWorldSave.Load( key, _manager.WorldId ) : null;
 		var player = new PlayerRecord { Connection = caller, Key = key, Persist = persist, Saved = saved };
 		if ( lockVerdict == CharacterWorldLock.Verdict.Return )
 			player.AnnounceAfterSpawn = CharacterWorldLock.ReturnAnnouncement( _joinCharacterLocks.GetValueOrDefault( caller.Id )?.Name );
 		_players[caller.Id] = player;
+		HostStampClientRecord( player, caller );
+		Log.Info( $"[ClientSaves] {ConnectionIdentity.Format( caller )} plays as '{key}': {keyNote}." );
 		ReadLanding( player );
 		ReadPartyRaid( player );
 		LoadCharacter( player );
@@ -274,25 +280,103 @@ public sealed partial class WorldPlayerSpawn
 	}
 
 	/// <summary>
-	/// The joiner's <see cref="PlayerWorldSave"/> key: their Steam id, plus <c>-&lt;id&gt;</c> for a character other than their original
-	/// (<see cref="CharacterRoster.KeyFor"/>, sent in the join request). Two connections on one Steam account (local test
-	/// clients share the host's) cannot share one file - the later one plays this session under a key of its own and its
-	/// position is not kept (<paramref name="persist"/> false: no file is read or written).
+	/// The joiner's player key (<see cref="PlayerWorldSave"/>, <see cref="PlayerCharacterState"/>, beds): which of the host's player
+	/// folders they play under (<see cref="HostLookupClientKey"/>). Two connections on one key (local test clients share the host's
+	/// Steam id) cannot share one file - the later one plays this session under a key of its own and nothing of it is kept
+	/// (<paramref name="persist"/> false: no file is read or written).
 	/// </summary>
-	string HostKeyFor( Connection caller, out bool persist )
+	string HostKeyFor( Connection caller, out bool persist, out string note )
 	{
-		var steam = caller.SteamId.ValueUnsigned;
-		// Each of a joiner's characters keeps its own spot and carried character (CharacterRoster, Mark 2026-12-16)
-		var key = CharacterRoster.KeyFor( steam != 0UL ? steam.ToString() : "local", _joinCharacterIds.GetValueOrDefault( caller.Id, "" ) );
-		persist = true;
+		var key = HostLookupClientKey( caller, out persist, out note );
+		if ( !persist )
+			return key;
 		foreach ( var other in _players.Values )
 		{
 			if ( !string.Equals( other.Key, key, StringComparison.Ordinal ) )
 				continue;
 			persist = false;
+			note = $"'{key}' is already playing (a second connection on one account): this session only";
 			return $"{key}_{caller.Id:N}";
 		}
 		return key;
+	}
+
+	/// <summary>A connection's Steam id as a key ("local" with none).</summary>
+	static string SteamKeyOf( Connection connection )
+	{
+		var steam = connection?.SteamId.ValueUnsigned ?? 0UL;
+		return steam != 0UL ? steam.ToString() : "local";
+	}
+
+	/// <summary>
+	/// Host: which of its player folders a joiner's files are kept in (no file is written here). Mark 2026-12-23: "Has to match
+	/// steam id and player id to actually use the inventory they have saved, if only matches 1 of those then ignore and treat
+	/// as different player". The folder of their Steam id and character (<see cref="CharacterRoster.KeyFor"/>, as before) is
+	/// theirs when its <see cref="ClientSaveRecord"/> names both their Steam id and their player id (<see cref="PlayerIdentity"/>),
+	/// or when it has no record yet (first time here, or files kept before player ids - those were already keyed by Steam id and
+	/// character, and are taken as theirs). A record naming another player id is someone else's: they get a folder of their own,
+	/// <c>&lt;key&gt;_p&lt;player id&gt;</c>, and the old one is left as it is. Joiners on the host's own Steam account are not
+	/// looked up: those folders are the host's own characters (local test clients), kept as before.
+	/// <paramref name="keep"/> false: nothing of this connection is kept (no player id sent, or a damaged record).
+	/// </summary>
+	string HostLookupClientKey( Connection caller, out bool keep, out string note )
+	{
+		keep = true;
+		var steam = SteamKeyOf( caller );
+		var baseKey = CharacterRoster.KeyFor( steam, _joinCharacterIds.GetValueOrDefault( caller.Id, "" ) );
+		if ( string.Equals( steam, CharacterRoster.AccountKey, StringComparison.Ordinal ) )
+		{
+			note = "the host's own Steam account (its folders are the host's own characters)";
+			return baseKey;
+		}
+
+		var playerId = _joinPlayerIds.GetValueOrDefault( caller.Id, "" );
+		if ( playerId.Length == 0 )
+		{
+			keep = false;
+			note = "no player id in the join request: a fresh character, nothing kept";
+			return $"{baseKey}_{caller.Id:N}";
+		}
+
+		var record = ClientSaveRecord.Load( baseKey );
+		if ( record is null )
+		{
+			note = ClientSaveRecord.FolderHasPlayerData( baseKey )
+				? "files kept here before player ids, taken as theirs"
+				: "first time on this host";
+			return baseKey;
+		}
+		if ( record.Matches( steam, playerId ) )
+		{
+			note = "Steam id and player id match, their kept character";
+			return baseKey;
+		}
+
+		var own = $"{baseKey}_p{playerId}";
+		var ownRecord = ClientSaveRecord.Load( own );
+		if ( ownRecord is null || ownRecord.Matches( steam, playerId ) )
+		{
+			note = $"'{baseKey}' belongs to {(record.SteamId == steam ? $"player id {record.PlayerId}" : $"Steam id {record.SteamId}")}, not this one: "
+				+ (ownRecord is null ? "a different player, starting fresh in a folder of their own" : "their own folder for this player id");
+			return own;
+		}
+
+		keep = false;
+		note = $"'{own}' holds a record that matches neither id: a fresh character, nothing kept";
+		return $"{own}_{caller.Id:N}";
+	}
+
+	/// <summary>Host: write (or refresh) a kept joiner's <see cref="ClientSaveRecord"/> - who they are and when they were last here.</summary>
+	void HostStampClientRecord( PlayerRecord player, Connection caller = null )
+	{
+		caller ??= player.Connection;
+		if ( !player.Persist || player.IsLocal || caller is null )
+			return;
+		var steam = SteamKeyOf( caller );
+		if ( string.Equals( steam, CharacterRoster.AccountKey, StringComparison.Ordinal ) )
+			return;   // the host's own account: its own folders, no client record
+		ClientSaveRecord.Write( player.Key, steam, _joinPlayerIds.GetValueOrDefault( caller.Id, "" ),
+			_joinCharacterLocks.GetValueOrDefault( caller.Id )?.Name, _manager?.WorldName );
 	}
 
 	static List<ScatterRow> HostScatterRows()

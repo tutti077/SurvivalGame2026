@@ -8,6 +8,11 @@ namespace Survival;
 /// pushes), captured in memory on every position-save tick, written on every world save, when a joiner leaves and when the
 /// scene ends. Nothing is written for a player until their saved character is on the pawn, so an early save never replaces
 /// a file with an empty pawn. A joined client keeps a copy of its own character (see <see cref="ClientSaveOwnCharacter"/>).
+/// <para>
+/// A joiner's kept character is given back only to the same Steam id AND player id (Mark 2026-12-23: "if only matches 1 of
+/// those then ignore and treat as different player"; <see cref="PlayerIdentity"/>, <see cref="HostLookupClientKey"/>), and it
+/// is captured again the frame its items change (<see cref="HostWatchCharacter"/>), so a leave writes what the pawn really held.
+/// </para>
 /// </summary>
 public sealed partial class WorldPlayerSpawn
 {
@@ -75,7 +80,38 @@ public sealed partial class WorldPlayerSpawn
 			CaptureCharacter( player );
 		if ( player.CharacterLive is null )
 			return;
-		PlayerCharacterState.Write( player.Key, player.CharacterLive, _manager?.WorldName );
+		if ( PlayerCharacterState.Write( player.Key, player.CharacterLive, _manager?.WorldName ) )
+			HostStampClientRecord( player );   // a joiner's record: last seen now (client_saves)
+	}
+
+	/// <summary>
+	/// Host: capture the pawn's character whenever its bag, hotbar, worn gear or augments change (once, at the end of the
+	/// frame, so a move between two grids is seen whole). Without it a leave wrote the capture of up to
+	/// <see cref="SaveIntervalSeconds"/> ago (the pawn is destroyed with the connection), so items dropped just before
+	/// leaving came back in the bag on a rejoin while also lying on the ground.
+	/// </summary>
+	void HostWatchCharacter( PlayerRecord player, GameObject pawn )
+	{
+		if ( !player.Persist || pawn is null || !pawn.IsValid() )
+			return;
+		void Changed() => player.CharacterDirty = true;
+		if ( pawn.Components.Get<PlayerInventory>() is { } inventory )
+			inventory.InventoryChanged += Changed;
+		if ( pawn.Components.Get<PlayerHotbar>() is { } hotbar )
+			hotbar.HotbarChanged += Changed;
+		if ( pawn.Components.Get<PlayerEquipment>() is { } equipment )
+			equipment.EquipmentChanged += Changed;
+		if ( pawn.Components.Get<PlayerAugments>() is { } augments )
+			augments.AugmentsChanged += Changed;
+	}
+
+	/// <summary>Host, every frame: a pawn whose items changed this frame is captured now (<see cref="HostWatchCharacter"/>).</summary>
+	void TickCaptureChangedCharacter( PlayerRecord player )
+	{
+		if ( !player.CharacterDirty )
+			return;
+		player.CharacterDirty = false;
+		CaptureCharacter( player );
 	}
 
 	// ---- a joined client's own copy ----
@@ -157,6 +193,34 @@ public sealed partial class WorldPlayerSpawn
 			spawn.SaveCharacter( player, capture: true );
 			Log.Info( $"[Character] '{player.Key}'{(player.Persist ? "" : " (not saved: second connection on one account)")}{(player.CharacterUnreadable ? " (not saved: file unreadable)" : "")}: "
 				+ $"{(player.CharacterLive is { } live ? live.Describe() : "nothing captured yet")} -> {PlayerCharacterState.FilePath( player.Key )}" );
+		}
+	}
+
+	/// <summary>
+	/// Console: the joiners' characters this machine keeps as a host (<see cref="ClientSaveRecord"/>): folder key, Steam id,
+	/// player id, name, what the kept character holds, when they were last here and in which world, and whether they are
+	/// in this world now. Works on the main menu too (it reads the disk).
+	/// </summary>
+	[ConCmd( "client_saves" )]
+	public static void ConCmdClientSaves()
+	{
+		var records = ClientSaveRecord.ListAll();
+		if ( records.Count == 0 )
+		{
+			Log.Info( $"[ClientSaves] no joiner's character kept on this machine{(TestCharacter.On ? " (test character on: only test_ folders are read)" : "")}." );
+			return;
+		}
+
+		var spawn = Current;
+		Log.Info( $"[ClientSaves] {records.Count} joiner record(s) kept on this machine (newest first); a joiner gets one back only when Steam id AND player id match:" );
+		foreach ( var (key, record) in records.OrderByDescending( r => r.Record.LastSeenUtc, StringComparer.Ordinal ) )
+		{
+			var state = PlayerCharacterState.Load( key, out var unreadable );
+			var (stacks, items) = state?.CountItems() ?? (0, 0);
+			var here = spawn is { IsValid: true } && IsAuthority && spawn._players.Values.Any( p => string.Equals( p.Key, key, StringComparison.Ordinal ) );
+			Log.Info( $"  '{key}': Steam id {record.SteamId}, player id {(record.PlayerId.Length > 0 ? record.PlayerId : "-")}, '{record.Name}'; "
+				+ $"{(state is not null ? $"{items} items in {stacks} stacks" : unreadable ? "character file unreadable" : "no character kept yet")}; "
+				+ $"last seen {record.LastSeenUtc} in '{record.LastWorld}' (first {record.FirstSeenUtc}){(here ? "; in this world now" : "")}." );
 		}
 	}
 

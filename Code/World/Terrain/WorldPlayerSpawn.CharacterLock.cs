@@ -20,7 +20,7 @@ namespace Survival;
 /// centre banner) a moment after its pawn spawns.</item>
 /// </list>
 /// A joiner's "fresh" is its own claim (never in any world, no lock); the host also counts it as not fresh when the host's disk
-/// already holds a carried character for that character key.
+/// already holds a carried character in the folder that joiner plays under.
 /// </summary>
 public sealed partial class WorldPlayerSpawn
 {
@@ -74,9 +74,9 @@ public sealed partial class WorldPlayerSpawn
 		var fresh = info.Fresh;
 		if ( fresh )
 		{
-			// The host's own disk may know better: a carried character kept here means it has played on this host
-			var steam = caller.SteamId.ValueUnsigned;
-			var key = CharacterRoster.KeyFor( steam != 0UL ? steam.ToString() : "local", _joinCharacterIds.GetValueOrDefault( caller.Id, "" ) );
+			// The host's own disk may know better: a carried character kept here means it has played on this host. The folder is
+			// the one the join would use (Steam id and player id both matching, HostLookupClientKey): another player's is not theirs.
+			var key = HostLookupClientKey( caller, out _, out _ );
 			try
 			{
 				if ( FileSystem.Data.FileExists( PlayerCharacterState.FilePath( key ) ) )

@@ -50,6 +50,7 @@ out we can record it for the future instead of you having to check on it").
   sent its base caps and a late arrival clamped a restored, fed pool to them; it now registers with the host's caps
   (`HostRecalculatePoolMaxes`). (4) Food and status expiries are on the host's `Time.NowDouble`, which a client's clock does
   not match, so a client's own copy leaves them out. Untested in the editor yet. (2026-12-14)
+- [saves][clients] - A joiner's kept character on the host (players/<key>/character_state.json, keyed by Steam id + character slot since 2026-12-14) now also needs the player id to match (Mark: "if only matches 1 of those then ignore and treat as different player"): each character makes a GUID once (`PlayerIdentity`, players/<key>/player_id.json, gone with a deleted character), sends it in `RpcHostJoinRequest`, and the host's `ClientSaveRecord` (host_client.json) says whose a folder is; a mismatch plays fresh under `<key>_p<player id>`, the old folder untouched, and files from before player ids are adopted. Joiners on the host's own Steam account skip it (those folders are the host's own). Leaving used to write the 5 s old capture, so items dropped just before a leave were duplicated on rejoin; the host now captures the frame the pawn's items change (`HostWatchCharacter`). Console `client_saves`. Untested in the editor yet. (2026-12-23)
 
 ## [model]
 
