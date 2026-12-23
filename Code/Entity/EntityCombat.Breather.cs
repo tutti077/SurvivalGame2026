@@ -42,6 +42,10 @@ public sealed partial class EntityCombat
 	/// <summary>Host: a feral taking a breather - it starts no attacks; the brain backs it off and sidesteps it.</summary>
 	public bool IsTakingBreather => Time.NowDouble < _breatherUntil;
 
+	/// <summary>Set by the brain's breather moves (EntityBrain.Breather.cs): this breather stays put in reach instead of hopping
+	/// out, so standing in reach is the plan and must not count as being crowded.</summary>
+	public bool BreatherStaysPut { get; set; }
+
 	/// <summary>Host: when the current (or last) breather started; the brain sets its moves up once per breather.</summary>
 	public double BreatherStartedAt => _breatherStartedAt;
 
@@ -100,6 +104,7 @@ public sealed partial class EntityCombat
 		_breatherStartedAt = now;
 		_breatherUntil = now + seconds;
 		_breatherCrowdedSince = 0;
+		BreatherStaysPut = false;
 		_breatherGuard = Roll( st.BreatherGuardChance );
 		if ( _breatherGuard )
 			_breatherGuardDir = _guardSentDir != byte.MaxValue ? _guardSentDir : (byte)_rng.Next( 0, 3 );
@@ -139,7 +144,7 @@ public sealed partial class EntityCombat
 		}
 
 		var crowded = Style.BreatherCrowdedSeconds;
-		if ( crowded > 0f && _attackTarget is { IsValid: true } && InReach() )
+		if ( crowded > 0f && !BreatherStaysPut && _attackTarget is { IsValid: true } && InReach() )
 		{
 			if ( _breatherCrowdedSince <= 0 )
 				_breatherCrowdedSince = now;

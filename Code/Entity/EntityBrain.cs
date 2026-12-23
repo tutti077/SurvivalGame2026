@@ -1765,8 +1765,10 @@ public sealed partial class EntityBrain : Component
 		// Backing off (EntityCombat: dodging a swing, spacing between its attacks, catching its breath): out of reach, facing in.
 		if ( EntityCombat.IsBackingOff )
 		{
-			if ( charges && EntityCombat.IsTakingBreather )
-				TickFeralBreather( dist );   // a dodge in a breather keeps to the breather's ring (EntityBrain.Breather.cs)
+			// A dodge in a hop-out breather keeps to the breather's ring (EntityBrain.Breather.cs); a stay-put breather's ring
+			// is inside the target's reach, so its dodge still steps back out of reach.
+			if ( charges && EntityCombat.IsTakingBreather && !EntityCombat.BreatherStaysPut )
+				TickFeralBreather( dist );
 			else if ( charges )
 				FeralStepOnLine( dist, EntityCombat.OutOfReachUnits, TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond ), closeOnly: false );
 			else

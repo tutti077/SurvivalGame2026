@@ -51,6 +51,7 @@ public sealed partial class EntityBrain
 		_breatherRingUnits = hop
 			? Math.Max( dist - TargetBodyRadiusUnits, combat.OutOfReachUnits ) + back
 			: Math.Max( 0f, dist - TargetBodyRadiusUnits );
+		combat.BreatherStaysPut = !hop;
 		var pace = Math.Max( 0.1f, st.BreatherBackOffMetersPerSecond );
 		_breatherBackOffUntil = Time.NowDouble + backMeters / pace + BreatherBackOffSlackSeconds;
 		_breatherStrafeDir = Sandbox.Game.Random.Int( 0, 1 ) == 0 ? -1 : 1;
