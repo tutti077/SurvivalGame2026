@@ -1302,3 +1302,4 @@ out we can record it for the future instead of you having to check on it").
 - [camps][cloth] - feral camp cloth is pale tan/yellow (Mark: less red-brown leather), sun paint dark umber; fence cloths are tattered() ragged strips of uneven length with torn sides; fence_a depth now 0.377 in BuildModuleDimensions; .blend files need a PC rerun of backfill_blend_beside.py (2026-12-22)
 - [audio][music] - ocean_master_1 plays (biome_music.json "ocean" row) only while the camera is deeper under water than the world's Lake Max Depth (50 m), so never in a lake, tarn or river; TerrainWorldManager.LakeMaxDepthMetersFor (2026-12-22)
 - [trees][ash] - Clover ash chance 0.03 -> 0.06 (Mark: twice as frequent) (2026-12-23)
+- [animation][lean] - forward/back lean off the rope capped at 8 deg in code (OwnMotionPitchCapDegrees), landing tip included; player_motion lean 1.5/mps, speed lean 0.5 (Mark: limit like the grapple 5-10) (2026-12-23)

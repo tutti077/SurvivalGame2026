@@ -46,6 +46,14 @@ public partial class PlayerAnimation
 	const float OwnMotionBankCapDegrees = 3f;
 
 	/// <summary>
+	/// Hard cap on the forward / back lean off the rope (speed-ups, stops, the steady speed lean and the hard-landing tip),
+	/// degrees, on what the spring SHOWS. Mark 2026-12-22: "Player leans back/forward too much, the 10 degrees thing should
+	/// be limited for this too" - the same 5-10 as the grapple lean (<see cref="OwnGrappleTiltCapDegrees"/>); it was up to
+	/// 20 forward, 15 back and an 18 degree landing tip, more with the spring's swing past.
+	/// </summary>
+	const float OwnMotionPitchCapDegrees = 8f;
+
+	/// <summary>
 	/// The hanging body's whole tilt from upright on the grapple, degrees, in any direction: this layer's rope tilt plus
 	/// the grapple_dangle clip's own lean blend (<see cref="OwnDangleLeanCapDegrees"/>, PlayerAnimation.OwnModel.cs). Mark
 	/// 2026-12-22: "The player leaning while grappling is really bad, can you make that like 5-10 degree lean at most?"
@@ -60,6 +68,10 @@ public partial class PlayerAnimation
 	/// <summary>The bank's limit on the ground or in the air: the data's, never past <see cref="OwnMotionBankCapDegrees"/>.</summary>
 	static float OwnMotionBankLimitDegrees( PlayerMotionTuning tuning )
 		=> Math.Clamp( tuning.BankMaxDegrees, 0f, OwnMotionBankCapDegrees );
+
+	/// <summary>The forward / back lean's limit off the rope: the data's, never past <see cref="OwnMotionPitchCapDegrees"/>.</summary>
+	static float OwnMotionPitchLimitDegrees( PlayerMotionTuning tuning, bool forward )
+		=> Math.Clamp( forward ? tuning.LeanForwardMaxDegrees : tuning.LeanBackMaxDegrees, 0f, OwnMotionPitchCapDegrees );
 
 	/// <summary><paramref name="v"/> shortened to <paramref name="max"/> if it is longer (the same limit in every direction).</summary>
 	static Vector2 OwnClampLength( Vector2 v, float max )
@@ -154,7 +166,7 @@ public partial class PlayerAnimation
 			var share = grounded ? 1f : tuning.AirLeanShare;
 			target = new Vector2(
 				Math.Clamp( (gapForward * tuning.LeanDegreesPerMps + Math.Max( 0f, speedForward ) * tuning.SpeedLeanDegreesPerMps) * share,
-					-tuning.LeanBackMaxDegrees, tuning.LeanForwardMaxDegrees ),
+					-OwnMotionPitchLimitDegrees( tuning, false ), OwnMotionPitchLimitDegrees( tuning, true ) ),
 				Math.Clamp( gapRight * tuning.BankDegreesPerMps * share, -OwnMotionBankLimitDegrees( tuning ), OwnMotionBankLimitDegrees( tuning ) ) );
 			hz = tuning.LeanSpringHz;
 			damping = tuning.LeanSpringDamping;
@@ -165,7 +177,7 @@ public partial class PlayerAnimation
 		{
 			var impact = -_motionAirVz - tuning.LandMinSpeedMps;
 			if ( impact > 0f )
-				_motionTiltSpeed.x += Math.Min( impact * tuning.LandPitchDegreesPerMps, tuning.LandPitchMaxDegrees ) * MathF.Tau * Math.Max( 0.1f, hz );
+				_motionTiltSpeed.x += Math.Min( impact * tuning.LandPitchDegreesPerMps, Math.Min( tuning.LandPitchMaxDegrees, OwnMotionPitchCapDegrees ) ) * MathF.Tau * Math.Max( 0.1f, hz );
 		}
 		if ( !grounded )
 			_motionAirVz = vel.z;
@@ -204,6 +216,17 @@ public partial class PlayerAnimation
 		var ropeCap = OwnMotionRopeCapDegrees( tuning );
 		var bankCap = OwnMotionBankLimitDegrees( tuning ) + (ropeCap - OwnMotionBankLimitDegrees( tuning )) * rope;
 		var lengthCap = 75f + (ropeCap - 75f) * rope;
+
+		// forward / back: each way its own limit off the rope, the rope's whole-tilt cap on it
+		var fwdCap = OwnMotionPitchLimitDegrees( tuning, true ) + (ropeCap - OwnMotionPitchLimitDegrees( tuning, true )) * rope;
+		var backCap = OwnMotionPitchLimitDegrees( tuning, false ) + (ropeCap - OwnMotionPitchLimitDegrees( tuning, false )) * rope;
+		if ( _motionTilt.x > fwdCap || _motionTilt.x < -backCap )
+		{
+			var side = Math.Sign( _motionTilt.x );
+			_motionTilt = new Vector2( side > 0 ? fwdCap : -backCap, _motionTilt.y );
+			if ( _motionTiltSpeed.x * side > 0f )
+				_motionTiltSpeed = new Vector2( 0f, _motionTiltSpeed.y );
+		}
 
 		if ( Math.Abs( _motionTilt.y ) > bankCap )
 		{
