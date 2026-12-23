@@ -319,8 +319,10 @@ public sealed class TerrainFarTreeMatch : Component
 
 	/// <summary>
 	/// Moves one species' card colour key at the current sun elevation (data/far_card_light.json, runtime copy) toward the
-	/// ring by the measured cards / ring ratio, per channel. How far the screen moves per scale change depends on the fog and
-	/// the light, so the step is a secant: the slope comes from this key's previous run when there is one, else a first
+	/// ring by the measured cards / ring ratio, as ONE grey scale from the luma ratio (Mark 2026-12-23: "I want our LOD to
+	/// match the colors 100% of the time, no weird colours just for faraway objects": the cards' texels are the LOD0
+	/// textures, so a key moves brightness only; per-channel keys turned the redwood cards' trunks red). How far the screen
+	/// moves per scale change depends on the fog and the light, so the step is a secant: the slope comes from this key's previous run when there is one, else a first
 	/// guess. Run it 3-4 times on a view that holds only that species beyond 600 m, the cycle paused; the rows to paste into
 	/// the file are printed each time.
 	/// </summary>
@@ -343,11 +345,10 @@ public sealed class TerrainFarTreeMatch : Component
 			var step = Math.Clamp( MathF.Pow( 1f / Math.Max( 0.05f, r ), 1f / slope ), 0.7f, 1.4f );
 			return Math.Clamp( k * step, 0.05f, 4f );
 		}
-		var next = new Vector3(
-			Channel( was.x, ratio.x, last.Scale.x, last.Ratio.x ),
-			Channel( was.y, ratio.y, last.Scale.y, last.Ratio.y ),
-			Channel( was.z, ratio.z, last.Scale.z, last.Ratio.z ) );
-		_lastApply[key] = (was, ratio);
+		var wasGrey = Luma( was.x, was.y, was.z );
+		var ratioGrey = Luma( ratio.x, ratio.y, ratio.z );
+		var next = new Vector3( Channel( wasGrey, ratioGrey, last.Scale.x, last.Ratio.x ) );
+		_lastApply[key] = (new Vector3( wasGrey ), new Vector3( ratioGrey ));
 		FarCardLightCatalog.SetKey( conifer, elevation, next );
 		Log.Info( $"[TreeMatch] applied: {_applySpecies} cards at sun {elevation:0.0}° {was.x:0.000} {was.y:0.000} {was.z:0.000} → {next.x:0.000} {next.y:0.000} {next.z:0.000}; data/far_card_light.json \"{_applySpecies}\" rows now:\n{FarCardLightCatalog.Describe( conifer )}" );
 	}

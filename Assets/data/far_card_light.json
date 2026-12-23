@@ -16,26 +16,39 @@
   //
   // Measured, never guessed: in terrainTest with the cycle paused at the key's hour, look at a forest of ONE species from
   // 100-250 m up (the views below), run "far_tree_match cards apply elm" (or conifer) 3-4 times until cards/ring reads
-  // 1.00 per channel, then copy the printed rows here. far_tree_match draws the ring and the cards at the SAME tree spots
-  // beyond 600 m, one at a time, and compares the two. Views used 2026-11-24 (seed 1337):
+  // luma 1.00 (rows are grey since 2026-12-23, see below), then copy the printed rows here. far_tree_match draws the
+  // ring and the cards at the SAME tree spots beyond 600 m, one at a time, and compares the two. Views used 2026-11-24 (seed 1337):
   //   elm      terrain_cam 0 -40 140 9 90
   //   conifer  terrain_cam 2802 3 380 7 -63
   // Calibrated 2026-11-24 (build 0.8.3341): every key reads cards/ring 1.00 +-0.01 per channel on its own view; unseen
   // hours (08:00, 14:00, 17:00, 21:00) hold within +-3.5 % on the calibration views, other view directions drift 3-8 %.
   // Elm rows re-measured 2026-11-24 (build 0.8.3343) for the baked elm card (create_elm_far_views.py): four applies per
   // key on the elm view, the last reading 1.00 +-0.02 per channel except noon (R 1.06 before its last step, not re-read).
+  //
+  // GREY ONLY since 2026-12-23 (Mark 2026-12-23: "Far out LOD redwood tree trunks are too red, can you match the colors to
+  // LOD0? I want our LOD to match the colors 100% of the time, no weird colours just for faraway objects."). The cards'
+  // texels ARE the LOD0 bark and needle textures (create_*_far_views.py bakes them unlit from the real textures: redwood
+  // trunk texels average sRGB 105 63 47, the bark png 108 64 48), so a key may only scale brightness, never hue. The old
+  // conifer rows (R 1.47-2.42, G 0.93-1.50) were measured on 2026-11-24 for the HAND-DRAWN conifer card and never
+  // re-measured after the baked one replaced it: on the baked card they pushed a redwood trunk to sRGB 128-161 / 62-77 /
+  // 47-61 (R/G 2.0-2.25 against LOD0's 1.70). Each row below is the old row's luma (0.299 / 0.587 / 0.114) carried over:
+  // elm on its own baked card; conifer as luma(old hand-drawn card average x old row) / luma(baked card average), so the
+  // forest's overall brightness stays where it was calibrated. far_tree_match apply now writes grey rows too.
+  // Old rows, for the record: elm -60 [0.726 0.708 0.762], -6.5 [1.125 0.984 1.050], 6.5 [1.283 1.042 1.102],
+  // 25.7 [1.074 1.142 1.223], 60 [0.576 0.712 0.833]; conifer -60 [1.911 1.299 1.407], -6.5 [1.465 0.932 0.936],
+  // 6.5 [1.662 0.954 0.936], 25.7 [1.890 1.005 0.962], 60 [2.418 1.500 1.684].
   "elm": [
-    { "sunElevation": -60.0, "rgb": [ 0.726, 0.708, 0.762 ] },
-    { "sunElevation": -6.5, "rgb": [ 1.125, 0.984, 1.050 ] },
-    { "sunElevation": 6.5, "rgb": [ 1.283, 1.042, 1.102 ] },
-    { "sunElevation": 25.7, "rgb": [ 1.074, 1.142, 1.223 ] },
-    { "sunElevation": 60.0, "rgb": [ 0.576, 0.712, 0.833 ] }
+    { "sunElevation": -60.0, "rgb": [ 0.714, 0.714, 0.714 ] },
+    { "sunElevation": -6.5, "rgb": [ 1.016, 1.016, 1.016 ] },
+    { "sunElevation": 6.5, "rgb": [ 1.094, 1.094, 1.094 ] },
+    { "sunElevation": 25.7, "rgb": [ 1.131, 1.131, 1.131 ] },
+    { "sunElevation": 60.0, "rgb": [ 0.689, 0.689, 0.689 ] }
   ],
   "conifer": [
-    { "sunElevation": -60.0, "rgb": [ 1.911, 1.299, 1.407 ] },
-    { "sunElevation": -6.5, "rgb": [ 1.465, 0.932, 0.936 ] },
-    { "sunElevation": 6.5, "rgb": [ 1.662, 0.954, 0.936 ] },
-    { "sunElevation": 25.7, "rgb": [ 1.890, 1.005, 0.962 ] },
-    { "sunElevation": 60.0, "rgb": [ 2.418, 1.500, 1.684 ] }
+    { "sunElevation": -60.0, "rgb": [ 1.046, 1.046, 1.046 ] },
+    { "sunElevation": -6.5, "rgb": [ 0.769, 0.769, 0.769 ] },
+    { "sunElevation": 6.5, "rgb": [ 0.822, 0.822, 0.822 ] },
+    { "sunElevation": 25.7, "rgb": [ 0.896, 0.896, 0.896 ] },
+    { "sunElevation": 60.0, "rgb": [ 1.257, 1.257, 1.257 ] }
   ]
 }
