@@ -188,7 +188,8 @@ public sealed class EntityVitals : Component
 		if ( IsDead || amount <= 0f )
 			return 0f;
 
-		var afterArmor = Math.Max( 0f, amount - ArmorFlat );
+		var armor = AnimalBrain.AttackSkipsFlatArmor( attacker ) ? 0f : ArmorFlat;
+		var afterArmor = Math.Max( 0f, amount - armor );
 		if ( afterArmor <= 0f )
 			return 0f;
 

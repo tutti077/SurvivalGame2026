@@ -219,6 +219,7 @@ GameMainMenu
 		flex-direction: column;
 		gap: 10px;
 		margin-top: 4px;
+		flex-shrink: 0;
 	}
 
 	.load-actions-secondary
@@ -257,11 +258,14 @@ GameMainMenu
 	}
 
 	// Players page (Mark 2026-12-23: "similar to valheims load menu"): the players listed on the left, the picked one standing beside it
+	// Never squeezed below its content: squeezed, the list's New player button slid under Choose world / Continue (Mark
+	// 2026-12-23 PC test). The list and the standing player are sized so the whole page fits the card's 88% at any 16:9 size.
 	.select-layout
 	{
 		flex-direction: row;
 		align-items: flex-start;
 		gap: 28px;
+		flex-shrink: 0;
 	}
 
 	.select-list
@@ -274,8 +278,21 @@ GameMainMenu
 
 	.save-list.character-list
 	{
-		height: 46vh;
-		max-height: 46vh;
+		height: 32vh;
+		max-height: 32vh;
+		flex-shrink: 0;
+	}
+
+	.select-list .menu-button
+	{
+		flex-shrink: 0;
+	}
+
+	// The players page's standing player: shorter than New Player's (.creator) so the buttons below stay in the card
+	.select-preview .preview-frame.tall
+	{
+		width: 240px;
+		height: 340px;
 	}
 
 	.select-preview

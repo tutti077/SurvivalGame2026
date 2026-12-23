@@ -104,8 +104,58 @@ public sealed partial class AnimalBrain
 		return $"{text}   {GameInput.KeyLabel( commandAction )}: {next}";
 	}
 
-	/// <summary>The save key a pawn is owned by ("" when its files are not kept, e.g. a scripted pawn or a second connection on one account).</summary>
-	static string OwnerKeyOf( GameObject pawn ) => WorldPlayerSpawn.SaveKeyOf( pawn ) ?? string.Empty;
+	/// <summary>
+	/// The save key a pawn is owned by ("" when its files are not kept, e.g. a scripted pawn or a second connection on one account).
+	/// In a scene with no <see cref="WorldPlayerSpawn"/> (terrainTest and the other test scenes) a player pawn gets a
+	/// <see cref="TestOwnerKeyPrefix"/> key instead (<see cref="TestOwnerKeyOf"/>), so ownership and R still work there.
+	/// </summary>
+	static string OwnerKeyOf( GameObject pawn )
+	{
+		var key = WorldPlayerSpawn.SaveKeyOf( pawn );
+		if ( !string.IsNullOrEmpty( key ) )
+			return key;
+		// main.scene keeps its gated save key (Steam id AND player id): no fallback while its spawner runs.
+		return WorldPlayerSpawn.Current is { } spawn && spawn.IsValid() ? string.Empty : TestOwnerKeyOf( pawn );
+	}
+
+	/// <summary>Starts every test-scene owner key; never a player folder name, so it can't match a real save key.</summary>
+	const string TestOwnerKeyPrefix = "test:";
+
+	/// <summary>
+	/// A test scene's owner key for a player pawn: "test:&lt;Steam id&gt;:&lt;player id&gt;" for this machine's pawn,
+	/// "test:&lt;Steam id&gt;:&lt;connection id&gt;" for a joiner's (two clients on one account stay apart); "" for a scripted
+	/// pawn (an <see cref="EntityBrain"/> on it) or no pawn. Mark 2026-12-23 PC test: a fox tamed with <c>tame_nearest</c> in
+	/// terrainTest had owner key '' (<see cref="WorldPlayerSpawn.SaveKeyOf"/> is null without the world's spawner).
+	/// </summary>
+	static string TestOwnerKeyOf( GameObject pawn )
+	{
+		if ( !pawn.IsValid() || pawn.Components.Get<PlayerVitals>() is null || pawn.Components.Get<EntityBrain>() is not null )
+			return string.Empty;
+
+		var owner = pawn.Network.Owner;
+		var local = Connection.Local;
+		if ( !pawn.IsProxy && (owner is null || (local is not null && owner.Id == local.Id)) )
+		{
+			var steam = local?.SteamId.ValueUnsigned ?? 0UL;
+			return $"{TestOwnerKeyPrefix}{steam}:{PlayerIdentity.LocalPlayerId}";
+		}
+
+		return owner is not null ? $"{TestOwnerKeyPrefix}{owner.SteamId.ValueUnsigned}:{owner.Id:N}" : string.Empty;
+	}
+
+	/// <summary>Host: the pawn in <paramref name="scene"/> whose test-scene owner key is <paramref name="key"/>, else null.</summary>
+	static GameObject PawnOfTestOwnerKey( Scene scene, string key )
+	{
+		if ( scene is null || !scene.IsValid() || string.IsNullOrEmpty( key ) )
+			return null;
+		foreach ( var pv in scene.GetAllComponents<PlayerVitals>() )
+		{
+			var go = pv?.GameObject;
+			if ( go.IsValid() && string.Equals( TestOwnerKeyOf( go ), key, StringComparison.Ordinal ) )
+				return go;
+		}
+		return null;
+	}
 
 	/// <summary>Host: <paramref name="pawn"/> is this tame's owner (same pawn this session, or the same saved player).</summary>
 	public bool IsOwnedBy( GameObject pawn )
@@ -187,7 +237,9 @@ public sealed partial class AnimalBrain
 			return null;
 		_nextOwnerResolveAt = Time.NowDouble + 1.0;
 
-		var pawn = _ownerKey.Length > 0 ? WorldPlayerSpawn.PawnOfSaveKey( _ownerKey ) : null;
+		var pawn = _ownerKey.Length == 0 ? null
+			: _ownerKey.StartsWith( TestOwnerKeyPrefix, StringComparison.Ordinal ) ? PawnOfTestOwnerKey( Scene, _ownerKey )
+			: WorldPlayerSpawn.PawnOfSaveKey( _ownerKey );
 		if ( pawn.IsValid() )
 		{
 			OwnerPawnId = pawn.Id;
@@ -515,6 +567,16 @@ public sealed partial class AnimalBrain
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// Host, <see cref="EntityVitals.ApplyDamage"/>: <paramref name="attacker"/> is a live tamed animal, whose bites (always for its
+	/// owner or itself) land whole through the target's <see cref="EntityVitals.ArmorFlat"/>. Wild animals' bites are unchanged.
+	/// </summary>
+	public static bool AttackSkipsFlatArmor( Component attacker )
+	{
+		// Mark 2026-12-23 PC test: a tame's 8 bite vs a scav's 10 flat armour did nothing; tamed attacks skip flat armour (default, may retune)
+		return attacker is AnimalBrain { IsTamed: true } brain && brain.IsValid() && !brain.IsDead();
 	}
 
 	/// <summary>Host: turn on <paramref name="target"/> (it hit this tame, or its owner). False when it will not fight now.</summary>
