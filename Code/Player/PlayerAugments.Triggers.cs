@@ -258,6 +258,7 @@ public sealed partial class PlayerAugments
 		{
 			TickLaserEyesHost();
 			TickChargeHost();
+			TickStrataHost();
 			PushWornGear();
 		}
 
@@ -446,7 +447,10 @@ public sealed partial class PlayerAugments
 
 	// ── Activation ──────────────────────────────────────────────────────────────────────────
 
-	/// <summary>Owner: fire / toggle an installed trigger or wheel augment. False when locked, cooling down, empty, or not built yet.</summary>
+	/// <summary>
+	/// Owner: fire / toggle an installed trigger or wheel augment. False when locked, cooling down, empty, not built yet, or
+	/// short of strata (no Strata Battery, or less charge than its price - the action notice says which; PlayerAugments.Strata.cs).
+	/// </summary>
 	public bool OwnerTryActivate( string augmentId )
 	{
 		if ( !IsLocalManagingClient() || !AugmentCatalog.TryGet( augmentId, out var def ) )
@@ -460,6 +464,7 @@ public sealed partial class PlayerAugments
 
 		if ( def.ResolvedMode == AugmentMode.Toggle )
 		{
+			// Switching off is free (Mark 2026-12-23: utility augments are "just a set price to turn it on").
 			if ( state.On )
 			{
 				state.On = false;
@@ -474,12 +479,20 @@ public sealed partial class PlayerAugments
 			if ( !CanActivateAbility( def ) )
 				return false;
 
+			if ( !OwnerCheckStrata( def, out var toggleCost ) )
+				return false;
+
 			state.On = true;
+			OwnerSpendStrata( def, toggleCost );
 			AugmentActivated?.Invoke( def );
 			return true;
 		}
 
 		if ( now < state.CooldownUntil )
+			return false;
+
+		// Power before the effect: a trigger the charge cannot pay for does nothing (and starts no cooldown).
+		if ( !OwnerCheckStrata( def, out var cost ) )
 			return false;
 
 		// Owner-side effects only count when they actually happened (no cooldown for a no-op).
@@ -491,11 +504,17 @@ public sealed partial class PlayerAugments
 
 		if ( NeedsHostEffect( def.ResolvedAbility ) )
 		{
+			// The host takes the strata as it runs the effect (HostApplyEffect).
 			if ( HasHostAuthority )
 				HostApplyEffect( def );
 			else
+			{
+				OwnerPredictStrataSpend( cost );
 				RpcHostActivate( def.Id );
+			}
 		}
+		else
+			OwnerSpendStrata( def, cost );
 
 		return true;
 	}
@@ -560,6 +579,10 @@ public sealed partial class PlayerAugments
 		// The host keeps its own clock — a modified client cannot spam past the cooldown.
 		var now = Time.NowDouble;
 		if ( _hostCooldownUntil.TryGetValue( def.Id, out var until ) && now < until )
+			return;
+
+		// The host's charge pays for it, or nothing happens (PlayerAugments.Strata.cs).
+		if ( !HostTrySpendStrata( def ) )
 			return;
 
 		_hostCooldownUntil[def.Id] = now + def.ResolvedCooldownSeconds;

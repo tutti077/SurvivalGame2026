@@ -424,7 +424,8 @@ public sealed class InventoryTest : Component
 			return;
 		}
 
-		var augmentId = AugmentCatalog.All[0].Id;
+		// A body augment, not the Strata Battery (first in the file since 2026-12-23; it has no socket of its own).
+		var augmentId = AugmentCatalog.All.FirstOrDefault( a => a is not null && !a.IsPowerSource )?.Id ?? AugmentCatalog.All[0].Id;
 		ref var cursor = ref _bag.HostCursor;
 
 		// The bank refuses anything that is not an augment.

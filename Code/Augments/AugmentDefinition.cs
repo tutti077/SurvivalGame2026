@@ -124,8 +124,59 @@ public enum AugmentMode
 	Toggle = 1,
 }
 
+/// <summary>
+/// What an augment is for the strata charge (Mark 2026-12-23: "stupid silly augments only cost a little bit so you can cast
+/// them over and over. Utility augments should cost like medium amount, just a set price to turn it on. The triggered ones
+/// are what eat a lot"). Empty <c>kind</c> in the JSON = from the activation (<see cref="AugmentDefinition.ResolvedKind"/>).
+/// </summary>
+public enum AugmentKind
+{
+	/// <summary>Always on while paid for; costs no strata.</summary>
+	Passive = 0,
+	/// <summary>Cheap, spammable novelty augment (<see cref="StrataTuning.SillyCost"/>).</summary>
+	Silly = 1,
+	/// <summary>Toggle / wheel utility: a set price to switch on (<see cref="StrataTuning.UtilityCost"/>), nothing to switch off.</summary>
+	Utility = 2,
+	/// <summary>Big trigger one-shot (<see cref="StrataTuning.TriggeredCost"/>), Charge! and the like.</summary>
+	Triggered = 3,
+	/// <summary>The Strata Battery: the power source every other augment needs. Has no body socket of its own.</summary>
+	Power = 4,
+}
+
+/// <summary>
+/// The strata charge (<c>"strata"</c> block of augment_definitions.json; <c>PlayerAugments.Strata.cs</c>). The bar exists only
+/// once a Strata Battery is installed.
+/// </summary>
+public sealed class StrataTuning
+{
+	[JsonPropertyName( "batteryId" )]
+	public string BatteryId { get; set; } = "augment_strata_battery";
+
+	[JsonPropertyName( "maxCharge" )]
+	public float MaxCharge { get; set; } = 100f;
+
+	/// <summary>Strata per second, always running while the battery is installed (2/s: a 70-cost trigger is back in 35 s).</summary>
+	[JsonPropertyName( "rechargePerSecond" )]
+	public float RechargePerSecond { get; set; } = 2f;
+
+	[JsonPropertyName( "triggeredCost" )]
+	public float TriggeredCost { get; set; } = 70f;
+
+	[JsonPropertyName( "utilityCost" )]
+	public float UtilityCost { get; set; } = 25f;
+
+	[JsonPropertyName( "sillyCost" )]
+	public float SillyCost { get; set; } = 5f;
+
+	public float ResolvedMaxCharge => Math.Max( 1f, MaxCharge );
+	public float ResolvedRechargePerSecond => Math.Max( 0f, RechargePerSecond );
+}
+
 public sealed class AugmentDefinitionFile
 {
+	[JsonPropertyName( "strata" )]
+	public StrataTuning Strata { get; set; }
+
 	[JsonPropertyName( "augments" )]
 	public List<AugmentDefinition> Augments { get; set; } = new();
 }
@@ -228,6 +279,55 @@ public sealed class AugmentDefinition
 			: AugmentGearMount.None;
 
 	public bool HasGear => !string.IsNullOrWhiteSpace( GearModel ) && ResolvedGearMount != AugmentGearMount.None;
+
+	/// <summary>
+	/// passive / silly / utility / triggered / power — see <see cref="AugmentKind"/>. Empty = from the activation: passive
+	/// stays passive, a trigger one-shot is triggered, anything else (a toggle, a wheel pick) is utility.
+	/// </summary>
+	[JsonPropertyName( "kind" )]
+	public string Kind { get; set; } = string.Empty;
+
+	/// <summary>Strata one activation (or one switch-on) spends. Below 0 = the kind's price from <see cref="StrataTuning"/>.</summary>
+	[JsonPropertyName( "strataCost" )]
+	public float StrataCost { get; set; } = -1f;
+
+	public AugmentKind ResolvedKind
+	{
+		get
+		{
+			if ( !string.IsNullOrWhiteSpace( Kind ) && Enum.TryParse( Kind.Trim(), ignoreCase: true, out AugmentKind kind ) )
+				return kind;
+
+			if ( ResolvedActivation == AugmentActivation.Passive )
+				return AugmentKind.Passive;
+
+			return ResolvedActivation == AugmentActivation.Trigger && ResolvedMode == AugmentMode.OneShot
+				? AugmentKind.Triggered
+				: AugmentKind.Utility;
+		}
+	}
+
+	/// <summary>The Strata Battery itself (installed with the station's Install Battery button, not into a body socket).</summary>
+	public bool IsPowerSource => ResolvedKind == AugmentKind.Power;
+
+	/// <summary>Strata an activation costs: <see cref="StrataCost"/> when set, else the kind's price. Passives and the battery cost nothing.</summary>
+	public float ResolvedStrataCost( StrataTuning tuning )
+	{
+		if ( !IsActivatable || IsPowerSource )
+			return 0f;
+
+		if ( StrataCost >= 0f )
+			return StrataCost;
+
+		tuning ??= new StrataTuning();
+		return ResolvedKind switch
+		{
+			AugmentKind.Silly => tuning.SillyCost,
+			AugmentKind.Utility => tuning.UtilityCost,
+			AugmentKind.Triggered => tuning.TriggeredCost,
+			_ => 0f,
+		};
+	}
 
 	public List<CraftingIngredient> Ingredients { get; set; } = new();
 	public List<CraftingStatLine> Stats { get; set; } = new();

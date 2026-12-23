@@ -53,6 +53,10 @@ public sealed class PlayerCharacterState
 	public List<Slot> AugmentBank { get; set; } = new();
 	/// <summary>Per body part: sockets opened with augment cores.</summary>
 	public List<int> AugmentOpened { get; set; } = new();
+	/// <summary>Strata Battery installed: 1 yes, 0 no, -1 = a file from before the battery (PlayerAugments.HostRestoreStrata).</summary>
+	public int StrataBattery { get; set; } = -1;
+	/// <summary>The strata charge it held; below 0 = full.</summary>
+	public float StrataCharge { get; set; } = -1f;
 	/// <summary>Below 0: not saved (the pawn keeps its spawn pools).</summary>
 	public float Health { get; set; } = -1f;
 	public float Stamina { get; set; } = -1f;
@@ -227,6 +231,8 @@ public sealed class PlayerCharacterState
 			file.AugmentSockets.Add( Slot.From( stack ) );
 		foreach ( var stack in bank )
 			file.AugmentBank.Add( Slot.From( stack ) );
+		file.StrataBattery = augments.HasStrataBattery ? 1 : 0;
+		file.StrataCharge = augments.HasStrataBattery ? augments.StrataCharge : 0f;
 
 		file.Health = vitals.CurrentHealth;
 		file.Stamina = vitals.CurrentStamina;
@@ -287,7 +293,11 @@ public sealed class PlayerCharacterState
 		pawn.Components.Get<PlayerEquipment>()?.HostRestoreWorn( Stacks( Equipment ) );
 		pawn.Components.Get<PlayerInventory>()?.HostRestoreSlots( Stacks( Inventory ) );
 		pawn.Components.Get<PlayerHotbar>()?.HostRestoreSlots( Stacks( Hotbar ), HotbarActive, HotbarPrimary, HotbarOffHand );
-		pawn.Components.Get<PlayerAugments>()?.HostRestoreSaveState( Stacks( AugmentSockets ), AugmentPaid, Stacks( AugmentBank ), AugmentOpened );
+		if ( pawn.Components.Get<PlayerAugments>() is { } augments )
+		{
+			augments.HostRestoreSaveState( Stacks( AugmentSockets ), AugmentPaid, Stacks( AugmentBank ), AugmentOpened );
+			augments.HostRestoreStrata( StrataBattery, StrataCharge );
+		}
 
 		var foods = new List<(string, float)>();
 		foreach ( var entry in Food ?? new() )
@@ -349,6 +359,7 @@ public sealed class PlayerCharacterState
 		var opened = AugmentOpened?.Sum() ?? 0;
 		return $"bag {Filled( Inventory )}/{Inventory?.Count ?? 0}, hotbar {Filled( Hotbar )}/{Hotbar?.Count ?? 0} (selected {HotbarPrimary}), worn {Filled( Equipment )}, "
 			+ $"augments {Filled( AugmentSockets )} socketed / {Filled( AugmentBank )} banked / {opened} sockets opened, "
+			+ $"strata battery {(StrataBattery > 0 ? $"in, {StrataCharge:0}" : StrataBattery == 0 ? "none" : "-")}, "
 			+ $"health {(Health >= 0f ? Health.ToString( "0.#" ) : "-")}, stamina {(Stamina >= 0f ? Stamina.ToString( "0.#" ) : "-")}, "
 			+ $"food [{string.Join( ", ", (Food ?? new()).Select( f => $"{f.Id} {f.SecondsLeft:0}s" ) )}], status [{string.Join( ", ", (Status ?? new()).Select( f => $"{f.Id} {f.SecondsLeft:0}s" ) )}]; "
 			+ $"saved {SavedUtc} in '{LastWorld}'";

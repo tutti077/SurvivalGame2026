@@ -73,6 +73,10 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 	Label _augmentLabel;
 	Label _augmentCostLabel;
 	Panel _augmentCostIcon;
+	/// <summary>Install Battery: shown until a Strata Battery powers the body (PlayerAugments.Strata.cs), then hidden.</summary>
+	Panel _batteryButton;
+	Label _batteryLabel;
+	bool _lastHadBattery;
 
 	string _selectedId;
 	bool _menuOpen;
@@ -204,6 +208,22 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 		_rows.Clear();
 		_contentHeight = 12f;
 
+		// The Strata Battery first: its own "Power" group (it has no body socket).
+		var anyPower = false;
+		foreach ( var def in AugmentCatalog.All )
+		{
+			if ( def is null || !def.IsPowerSource || string.IsNullOrWhiteSpace( def.Id ) || !RecipeKnowledge.IsListed( def.Id ) )
+				continue;
+
+			if ( !anyPower )
+			{
+				anyPower = true;
+				AddGroupHeader( "Power" );
+			}
+
+			AddRow( def );
+		}
+
 		// One group per socket, in socket order — "Head - Eye", "Head - Jaw", …
 		for ( var s = 0; s < AugmentSlots.Count; s++ )
 		{
@@ -320,7 +340,8 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 
 		_detailName.Text = def.DisplayName;
 		_detailCostLabel.Text = GameHacks.FreeAugments ? "free" : AugmentInfo.DescribeInstallCost( def ).Replace( " gold", "" );
-		_detailCostRow.Style.Set( "display", "flex" );
+		// The battery is installed with its own button and costs no gold.
+		_detailCostRow.Style.Set( "display", def.IsPowerSource ? "none" : "flex" );
 		foreach ( var (text, kind) in AugmentInfo.BuildLines( def ) )
 		{
 			// The gold price has its own coin row under the lines.
@@ -387,6 +408,11 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 		commitRow.Style.Set( "gap", "10px" );
 		commitRow.Style.Set( "flex-shrink", "0" );
 
+		// Install Battery sits left of Augment until the battery is in (Mark 2026-12-23: "Before a player can be augmented
+		// they need to install their power source").
+		_batteryButton = MakeButton( commitRow, "Install Battery", out _batteryLabel );
+		_batteryButton.Style.Width = Length.Pixels( CommitButtonWidth );
+
 		_augmentButton = MakeButton( commitRow, "Augment", out _augmentLabel );
 		_augmentButton.Style.Width = Length.Pixels( 220f );
 
@@ -442,6 +468,15 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 
 		if ( _augmentLabel is not null && _augmentLabel.IsValid() )
 			_augmentLabel.Style.FontSize = Length.Pixels( BodyFont * s );
+
+		if ( _batteryButton is not null && _batteryButton.IsValid() )
+		{
+			_batteryButton.Style.Width = Length.Pixels( CommitButtonWidth * s );
+			_batteryButton.Style.Height = Length.Pixels( ButtonHeight * s );
+		}
+
+		if ( _batteryLabel is not null && _batteryLabel.IsValid() )
+			_batteryLabel.Style.FontSize = Length.Pixels( BodyFont * s );
 
 		if ( _augmentCostLabel is not null && _augmentCostLabel.IsValid() )
 			_augmentCostLabel.Style.FontSize = Length.Pixels( BodyFont * s );
@@ -508,6 +543,12 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 			return true;
 		}
 
+		if ( !_augments.HasStrataBattery && IsInside( _batteryButton, screenPos ) )
+		{
+			_augments.OwnerTryInstallStrataBattery();
+			return true;
+		}
+
 		if ( IsInside( _augmentButton, screenPos ) )
 		{
 			_augments.OwnerTryCommitAugments();
@@ -569,6 +610,7 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 		RefreshSlotList( _bagUi, i => _inventory?.GetSlot( i ) ?? InventorySlot.Empty );
 
 		_lastAugmentVersion = _augments?.ContentsVersion ?? -1;
+		_lastHadBattery = _augments?.HasStrataBattery ?? false;
 	}
 
 	void RefreshCommitButton()
@@ -581,6 +623,16 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 		_augmentCostLabel.Text = pending ? cost.ToString() : "";
 		_augmentCostIcon.Style.Set( "display", pending ? "flex" : "none" );
 		SetButtonEnabled( _augmentButton, _augmentLabel, _augments.CanCommitAugments() );
+
+		// No power source: the Augment button says why, and Install Battery is live once a battery is in the bank or bag.
+		var powered = _augments.HasStrataBattery;
+		_augmentLabel.Text = powered ? "Augment" : "Needs Strata Battery";
+		if ( _batteryButton is not null && _batteryButton.IsValid() )
+		{
+			_batteryButton.Style.Set( "display", powered ? "none" : "flex" );
+			_batteryLabel.Text = _augments.HasStrataBatteryItem() ? "Install Battery" : "Craft a Strata Battery";
+			SetButtonEnabled( _batteryButton, _batteryLabel, _augments.CanInstallStrataBattery() );
+		}
 	}
 
 	static void RefreshSlotList( List<AugmentPaperdollView.SlotUi> list, Func<int, InventorySlot> getter )
@@ -613,7 +665,8 @@ public sealed class AugmentStationMenuSection : IPlayerMenuSection
 			return;
 
 		// Bag changes arrive through the HUD's InventoryChanged refresh; this catches socket / bank / enhance edits.
-		if ( (_augments?.ContentsVersion ?? -1) != _lastAugmentVersion )
+		// HasStrataBattery is synced on its own, so it can land after the sockets' push.
+		if ( (_augments?.ContentsVersion ?? -1) != _lastAugmentVersion || (_augments?.HasStrataBattery ?? false) != _lastHadBattery )
 			Refresh();
 
 		_doll.TickLayout( _stationColumn, ExtraScalableNominal, FixedColumnHeight );

@@ -17,6 +17,35 @@ public static class AugmentCatalog
 	static bool _loaded;
 	static string _sourceJson = string.Empty;
 	static int _contentVersion;
+	static StrataTuning _strata = new();
+
+	/// <summary>The strata charge numbers (the file's <c>"strata"</c> block; code defaults when it has none).</summary>
+	public static StrataTuning Strata
+	{
+		get
+		{
+			EnsureLoaded();
+			return _strata;
+		}
+	}
+
+	/// <summary>The Strata Battery's definition (<see cref="StrataTuning.BatteryId"/>), or null when the catalog has none.</summary>
+	public static AugmentDefinition StrataBattery
+	{
+		get
+		{
+			if ( TryGet( Strata.BatteryId, out var def ) && def.IsPowerSource )
+				return def;
+
+			foreach ( var d in All )
+			{
+				if ( d is not null && d.IsPowerSource )
+					return d;
+			}
+
+			return null;
+		}
+	}
 
 	public static IReadOnlyList<AugmentDefinition> All
 	{
@@ -78,11 +107,12 @@ public static class AugmentCatalog
 		if ( string.IsNullOrWhiteSpace( json ) )
 			return false;
 
-		if ( !TryParse( json, out var parsed ) || parsed.Count == 0 )
+		if ( !TryParse( json, out var parsed, out var strata ) || parsed.Count == 0 )
 			return false;
 
 		Definitions.Clear();
 		Definitions.AddRange( parsed );
+		_strata = strata;
 		RebuildLookup();
 		_sourceJson = json;
 		_loaded = true;
@@ -136,6 +166,7 @@ public static class AugmentCatalog
 		Definitions.Clear();
 		ById.Clear();
 		_sourceJson = string.Empty;
+		_strata = new StrataTuning();
 
 		if ( !TryLoadFromFile() )
 		{
@@ -158,11 +189,12 @@ public static class AugmentCatalog
 				if ( string.IsNullOrWhiteSpace( json ) )
 					continue;
 
-				if ( !TryParse( json, out var parsed ) || parsed.Count == 0 )
+				if ( !TryParse( json, out var parsed, out var strata ) || parsed.Count == 0 )
 					continue;
 
 				Definitions.Clear();
 				Definitions.AddRange( parsed );
+				_strata = strata;
 				_sourceJson = json;
 				return true;
 			}
@@ -175,9 +207,10 @@ public static class AugmentCatalog
 		return false;
 	}
 
-	static bool TryParse( string json, out List<AugmentDefinition> parsed )
+	static bool TryParse( string json, out List<AugmentDefinition> parsed, out StrataTuning strata )
 	{
 		parsed = null;
+		strata = new StrataTuning();
 		try
 		{
 			var file = JsonSerializer.Deserialize<AugmentDefinitionFile>( json, JsonOptions );
@@ -185,6 +218,7 @@ public static class AugmentCatalog
 				return false;
 
 			parsed = file.Augments;
+			strata = file.Strata ?? new StrataTuning();
 			return true;
 		}
 		catch ( Exception ex )

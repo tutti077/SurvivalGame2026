@@ -21,12 +21,13 @@ public sealed class PlayerScreenHud : PanelComponent
 	const float FoodRowTopGap = 8f;
 	const float VitalsMargin = 16f;
 	/// <summary>
-	/// Height of the bottom-left HUD strip (health + stamina bars, food slots and the screen margin). It
+	/// Height of the bottom-left HUD strip (health + stamina bars, the strata bar's row, food slots and the screen margin). It
 	/// stays visible over the menu, so the menu side columns end above it instead of running underneath
 	/// it (Mark 2026-11-09: the health bar covered the equipment / crafting menu). The buff / debuff
-	/// squares live in the top-left corner (<see cref="StatusEffectsHud"/>).
+	/// squares live in the top-left corner (<see cref="StatusEffectsHud"/>). The strata bar's row is counted whether or not it
+	/// shows, so installing a Strata Battery never pushes the vitals under a menu column.
 	/// </summary>
-	public const float VitalsStripHeight = VitalsMargin + BarHeight * 2f + BarGap + FoodRowTopGap + FoodSlotSize;
+	public const float VitalsStripHeight = VitalsMargin + BarHeight * 3f + BarGap * 2f + FoodRowTopGap + FoodSlotSize;
 	/// <summary>Top inset of the menu side anchors, so a full-height column never touches the screen edge.</summary>
 	public const float MenuColumnTopInset = 12f;
 
@@ -89,6 +90,18 @@ public sealed class PlayerScreenHud : PanelComponent
 	Label _staminaText;
 	Panel _staminaRoot;
 	Panel _staminaFill;
+	/// <summary>
+	/// The blue strata bar under stamina (Mark 2026-12-23: "We should add a blue bar at the bottom beneath stamina, that's our
+	/// strata charge ... This bar is only added when you add the strata battery thing"). PlayerAugments.Strata.cs.
+	/// </summary>
+	Panel _strataRoot;
+	Panel _strataFill;
+	Label _strataText;
+	Panel _vitalsBarsHost;
+	PlayerAugments _strataAugments;
+	bool _strataShown;
+	float _strataShownFill = -1f;
+	string _strataShownText = string.Empty;
 
 	StatusEffectsHud _statusEffectsHud;
 	BossHealthBarHud _bossHealthBar;
@@ -296,6 +309,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		using ( Prof( "minimapInput" ) ) _minimapHud?.TickInput();
 		using ( Prof( "podBlackout" ) ) TickPodBlackout();
 		TickActionNotice();
+		TickStrataBar();
 		_dayBanner?.Tick();
 		_deathScreen?.Tick();
 		TickCharacterCreatorRequest();
@@ -581,6 +595,7 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		var hostHeight = BarHeight * 2f + BarGap + FoodRowTopGap + FoodSlotSize;
 		var barsHost = new Panel { Parent = vitalsHost };
+		_vitalsBarsHost = barsHost;
 		barsHost.Style.Width = Length.Pixels( BarWidth );
 		barsHost.Style.Height = Length.Pixels( hostHeight );
 		barsHost.Style.Set( "position", "relative" );
@@ -635,6 +650,33 @@ public sealed class PlayerScreenHud : PanelComponent
 		_staminaText.Style.Set( "z-index", "1" );
 		UiStyle.BarLabel( _staminaText, 14f );
 
+		// Strata: the stamina bar's twin one row down, hidden until a Strata Battery is installed (TickStrataBar).
+		_strataRoot = new Panel { Parent = barsHost };
+		_strataRoot.Style.Set( "position", "absolute" );
+		_strataRoot.Style.Set( "left", "0" );
+		_strataRoot.Style.Set( "top", $"{(BarHeight + BarGap) * 2f}px" );
+		_strataRoot.Style.Width = Length.Pixels( BarWidth );
+		_strataRoot.Style.Height = Length.Pixels( BarHeight );
+		_strataRoot.Style.Set( "display", "none" );
+
+		_strataFill = new Panel { Parent = _strataRoot };
+		_strataFill.Style.Set( "position", "absolute" );
+		_strataFill.Style.Set( "top", "0" );
+		_strataFill.Style.Set( "left", "0" );
+		_strataFill.Style.Set( "height", "100%" );
+		_strataFill.Style.Set( "z-index", "0" );
+		UiStyle.Bar( _strataRoot, _strataFill, UiTheme.Colors.StrataColor, UiTheme.Colors.StrataDepletedColor );
+		UiStyle.AddBarGloss( _strataFill );
+
+		_strataText = new Label { Parent = _strataRoot };
+		_strataText.Style.Set( "position", "absolute" );
+		_strataText.Style.Set( "width", "100%" );
+		_strataText.Style.Set( "height", "100%" );
+		_strataText.Style.Set( "align-items", "center" );
+		_strataText.Style.Set( "justify-content", "center" );
+		_strataText.Style.Set( "z-index", "1" );
+		UiStyle.BarLabel( _strataText, 14f );
+
 		_food = FindOnAncestors<PlayerFood>();
 		_foodSlotsRoot = new Panel { Parent = barsHost };
 		_foodSlotsRoot.Style.Set( "position", "absolute" );
@@ -671,6 +713,54 @@ public sealed class PlayerScreenHud : PanelComponent
 			_food.FoodChanged += RefreshFoodSlots;
 
 		RefreshFoodSlots();
+		_strataShown = true;
+		ApplyStrataRowShown( false );
+	}
+
+	/// <summary>Shows or hides the strata row; the food row sits under the last bar showing.</summary>
+	void ApplyStrataRowShown( bool shown )
+	{
+		if ( _strataShown == shown || _strataRoot is null || !_strataRoot.IsValid() )
+			return;
+
+		_strataShown = shown;
+		_strataRoot.Style.Set( "display", shown ? "flex" : "none" );
+		var bars = shown ? 3f : 2f;
+		var barsHeight = BarHeight * bars + BarGap * (bars - 1f);
+		if ( _foodSlotsRoot is not null && _foodSlotsRoot.IsValid() )
+			_foodSlotsRoot.Style.Set( "top", $"{barsHeight + FoodRowTopGap}px" );
+		if ( _vitalsBarsHost is not null && _vitalsBarsHost.IsValid() )
+			_vitalsBarsHost.Style.Height = Length.Pixels( barsHeight + FoodRowTopGap + FoodSlotSize );
+	}
+
+	/// <summary>Every frame: the strata bar follows the battery and its charge (only what changed is written).</summary>
+	void TickStrataBar()
+	{
+		if ( _strataRoot is null || !_strataRoot.IsValid() )
+			return;
+
+		if ( _strataAugments is null || !_strataAugments.IsValid() )
+			_strataAugments = FindOnAncestors<PlayerAugments>();
+
+		var augments = _strataAugments;
+		var shown = augments is not null && augments.IsValid() && augments.HasStrataBattery;
+		ApplyStrataRowShown( shown );
+		if ( !shown )
+			return;
+
+		var fill = MathF.Round( BarWidth * augments.StrataCharge01 * 2f ) / 2f;
+		if ( MathF.Abs( fill - _strataShownFill ) > 0.01f )
+		{
+			_strataShownFill = fill;
+			_strataFill.Style.Width = Length.Pixels( fill );
+		}
+
+		var text = $"{augments.StrataCharge:0}/{augments.StrataMax:0}";
+		if ( text != _strataShownText )
+		{
+			_strataShownText = text;
+			_strataText.Text = text;
+		}
 	}
 
 	void RefreshFoodSlots()

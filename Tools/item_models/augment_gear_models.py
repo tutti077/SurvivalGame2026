@@ -21,7 +21,12 @@ Written to Assets/models/player/augment_gear/<name>/<name>(_l|_r).obj / .png / .
 players and weapons; import_scale 40; no collision), and the item icons to Assets/ui/items/augment_<id>.png (256 px, 255
 colours plus clear, rendered like Tools/item_icons/render_item_icon.py). Previews go to --preview (default /tmp).
 
-Run from the repo root:  python Tools/item_models/augment_gear_models.py [--preview DIR]
+The Strata Battery (Mark 2026-12-23: "Before a player can be augmented they need to install their power source, maybe it's
+some like augment battery of sorts that runs on strata") is an icon only (ICONS below): a steel-capped cell with a caged
+blue strata crystal core, brass bands and two terminals. It has no body mount, so no model is written for it.
+
+Run from the repo root:  python Tools/item_models/augment_gear_models.py [--preview DIR] [--only NAME]
+(--only builds that one entry, e.g. --only strata_battery, and leaves every other file alone.)
 """
 import math
 import os
@@ -53,6 +58,7 @@ LEATHER = [(98, 66, 42), (110, 76, 48), (88, 58, 38), (104, 70, 44)]
 BRASS = [(176, 140, 70), (194, 158, 84), (160, 124, 60), (186, 150, 78)]
 RUBBER = [(54, 52, 50), (62, 60, 57), (48, 46, 45)]
 RED = [(150, 46, 36), (168, 56, 42), (136, 40, 32)]            # Charge!'s painted ram bar
+STRATA = [(58, 120, 230), (84, 152, 246), (44, 98, 204), (104, 172, 252)]   # charged strata crystal (the HUD bar's blue)
 
 
 def steel(seed):
@@ -77,6 +83,10 @@ def rubber(seed):
 
 def red(seed):
 	return Q.flat_paint(RED, seed, scale=36.0, amt=0.05, speckle=(118, 116, 110), density=0.06)
+
+
+def strata(seed):
+	return Q.flat_paint(STRATA, seed, scale=26.0, amt=0.06, speckle=(196, 226, 255), density=0.05)
 
 
 # ---------------------------------------------------------------- parts
@@ -267,6 +277,31 @@ def quickdraw(pm, rng):
 	return parts
 
 
+def strata_battery(pm, rng):
+	"""Power core (icon only): a steel-capped cell round an eight-sided blue strata crystal, four rust cage bars, a brass band
+	round the middle, a leather strap at the foot and two terminals on top (one capped red)."""
+	parts = []
+	parts += rod(pm, rng, (0.0, 0.0, -0.005), (0.0, 0.0, 0.04), 0.056, steel(71), sides=12)          # foot cap
+	parts += rod(pm, rng, (0.0, 0.0, 0.135), (0.0, 0.0, 0.178), 0.056, steel(72), sides=12)          # head cap
+	parts += rod(pm, rng, (0.0, 0.0, 0.025), (0.0, 0.0, 0.15), 0.042, strata(73), sides=8)            # the crystal
+	for i in range(4):
+		a = math.pi / 4 + i * math.pi / 2
+		c, d = 0.05 * math.cos(a), 0.05 * math.sin(a)
+		parts += rod(pm, rng, (c, d, 0.03), (c, d, 0.145), 0.0065, rust(74 + i))                     # cage bars
+	parts += cuff(pm, rng, 0.079, 0.095, 0.05, 0.05, 0.007, brass(78))                               # middle band
+	parts += cuff(pm, rng, 0.004, 0.026, 0.057, 0.057, 0.006, leather(79))                           # strap at the foot
+	parts += rod(pm, rng, (0.026, 0.0, 0.17), (0.026, 0.0, 0.222), 0.011, brass(80))                 # terminals
+	parts += rod(pm, rng, (-0.026, 0.0, 0.17), (-0.026, 0.0, 0.222), 0.011, brass(81))
+	parts += lump(pm, rng, (-0.026, 0.0, 0.226), 0.016, (1.0, 1.0, 0.6), red(82))
+	return parts
+
+
+# Item icons with no worn part: (builder, icon (azimuth, elevation), augment id, seed)
+ICONS = {
+	"strata_battery": (strata_battery, (30.0, 24.0), "augment_strata_battery", 2390),
+}
+
+
 # (builder, mount, sided, icon (azimuth, elevation), augment id)
 MODELS = {
 	"impact_heels": (impact_heels, False, (215.0, 18.0), "augment_impact_heels"),
@@ -330,10 +365,22 @@ def main():
 	prev_dir = "/tmp/augment_gear_preview"
 	if "--preview" in sys.argv:
 		prev_dir = sys.argv[sys.argv.index("--preview") + 1]
+	only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
 	os.makedirs(prev_dir, exist_ok=True)
 	views = []
+	for name, (fn, (az, el), augment_id, seed) in ICONS.items():
+		if only and name != only:
+			continue
+		m, img, rep = build(name, fn, seed)
+		lo, hi = m.bounds()
+		print(f"{name} (icon only): {len(m.tris)} tris, z {lo[2]:.3f}..{hi[2]:.3f} m, texture {img.size}, {rep}")
+		print("  icon", write_icon(m, img, augment_id, az, el))
+		views.append((name, preview.render(m, img, azimuth=az, elevation=el)))
+		views.append((f"{name} side", preview.render(m, img, azimuth=90.0, elevation=10.0)))
 	for i, (name, (fn, sided, (az, el), augment_id)) in enumerate(MODELS.items()):
 		seed = 2300 + i
+		if only and name != only:
+			continue
 		builds = [(f"{name}_l", False), (f"{name}_r", True)] if sided else [(name, False)]
 		for out_name, mirror in builds:
 			m, img, rep = build(out_name, fn, seed, mirror)

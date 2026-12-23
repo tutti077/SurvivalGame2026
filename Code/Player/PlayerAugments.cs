@@ -180,7 +180,7 @@ public sealed partial class PlayerAugments : Component
 
 	public bool CanCommitAugments()
 	{
-		if ( !HasPendingInstalls() )
+		if ( !HasStrataBattery || !HasPendingInstalls() )
 			return false;
 
 		return CountGold() >= ComputePendingGoldCost();
@@ -201,11 +201,14 @@ public sealed partial class PlayerAugments : Component
 		return false;
 	}
 
-	/// <summary>First <b>active</b> socket whose augment grants <paramref name="ability"/> (toggle state ignored — see <see cref="IsAbilityOn"/>).</summary>
+	/// <summary>
+	/// First <b>active</b> socket whose augment grants <paramref name="ability"/> (toggle state ignored — see <see cref="IsAbilityOn"/>).
+	/// Nothing is active without a Strata Battery (PlayerAugments.Strata.cs): every augment effect reads through here.
+	/// </summary>
 	public bool TryGetActiveDefinition( AugmentAbility ability, out AugmentDefinition definition )
 	{
 		definition = null;
-		if ( ability == AugmentAbility.None )
+		if ( ability == AugmentAbility.None || !HasStrataBattery )
 			return false;
 
 		for ( var i = 0; i < AugmentSlots.Count; i++ )
@@ -351,7 +354,8 @@ public sealed partial class PlayerAugments : Component
 
 	bool HostTryCommitAugments()
 	{
-		if ( !HasHostAuthority )
+		// No power source, no augmenting (Mark 2026-12-23: "Before a player can be augmented they need to install their power source").
+		if ( !HasHostAuthority || !HasStrataBattery )
 			return false;
 
 		var inventory = ResolveInventory();
@@ -740,7 +744,8 @@ public sealed partial class PlayerAugments : Component
 	/// </summary>
 	bool PlaceIntoInstalled( AugmentSlot slot, ref InventoryCursorStack held )
 	{
-		if ( held.IsEmpty || !IsSlotUnlocked( slot ) )
+		// The Strata Battery comes first (PlayerAugments.Strata.cs); the station says so.
+		if ( held.IsEmpty || !HasStrataBattery || !IsSlotUnlocked( slot ) )
 			return false;
 
 		if ( !AugmentCatalog.TryGet( held.ResourceId, out var def ) || !def.AllowsSlot( slot ) )
@@ -833,6 +838,8 @@ public sealed partial class PlayerAugments : Component
 			if ( !s.IsEmpty )
 				into.Add( (ResourceCatalog.NormalizeResourceId( s.ResourceId ), s.Count) );
 		}
+
+		HostCollectStrataBatteryDrop( into );
 	}
 
 	public void HostClearAllForDeathDrop()
@@ -849,6 +856,7 @@ public sealed partial class PlayerAugments : Component
 		for ( var i = 0; i < BankSlotCount; i++ )
 			ApplyBankLocal( i, InventorySlot.Empty );
 
+		HostSetStrataBattery( false, 0f );
 		NotifyChanged();
 	}
 

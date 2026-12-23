@@ -14,8 +14,50 @@
   //   gearModel / gearMount / gearSided: the mechanical part an External augment shows on the body ("All the augments in
   //   the first 3 biomes will be mechanical external upgrades, so like the reduced fall damage one would have a kinda brace
   //   on the heel"); PlayerAnimation.AugmentGear.cs, models from Tools/item_models/augment_gear_models.py.
+  //   kind / strataCost: what an activation spends from the strata charge (PlayerAugments.Strata.cs). Empty kind = from the
+  //   activation (passive -> passive, trigger one-shot -> triggered, toggle or wheel -> utility); strataCost below 0 or left
+  //   out = the kind's price in the "strata" block. kind "silly" is for cheap novelty augments (none of the six is one yet);
+  //   kind "power" is the Strata Battery.
+
+  // The strata charge. Mark 2026-12-23: "Before a player can be augmented they need to install their power source, maybe it's
+  // some like augment battery of sorts that runs on strata. We should add a blue bar at the bottom beneath stamina, that's our
+  // strata charge. When we use big augments it should eat some of that, and then it's on a set recharge rate. So like stupid
+  // silly augments only cost a little bit so you can cast them over and over. Utility augments should cost like medium amount,
+  // just a set price to turn it on. The triggered ones are what eat a lot, should be like 70 strata to use so the cooldowns are
+  // like 30-60s for the big boys ... This bar is only added when you add the strata battery thing".
+  //   maxCharge 100, rechargePerSecond 2: a 70 trigger is back in 35 s (inside his 30-60 s). utilityCost 25 is paid once on
+  //   switching on (switching off is free). sillyCost 5. Passives cost nothing. Cooldowns still apply on top.
+  "strata": {
+    "batteryId": "augment_strata_battery",
+    "maxCharge": 100,
+    "rechargePerSecond": 2,
+    "triggeredCost": 70,
+    "utilityCost": 25,
+    "sillyCost": 5
+  },
 
   "augments": [
+    {
+      // The power source: installed at the station with Install Battery (its own power socket, outside the 18 body
+      // sockets). Until it is in, no augment can be placed, paid for or activated. 10 Levite (strata) + 5 scrap + 2 rope:
+      // all Clover Hills finds; discovered with the six starter augments.
+      "id": "augment_strata_battery",
+      "displayName": "Strata Battery",
+      "icon": "ui/items/augment_strata_battery.png",
+      "description": "A caged cell of charged strata crystal strapped to the chest. Powers every other augment: big triggers drain its charge, utility augments take a set price to switch on, and it slowly recharges.",
+      "school": "",
+      "category": "Power",
+      "kind": "power",
+      "slots": [],
+      "activation": "passive",
+      "maxStack": 1,
+      "ingredients": [
+        { "resourceId": "resource_levite", "amount": 10 },
+        { "resourceId": "resource_scrap", "amount": 5 },
+        { "resourceId": "crafted_rope", "amount": 2 }
+      ],
+      "implemented": true
+    },
     {
       "id": "augment_impact_heels",
       "displayName": "Impact Heels",

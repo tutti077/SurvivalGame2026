@@ -353,6 +353,9 @@ public sealed class UiThemeColors
 	public string HealthDepleted { get; set; } = "#3b1512";
 	public string Stamina { get; set; } = "#e2b43a";
 	public string StaminaDepleted { get; set; } = "#3e3112";
+	/// <summary>The strata bar under stamina (Mark 2026-12-23: "a blue bar at the bottom beneath stamina").</summary>
+	public string Strata { get; set; } = "#3a78e6";
+	public string StrataDepleted { get; set; } = "#101f3e";
 	public string Oxygen { get; set; } = "#4fa6d8";
 	public string BarTrack { get; set; } = "#0a0c0ed9";
 	public string BarBorder { get; set; } = "#000000cc";
@@ -393,7 +396,7 @@ public sealed class UiThemeColors
 	public Color AccentColor, AccentBrightColor, AccentDimColor, AccentGlowColor;
 	public Color TextPrimaryColor, TextSecondaryColor, TextMutedColor, TextOnAccentColor, TextShadowColor;
 	public Color PositiveColor, NegativeColor, WarningColor, InfoColor;
-	public Color HealthColor, HealthDepletedColor, StaminaColor, StaminaDepletedColor, OxygenColor, BarTrackColor, BarBorderColor;
+	public Color HealthColor, HealthDepletedColor, StaminaColor, StaminaDepletedColor, StrataColor, StrataDepletedColor, OxygenColor, BarTrackColor, BarBorderColor;
 	public Color SlotColor, SlotBorderColor, SlotHoverColor, SlotSelectedColor, SlotPreferredColor, SlotLockedColor, SlotPendingColor, SlotActiveColor;
 	public Color ButtonColor, ButtonHoverColor, ButtonPressedColor, ButtonBorderColor;
 	public Color ButtonPrimaryColor, ButtonPrimaryHoverColor, ButtonPrimaryPressedColor, ButtonPrimaryBorderColor;
@@ -428,6 +431,8 @@ public sealed class UiThemeColors
 		HealthDepletedColor = ParseColor( HealthDepleted, new Color( 0.23f, 0.08f, 0.07f ) );
 		StaminaColor = ParseColor( Stamina, new Color( 0.89f, 0.71f, 0.23f ) );
 		StaminaDepletedColor = ParseColor( StaminaDepleted, new Color( 0.24f, 0.19f, 0.07f ) );
+		StrataColor = ParseColor( Strata, new Color( 0.23f, 0.47f, 0.90f ) );
+		StrataDepletedColor = ParseColor( StrataDepleted, new Color( 0.06f, 0.12f, 0.24f ) );
 		OxygenColor = ParseColor( Oxygen, new Color( 0.31f, 0.65f, 0.85f ) );
 		BarTrackColor = ParseColor( BarTrack, new Color( 0.04f, 0.05f, 0.055f, 0.85f ) );
 		BarBorderColor = ParseColor( BarBorder, new Color( 0f, 0f, 0f, 0.8f ) );

@@ -41,9 +41,19 @@ public static class AugmentInfo
 		if ( !string.IsNullOrWhiteSpace( tree ) )
 			lines.Add( (tree, AugmentInfoLineKind.Slot) );
 
-		lines.Add( ($"Fits: {DescribeSlots( def )}", AugmentInfoLineKind.Slot) );
-		lines.Add( (DescribeActivation( def ), AugmentInfoLineKind.Activation) );
-		lines.Add( ($"Augment cost: {DescribeInstallCost( def )}", AugmentInfoLineKind.InstallCost) );
+		if ( def.IsPowerSource )
+		{
+			var strata = AugmentCatalog.Strata;
+			lines.Add( ("Fits: Power core (its own socket - press Install Battery at the station)", AugmentInfoLineKind.Slot) );
+			lines.Add( ($"Power source · {strata.ResolvedMaxCharge:0} strata, recharges {strata.ResolvedRechargePerSecond:0.#}/s · every other augment needs it", AugmentInfoLineKind.Activation) );
+		}
+		else
+		{
+			lines.Add( ($"Fits: {DescribeSlots( def )}", AugmentInfoLineKind.Slot) );
+			lines.Add( (DescribeActivation( def ), AugmentInfoLineKind.Activation) );
+			lines.Add( ($"Augment cost: {DescribeInstallCost( def )}", AugmentInfoLineKind.InstallCost) );
+		}
+
 		lines.Add( ($"Craft cost: {DescribeCraftCost( def )}", AugmentInfoLineKind.Cost) );
 
 		if ( def.Stats is not null )
@@ -83,7 +93,7 @@ public static class AugmentInfo
 		switch ( def.ResolvedActivation )
 		{
 			case AugmentActivation.Trigger:
-				sb.Append( "Trigger — assign to a key 1–6 on the Augments page" );
+				sb.Append( "Trigger — assign to a key Z X C V G T on the Augments page" );
 				break;
 			case AugmentActivation.Wheel:
 				sb.Append( "Wheel — hold Tab and pick it" );
@@ -96,6 +106,9 @@ public static class AugmentInfo
 		}
 
 		sb.Append( def.ResolvedMode == AugmentMode.Toggle ? " · toggle" : " · one-shot" );
+		var strataCost = def.ResolvedStrataCost( AugmentCatalog.Strata );
+		if ( strataCost > 0f )
+			sb.Append( def.ResolvedMode == AugmentMode.Toggle ? $" · {strataCost:0.#} strata to switch on" : $" · {strataCost:0.#} strata" );
 		if ( def.HasBattery )
 			sb.Append( $" · {def.BatterySeconds:0.#} s battery" );
 		if ( def.ResolvedCooldownSeconds > 0f )

@@ -106,6 +106,8 @@ public static class ConsoleHelp
 		new( "Hacks", "station_finish", "", "Host finishes every item in progress on the nearest built drying rack or roasting spit (hide -> leather, raw meat -> roasted).", "station_finish" ),
 		new( "Hacks", "furnace_fill", "[ore]", "Host empties the nearest built furnace and puts this much iron ore in (no argument fills it to 20); it smelts 2 ore into an ingot every 10 s.", "furnace_fill 6" ),
 		new( "Hacks", "thermalView", "true|false", "Host only, applies to everyone: force the Thermal Eye post-process on / off.", "thermalView true" ),
+		new( "Hacks", "strata_fill", "[amount]", "Host: your strata charge to full, or to this much (needs a Strata Battery installed). Augments spend it: triggers 70, utility switch-ons 25, silly 5; it recharges 2/s.", "strata_fill" ),
+		new( "Hacks", "strata_battery", "[0|1]", "Host: install (full charge) or take out your Strata Battery without the item; no argument flips it. Without it no augment can be paid for, activated or work, and the strata bar is hidden.", "strata_battery 1" ),
 		new( "Hacks", "freeAugments", "true|false", "Host only, applies to everyone: enhance / Augment cost nothing. No argument prints the state.", "freeAugments true" ),
 		new( "Hacks", "devSupply", "true|false", "Host only, applies to everyone: unlock the dev supply: a full, never-emptying stack of every resource and crafting ingredient. No argument prints the state.", "devSupply true" ),
 		new( "Hacks", "devSupplyOpen", "", "Open / close the dev supply next to your bag (the Dev supply control does the same; it has no key by default). Needs devSupply true.", "devSupplyOpen" ),

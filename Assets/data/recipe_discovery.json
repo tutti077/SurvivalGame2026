@@ -160,7 +160,9 @@
       "recipes": [
         "augment_station", "resource_augmentCore",
         // Mark 2026-12-23 (AugmentProg): the six Clover Hills augments players find early on; the rest stay listed here but
-        // are hidden in augment_definitions.json ("only these 6 for now").
+        // are hidden in augment_definitions.json ("only these 6 for now"). The Strata Battery (Mark 2026-12-23: "Before a
+        // player can be augmented they need to install their power source") comes with them.
+        "augment_strata_battery",
         "augment_quickstep", "augment_endurance_assist", "augment_charge", "augment_quickdraw",
         "augment_impact_heels", "augment_swim_fins", "augment_thermal_eye", "augment_sneaky_feet", "augment_spring_legs",
         "augment_trajectory_guide", "augment_jaw_burst", "augment_air_reserve", "augment_power_draw", "augment_deadshot",
