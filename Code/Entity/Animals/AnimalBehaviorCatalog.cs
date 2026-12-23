@@ -15,6 +15,13 @@ public static class AnimalBehaviorCatalog
 
 	static bool _loaded;
 
+	/// <summary>The file carries <c>//</c> notes (since 2026-12-17); default options reject them and every species fell back.</summary>
+	static readonly JsonSerializerOptions JsonOptions = new()
+	{
+		ReadCommentHandling = JsonCommentHandling.Skip,
+		AllowTrailingCommas = true,
+	};
+
 	/// <summary>The <c>"shared"</c> block: brain rules every species uses. Never null (old constants until the file loads).</summary>
 	public static AnimalBrainSharedData Shared { get; private set; } = new();
 	static int _loadedJsonHash;
@@ -93,7 +100,7 @@ public static class AnimalBehaviorCatalog
 				if ( string.IsNullOrWhiteSpace( json ) )
 					continue;
 
-				var file = JsonSerializer.Deserialize<AnimalBehaviorFile>( json );
+				var file = JsonSerializer.Deserialize<AnimalBehaviorFile>( json, JsonOptions );
 				if ( file?.Animals is null || file.Animals.Count == 0 )
 					continue;
 

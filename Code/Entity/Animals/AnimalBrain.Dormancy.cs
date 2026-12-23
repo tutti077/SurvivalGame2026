@@ -54,6 +54,11 @@ public sealed partial class AnimalBrain
 			return IsDormant;
 		_nextDormancyCheck = Time.Now + DormancyCheckSeconds;
 
+		// A Staying tame never ticks the follow path that re-finds its owner, so after a load or a reconnect its OwnerPawnId
+		// stayed on the old pawn and nobody could order it again; re-find the owner here (throttled inside to 1 s).
+		if ( IsTamed && IsOwned )
+			ResolveOwnerPawn();
+
 		if ( _flyingAway || Locomotion is { IsAirborne: true } )
 		{
 			if ( IsDormant )
