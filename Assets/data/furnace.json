@@ -1,0 +1,18 @@
+{
+  // Furnace (Mark 2026-12-23): "Not a standby station, more like the drying rack, tells you how many in use, 3/20, etc
+  // and you press E to insert ore and it just takes any and all ore right out of your inventory".
+  // capacity: ore units the furnace holds (the "3/20" on the prompt). outputCapacity: finished ingots it keeps before
+  // smelting pauses. Each smelt row: inputAmount of input -> outputAmount of output every `seconds` real seconds of play.
+  // No fuel for now (a fuel item could be added here later).
+  "capacity": 20,
+  "outputCapacity": 20,
+  "smelts": [
+    // Game sheet Items tab: Iron Ingot, Furnace, 2 iron ore -> 1 ingot. 10 s an ingot is a placeholder.
+    { "input": "resource_oreIron", "inputAmount": 2, "output": "crafted_ingotIron", "outputAmount": 1, "seconds": 10 },
+    // Copper and titanium ingots already exist (workbench recipes, 3 ore each); no ore node drops these ores yet.
+    { "input": "resource_oreCopper", "inputAmount": 3, "output": "crafted_ingotCopper", "outputAmount": 1, "seconds": 10 },
+    { "input": "resource_oreTitanium", "inputAmount": 3, "output": "crafted_ingotTitanium", "outputAmount": 1, "seconds": 10 }
+    // Tin ore has no ingot item yet. Example row once one exists:
+    // { "input": "resource_oreTin", "inputAmount": 2, "output": "crafted_ingotTin", "outputAmount": 1, "seconds": 10 }
+  ]
+}

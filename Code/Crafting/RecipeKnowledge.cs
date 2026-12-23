@@ -274,6 +274,7 @@ public static class RecipeKnowledge
 		Workbench.StationId => "Workbench",
 		Campfire.StationId => "Campfire",
 		DryingRack.StationId => "Drying Rack",
+		Furnace.StationId => "Furnace",
 		_ => string.Join( " ", stationId.Split( '_', StringSplitOptions.RemoveEmptyEntries )
 			.Select( w => char.ToUpperInvariant( w[0] ) + w[1..] ) ),
 	};

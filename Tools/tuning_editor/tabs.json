@@ -33,7 +33,8 @@
       { "file": "food_items.json", "about": "What each food restores and which buffs it gives." },
       { "file": "item_world_models.json", "about": "Which model and scale an item uses when dropped in the world or held." },
       { "file": "item_attachments.json", "about": "Pieces dropped onto items (feathers on the headdress)." },
-      { "file": "drying_rack.json", "about": "What the drying rack turns into what, and how long it takes." }
+      { "file": "drying_rack.json", "about": "What the drying rack turns into what, and how long it takes." },
+      { "file": "furnace.json", "about": "What the furnace smelts (ore per ingot, seconds per ingot) and how much ore it holds." }
     ]
   },
   {

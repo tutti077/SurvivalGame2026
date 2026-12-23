@@ -1145,6 +1145,10 @@
                 "icon": "ui/items/crafted_ingotIron.png",
                 "outputAmount": 1,
                 "maxStack": 20,
+                // Furnace only (Mark 2026-12-23: "Not a standby station, more like the drying rack ... you press E to insert
+                // ore and it just takes any and all ore right out of your inventory"): listed in no crafting menu, like
+                // leather at the drying rack; the furnace smelts it from Assets/data/furnace.json. This row only defines the item.
+                "stations": [ "furnace" ],
                 // Mark 2026-12-23 Items tab: 2 iron ore per ingot (was 3).
                 "ingredients": [
                   { "resourceId": "resource_oreIron", "amount": 2 }

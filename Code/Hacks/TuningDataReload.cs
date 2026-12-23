@@ -40,6 +40,7 @@ public static class TuningDataReload
 		["data/equipment_profiles.json"] = EquipmentCatalog.ForceReload,
 		["data/far_card_light.json"] = FarCardLightCatalog.Reload,
 		["data/food_items.json"] = FoodCatalog.Reload,
+		["data/furnace.json"] = FurnaceCatalog.Reload,
 		["data/item_attachments.json"] = ItemAttachmentCatalog.Reload,
 		// These three already re-hash their file at most every 2 s on use; EnsureLoaded is their reload.
 		["data/item_world_models.json"] = ItemWorldModelCatalog.EnsureLoaded,

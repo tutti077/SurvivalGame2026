@@ -54,6 +54,19 @@
         "OnComponentStart": null,
         "OnComponentUpdate": null,
         "PieceId": "furnace"
+      },
+      {
+        "__type": "Survival.Furnace",
+        "__guid": "b5b4ac2f-de25-49f4-8026-d0f05696ff7b",
+        "__enabled": true,
+        "Flags": 0,
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "UseRangeMeters": 4
       }
     ],
     "Children": [
