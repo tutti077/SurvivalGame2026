@@ -215,10 +215,12 @@ public sealed partial class CraftingSlotStation : Component, IWorldSaveState
 		var definition = Definition;
 		if ( _ready[slot] && definition is not null && definition.TryGetProcess( _inputs[slot], out var process ) )
 		{
-			if ( !inventory.HostTryAddResource( process.Output, process.OutputAmount ) )
+			// HostTryAddResource keeps a partial add and drops the rest: a 2-leather hide with room for 1 lost the other.
+			if ( !inventory.CanAcceptResource( process.Output, process.OutputAmount )
+			     || !inventory.HostTryAddResource( process.Output, process.OutputAmount ) )
 				return false;
 		}
-		else if ( !inventory.HostTryAddResource( _inputs[slot], 1 ) )
+		else if ( !inventory.CanAcceptResource( _inputs[slot], 1 ) || !inventory.HostTryAddResource( _inputs[slot], 1 ) )
 		{
 			return false;
 		}

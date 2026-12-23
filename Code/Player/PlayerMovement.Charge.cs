@@ -118,7 +118,7 @@ public sealed partial class PlayerMovement
 		}
 
 		if ( _controller.IsSwimming || IsSeated || IsSnared || GrappleAttached || IsHeldByPlayerGrapple || WingsuitDeployed
-		     || EventInputLocked || PodLocked || IsInBed )
+		     || EventInputLocked || PodLocked || IsInBed || IsHitReactionActive() )   // a hit stops the run (no miss root)
 		{
 			EndCharge( interrupted: true, blocked: false );
 			return;

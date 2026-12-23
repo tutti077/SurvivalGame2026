@@ -65,7 +65,7 @@ public partial class PlayerCombat
 			if ( outcome.StaminaCost > 1e-4f && !HostTrySpendCombatStamina( outcome.StaminaCost, afterBlock: true ) )
 			{
 				// Not enough stamina left to absorb the blow: the guard still stops it, empties the bar and drops.
-				HostTrySpendCombatStamina( Math.Max( 0f, vitals.CurrentStamina ), afterBlock: true );
+				HostTrySpendCombatStamina( Math.Max( 0f, vitals.CurrentStamina ), afterBlock: true, alreadyReduced: true );   // the whole bar: no Endurance Assist cut
 				ConsumeAuthoritativeMeleeBlock();
 			}
 

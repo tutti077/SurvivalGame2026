@@ -128,7 +128,7 @@ public sealed class ClientSaveRecord
 	/// <summary>Both ids match (Mark: "if only matches 1 of those then ignore and treat as different player").</summary>
 	public bool Matches( string steamId, string playerId )
 		=> string.Equals( SteamId, steamId, StringComparison.Ordinal )
-			&& PlayerId.Length > 0
+			&& !string.IsNullOrEmpty( PlayerId )
 			&& string.Equals( PlayerId, playerId, StringComparison.Ordinal );
 
 	public static string FilePath( string playerKey ) => $"{QuestSaveStore.GetPlayerFolder( playerKey )}/{FileName}";

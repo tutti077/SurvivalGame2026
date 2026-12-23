@@ -344,7 +344,7 @@ public sealed partial class Vehicle
 		if ( _upgradeObjects.TryGetValue( name, out var cached ) && cached is { IsValid: true } )
 			return cached;
 
-		foreach ( var go in GameObject.GetAllObjects( true ) )
+		foreach ( var go in GameObject.GetAllObjects( false ) )
 		{
 			if ( go is null || !go.IsValid() || go == GameObject || !string.Equals( go.Name, name, StringComparison.OrdinalIgnoreCase ) )
 				continue;

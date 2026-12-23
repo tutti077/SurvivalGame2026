@@ -105,8 +105,22 @@ public static class FarmingRules
 			return false;
 		}
 
+		// A grown elm / ash replaces its FarmPlant on the same tilled tile, so the plant check alone let seeds go into the trunk.
+		var treeClear = TerrainWorldUnits.MetersToEngine( TreeClearanceMeters );
+		foreach ( var tree in PlantedTree.All )
+		{
+			if ( tree is { IsValid: true } && (tree.WorldPosition - point).WithZ( 0f ).Length < treeClear )
+			{
+				reason = "too close to a tree";
+				return false;
+			}
+		}
+
 		return true;
 	}
+
+	/// <summary>Nothing is sown closer than this to a grown planted tree's trunk.</summary>
+	public const float TreeClearanceMeters = 1.5f;
 
 	/// <summary>Most seeds one cultivator click may plant, whatever a profile row says (the host clamps to it).</summary>
 	public const int MaxSowCount = 5;
