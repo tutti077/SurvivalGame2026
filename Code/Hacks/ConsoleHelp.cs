@@ -96,6 +96,8 @@ public static class ConsoleHelp
 		new( "Hacks", "block", "[holdSeconds] [L|R|U]", "Hold the block action (Attack2) as a mouse would — guard checks. A side aims your guard there first (scripts driving a joined client, Tools/client_test).", "block 0.4 L" ),
 		new( "Hacks", "input_hold", "<action> [seconds]", "Hold any control action (Forward, Left, Run, Attack2 ...) this long as its key would, through GameInput - wingsuit steering / powered thrust from the editor. input_hold none lets go.", "input_hold run 5" ),
 		new( "Hacks", "jump_press", "", "Press Jump once as its key would - drive an airborne ledge grab / air hop / wingsuit deploy from the editor.", "jump_press" ),
+		new( "Hacks", "tame_nearest", "", "Host / offline: the nearest hand-tameable animal (the fox) is tamed as if it ate from your hand - owned by you (saved by your player key) and following. R on it toggles Follow / Stay.", "tame_nearest" ),
+		new( "Hacks", "tame_list", "", "Every tamed animal: name, order (Follow / Stay), AI state, owner key and pawn, fighting / retreating, health, distance to you, stay spot, dormant.", "tame_list" ),
 		new( "Hacks", "sneak", "[holdSeconds]", "Hold the crouch / sneak action as a key would — taming offers (crouch + food in hand), sneak footsteps.", "sneak 20" ),
 		new( "Hacks", "status", "<effectId> <seconds>", "Apply a buff / debuff from status_effects.json to your pawn (onFire burns 2 HP/s like a campfire); 0 removes it; 'status clear' drops all. (Engine owns a 'status' command — if nothing happens, this one lost the name.)", "status poisoned 10" ),
 		new( "Hacks", "spawnPatrolBot", "", "Host drops a patrol bot 3 m in front of your pawn (Medusa Eye / Hackd testing).", "spawnPatrolBot" ),

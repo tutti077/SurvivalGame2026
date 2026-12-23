@@ -510,7 +510,10 @@ public sealed partial class PlayerVitals : Component
 		{
 			auth.TryApplyDeltas( GameObject, -afterArmor, 0f, this, damageSource: attacker );
 			if ( afterArmor > 0f )
+			{
 				NotifyMovementDamaged( afterArmor );
+				NotifyTamesOwnerHit( attacker );
+			}
 			return afterArmor;
 		}
 
@@ -518,8 +521,22 @@ public sealed partial class PlayerVitals : Component
 		ApplyLocalSnapshot( new VitalsSnapshot( newHealth, CurrentHealthMax, CurrentStamina, CurrentStaminaMax ) );
 		LogDamageApplied( attacker, afterArmor, CurrentHealth, CurrentHealthMax );
 		if ( afterArmor > 0f )
+		{
 			NotifyMovementDamaged( afterArmor );
+			NotifyTamesOwnerHit( attacker );
+		}
 		return afterArmor;
+	}
+
+	/// <summary>
+	/// Host: a creature hurt this pawn - its following tames turn on it (Mark 2026-12-23: "Can you check the taming ability? We
+	/// may need to develop it"; fighting for the owner is part of the default next step, AnimalBrain.Companion.cs).
+	/// </summary>
+	void NotifyTamesOwnerHit( Component attacker )
+	{
+		if ( attacker is null || !attacker.IsValid() )
+			return;
+		AnimalBrain.HostNotifyPlayerHit( GameObject, attacker );
 	}
 
 	/// <summary>Host: a hit landed — the grapple rope takes it, and a sleeper is knocked out of bed.</summary>

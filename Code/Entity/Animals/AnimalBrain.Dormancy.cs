@@ -15,7 +15,8 @@ namespace Survival;
 /// - Anything else (fleeing, tracking, attacking, alerted, walking up to a food offer, trapped, tamed) sleeps: locomotion,
 ///   nav agent and skinned body off, the brain returns early; it wakes once a viewer is within the restore range. A sleeper
 ///   that is not tamed or trapped loses its trail after <see cref="TrackGiveUpSeconds"/> (its own give-up rule) and leaves
-///   the world calm, so the live count never builds up. Tamed animals never leave the world.
+///   the world calm, so the live count never builds up. Tamed animals never leave the world, and a following one whose owner
+///   is in the world never sleeps (<see cref="CompanionKeepsAwake"/>).
 /// - A bird flying away or a body in the air is never put to sleep: it finishes and is gone (or lands) on its own.
 ///
 /// Host only; dead animals are already past the OnUpdate gate.
@@ -54,6 +55,15 @@ public sealed partial class AnimalBrain
 		_nextDormancyCheck = Time.Now + DormancyCheckSeconds;
 
 		if ( _flyingAway || Locomotion is { IsAirborne: true } )
+		{
+			if ( IsDormant )
+				SetDormant( false );
+			return false;
+		}
+
+		// A following tame whose owner is in the world keeps up with them, however far they got (it is put down beside them
+		// when nobody sees it, AnimalBrain.Companion.cs) - asleep it would be left behind at the edge of the range.
+		if ( CompanionKeepsAwake() )
 		{
 			if ( IsDormant )
 				SetDormant( false );

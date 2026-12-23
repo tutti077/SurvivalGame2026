@@ -61,6 +61,12 @@ public static class WorldCreatureSave
 		public float SlotRespawnDelay { get; set; }
 		public bool Tamed { get; set; }
 		public string PetName { get; set; }
+		/// <summary>Tamed: the owner's save key (the host's player folder name: Steam id + character, matched on Steam id AND player id). Null = nobody.</summary>
+		public string Owner { get; set; }
+		/// <summary>Tamed: "Follow" / "Stay" (null on saves from before 2026-12-23 = Follow when owned).</summary>
+		public string TameMode { get; set; }
+		/// <summary>Tamed: where a Stay order holds it.</summary>
+		public float[] Stay { get; set; }
 		/// <summary>Stragglers: play seconds out since their raid ended.</summary>
 		public double SecondsOut { get; set; }
 	}
@@ -351,6 +357,9 @@ public static class WorldCreatureSave
 			SlotRespawnDelay = m.SlotRespawnDelaySeconds,
 			Tamed = m.Tamed,
 			PetName = m.Tamed ? m.PetName : null,
+			Owner = m.Tamed && !string.IsNullOrWhiteSpace( m.OwnerKey ) ? m.OwnerKey : null,
+			TameMode = m.Tamed ? m.TameMode.ToString() : null,
+			Stay = m.Tamed && m.StayPoint is { } stay ? FromVector( stay ) : null,
 		};
 	}
 
@@ -397,7 +406,11 @@ public static class WorldCreatureSave
 			RememberedAt = Time.NowDouble,
 			Tamed = species is not null && c.Tamed,
 			PetName = c.PetName,
+			OwnerKey = string.IsNullOrWhiteSpace( c.Owner ) ? null : c.Owner.Trim(),
+			StayPoint = ToVector( c.Stay ),
 		};
+		if ( !string.IsNullOrWhiteSpace( c.TameMode ) && Enum.TryParse<AnimalTameMode>( c.TameMode, true, out var tameMode ) )
+			record.TameMode = tameMode;
 		if ( species is not null && !string.IsNullOrWhiteSpace( c.AnimalState ) && Enum.TryParse<AnimalAiState>( c.AnimalState, true, out var state ) )
 			record.AnimalState = state;
 		return record;

@@ -6,9 +6,15 @@ namespace Survival;
 
 /// <summary>
 /// Look at a tamed animal (<see cref="AnimalBrain.IsTamed"/>): tap E to pet it (hearts), hold E to open the
-/// naming box. Owner traces and sends intent; the host re-checks reach once and commits through
-/// <see cref="AnimalBrain.HostPet"/> / <see cref="AnimalBrain.HostSetName"/>. Taming itself needs no key:
+/// naming box, and - its owner only (or anyone, to claim one nobody owns) - R to toggle Follow / Stay. Owner traces and sends
+/// intent; the host re-checks reach (and ownership) once and commits through <see cref="AnimalBrain.HostPet"/> /
+/// <see cref="AnimalBrain.HostSetName"/> / <see cref="AnimalBrain.HostToggleCommand"/>. Taming itself needs no key:
 /// crouch with the food in hand and wait (<c>AnimalBrain.Taming.cs</c>).
+/// <para>
+/// Mark 2026-12-23: "Can you check the taming ability? We may need to develop it" - Follow / Stay is the default next step.
+/// R is the key that already does "the thing to what you look at" besides E (it folds a scooter, VehicleStow), so pet and
+/// name keep their E gestures and the prompt shows the R order beside them.
+/// </para>
 /// </summary>
 public sealed partial class PlayerInventoryInteraction
 {
@@ -17,6 +23,10 @@ public sealed partial class PlayerInventoryInteraction
 
 	[Property, Group( "Animal" ), Title( "Reach (m)" ), Range( 1f, 6f ), Step( 0.5f )]
 	public float AnimalUseReachMeters { get; set; } = 3f;
+
+	/// <summary>Follow / Stay order on your own tame (the Reload / stow key, R by default).</summary>
+	[Property, Group( "Animal" ), Title( "Command Action" )]
+	public string AnimalCommandAction { get; set; } = "Reload";
 
 	[Property, Group( "Animal" ), Title( "Hold E to name (s)" ), Range( 0.2f, 2f ), Step( 0.05f )]
 	public float AnimalNameHoldSeconds { get; set; } = 0.6f;
@@ -57,6 +67,13 @@ public sealed partial class PlayerInventoryInteraction
 		{
 			_animalUseHeld = false;
 			return;
+		}
+
+		// R: Follow / Stay (claims a tame nobody owns). Someone else's tame shows no order and takes none.
+		if ( GameInput.Pressed( AnimalCommandAction ) && FocusedAnimal.CanBeCommandedBy( GameObject ) )
+		{
+			GameInput.Suppress( AnimalCommandAction );
+			OwnerCommandAnimal( FocusedAnimal );
 		}
 
 		if ( GameInput.Pressed( AnimalUseAction ) )
@@ -155,6 +172,42 @@ public sealed partial class PlayerInventoryInteraction
 			return;
 
 		animal.HostPet( GameObject );
+	}
+
+	// ------------------------------------------------------------------
+	// Follow / Stay
+	// ------------------------------------------------------------------
+
+	void OwnerCommandAnimal( AnimalBrain animal )
+	{
+		if ( animal is null || !animal.IsValid() )
+			return;
+
+		if ( GameObject.Network is not { Active: true } || Networking.IsHost )
+		{
+			animal.HostToggleCommand( GameObject );
+			return;
+		}
+
+		RpcHostCommandAnimal( animal.GameObject.Id );
+	}
+
+	[Rpc.Host]
+	void RpcHostCommandAnimal( Guid animalRootId )
+	{
+		if ( !Networking.IsHost )
+			return;
+
+		if ( GameObject.Network is { Active: true, Owner: { } owner } && Rpc.Caller is { } caller
+		     && caller.Id != owner.Id )
+			return;
+
+		var animal = Scene.Directory.FindByGuid( animalRootId )?.Components.Get<AnimalBrain>();
+		if ( animal is null || !animal.IsValid() || !animal.IsWithinUseReach( GameObject, AnimalUseReachMeters ) )
+			return;
+
+		// Ownership is checked again in there: only the owner's order is taken (or a claim of an unowned tame).
+		animal.HostToggleCommand( GameObject );
 	}
 
 	// ------------------------------------------------------------------

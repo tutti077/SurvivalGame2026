@@ -25,6 +25,23 @@ public enum AnimalAiState
 	Approaching = 7,
 	/// <summary>Taming: eating from the hand; tamed when the meal ends.</summary>
 	Eating = 8,
+	// 9 is free; 10 is taken by AnimalBrain.AnimStateFlyAway (AnimState shares these ids), so the tame states start at 11.
+	/// <summary>Tamed, Follow: trails its owner (AnimalBrain.Companion.cs).</summary>
+	Following = 11,
+	/// <summary>Tamed, Stay (or no owner): keeps to its spot, pottering within a couple of metres.</summary>
+	Staying = 12,
+}
+
+/// <summary>
+/// What a tamed animal's owner told it (Mark 2026-12-23: "Can you check the taming ability? We may need to develop it";
+/// the basic follow / stay loop is the default next step). Saved with the animal.
+/// </summary>
+public enum AnimalTameMode
+{
+	/// <summary>Trails the owner and fights what hurts them. The default after taming.</summary>
+	Follow = 0,
+	/// <summary>Stays where it was told.</summary>
+	Stay = 1,
 }
 
 /// <summary>How a species reacts to a threat — picks the transition set inside the shared machine.</summary>

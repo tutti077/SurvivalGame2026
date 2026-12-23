@@ -4,7 +4,19 @@
     "coldTrailSeconds": 2.5,
     "reengageFightSeconds": 6,
     "turnDegreesPerSecond": 200,
-    "stareConeHalfAngleDegrees": 15
+    "stareConeHalfAngleDegrees": 15,
+    // Tamed companions (Mark 2026-12-23: "Can you check the taming ability? We may need to develop it"): follow at 2-4 m, run
+    // past 10 m, put down behind the owner past 60 m (or stuck 4 s) when no player sees it, stay keeps within 2 m of its
+    // spot, fights what hits its owner within 25 m, gives up past 20 m, runs to its owner at 25% health.
+    "tameFollowMinMeters": 2,
+    "tameFollowMaxMeters": 4,
+    "tameFollowRunMeters": 10,
+    "tameFollowTeleportMeters": 60,
+    "tameFollowStuckSeconds": 4,
+    "tameStayWanderMeters": 2,
+    "tameDefendOwnerRangeMeters": 25,
+    "tameDefendGiveUpMeters": 20,
+    "tameRetreatHealthFraction": 0.25
   },
   "animals": {
     "fox": {

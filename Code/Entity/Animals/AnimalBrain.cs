@@ -246,6 +246,8 @@ public sealed partial class AnimalBrain : Component
 	void TickStateMachine()
 	{
 		TickPerchTimer();
+		// A tame only ever follows, stays, fights for someone or runs when hurt (AnimalBrain.Companion.cs).
+		TickCompanionRedirect();
 
 		switch ( _state )
 		{
@@ -258,6 +260,8 @@ public sealed partial class AnimalBrain : Component
 			case AnimalAiState.Fleeing: TickFleeing(); break;
 			case AnimalAiState.Approaching: TickApproaching(); break;
 			case AnimalAiState.Eating: TickEating(); break;
+			case AnimalAiState.Following: TickFollowing(); break;
+			case AnimalAiState.Staying: TickStaying(); break;
 		}
 	}
 
@@ -340,6 +344,10 @@ public sealed partial class AnimalBrain : Component
 
 	void SenseThreat( GameObject threat, Vector3 worldPos )
 	{
+		// A tame is not spooked or drawn by noises: it reacts to hits on itself and its owner (AnimalBrain.Companion.cs).
+		if ( IsTamed )
+			return;
+
 		// The hand that feeds: while walking up to or eating from a player, nothing that player does scares it off.
 		if ( _state is AnimalAiState.Approaching or AnimalAiState.Eating && threat.IsValid() && threat == _tameTarget )
 			return;
@@ -381,6 +389,13 @@ public sealed partial class AnimalBrain : Component
 		if ( source is null )
 			return;
 
+		// Tamed: bite back at a creature, run to the owner when hurt; never turn on a player (AnimalBrain.Companion.cs).
+		if ( IsTamed )
+		{
+			HostCompanionOnDamaged( source );
+			return;
+		}
+
 		_threat = source;
 		_threatLastPos = source.WorldPosition;
 		_threatLastSensedAt = Time.NowDouble;
@@ -412,7 +427,7 @@ public sealed partial class AnimalBrain : Component
 	/// <summary>Predator gate: engaged and health at/below the flee fraction → run (unless it just turned to fight).</summary>
 	void TickLowHealthFlee()
 	{
-		if ( _behavior.ThreatResponse != AnimalThreatResponse.Predator || _behavior.FleeHealthFraction <= 0f || _lastStand )
+		if ( _behavior.ThreatResponse != AnimalThreatResponse.Predator || _behavior.FleeHealthFraction <= 0f || _lastStand || IsTamed )
 			return;
 
 		if ( _state is not (AnimalAiState.Alerted or AnimalAiState.Tracking or AnimalAiState.Attacking) )
@@ -631,6 +646,10 @@ public sealed partial class AnimalBrain : Component
 			return;
 		}
 
+		// Fighting for its owner (or itself): over once the target is dead, past the give-up range, or the tame is badly hurt.
+		if ( _defending && !TickDefendGate() )
+			return;
+
 		_threatLastPos = _threat.WorldPosition;
 		_threatLastSensedAt = Time.NowDouble;
 
@@ -647,13 +666,13 @@ public sealed partial class AnimalBrain : Component
 		}
 
 		// They pulled away — harassers drop back to the stalk, predators keep running them down.
-		if ( _behavior.ThreatResponse == AnimalThreatResponse.Harass && dist > _behavior.LungeRange * 1.6f )
+		if ( !_defending && _behavior.ThreatResponse == AnimalThreatResponse.Harass && dist > _behavior.LungeRange * 1.6f )
 		{
 			EnterState( AnimalAiState.Tracking );
 			return;
 		}
 
-		if ( _behavior.ThreatResponse == AnimalThreatResponse.Predator && dist > _behavior.TrackRange * 1.2f )
+		if ( !_defending && _behavior.ThreatResponse == AnimalThreatResponse.Predator && dist > _behavior.TrackRange * 1.2f )
 		{
 			EnterState( AnimalAiState.Wander );
 			return;
@@ -773,7 +792,9 @@ public sealed partial class AnimalBrain : Component
 			_attacksDone++;
 		}
 
-		if ( _behavior.ThreatResponse == AnimalThreatResponse.Harass
+		// A tame fighting for its owner keeps biting (the harasser's nip-and-run is for wild ones).
+		if ( !_defending
+		     && _behavior.ThreatResponse == AnimalThreatResponse.Harass
 		     && _behavior.AttacksBeforeFlee > 0
 		     && _attacksDone >= _behavior.AttacksBeforeFlee )
 		{
@@ -1107,6 +1128,11 @@ public sealed partial class AnimalBrain : Component
 
 		VoiceOnEnterState( next, _state );
 		_state = next;
+		// Companion flags belong to the one state each (AnimalBrain.Companion.cs).
+		if ( next != AnimalAiState.Attacking )
+			_defending = false;
+		if ( next != AnimalAiState.Fleeing )
+			_companionFleeing = false;
 		PublishAnimState( (byte)next );
 		_biteLandsAt = 0d;
 		_stareStartedAt = 0d;
@@ -1153,6 +1179,11 @@ public sealed partial class AnimalBrain : Component
 				Agent?.Stop();
 				Locomotion?.ClearTravelHint();
 				_stateEndsAt = Time.NowDouble + _behavior.TameEatSeconds;
+				break;
+
+			case AnimalAiState.Following:
+			case AnimalAiState.Staying:
+				OnEnterCompanionState( next );
 				break;
 
 			case AnimalAiState.Fleeing:

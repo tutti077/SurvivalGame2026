@@ -1641,7 +1641,8 @@ public sealed class PlayerScreenHud : PanelComponent
 			}
 			else if ( showAnimal )
 			{
-				_promptLabel.Text = $"Pet {focusedAnimal.DisplayNameForPlate}  (hold: name)";
+				// Pet / name on E, and the owner's Follow / Stay order on R (Mark 2026-12-23, AnimalBrain.Companion.cs).
+				_promptLabel.Text = focusedAnimal.PromptTextFor( _inventoryInteraction.GameObject, _inventoryInteraction.AnimalCommandAction );
 			}
 			else if ( showFarming )
 			{

@@ -25,6 +25,23 @@ public sealed partial class WorldPlayerSpawn
 		return player is { Persist: true } ? player.Key : null;
 	}
 
+	/// <summary>
+	/// Host: the pawn of the player whose save key is <paramref name="saveKey"/> (<see cref="SaveKeyOf"/>), when they are in the
+	/// world now; null otherwise. A tame finds its owner again by this after a load or a reconnect (AnimalBrain.Companion.cs).
+	/// </summary>
+	public static GameObject PawnOfSaveKey( string saveKey )
+	{
+		var spawn = Current;
+		if ( string.IsNullOrEmpty( saveKey ) || spawn is null || !spawn.IsValid() )
+			return null;
+		foreach ( var player in spawn._players.Values )
+		{
+			if ( player.Persist && player.Pawn is { IsValid: true } pawn && string.Equals( player.Key, saveKey, StringComparison.Ordinal ) )
+				return pawn;
+		}
+		return null;
+	}
+
 	/// <summary>Host / offline: read the player's character file when they arrive (none for a connection whose files are not kept).</summary>
 	static void LoadCharacter( PlayerRecord player )
 	{

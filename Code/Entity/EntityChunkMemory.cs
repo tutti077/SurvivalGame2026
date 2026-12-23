@@ -36,9 +36,15 @@ public sealed class EntityMemoryRecord
 	public bool SlotRespawn;
 	public float SlotRespawnDelaySeconds;
 	public double RememberedAt;
-	/// <summary>Animals: tamed by a player (comes back tamed, with its name; the owner is not kept).</summary>
+	/// <summary>Animals: tamed by a player (comes back tamed, with its name, owner, order and stay spot).</summary>
 	public bool Tamed;
 	public string PetName;
+	/// <summary>Tamed: the owner's save key (<see cref="WorldPlayerSpawn.SaveKeyOf"/>); null / empty = nobody (claimable).</summary>
+	public string OwnerKey;
+	/// <summary>Tamed: Follow or Stay (AnimalBrain.Companion.cs, Mark 2026-12-23).</summary>
+	public AnimalTameMode TameMode;
+	/// <summary>Tamed: where a Stay order holds it (unset = where it comes back).</summary>
+	public Vector3? StayPoint;
 	/// <summary>Came from the world save (<see cref="WorldCreatureSave"/>): its spot is where it stood, maybe under a roof, so the ground probe starts just above it.</summary>
 	public bool FromSave;
 }
@@ -196,6 +202,9 @@ public sealed class EntityChunkMemory : GameObjectSystem
 			RememberedAt = Time.NowDouble,
 			Tamed = brain.IsTamed,
 			PetName = brain.IsTamed ? brain.PetName : null,
+			OwnerKey = brain.IsTamed && brain.OwnerKey.Length > 0 ? brain.OwnerKey : null,
+			TameMode = brain.TameMode,
+			StayPoint = brain.IsTamed && brain.HasStayPoint ? (Vector3?)brain.StayPoint : null,
 		};
 
 		DescribeSlot( record, go );
@@ -361,7 +370,7 @@ public sealed class EntityChunkMemory : GameObjectSystem
 			{
 				animal.SetHomePosition( record.HomePosition );
 				if ( record.Tamed )
-					animal.HostRestoreTamed( record.PetName );
+					animal.HostRestoreTamed( record.PetName, record.OwnerKey, record.TameMode, record.StayPoint );
 				animal.ResumeRememberedState( record.AnimalState );
 			}
 		}

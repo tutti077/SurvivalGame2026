@@ -257,6 +257,45 @@ public sealed class AnimalBrainSharedData
 	/// <summary>Player aim within this half-angle of the animal counts as staring at it (remote-player fallback).</summary>
 	[JsonPropertyName( "stareConeHalfAngleDegrees" )]
 	public float StareConeHalfAngleDegrees { get; set; } = 15f;
+
+	// Tamed companions (AnimalBrain.Companion.cs; Mark 2026-12-23: "Can you check the taming ability? We may need to develop
+	// it" - follow / stay / fight for the owner is the default next step). Every tame species shares these.
+
+	/// <summary>Follow: stops this close to the owner…</summary>
+	[JsonPropertyName( "tameFollowMinMeters" )]
+	public float TameFollowMinMeters { get; set; } = 2f;
+
+	/// <summary>…and sets off again once the owner is further than this.</summary>
+	[JsonPropertyName( "tameFollowMaxMeters" )]
+	public float TameFollowMaxMeters { get; set; } = 4f;
+
+	/// <summary>Follow: runs (not walks) to catch up beyond this.</summary>
+	[JsonPropertyName( "tameFollowRunMeters" )]
+	public float TameFollowRunMeters { get; set; } = 10f;
+
+	/// <summary>Follow: further than this from the owner (or stuck), and no player sees it, it is put down just behind the owner.</summary>
+	[JsonPropertyName( "tameFollowTeleportMeters" )]
+	public float TameFollowTeleportMeters { get; set; } = 60f;
+
+	/// <summary>Follow: wanting to move but gaining no ground for this long counts as stuck.</summary>
+	[JsonPropertyName( "tameFollowStuckSeconds" )]
+	public float TameFollowStuckSeconds { get; set; } = 4f;
+
+	/// <summary>Stay: wanders no further than this from its spot.</summary>
+	[JsonPropertyName( "tameStayWanderMeters" )]
+	public float TameStayWanderMeters { get; set; } = 2f;
+
+	/// <summary>A following tame joins in when its owner is hit by a creature within this range of it.</summary>
+	[JsonPropertyName( "tameDefendOwnerRangeMeters" )]
+	public float TameDefendOwnerRangeMeters { get; set; } = 25f;
+
+	/// <summary>A fight is given up once the target is this far away (or dead).</summary>
+	[JsonPropertyName( "tameDefendGiveUpMeters" )]
+	public float TameDefendGiveUpMeters { get; set; } = 20f;
+
+	/// <summary>At or below this fraction of its health a tame stops fighting and runs to its owner.</summary>
+	[JsonPropertyName( "tameRetreatHealthFraction" )]
+	public float TameRetreatHealthFraction { get; set; } = 0.25f;
 }
 
 /// <summary>Resolved behavior (engine units + seconds). Converted once from meters at load.</summary>
