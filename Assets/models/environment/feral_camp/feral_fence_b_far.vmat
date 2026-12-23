@@ -1,0 +1,10 @@
+// feral_fence_b_far - Tools/item_models/feral_camp_models.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.900"
+	PixelSpecular "1.000"
+	PixelFlatShading "0.000"
+	TextureColor "models/environment/feral_camp/feral_fence_b_far.png"
+}

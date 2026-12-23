@@ -78,10 +78,7 @@ public static class EnemyCampSites
 					continue;   // another chunk owns it
 
 				var scene = chunkRoot.Scene;
-				// a row whose camp lists variants: this site's own layout, the same every session; its id joins the slot
-				// prefix so a save written under another layout never lines up with this one's pieces or guards
-				var camp = EnemyCampCatalog.PickVariant( campRow, TerrainPreviewNoise.Hash01( worldSeed + 4790, cx, cy ) );
-				var prefix = ReferenceEquals( camp, campRow ) ? SlotPrefix( entry, cx, cy ) : $"{SlotPrefix( entry, cx, cy )}:{camp.Id}";
+				var camp = ResolveLayout( campRow, entry, worldSeed, cx, cy, out var prefix, out var wallMap );
 				var origin = TerrainWorldUnits.MetersToEngine( new Vector3( site.X, site.Y, site.HeightMeters ) );
 				if ( Stamped.TryGetValue( prefix, out var root ) && root.IsValid() )
 				{
@@ -89,8 +86,6 @@ public static class EnemyCampSites
 					continue;
 				}
 
-				// about one camp in ten hangs a wall map that points to the nearest Feral Chieftain (the picker row's chance, by seed)
-				var wallMap = TerrainPreviewNoise.Hash01( worldSeed + 4791, cx, cy ) < Math.Clamp( campRow.WallMapChance, 0f, 1f );
 				var spawned = EnemyCampSpawner.TrySpawn( scene, camp.Id, origin, site.YawDegrees, prefix, entry, wallMap );
 				if ( spawned is null )
 					continue;
@@ -103,6 +98,21 @@ public static class EnemyCampSites
 	}
 
 	static string SlotPrefix( in BiomePopulationEntry entry, int cx, int cy ) => $"{entry.EntityId}:c:{cx}:{cy}";
+
+	/// <summary>
+	/// The layout a world camp site stamps, the same every session and on every machine (the stamp here and the far view,
+	/// <see cref="CampPieceDistanceCull"/>): a row whose camp lists variants takes one by seed, and its id joins the slot
+	/// prefix so a save written under another layout never lines up with this one's pieces or guards.
+	/// <paramref name="wallMap"/>: about one camp in ten hangs a wall map that points to the nearest Feral Chieftain (the
+	/// picker row's chance, by seed).
+	/// </summary>
+	internal static EnemyCampData ResolveLayout( EnemyCampData campRow, in BiomePopulationEntry entry, int worldSeed, int cx, int cy, out string prefix, out bool wallMap )
+	{
+		var camp = EnemyCampCatalog.PickVariant( campRow, TerrainPreviewNoise.Hash01( worldSeed + 4790, cx, cy ) );
+		prefix = ReferenceEquals( camp, campRow ) ? SlotPrefix( entry, cx, cy ) : $"{SlotPrefix( entry, cx, cy )}:{camp.Id}";
+		wallMap = TerrainPreviewNoise.Hash01( worldSeed + 4791, cx, cy ) < Math.Clamp( campRow.WallMapChance, 0f, 1f );
+		return camp;
+	}
 
 	/// <summary>
 	/// The camp of one world cell, or false: the cell's <c>spawnWeight</c> roll, then up to <see cref="CandidatesPerCell"/>

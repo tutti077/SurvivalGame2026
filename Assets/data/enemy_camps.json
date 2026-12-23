@@ -5,6 +5,14 @@
   // relative to the camp's facing. wanderDistanceMeters / maxTravelDistanceMeters are two rings
   // centered on the camp origin: guards wander within the first; pulled past the second they drop
   // their target and run back. Camp values are defaults; an entity row can override the distances.
+  //
+  // How far camps are seen (metres from the camera, every camp; CampPieceDistanceCull, Mark 2026-12-23: "need to see them
+  // frm even further away than the scavs themselves"): the real pieces draw in full detail inside detailViewMeters; past it,
+  // out to farViewMeters, each piece's low-detail <model>_far.vmdl stands in (Tools/item_models/feral_camp_models.py --far),
+  // and a planned site the host has not stamped yet shows its layout the same way. Scavs leave the world 350 m from every
+  // player, so 525 = 1.5x that.
+  "detailViewMeters": 200,
+  "farViewMeters": 525,
   "camps": [
     {
       "id": "scav_outpost_test",

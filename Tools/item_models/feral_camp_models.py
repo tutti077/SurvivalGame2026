@@ -22,11 +22,21 @@ beside each where Blender is installed):
     feral_basket       a tan wicker basket (the camp's chest: ContainerInventory), its lid a separate model
     feral_basket_lid   (prefab Lid child, opened by ChestLid about its back edge)
 
+Far models (Mark 2026-12-23: "We need LOD for the scav camps, need to see them frm even further away than the scavs
+themselves!"): `--far` writes <name>_far.obj / .png / .vmat / .vmdl beside each piece, a low-detail twin for the camp far
+view (Code/Camps/CampPieceDistanceCull.cs, drawn past enemy_camps.json detailViewMeters, 200 m, out to farViewMeters,
+525 m): the same builders with four-sided rods and timbers, square ends, every other row and column of each cloth and
+bend of each rope, no lashings and no bone charms, and a 32 px/m texture (about a fifth of the triangles); no collider;
+centred on the FULL model's box, so it stands exactly where the full piece stands. The full models are built too (for
+that box) but not written:
+    python Tools/item_models/feral_camp_models.py --far
+
 Model frame: metres, +X = the piece's front, +Y = left, +Z = up; every model is centred on its bounding box (build pieces are
 bbox-centred: the ground sit drops the origin half a height above the ground); the basket lid shares the basket's frame.
 Prefabs (Assets/prefabs/build/feral_*.prefab) and the size table rows (BuildModuleDimensions.SizesMeters) take the numbers
 this prints. Run from the repo root:  python Tools/item_models/feral_camp_models.py
 """
+import contextlib
 import math
 import os
 import sys
@@ -160,13 +170,16 @@ def sheet(pm, S, N, field, t=CLOTH_T):
 	section (k = cols - 1 corners on each face and k across each edge, so a grid cap closes the first and last rows face
 	to face); the rings are swept down the rows."""
 	S, N = np.asarray(S, float), np.asarray(N, float)
+	if FAR:                                         # far model: every other row and column (the end ones kept)
+		S, N = S[_thin(S.shape[0])][:, _thin(S.shape[1])], N[_thin(N.shape[0])][:, _thin(N.shape[1])]
 	N = N / np.linalg.norm(N, axis=2, keepdims=True)
 	for i in (0, -1):                               # one thickness direction along each end row, so every cell of the
 		n = N[i].mean(0)                            # end caps is flat (thin cells fold badly when it turns)
 		N[i] = n / np.linalg.norm(n)
 	rows, m = S.shape[:2]
 	k = m - 1
-	S = soft_rim(S)
+	if not FAR:                                     # on the thinned grid every rim corner turns twice as hard: soft_rim
+		S = soft_rim(S)                             # would pull the whole outline in (the far model needs no rule 5)
 	top, bot = S + N * t / 2, S - N * t / 2
 	rings = []
 	for i in range(rows):
@@ -251,12 +264,16 @@ def sag(a, b, drop, n=6):
 
 
 def cord(pm, pts, field, r=0.012):
+	if FAR:                                         # far model: half the bends along a rope
+		pts = [pts[i] for i in _thin(len(pts))]
 	for p, q in zip(pts, pts[1:]):
 		rod(pm, p, q, r, field, n=8)
 
 
 def charm(pm, top, length, seed, bones=2):
 	"""A bone charm: a cord hanging from `top` with small bones tied along it (picture: the hanging bone strings)."""
+	if FAR:                                         # a few centimetres across: nothing at camp-far distances
+		return
 	top = np.asarray(top, float)
 	rng = np.random.default_rng(seed)
 	end = top + np.array([0, 0, -length])
@@ -571,6 +588,67 @@ def build_basket_lid():
 	return pm
 
 
+# ------------------------------------------------------------------------------------------------------- far models
+FAR = False                                    # set by far_detail(): the builders make the low-detail twin
+FAR_PPM = 32.0                                 # 3 cm texels: past 200 m one screen pixel is ~25 cm
+
+
+def _thin(n):
+	"""Every other index of 0..n-1, the last one kept (a grid of 3 or fewer stays whole)."""
+	if n <= 3:
+		return list(range(n))
+	idx = list(range(0, n, 2))
+	if idx[-1] != n - 1:
+		idx.append(n - 1)
+	return idx
+
+
+@contextlib.contextmanager
+def far_detail():
+	"""Builders run inside this make the far twin: round sections at half their corners (never under four), timbers four
+	sided, every member's ends square, lashings and charms left out, cloth grids and rope bends thinned (sheet, cord), the
+	texture at FAR_PPM.
+	Patches the skiff kit's module globals, which its timber / rod / drum / chain look up when called."""
+	global FAR, PPM, lash
+	saved = (FAR, PPM, lash, sk.ngon, sk.chamfer_rect, sk.rounded_profile, globals()["ngon"])
+	ngon0 = sk.ngon
+
+	def ngon_far(r, n=8, phase=None):
+		return ngon0(r, max(4, (n // 2) // 4 * 4), phase)
+
+	def rect_far(w, h, c=0.25):
+		a, b = w / 2, h / 2
+		return [(a, -b), (a, b), (-a, b), (-a, -b)]
+
+	def profile_far(L, e, ends=(True, True), mid=()):
+		return [(1.0, 0.0), (1.0, L)]
+
+	FAR, PPM = True, FAR_PPM
+	lash = lambda *a, **k: []                   # noqa: E731
+	sk.ngon, sk.chamfer_rect, sk.rounded_profile = ngon_far, rect_far, profile_far
+	globals()["ngon"] = ngon_far
+	try:
+		yield
+	finally:
+		FAR, PPM, lash, sk.ngon, sk.chamfer_rect, sk.rounded_profile, globals()["ngon"] = saved
+
+
+def finish_far(name, build):
+	"""Like skiff_models.finish on the smallest texture that fits, without the near rules (square ends and four-sided
+	members are the point of a far model): returns mesh, picture and triangle count."""
+	for size in TEX_SIZES:
+		with far_detail():
+			pm = build()
+		pm.tex = size
+		try:
+			m, img = pm.finish(packer="skyline")
+		except AssertionError:
+			continue
+		quadkit.panelize(m, img.size, quiet=True, name=f"{name}_far")    # the panel normals the OBJ writes
+		return m, img, len(m.tris)
+	raise RuntimeError(f"{name}: no texture size fits the far model")
+
+
 # -------------------------------------------------------------------------------------------------------------- output
 TEX_SIZES = sk.TEX_SIZES
 BUILDERS = {
@@ -611,17 +689,48 @@ def write_model(name, m, img, physics):
 		f.write(vmdl.format(name=name, vmat=f"{REL_DIR}/{name}.vmat", obj=f"{REL_DIR}/{name}.obj", scale=export.IMPORT_SCALE))
 
 
-def main(only=None, write=True, previews=True):
+def main_far(only=None, write=True):
+	"""The far twins (<name>_far.*), each centred on its full model's box (the lid on the basket's), no collider. The full
+	models are rebuilt for their boxes only; nothing of theirs is written."""
+	near, _ = main(only=None, write=False, previews=False, quiet=True)
+	written = []
+	for name, b in BUILDERS.items():
+		if only and name not in only:
+			continue
+		ref = "feral_basket" if name == "feral_basket_lid" else name
+		rlo, rhi = near[ref][2], near[ref][3]
+		m, img, tris = finish_far(name, b)
+		lo, hi = m.bounds()
+		full = near[name][4]
+		print(f"{name}_far: {tris} tris ({tris / full:.0%} of {full}), texture {img.size}, "
+			  f"x {lo[0]:.2f}..{hi[0]:.2f} y {lo[1]:.2f}..{hi[1]:.2f} z {lo[2]:.2f}..{hi[2]:.2f}")
+		if write:
+			write_model(f"{name}_far", centred(m, (rlo + rhi) / 2), img, physics=False)
+			written.append(f"Assets/{REL_DIR}/{name}_far.obj")
+	if written:
+		sys.path.insert(0, os.path.join(ROOT, "Tools"))
+		from write_blends import write_blends
+		write_blends(written, "Tools/item_models/feral_camp_models.py --far")
+
+
+def main(only=None, write=True, previews=True, quiet=False):
 	models, sizes = {}, {}
 	for name, b in BUILDERS.items():
 		if only and name not in only:
 			continue
-		m, img, rep = sk.finish(name, b)
+		if quiet:
+			with contextlib.redirect_stdout(open(os.devnull, "w")):
+				m, img, rep = sk.finish(name, b)
+		else:
+			m, img, rep = sk.finish(name, b)
 		lo, hi = m.bounds()
-		models[name] = (m, img, lo, hi)
-		print(f"{name}: {rep['tris']} tris, texture {img.size}, x {lo[0]:.2f}..{hi[0]:.2f} y {lo[1]:.2f}..{hi[1]:.2f} z {lo[2]:.2f}..{hi[2]:.2f}")
+		models[name] = (m, img, lo, hi, rep['tris'])
+		if not quiet:
+			print(f"{name}: {rep['tris']} tris, texture {img.size}, x {lo[0]:.2f}..{hi[0]:.2f} y {lo[1]:.2f}..{hi[1]:.2f} z {lo[2]:.2f}..{hi[2]:.2f}")
+	if quiet:
+		return models, sizes
 	out = {}
-	for name, (m, img, lo, hi) in models.items():
+	for name, (m, img, lo, hi, _) in models.items():
 		ref = "feral_basket" if name == "feral_basket_lid" else name
 		if ref not in models:
 			continue
@@ -668,4 +777,8 @@ def write_previews(out):
 
 
 if __name__ == "__main__":
-	main(only=sys.argv[1:] or None)
+	args = sys.argv[1:]
+	if "--far" in args:
+		main_far(only=[a for a in args if a != "--far"] or None)
+	else:
+		main(only=args or None)

@@ -99,10 +99,19 @@ public sealed class BuildPiece : Component
 
 	/// <summary>
 	/// Host-set on pieces a world camp stamped (<see cref="EnemyCampSpawner"/>): every machine stops drawing the piece
-	/// (models and lights) past <see cref="CampPieceDistanceCull.HideMeters"/> from its own camera. Colliders, nav and
-	/// health stay, so nothing about the camp changes for the host.
+	/// (models and lights) past <see cref="EnemyCampCatalog.DetailViewMeters"/> from its own camera and draws its low-detail
+	/// far twin from there out to <see cref="EnemyCampCatalog.FarViewMeters"/> (<see cref="CampPieceDistanceCull"/>).
+	/// Colliders, nav and health stay, so nothing about the camp changes for the host.
 	/// </summary>
-	[Sync] public bool WorldCampPiece { get; set; }
+	[Sync, Change] public bool WorldCampPiece { get; set; }
+
+	/// <summary>[Change] callback for <see cref="WorldCampPiece"/>: the far version of a camp not yet stamped hides the same
+	/// frame its real pieces stand, on host and clients, rather than at the far view's next check.</summary>
+	void OnWorldCampPieceChanged( bool oldValue, bool newValue )
+	{
+		if ( newValue )
+			Scene?.GetSystem<CampPieceDistanceCull>()?.RealPieceStood( WorldPosition );
+	}
 
 	/// <summary>
 	/// Host-set on pieces a structure point of interest stamped (<see cref="PoiSpawner"/>): every machine draws the piece only

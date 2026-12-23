@@ -114,15 +114,36 @@ public static class PoiSpawner
 		if ( scene is null || !scene.IsValid() || !PoiCatalog.TryGetLayout( layoutId, out var layout ) )
 			return null;
 
-		var root = new GameObject( true, $"poi_far_{layout.Id}" );
+		var rows = new List<(string PieceId, float X, float Y, float Z, float YawDegrees)>();
+		foreach ( var piece in layout.Pieces )
+		{
+			if ( piece is not null )
+				rows.Add( (piece.PieceId, piece.X, piece.Y, piece.Z, piece.YawDegrees) );
+		}
+		return BuildFarProxy( scene, $"poi_far_{layout.Id}", rows, origin, yawDegrees, farModels: false );
+	}
+
+	/// <summary>
+	/// The far version of any list of layout rows (a POI structure, or an enemy camp's far view,
+	/// <see cref="CampPieceDistanceCull"/>): row x / y / z are metres in the layout's frame, placed the way
+	/// <see cref="HostPlaceLayoutPiece"/> and <see cref="EnemyCampSpawner"/> place the real piece. <paramref name="farModels"/>
+	/// draws each model's low-detail <c>&lt;model&gt;_far.vmdl</c> where one stands beside it
+	/// (<see cref="CampPieceDistanceCull.FarTwinOf"/>).
+	/// </summary>
+	public static GameObject BuildFarProxy( Scene scene, string name, IEnumerable<(string PieceId, float X, float Y, float Z, float YawDegrees)> rows, Vector3 origin, float yawDegrees, bool farModels )
+	{
+		if ( scene is null || !scene.IsValid() || rows is null )
+			return null;
+
+		var root = new GameObject( true, name );
 		root.NetworkMode = NetworkMode.Never;
 		root.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		root.WorldPosition = origin;
 
 		var facing = Rotation.FromYaw( yawDegrees );
-		foreach ( var piece in layout.Pieces )
+		foreach ( var piece in rows )
 		{
-			if ( piece is null || string.IsNullOrWhiteSpace( piece.PieceId ) || !BuildPieceCatalog.TryGet( piece.PieceId, out var data ) )
+			if ( string.IsNullOrWhiteSpace( piece.PieceId ) || !BuildPieceCatalog.TryGet( piece.PieceId, out var data ) )
 				continue;
 
 			var placement = Rotation.FromYaw( yawDegrees + piece.YawDegrees );
@@ -135,7 +156,8 @@ public static class PoiSpawner
 			if ( BuildPieceVisual.TryGetModelPath( piece.PieceId, out var modelPath ) )
 			{
 				// a kit piece: one model on the root, exactly as BuildPieceVisual wires the real one
-				var renderer = AddProxyRenderer( root, pieceXf, Model.Load( modelPath ) );
+				var kitModel = Model.Load( modelPath );
+				var renderer = AddProxyRenderer( root, pieceXf, farModels ? CampPieceDistanceCull.FarTwinOf( kitModel ) : kitModel );
 				if ( renderer is not null )
 					BuildPieceVisual.ApplyCatalogTint( renderer, piece.PieceId );
 				continue;
@@ -153,11 +175,13 @@ public static class PoiSpawner
 				var sourceXf = source.GameObject.WorldTransform;
 				var local = new Transform( templateXf.PointToLocal( sourceXf.Position ), templateXf.Rotation.Inverse * sourceXf.Rotation, sourceXf.Scale );
 				var world = new Transform( pieceXf.PointToWorld( local.Position ), pieceXf.Rotation * local.Rotation, local.Scale );
-				var renderer = AddProxyRenderer( root, world, source.Model );
+				var model = farModels ? CampPieceDistanceCull.FarTwinOf( source.Model ) : source.Model;
+				var renderer = AddProxyRenderer( root, world, model );
 				if ( renderer is null )
 					continue;
 				renderer.Tint = source.Tint;
-				if ( source.MaterialOverride is not null )
+				// an override is laid out for the model's own UVs: a far model keeps its own material
+				if ( source.MaterialOverride is not null && ReferenceEquals( model, source.Model ) )
 					renderer.MaterialOverride = source.MaterialOverride;
 			}
 		}
