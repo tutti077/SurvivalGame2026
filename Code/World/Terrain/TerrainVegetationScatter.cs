@@ -45,13 +45,20 @@ public static class TerrainVegetationScatter
 		if ( chunkRoot is null || !chunkRoot.IsValid() )
 			return null;
 
-		var instance = ClonePrefab( plan.Path );
+		// Cloned switched off, already under the chunk at its spot (2026-12-23 perf pass): an enabled clone built its
+		// renderers and physics bodies at the world origin (a log's dynamic Rigidbody too), then the Prop / Rigidbody
+		// strip, the move into place and the collider switch each redid that work - 150-250 trees a second over forest.
+		var world = chunkRoot.WorldTransform.ToWorld( new Transform( plan.LocalPosition, plan.LocalRotation, plan.LocalScale ) );
+		var instance = CloneScatterSwitchedOff
+			? ClonePrefab( plan.Path, world, chunkRoot, plan.Name )
+			: ClonePrefab( plan.Path );   // the old enabled-at-origin clone, for an A/B in one editor session (veg_clone_off 0)
 		if ( instance is null || !instance.IsValid() )
 			return null;
 
 		instance.NetworkMode = NetworkMode.Never;
 		instance.Flags |= GameObjectFlags.NotSaved;
-		instance.Parent = chunkRoot;
+		if ( instance.Parent != chunkRoot )
+			instance.Parent = chunkRoot;
 		instance.Name = plan.Name;
 		MakeScatterStatic( instance );
 		instance.LocalPosition = plan.LocalPosition;
@@ -62,7 +69,12 @@ public static class TerrainVegetationScatter
 			foreach ( var col in instance.Components.GetAll<ModelCollider>( FindMode.EverythingInSelfAndDescendants ) )
 				col.Enabled = false;
 		}
-		instance.Enabled = !plan.Sapling;   // saplings wait for the 50 m visibility tick (no flash at chunk promotion distance)
+
+		// Switched on once, finished, so its components wake (OnAwake / OnEnabled) before the remembered state below is
+		// put back - as before. A sapling goes off again: it waits for the 50 m visibility tick (no flash at promotion).
+		instance.Enabled = true;
+		if ( plan.Sapling )
+			instance.Enabled = false;
 
 		var identity = instance.Components.Get<WorldScatterIdentity>()
 			?? instance.Components.Create<WorldScatterIdentity>();
@@ -1980,6 +1992,16 @@ public static class TerrainVegetationScatter
 		return resolves;
 	}
 
+	/// <summary>Dev A/B (veg_clone_off): true = scatter clones start switched off at their spot (2026-12-23), false = the old clone.</summary>
+	public static bool CloneScatterSwitchedOff { get; set; } = true;
+
+	[ConCmd( "veg_clone_off" )]
+	static void VegCloneOffCommand( int on = -1 )
+	{
+		CloneScatterSwitchedOff = on < 0 ? !CloneScatterSwitchedOff : on != 0;
+		Log.Info( $"[Vegetation] scatter clones start {(CloneScatterSwitchedOff ? "switched off at their spot" : "enabled at the origin (old)")}" );
+	}
+
 	static GameObject ClonePrefab( string path )
 	{
 		if ( string.IsNullOrWhiteSpace( path ) )
@@ -1990,11 +2012,25 @@ public static class TerrainVegetationScatter
 			return template.Clone();
 
 		var prefabFile = ResourceLibrary.Get<PrefabFile>( path );
+		return prefabFile is null ? null : SceneUtility.GetPrefabScene( prefabFile )?.Clone();
+	}
+
+	/// <summary>A switched-off clone of <paramref name="path"/> at <paramref name="world"/> under <paramref name="parent"/>.</summary>
+	static GameObject ClonePrefab( string path, Transform world, GameObject parent, string name )
+	{
+		if ( string.IsNullOrWhiteSpace( path ) )
+			return null;
+
+		var template = GameObject.GetPrefab( path );
+		if ( template is { IsValid: true } )
+			return template.Clone( world, parent, startEnabled: false, name: name );
+
+		var prefabFile = ResourceLibrary.Get<PrefabFile>( path );
 		if ( prefabFile is null )
 			return null;
 
 		var prefabScene = SceneUtility.GetPrefabScene( prefabFile );
-		return prefabScene?.Clone();
+		return prefabScene?.Clone( world, parent, startEnabled: false, name: name );
 	}
 
 	static bool IsInsideLandDisk( TerrainPreviewSettings settings, float wx, float wy )
