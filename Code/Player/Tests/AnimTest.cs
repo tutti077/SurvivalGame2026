@@ -63,6 +63,7 @@ public sealed class AnimTest : Component
 	string _scenario;
 	readonly List<string> _problems = new();
 	bool _havePrev;
+	float _prevDelta;
 	Vector3 _prevHand, _prevPelvis, _prevHead;
 	Rotation _prevPelvisRot, _prevChestRot, _prevHeadRot;
 	Rotation _restChestRel, _restHeadRel;
@@ -774,7 +775,11 @@ public sealed class AnimTest : Component
 		var pel = root.PointToLocal( pelvis );
 		var hd = root.PointToLocal( head );
 		// A short frame must not inflate the speed: a real snap is a big jump within one 60 fps frame.
-		var dt = MathF.Max( Time.Delta, 1f / 60f );
+		// Nor may a stalled one: the pose drawn this frame was advanced by the frame before, so after a 30-75 ms hitch
+		// (streaming terrain in the scene the suite shares) a normal strike read 33-55 m/s over the short frame that
+		// followed. Divide by the longer of the two frames.
+		var dt = MathF.Max( MathF.Max( Time.Delta, _prevDelta ), 1f / 60f );
+		_prevDelta = Time.Delta;
 		if ( _havePrev )
 		{
 			void Speed( string what, Vector3 a, Vector3 b, float max )
