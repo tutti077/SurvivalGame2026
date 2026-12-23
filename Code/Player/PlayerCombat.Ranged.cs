@@ -88,12 +88,29 @@ public partial class PlayerCombat
 				return 0f;
 
 			var held = (float)( Time.NowDouble - _bowChargeStartedAt );
-			var full = Math.Max( 0.05f, BowFullDrawSeconds );
+			var full = EffectiveBowFullDrawSeconds;
 			return Math.Clamp( held / full, 0f, 1f );
 		}
 	}
 
 	public bool IsBowCharging => _bowCharging;
+
+	/// <summary>
+	/// Seconds to full draw on this pawn: <see cref="BowFullDrawSeconds"/>, times QuickDraw's
+	/// <see cref="AugmentDefinition.EffectScale"/> (0.9) while it sits in an active socket (Arm / Upper passive, Mark
+	/// 2026-12-23: "make bow draw 10% faster"). Both phases shrink with it; the shooter's machine measures the draw and
+	/// sends the charge, so the owner's copy of the sockets is the one that counts.
+	/// </summary>
+	public float EffectiveBowFullDrawSeconds
+	{
+		get
+		{
+			var full = Math.Max( 0.05f, BowFullDrawSeconds );
+			if ( Components.Get<PlayerAugments>() is { } augments && augments.TryGetActiveDefinition( AugmentAbility.QuickDraw, out var def ) )
+				full *= Math.Clamp( def.EffectScale, 0.1f, 1f );
+			return Math.Max( 0.05f, full );
+		}
+	}
 
 	/// <summary>Aiming an arrow: drawing it (Attack1 held) or ADS (Attack2 held). Movement takes <see cref="PlayerMovement.BowAimSpeedPenalty"/> instead of the plain weapon-out penalty.</summary>
 	public bool IsBowAiming => _bowCharging || _bowAdsActive;
@@ -246,7 +263,7 @@ public partial class PlayerCombat
 
 	void OwnerRequestFireBow( float holdSeconds )
 	{
-		var charge01 = Math.Clamp( holdSeconds / Math.Max( 0.05f, BowFullDrawSeconds ), 0f, 1f );
+		var charge01 = Math.Clamp( holdSeconds / EffectiveBowFullDrawSeconds, 0f, 1f );
 		ResolveBowShot( out var origin, out var direction );
 		// The spread is rolled here, on the machine whose crosshair shows the cone: host and shooter then fly the
 		// same arrow (the host has no view of a remote owner's screen to size the cone with).

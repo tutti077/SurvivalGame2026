@@ -187,7 +187,7 @@ public sealed partial class PlayerMovement
 			return;
 		}
 
-		var d = OverweightStaminaPerSecond * Time.Delta;
+		var d = _vitals.StaminaCostAfterAugments( OverweightStaminaPerSecond ) * Time.Delta;
 		var applied = Math.Min( d, Math.Max( 0f, _vitals.CurrentStamina ) );
 		if ( applied > 1e-6f )
 		{

@@ -4,9 +4,10 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Augment-driven movement: Double Jump (passive, Jump key in the air), Spring Legs (trigger),
-/// Recovery Slide (trigger) and the Grapple Drive winch scale. All read live state from
-/// <see cref="PlayerAugments.IsAbilityOn"/>; triggers arrive through the Try* entry points.
+/// Augment-driven movement: Double Jump (passive, Jump key in the air), Spring Legs (passive jump height), Quickstep
+/// (passive sprint speed), Recovery Slide (trigger) and the Grapple Drive winch scale. All read live state from
+/// <see cref="PlayerAugments.IsAbilityOn"/>; triggers arrive through the Try* entry points. The Charge! trigger is
+/// <c>PlayerMovement.Charge.cs</c>.
 /// </summary>
 public sealed partial class PlayerMovement
 {
@@ -88,7 +89,7 @@ public sealed partial class PlayerMovement
 		if ( _controller is null )
 			return false;
 
-		var jumpSpeed = Math.Max( 1f, _controller.JumpSpeed );
+		var jumpSpeed = Math.Max( 1f, _controller.JumpSpeed ) * SpringLegsJumpSpeedScale();
 		var body = Components.Get<Rigidbody>();
 		if ( body is null || !body.IsValid() )
 			return false;
@@ -104,23 +105,52 @@ public sealed partial class PlayerMovement
 		_doubleJumpUsed = false;
 	}
 
-	/// <summary>Spring Legs trigger: grounded launch at <paramref name="multiplier"/> × the controller jump speed. False when not grounded / locked.</summary>
-	public bool TryAugmentSpringJump( float multiplier )
+	/// <summary>
+	/// Spring Legs (Legs / Calves passive, Mark 2026-12-23: "jump height increased 50%"): the jump's launch speed is scaled by
+	/// the square root of the height share, because the rise of a jump is v² / 2g - 1.5 x the height is sqrt(1.5) = 1.22 x
+	/// the speed. 1 without the augment.
+	/// </summary>
+	float SpringLegsJumpSpeedScale()
 	{
-		if ( !IsLocalMovementDriver() )
-			return false;
+		var augments = ResolveAugments();
+		if ( augments is null || !augments.TryGetActiveDefinition( AugmentAbility.SpringLegs, out var def ) )
+			return 1f;
 
-		_controller ??= Components.Get<PlayerController>();
-		if ( _controller is null || !_controller.IsValid() || !_controller.IsOnGround )
-			return false;
+		return MathF.Sqrt( Math.Clamp( def.EffectScale, 1f, 4f ) );
+	}
 
-		// Overweight: no jump of any kind (PlayerMovement.CarryWeight.cs).
-		if ( IsHitReactionActive() || IsSnared || IsSeated || GrappleAttached || WingsuitDeployed || EventInputLocked || IsOverweight )
-			return false;
+	/// <summary>Owner, from <see cref="OnJumped"/>: lift the controller's take-off by <see cref="SpringLegsJumpSpeedScale"/>.</summary>
+	void ApplySpringLegsJump()
+	{
+		if ( IsAcrobaticShotActive )
+			return;
 
-		var jumpSpeed = Math.Max( 1f, _controller.JumpSpeed ) * Math.Max( 1f, multiplier );
-		_controller.Jump( Vector3.Up * jumpSpeed );
-		return true;
+		var scale = SpringLegsJumpSpeedScale();
+		if ( scale <= 1.0001f )
+			return;
+
+		var body = _controller?.Body ?? Components.Get<Rigidbody>();
+		if ( body is null || !body.IsValid() )
+			return;
+
+		var up = Vector3.Dot( body.Velocity, Vector3.Up );
+		if ( up <= 1e-3f )
+			return;
+
+		body.Velocity += Vector3.Up * (up * (scale - 1f));
+	}
+
+	/// <summary>
+	/// Quickstep (Feet / Ankle passive, Mark 2026-12-23: "sprint speed 10% faster"): the run speed (Shift) and its cap ×
+	/// <see cref="AugmentDefinition.EffectScale"/>; walking is unchanged. 1 without the augment.
+	/// </summary>
+	float QuickstepSprintScale()
+	{
+		var augments = ResolveAugments();
+		if ( augments is null || !augments.TryGetActiveDefinition( AugmentAbility.Quickstep, out var def ) )
+			return 1f;
+
+		return Math.Clamp( def.EffectScale, 1f, 3f );
 	}
 
 	/// <summary>

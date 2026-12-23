@@ -186,6 +186,8 @@ public sealed partial class PlayerAugments
 			changed = true;
 		}
 
+		changed |= AutoBindNewTriggers();
+
 		// A toggle that lost its socket switches off with it.
 		foreach ( var (id, state) in _triggerStates )
 		{
@@ -200,6 +202,50 @@ public sealed partial class PlayerAugments
 			BindsChanged?.Invoke();
 	}
 
+	readonly HashSet<string> _activeTriggersSeen = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// A trigger augment that has just become active takes the first free key (Z X C V G T) if it has none. The Augments
+	/// page, where keys are assigned, stays locked until the first boss (augments_tab), but Charge! is a Clover Hills
+	/// augment (Mark 2026-12-23 AugmentProg) - without this it could not be fired before then. A key cleared by hand stays
+	/// cleared until the sockets change again.
+	/// </summary>
+	bool AutoBindNewTriggers()
+	{
+		var changed = false;
+		var nowActive = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		for ( var s = 0; s < AugmentSlots.Count; s++ )
+		{
+			if ( !IsSlotActive( (AugmentSlot)s ) || !AugmentCatalog.TryGet( _installed[s].ResourceId, out var def )
+			     || def.ResolvedActivation != AugmentActivation.Trigger )
+				continue;
+
+			nowActive.Add( def.Id );
+			if ( _activeTriggersSeen.Contains( def.Id ) )
+				continue;
+
+			var bound = false;
+			var free = -1;
+			for ( var i = 0; i < BindCount; i++ )
+			{
+				if ( ResourceCatalog.ResourceIdsMatch( _binds[i], def.Id ) )
+					bound = true;
+				else if ( free < 0 && string.IsNullOrWhiteSpace( _binds[i] ) )
+					free = i;
+			}
+
+			if ( bound || free < 0 )
+				continue;
+
+			_binds[free] = def.Id;
+			changed = true;
+		}
+
+		_activeTriggersSeen.Clear();
+		_activeTriggersSeen.UnionWith( nowActive );
+		return changed;
+	}
+
 	// ── Tick ────────────────────────────────────────────────────────────────────────────────
 
 	protected override void OnUpdate()
@@ -209,15 +255,19 @@ public sealed partial class PlayerAugments
 		// Every peer draws the synced beams; the host alone deals their damage.
 		DrawLaserEyes();
 		if ( HasHostAuthority )
+		{
 			TickLaserEyesHost();
+			TickChargeHost();
+			PushWornGear();
+		}
 
 		if ( !IsLocalManagingClient() )
 			return;
 
 		PushHackFlags();
 
-		// Thermal Eye (wheel toggle) or the thermalView hack — client-local rendering for this pawn's viewer.
-		ThermalVision.Tick( Scene, IsAbilityOn( AugmentAbility.ThermalEye ) || GameHacks.ThermalView );
+		// Eye augments' screen filter (one shared path, EyeVision.cs) — client-local rendering for this pawn's viewer.
+		EyeVision.Tick( Scene, ResolveEyeFilter() );
 
 		var now = Time.NowDouble;
 		var dt = _lastTriggerTickAt > 0 ? (float)Math.Clamp( now - _lastTriggerTickAt, 0.0, 0.25 ) : 0f;
@@ -233,6 +283,19 @@ public sealed partial class PlayerAugments
 		TickWheel( menuOpen );
 		if ( !menuOpen && !IsWheelOpen )
 			TickBindKeys();
+	}
+
+	/// <summary>
+	/// The screen filter this pawn's eye augments want now (Mark 2026-12-23: "reuse the same game filter system for all the
+	/// eye augments"): each eye that has a view maps to its <see cref="EyeFilter"/> here, the strongest wins
+	/// (<see cref="EyeVision.Stronger"/>). Thermal Eye (wheel toggle) or the <c>thermalView</c> hack → Thermal.
+	/// </summary>
+	public EyeFilter ResolveEyeFilter()
+	{
+		var filter = EyeFilter.None;
+		if ( IsAbilityOn( AugmentAbility.ThermalEye ) || GameHacks.ThermalView )
+			filter = EyeVision.Stronger( filter, EyeFilter.Thermal );
+		return filter;
 	}
 
 	void TickBindKeys()
@@ -448,7 +511,8 @@ public sealed partial class PlayerAugments
 	}
 
 	static bool NeedsHostEffect( AugmentAbility ability ) =>
-		ability is AugmentAbility.SonicBurst or AugmentAbility.WarCry or AugmentAbility.DownwardStrike or AugmentAbility.WristBlade;
+		ability is AugmentAbility.SonicBurst or AugmentAbility.WarCry or AugmentAbility.DownwardStrike or AugmentAbility.WristBlade
+			or AugmentAbility.ShoulderCharge;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -456,8 +520,6 @@ public sealed partial class PlayerAugments
 		var movement = Components.Get<PlayerMovement>();
 		switch ( def.ResolvedAbility )
 		{
-			case AugmentAbility.SpringLegs:
-				return movement is not null && movement.TryAugmentSpringJump( def.EffectScale );
 			case AugmentAbility.RecoverySlide:
 				return movement is not null && movement.TryAugmentRecoverySlide( def );
 			case AugmentAbility.LaserEyes:
@@ -470,6 +532,9 @@ public sealed partial class PlayerAugments
 			case AugmentAbility.WristBlade:
 				// Owner swaps its hands to the blades; the host does the same on its own clock (PlayerCombat.WristBlade.cs).
 				return Components.Get<PlayerCombat>() is { } combat && combat.OwnerBeginWristBlade( def );
+			case AugmentAbility.ShoulderCharge:
+				// Owner runs the charge; the host knocks over what it reaches (PlayerMovement.Charge.cs / PlayerAugments.Charge.cs).
+				return movement is not null && movement.TryAugmentCharge( def );
 			default:
 				return true;
 		}
@@ -538,6 +603,10 @@ public sealed partial class PlayerAugments
 
 			case AugmentAbility.WristBlade:
 				Components.Get<PlayerCombat>()?.HostBeginWristBlade( def );
+				break;
+
+			case AugmentAbility.ShoulderCharge:
+				HostBeginCharge( def );
 				break;
 		}
 	}

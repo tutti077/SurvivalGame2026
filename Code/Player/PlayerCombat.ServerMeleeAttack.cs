@@ -1502,7 +1502,8 @@ public partial class PlayerCombat
 			{
 				var drainAfter = Math.Max( 0f, _pc.HeavyHoldDrainAfterSeconds );
 				var outOfStamina = !_visualOnly && elapsed > drainAfter && _pc.HeavyHoldDrainPerSecond > 1e-4f
-				                   && !_pc.HostTrySpendCombatStamina( _pc.HeavyHoldDrainPerSecond * Time.Delta, afterBlock: false );
+				                   && !_pc.HostTrySpendCombatStamina( _pc.HeavyHoldDrainRatePerSecond() * Time.Delta, afterBlock: false,
+					                   alreadyReduced: true );
 
 				if ( _pc.HostWasPrimaryAttackReleased( _sequence ) || outOfStamina )
 				{

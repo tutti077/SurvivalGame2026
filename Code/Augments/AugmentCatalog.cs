@@ -106,6 +106,13 @@ public static class AugmentCatalog
 
 	public static bool IsAugment( string resourceId ) => TryGet( resourceId, out _ );
 
+	/// <summary>
+	/// An augment switched off in the JSON (<see cref="AugmentDefinition.Hidden"/>): the station and the Augments page never
+	/// list it, the unlock popup stays quiet and the host refuses to craft it. One already in a bank or socket keeps working.
+	/// Mark 2026-12-23 (AugmentProg): "hide all the others, only these 6 for now". Unknown ids are not hidden.
+	/// </summary>
+	public static bool IsHidden( string id ) => TryGet( id, out var def ) && def.Hidden;
+
 	public static string GetIconPath( string id ) =>
 		TryGet( id, out var def ) && !string.IsNullOrWhiteSpace( def.Icon ) ? def.Icon : null;
 
@@ -214,11 +221,11 @@ public static class AugmentCatalog
 			Id = "augment_spring_legs",
 			DisplayName = "Spring Legs",
 			Icon = "ui/items/augment_placeholder.png",
-			Description = "Spring-loaded legs: trigger while grounded to launch far higher than a normal jump.",
-			Slots = { "LegQuads" },
+			Description = "Coil springs braced along the calves: every jump goes 50% higher.",
+			Slots = { "LegCalves" },
 			Ability = "SpringLegs",
-			Activation = "trigger",
-			EffectScale = 2.5f,
+			Activation = "passive",
+			EffectScale = 1.5f,
 			MaxStack = 1,
 			Ingredients = { new CraftingIngredient { ResourceId = "resource_woodBasic", Amount = 1 } },
 		},

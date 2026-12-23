@@ -254,7 +254,7 @@ public sealed partial class PlayerInventoryInteraction
 		}
 
 		if ( EquipmentCatalog.HasAction( profile.ResourceId, EquippedItemActions.PrimaryRanged ) && combat is not null )
-			lines.Add( ($"Full draw: {combat.BowFullDrawSeconds:0.0}s", TooltipStatColor) );
+			lines.Add( ($"Full draw: {combat.EffectiveBowFullDrawSeconds:0.0#}s", TooltipStatColor) );
 
 		if ( !string.IsNullOrWhiteSpace( profile.HarvestToolType ) )
 			lines.Add( ($"Harvest tool: {profile.HarvestToolType} (tier {profile.HarvestToolTier})", TooltipStatColor) );

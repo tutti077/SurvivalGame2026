@@ -8,13 +8,19 @@
   //   activation; effectSeconds / effectScale / effectRadiusMeters / effectChance feed the ability.
   //   implemented: false = crafts and installs, no gameplay effect yet (info block says so).
   //   Craft costs are Wood x1 placeholders.
+  //   hidden: true = kept, never listed / announced / crafted (AugmentCatalog.IsHidden). Mark 2026-12-23 (AugmentProg):
+  //   "it's the augments I want the players to find early on in the game ... we can definitely do these 6 for now, just the
+  //   top 6 do ... Also hide all the others, only these 6 for now." The six come first, in the sheet's order.
+  //   gearModel / gearMount / gearSided: the mechanical part an External augment shows on the body ("All the augments in
+  //   the first 3 biomes will be mechanical external upgrades, so like the reduced fall damage one would have a kinda brace
+  //   on the heel"); PlayerAnimation.AugmentGear.cs, models from Tools/item_models/augment_gear_models.py.
 
   "augments": [
     {
       "id": "augment_impact_heels",
       "displayName": "Impact Heels",
-      "icon": "ui/items/augment_placeholder.png",
-      "description": "Reduced fall damage and landing stun.",
+      "icon": "ui/items/augment_impact_heels.png",
+      "description": "A sprung brace on each heel takes the shock of a landing: fall damage is halved.",
       "school": "",
       "category": "Movement",
       "slots": [
@@ -28,7 +34,136 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "ability": "ImpactHeels",
+      "effectScale": 0.5,
+      "implemented": true,
+      "gearModel": "models/player/augment_gear/impact_heels/impact_heels.vmdl",
+      "gearMount": "heel"
+    },
+    {
+      "id": "augment_quickstep",
+      "displayName": "Quickstep",
+      "icon": "ui/items/augment_quickstep.png",
+      "description": "Piston struts on the ankles kick off every stride: sprinting is 10% faster.",
+      "school": "",
+      "category": "Movement",
+      "slots": [
+        "FeetAnkle"
+      ],
+      "activation": "passive",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "ability": "Quickstep",
+      "effectScale": 1.1,
+      "implemented": true,
+      "gearModel": "models/player/augment_gear/quickstep/quickstep.vmdl",
+      "gearMount": "ankle"
+    },
+    {
+      "id": "augment_spring_legs",
+      "displayName": "Spring Legs",
+      "icon": "ui/items/augment_spring_legs.png",
+      "description": "Coil springs braced along the calves: every jump goes 50% higher.",
+      "school": "",
+      "category": "Movement",
+      "slots": [
+        "LegCalves"
+      ],
+      "activation": "passive",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "ability": "SpringLegs",
+      "effectScale": 1.5,
+      "implemented": true,
+      "gearModel": "models/player/augment_gear/spring_legs/spring_legs.vmdl",
+      "gearMount": "calf"
+    },
+    {
+      "id": "augment_endurance_assist",
+      "displayName": "Endurance Assist",
+      "icon": "ui/items/augment_endurance_assist.png",
+      "description": "Strut braces on the thighs carry part of every step: all stamina costs are 10% lower, flat costs and drains alike.",
+      "school": "",
+      "category": "Movement",
+      "slots": [
+        "LegQuads"
+      ],
+      "activation": "passive",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "ability": "EnduranceAssist",
+      "effectScale": 0.9,
+      "implemented": true,
+      "gearModel": "models/player/augment_gear/endurance_assist/endurance_assist.vmdl",
+      "gearMount": "quad"
+    },
+    {
+      "id": "augment_charge",
+      "displayName": "Charge!",
+      "icon": "ui/items/augment_charge.png",
+      "description": "A ram plate on each shoulder: charge forward for 3 s and knock over anything medium sized or smaller in your way. Miss, and you are stuck in place for 2 s.",
+      "school": "Melee",
+      "category": "Combat",
+      "slots": [
+        "ArmShoulders"
+      ],
+      "activation": "trigger",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "ability": "ShoulderCharge",
+      "mode": "oneshot",
+      "cooldownSeconds": 20,
+      "effectSeconds": 3,
+      "effectScale": 9,
+      "effectRadiusMeters": 1.0,
+      "implemented": true,
+      "gearModel": "models/player/augment_gear/charge/charge_l.vmdl",
+      "gearMount": "shoulder",
+      "gearSided": true
+    },
+    {
+      "id": "augment_quickdraw",
+      "displayName": "QuickDraw",
+      "icon": "ui/items/augment_quickdraw.png",
+      "description": "A tensioned draw-assist brace on the upper arm: bows reach full draw 10% faster.",
+      "school": "Ranged",
+      "category": "Combat",
+      "slots": [
+        "ArmUpper"
+      ],
+      "activation": "passive",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "ability": "QuickDraw",
+      "effectScale": 0.9,
+      "implemented": true,
+      "gearModel": "models/player/augment_gear/quickdraw/quickdraw.vmdl",
+      "gearMount": "upperArm"
     },
     {
       "id": "augment_swim_fins",
@@ -48,7 +183,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_thermal_eye",
@@ -73,7 +209,8 @@
       "mode": "toggle",
       "cooldownSeconds": 5,
       "batterySeconds": 30,
-      "batteryRechargeSeconds": 60
+      "batteryRechargeSeconds": 60,
+      "hidden": true
     },
     {
       "id": "augment_sneaky_feet",
@@ -94,31 +231,8 @@
         }
       ],
       "ability": "SneakyFeet",
-      "implemented": true
-    },
-    {
-      "id": "augment_spring_legs",
-      "displayName": "Spring Legs",
-      "icon": "ui/items/augment_placeholder.png",
-      "description": "Spring-loaded legs: trigger while grounded to launch far higher than a normal jump.",
-      "school": "",
-      "category": "Movement",
-      "slots": [
-        "LegQuads"
-      ],
-      "activation": "trigger",
-      "maxStack": 1,
-      "ingredients": [
-        {
-          "resourceId": "resource_woodBasic",
-          "amount": 1
-        }
-      ],
-      "ability": "SpringLegs",
-      "mode": "oneshot",
-      "cooldownSeconds": 10,
-      "effectScale": 2.5,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_trajectory_guide",
@@ -138,7 +252,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_jaw_burst",
@@ -160,7 +275,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_air_reserve",
@@ -180,7 +296,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_power_draw",
@@ -200,7 +317,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_deadshot",
@@ -227,7 +345,8 @@
       "batterySeconds": 15,
       "batteryRechargeSeconds": 45,
       "effectScale": 5,
-      "effectRadiusMeters": 40
+      "effectRadiusMeters": 40,
+      "hidden": true
     },
     {
       "id": "augment_acrobatic_shot",
@@ -252,7 +371,8 @@
       "mode": "oneshot",
       "cooldownSeconds": 10,
       "effectSeconds": 0.2,
-      "effectScale": 1.5
+      "effectScale": 1.5,
+      "hidden": true
     },
     {
       "id": "augment_ledge_grip",
@@ -274,7 +394,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_double_jump",
@@ -295,7 +416,8 @@
         }
       ],
       "ability": "DoubleJump",
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_recovery_slide",
@@ -320,7 +442,8 @@
       "cooldownSeconds": 10,
       "effectSeconds": 0.8,
       "effectScale": 25,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_lazer_eyes",
@@ -346,7 +469,8 @@
       "cooldownSeconds": 10,
       "effectSeconds": 3,
       "effectScale": 2,
-      "effectRadiusMeters": 30
+      "effectRadiusMeters": 30,
+      "hidden": true
     },
     {
       "id": "augment_gravity_well",
@@ -368,7 +492,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_lightning_storm",
@@ -390,7 +515,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_medusa_eye",
@@ -415,7 +541,8 @@
       "cooldownSeconds": 60,
       "effectSeconds": 5,
       "effectScale": 5,
-      "effectRadiusMeters": 25
+      "effectRadiusMeters": 25,
+      "hidden": true
     },
     {
       "id": "augment_ram_skull",
@@ -437,7 +564,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_kinetic_blast",
@@ -447,7 +575,7 @@
       "school": "Melee",
       "category": "Combat",
       "slots": [
-        "ArmElbow"
+        "ArmUpper"
       ],
       "activation": "trigger",
       "maxStack": 1,
@@ -459,7 +587,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_hackd",
@@ -481,7 +610,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_repair_drone",
@@ -505,7 +635,8 @@
       "mode": "oneshot",
       "cooldownSeconds": 10,
       "effectSeconds": 10,
-      "effectScale": 5
+      "effectScale": 5,
+      "hidden": true
     },
     {
       "id": "augment_downward_strike",
@@ -531,7 +662,8 @@
       "cooldownSeconds": 10,
       "effectSeconds": 3,
       "effectScale": 24,
-      "effectRadiusMeters": 2
+      "effectRadiusMeters": 2,
+      "hidden": true
     },
     {
       "id": "augment_upward_slash",
@@ -553,7 +685,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_arc_shield",
@@ -575,7 +708,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_bow_sweep",
@@ -595,7 +729,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_knee_missiles",
@@ -617,7 +752,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_armor_plating",
@@ -640,7 +776,8 @@
       "ability": "ArmorPlating",
       "cooldownSeconds": 30,
       "effectChance": 0.5,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_sonic_burst",
@@ -665,7 +802,8 @@
       "cooldownSeconds": 60,
       "effectRadiusMeters": 3,
       "effectSeconds": 3,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_war_cry",
@@ -689,7 +827,8 @@
       "mode": "oneshot",
       "cooldownSeconds": 10,
       "effectRadiusMeters": 25,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_parry_recharge",
@@ -712,7 +851,8 @@
       "ability": "ParryRecharge",
       "effectSeconds": 3,
       "effectScale": 3,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_venom_dart",
@@ -734,7 +874,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_wrist_blade",
@@ -758,7 +899,8 @@
       "ability": "WristBlade",
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "effectSeconds": 3
+      "effectSeconds": 3,
+      "hidden": true
     },
     {
       "id": "augment_climbing_claws",
@@ -778,7 +920,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_palm_blaster",
@@ -800,7 +943,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_healing_touch",
@@ -824,7 +968,8 @@
       "mode": "toggle",
       "cooldownSeconds": 5,
       "batterySeconds": 20,
-      "batteryRechargeSeconds": 40
+      "batteryRechargeSeconds": 40,
+      "hidden": true
     },
     {
       "id": "augment_impact_landing",
@@ -844,7 +989,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_grapple_drive",
@@ -866,7 +1012,8 @@
       ],
       "ability": "GrappleDrive",
       "effectScale": 2,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_perch_grip",
@@ -886,7 +1033,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_shoulder_rockets",
@@ -908,7 +1056,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_revival_dart",
@@ -930,7 +1079,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 10
+      "cooldownSeconds": 10,
+      "hidden": true
     },
     {
       "id": "augment_cover_fire",
@@ -952,7 +1102,8 @@
       ],
       "implemented": false,
       "mode": "oneshot",
-      "cooldownSeconds": 60
+      "cooldownSeconds": 60,
+      "hidden": true
     },
     {
       "id": "augment_death_grip",
@@ -974,7 +1125,8 @@
       ],
       "ability": "DeathGrip",
       "cooldownSeconds": 30,
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     },
     {
       "id": "augment_healing_fingers",
@@ -994,7 +1146,8 @@
           "amount": 1
         }
       ],
-      "implemented": false
+      "implemented": false,
+      "hidden": true
     },
     {
       "id": "augment_heat_breaker",
@@ -1015,7 +1168,8 @@
         }
       ],
       "ability": "HeatBreaker",
-      "implemented": true
+      "implemented": true,
+      "hidden": true
     }
   ]
 }

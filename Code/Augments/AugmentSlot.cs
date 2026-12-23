@@ -16,7 +16,11 @@ public enum AugmentSlot
 	TorsoBack = 5,
 	ArmShoulders = 6,
 	ArmForearms = 7,
-	ArmElbow = 8,
+	/// <summary>
+	/// The upper arm (Mark 2026-12-23 AugmentProg: QuickDraw sits on "Arm / Upper"). Was ArmElbow; the number stays so
+	/// saves keep their sockets, and the old name still parses (<see cref="AugmentSlots.TryParse"/>).
+	/// </summary>
+	ArmUpper = 8,
 	HandFront = 9,
 	HandBack = 10,
 	HandFingers = 11,
@@ -53,7 +57,7 @@ public static class AugmentSlots
 		(AugmentSlot.TorsoBack, "Torso", "Back"),
 		(AugmentSlot.ArmShoulders, "Arms", "Shoulders"),
 		(AugmentSlot.ArmForearms, "Arms", "Forearms"),
-		(AugmentSlot.ArmElbow, "Arms", "Elbow"),
+		(AugmentSlot.ArmUpper, "Arms", "Upper"),
 		(AugmentSlot.HandFront, "Hands", "Front"),
 		(AugmentSlot.HandBack, "Hands", "Back"),
 		(AugmentSlot.HandFingers, "Hands", "Fingers"),
@@ -71,7 +75,12 @@ public static class AugmentSlots
 		if ( string.IsNullOrWhiteSpace( value ) )
 			return false;
 
-		return Enum.TryParse( value.Trim(), ignoreCase: true, out slot ) && (int)slot >= 0 && (int)slot < Count;
+		var name = value.Trim();
+		// ArmElbow became ArmUpper on 2026-12-23 (same socket number); data written before still names the old one.
+		if ( string.Equals( name, "ArmElbow", StringComparison.OrdinalIgnoreCase ) )
+			name = nameof( AugmentSlot.ArmUpper );
+
+		return Enum.TryParse( name, ignoreCase: true, out slot ) && (int)slot >= 0 && (int)slot < Count;
 	}
 
 	/// <summary>"Head - Eye" — the form the station list and tooltips use.</summary>

@@ -32,7 +32,7 @@ public partial class PlayerCombat
 			return false;
 
 		// Full draw: the shot is the augment's payoff (T-034 default), so no charge or spread is rolled down.
-		OwnerRequestFireBow( Math.Max( 0.05f, BowFullDrawSeconds ) );
+		OwnerRequestFireBow( EffectiveBowFullDrawSeconds );
 		BowShotCounter++;
 		return true;
 	}

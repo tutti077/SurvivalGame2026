@@ -11,7 +11,10 @@ namespace Survival;
 public enum AugmentAbility
 {
 	None = 0,
-	/// <summary>Trigger: grounded launch at EffectScale × jump speed.</summary>
+	/// <summary>
+	/// Passive (Legs / Calves): every jump rises EffectScale × as high (Mark 2026-12-23 AugmentProg: "jump height increased
+	/// 50%"). Was a grounded trigger launch until then; the value stays so saved augments keep their number.
+	/// </summary>
 	SpringLegs = 1,
 	// 2 was LateralDash — retired; the value stays unused so saved augments keep their numbers.
 	/// <summary>Passive: one mid-air hop per flight (Jump key).</summary>
@@ -34,7 +37,7 @@ public enum AugmentAbility
 	SonicBurst = 11,
 	/// <summary>Trigger: every enemy within EffectRadiusMeters targets you.</summary>
 	WarCry = 12,
-	/// <summary>Wheel toggle: cold blue world, creatures as heat signatures (<see cref="ThermalVision"/>).</summary>
+	/// <summary>Wheel toggle: cold blue world, creatures as heat signatures (the shared eye filter, <see cref="EyeVision"/>).</summary>
 	ThermalEye = 13,
 	/// <summary>Wheel toggle (ranged weapon out): tag up to EffectScale enemies by looking, then a guaranteed volley on every tag.</summary>
 	Deadshot = 14,
@@ -58,6 +61,47 @@ public enum AugmentAbility
 	/// stab, held attack = a flurry of jabs, no heavy (melee class <c>wristBlade</c>). Picking a hotbar slot retracts early.
 	/// </summary>
 	WristBlade = 19,
+	/// <summary>Passive (Feet / Heel): fall damage × EffectScale (Mark 2026-12-23: "50% less damage taken from falls").</summary>
+	ImpactHeels = 20,
+	/// <summary>Passive (Feet / Ankle): sprint speed × EffectScale (Mark 2026-12-23: "sprint speed 10% faster").</summary>
+	Quickstep = 21,
+	/// <summary>
+	/// Passive (Legs / Quads): every stamina cost the player spends × EffectScale, flat costs and per-second drains alike,
+	/// rounded to <see cref="PlayerVitals.EnduranceAssistRoundTo"/> (Mark 2026-12-23: "stamina consumption reduced 10% (that
+	/// should work for flat cost and per second, rounded)").
+	/// </summary>
+	EnduranceAssist = 22,
+	/// <summary>
+	/// Trigger one-shot (Arm / Shoulders, "Charge!"): charge forward at EffectScale m/s for EffectSeconds, knocking over
+	/// every creature of trap size Small (the "medium size or smaller" band) it runs into; a charge that meets nothing roots
+	/// the player for <see cref="PlayerMovement.ChargeMissRootSeconds"/> (Mark 2026-12-23: "If the player misses the charge
+	/// then theyre stuck stationary for 2s"). <c>PlayerMovement.Charge.cs</c> / <c>PlayerAugments.Charge.cs</c>.
+	/// </summary>
+	ShoulderCharge = 23,
+	/// <summary>Passive (Arm / Upper): the bow's full draw time × EffectScale (Mark 2026-12-23: "make bow draw 10% faster").</summary>
+	QuickDraw = 24,
+}
+
+/// <summary>
+/// Where an External augment's mechanical part is worn on the body (Mark 2026-12-23: "All the augments in the first 3
+/// biomes will be mechanical external upgrades, so like the reduced fall damage one would have a kinda brace on the heel").
+/// <c>PlayerAnimation.AugmentGear.cs</c> places the part on both sides of the drawn body every frame.
+/// </summary>
+public enum AugmentGearMount
+{
+	None = 0,
+	/// <summary>Frame at the ankle joint, up along the shin, forward along the foot.</summary>
+	Heel = 1,
+	/// <summary>Same frame as <see cref="Heel"/> (the ankle joint).</summary>
+	Ankle = 2,
+	/// <summary>Frame at the ankle joint, up along the shin to the knee.</summary>
+	Calf = 3,
+	/// <summary>Frame at the knee, up along the thigh to the hip.</summary>
+	Quad = 4,
+	/// <summary>Frame at the shoulder joint, up from the elbow through the shoulder.</summary>
+	Shoulder = 5,
+	/// <summary>Frame at the elbow, up along the upper arm to the shoulder.</summary>
+	UpperArm = 6,
 }
 
 /// <summary>How the player turns an augment on.</summary>
@@ -154,6 +198,36 @@ public sealed class AugmentDefinition
 	/// <summary>False = crafts and installs, but has no gameplay effect yet (shown in its info block).</summary>
 	[JsonPropertyName( "implemented" )]
 	public bool Implemented { get; set; } = true;
+
+	/// <summary>
+	/// True = kept in the data and still works if one is already owned, but never listed, announced or craftable
+	/// (<see cref="AugmentCatalog.IsHidden"/>). Mark 2026-12-23 (AugmentProg): "hide all the others, only these 6 for now".
+	/// </summary>
+	[JsonPropertyName( "hidden" )]
+	public bool Hidden { get; set; }
+
+	/// <summary>
+	/// The mechanical part an External augment shows on the body (a .vmdl under <c>models/player/augment_gear/</c>), drawn
+	/// while the augment sits in an active socket. Empty = nothing worn. <c>_l</c> / <c>_r</c> in the path is swapped per
+	/// side when <see cref="GearSided"/> is set.
+	/// </summary>
+	[JsonPropertyName( "gearModel" )]
+	public string GearModel { get; set; } = string.Empty;
+
+	/// <summary>heel / ankle / calf / quad / shoulder / upperArm — see <see cref="AugmentGearMount"/>.</summary>
+	[JsonPropertyName( "gearMount" )]
+	public string GearMount { get; set; } = string.Empty;
+
+	/// <summary>The gear model has a left and a right build (<c>..._l.vmdl</c> / <c>..._r.vmdl</c>; the path names the left).</summary>
+	[JsonPropertyName( "gearSided" )]
+	public bool GearSided { get; set; }
+
+	public AugmentGearMount ResolvedGearMount =>
+		!string.IsNullOrWhiteSpace( GearMount ) && Enum.TryParse( GearMount.Trim(), ignoreCase: true, out AugmentGearMount mount )
+			? mount
+			: AugmentGearMount.None;
+
+	public bool HasGear => !string.IsNullOrWhiteSpace( GearModel ) && ResolvedGearMount != AugmentGearMount.None;
 
 	public List<CraftingIngredient> Ingredients { get; set; } = new();
 	public List<CraftingStatLine> Stats { get; set; } = new();

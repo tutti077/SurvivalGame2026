@@ -92,6 +92,16 @@ public sealed partial class PlayerVitals
 		HostApplyFallImpact( impactSpeedMeters, glideLanding );
 	}
 
+	/// <summary>Fall damage kept with Impact Heels in an active socket (its <see cref="AugmentDefinition.EffectScale"/>, 0.5); 1 without.</summary>
+	float ImpactHeelsFallDamageScale()
+	{
+		var augments = Components.Get<PlayerAugments>();
+		if ( augments is null || !augments.TryGetActiveDefinition( AugmentAbility.ImpactHeels, out var def ) )
+			return 1f;
+
+		return Math.Clamp( def.EffectScale, 0f, 1f );
+	}
+
 	/// <summary>Host / offline: the damage, once per reported landing. Godmode is honoured by the authority.</summary>
 	void HostApplyFallImpact( float impactSpeedMeters, bool glideLanding )
 	{
@@ -108,8 +118,15 @@ public sealed partial class PlayerVitals
 			return;
 
 		var damage = frac * Math.Max( 1f, CurrentHealthMax );
+
+		// Impact Heels (Feet / Heel passive, Mark 2026-12-23: "50% less damage taken from falls"): the host's own copy of the
+		// sockets decides, so a client cannot claim it.
+		var heelsScale = ImpactHeelsFallDamageScale();
+		var heels = heelsScale < 1f;
+		damage *= heelsScale;
+
 		if ( LogFallDamage )
-			Log.Info( $"[FallDamage] {GameObject.Name}: {impactSpeedMeters:0.0} m/s into the ground{(glideLanding ? " (glide landing)" : "")} → {damage:0.#} damage ({frac * 100f:0}% of {CurrentHealthMax:0} max)" );
+			Log.Info( $"[FallDamage] {GameObject.Name}: {impactSpeedMeters:0.0} m/s into the ground{(glideLanding ? " (glide landing)" : "")}{(heels ? " (impact heels)" : "")} → {damage:0.#} damage ({frac * 100f:0}% of {CurrentHealthMax:0} max)" );
 
 		var auth = VitalsAuthority.Instance;
 		if ( auth is not null )

@@ -89,7 +89,8 @@ public static class RecipeKnowledge
 	/// Should a menu list <paramref name="recipeId"/>: known, or the dev switch shows everything. A legacy weapon is never
 	/// listed while Dev tools → Legacy weapons is off (<see cref="CraftingRecipeCatalog.IsLegacyHidden"/>), known or not.
 	/// </summary>
-	public static bool IsListed( string recipeId ) => (ShowAll || IsKnown( recipeId )) && !CraftingRecipeCatalog.IsLegacyHidden( recipeId );
+	public static bool IsListed( string recipeId ) => (ShowAll || IsKnown( recipeId )) && !CraftingRecipeCatalog.IsLegacyHidden( recipeId )
+		&& !AugmentCatalog.IsHidden( recipeId );
 
 	public static bool IsKnown( string recipeId )
 	{
@@ -286,7 +287,8 @@ public static class RecipeKnowledge
 	/// while its dev switch is off.</summary>
 	static bool IsAnnounceable( string id ) =>
 		BuildPieceCatalog.TryGet( id, out var piece ) ? !piece.Hidden
-			: RecipeExists( id ) && !CraftingRecipeCatalog.IsDisabled( id ) && !CraftingRecipeCatalog.IsLegacyHidden( id );
+			: RecipeExists( id ) && !CraftingRecipeCatalog.IsDisabled( id ) && !CraftingRecipeCatalog.IsLegacyHidden( id )
+			  && !AugmentCatalog.IsHidden( id );
 
 	static void AnnounceNew( bool quiet )
 	{

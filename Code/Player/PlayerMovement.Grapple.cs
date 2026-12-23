@@ -1471,7 +1471,7 @@ partial class PlayerMovement
 			return;
 		}
 
-		_airborneStaminaDebt += AirborneStaminaPerSecond * dt;
+		_airborneStaminaDebt += _vitals.StaminaCostAfterAugments( AirborneStaminaPerSecond ) * dt;
 		if ( _airborneStaminaDebt < 0.5f )
 			return;
 
@@ -1662,7 +1662,7 @@ partial class PlayerMovement
 			return false;
 
 		if ( VitalsAuthority.Instance is { } auth )
-			return auth.TryApplyDeltas( GameObject, 0f, -AttachStaminaCost, _vitals );
+			return auth.TryApplyDeltas( GameObject, 0f, -_vitals.StaminaCostAfterAugments( AttachStaminaCost ), _vitals );
 
 		// Offline / no authority: TrySpendStamina only works for non-proxy (host's own pawn).
 		return _vitals.TrySpendStamina( AttachStaminaCost );

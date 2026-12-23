@@ -1,0 +1,9 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.750"
+	PixelSpecular "1.000"
+	PixelFlatShading "0.000"
+	TextureColor "models/player/augment_gear/spring_legs/spring_legs.png"
+}

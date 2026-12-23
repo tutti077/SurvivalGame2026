@@ -826,7 +826,7 @@ public partial class PlayerCombat
 	/// Host: spend combat stamina with the combat regen delay (after an attack / after a block). False when the pawn
 	/// cannot pay. Infinite stamina (dev setting) always pays.
 	/// </summary>
-	internal bool HostTrySpendCombatStamina( float cost, bool afterBlock )
+	internal bool HostTrySpendCombatStamina( float cost, bool afterBlock, bool alreadyReduced = false )
 	{
 		if ( cost <= 1e-4f )
 			return true;
@@ -841,14 +841,21 @@ public partial class PlayerCombat
 		if ( !PlayerCombatUsesStamina )
 			return true;                                        // a player's swings, feints and blocked hits are free
 
+		// Endurance Assist (Mark 2026-12-23): the host's copy of the sockets lowers the spend (PlayerVitals.StaminaCostAfterAugments).
+		// A per-frame slice of a drain comes in already reduced (its RATE was rounded, not the slice: HeavyHoldDrainRatePerSecond).
+		var spend = alreadyReduced ? cost : pv.StaminaCostAfterAugments( cost );
 		if ( VitalsAuthority.Instance is { } vAuth )
 		{
 			var delay = afterBlock ? vAuth.StaminaRegenDelayAfterBlockSeconds : vAuth.StaminaRegenDelayAfterAttackSeconds;
-			return vAuth.TryApplyDeltas( GameObject, 0f, -cost, pv, regenDelaySeconds: delay );
+			return vAuth.TryApplyDeltas( GameObject, 0f, -spend, pv, regenDelaySeconds: delay );
 		}
 
-		return pv.HasStaminaFor( cost ) && pv.RequestVitalsDelta( 0f, -cost );
+		return (pv.InfiniteStamina || pv.CurrentStamina + 1e-4f >= spend) && pv.RequestVitalsDelta( 0f, -spend );
 	}
+
+	/// <summary>The held heavy's drain per second after Endurance Assist (a scav: as authored).</summary>
+	internal float HeavyHoldDrainRatePerSecond() =>
+		Components.Get<PlayerVitals>() is { } pv ? pv.StaminaCostAfterAugments( HeavyHoldDrainPerSecond ) : HeavyHoldDrainPerSecond;
 
 	// ------------------------------------------------------------------ footwork + turning
 

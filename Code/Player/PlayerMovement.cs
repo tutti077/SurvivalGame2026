@@ -491,7 +491,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	float DesignGroundMaxSpeed()
 	{
 		// The sprint build-up raises the cap with the run speed, so a jump or landing does not scrub it back to 1x.
-		var max = Math.Max( _designWalkSpeed, _designRunSpeed * SprintRampMultiplier );
+		var max = Math.Max( _designWalkSpeed, _designRunSpeed * SprintRampMultiplier * QuickstepSprintScale() );
 		return max > 1f ? max : 280f;
 	}
 
@@ -701,7 +701,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// whose bar ran empty (IsOverweightStuck, PlayerMovement.CarryWeight.cs). A hook on a player or a
 		// tow log mutes nothing: the shooter keeps normal ground locomotion (PlayerMovement.GrapplePlayer.cs).
 		if ( WingsuitDeployed || IsSnared || IsSeated || PodLocked || IsPunchRooted() || IsAcrobaticShotActive || IsOverweightStuck
-		     || IsGrappleSwingAirborne() )
+		     || IsChargeRooted || IsGrappleSwingAirborne() )
 		{
 			if ( !_walkSpeedMuteActive )
 			{
@@ -756,7 +756,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			: _designWalkSpeed;
 		_controller.WalkSpeed = baseWalk * scale;
 		// An aimed bow or an overweight pawn: Shift adds nothing — run is pulled down to walk.
-		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight ? _controller.WalkSpeed : _designRunSpeed * scale * SprintRampMultiplier;
+		// Quickstep (Feet / Ankle passive): Shift runs EffectScale x as fast (PlayerMovement.Augments.cs).
+		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight ? _controller.WalkSpeed
+			: _designRunSpeed * scale * SprintRampMultiplier * QuickstepSprintScale();
 	}
 
 	/// <summary>
@@ -928,6 +930,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TryStartJumpLedgeGrabFromJumpPress();
 		TickAugmentJumpGates();
 		TickAugmentSlideMotion();
+		TickChargeMotion();   // Charge! run, and the miss root (PlayerMovement.Charge.cs)
 		TickDownwardStrike();
 		TickAcrobaticShot();
 
@@ -1000,6 +1003,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( _vitals.OnControllerJumpedForStaminaFromMovement( JumpStaminaCost, ExhaustedJumpHeightFraction ) )
 			ApplyExhaustedJumpVelocityScale();
 
+		// Spring Legs: 1.5 x the height (PlayerMovement.Augments.cs).
+		ApplySpringLegsJump();
+
 	}
 
 	/// <summary>
@@ -1041,6 +1047,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 
 		if ( GrappleAttached || WingsuitDeployed )
+			return;
+
+		// A Charge! runs faster than any sprint on purpose (PlayerMovement.Charge.cs).
+		if ( _chargeActive )
 			return;
 
 		var groundMax = DesignGroundMaxSpeed();
@@ -1486,7 +1496,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 		}
 
-		var d = SneakStaminaPerSecond * Time.Delta;
+		var d = _vitals.StaminaCostAfterAugments( SneakStaminaPerSecond ) * Time.Delta;
 		var applied = Math.Min( d, Math.Max( 0f, _vitals.CurrentStamina ) );
 		if ( applied > 1e-6f )
 		{
@@ -2266,7 +2276,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !_sprintWasDown && _vitals.LogVitalsNetworking )
 			Log.Info( $"[PlayerMovement|{PlayerVitals.GetVitalsProcessRoleTag( GameObject )}] {GameObject.Name}: sprint held ({SprintInputAction}) — local drain {SprintStaminaPerSecond:0.#}/s, authority sync on release only" );
 
-		var d = SprintStaminaPerSecond * Time.Delta;
+		// Endurance Assist (PlayerVitals.StaminaCostAfterAugments) reduces the per-second rate.
+		var d = _vitals.StaminaCostAfterAugments( SprintStaminaPerSecond ) * Time.Delta;
 		var applied = Math.Min( d, Math.Max( 0f, _vitals.CurrentStamina ) );
 		if ( applied > 1e-6f )
 		{

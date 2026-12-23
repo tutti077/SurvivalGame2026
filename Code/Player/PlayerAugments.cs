@@ -250,6 +250,10 @@ public sealed partial class PlayerAugments : Component
 		if ( !AugmentCatalog.TryGet( augmentId, out var def ) || !PlayerCrafting.HostPlayerKnowsRecipe( GameObject, def.Id ) )
 			return false;
 
+		// Hidden augments (Mark 2026-12-23: "only these 6 for now") are never crafted, Show all recipes or not.
+		if ( def.Hidden )
+			return false;
+
 		// allCrafting hack (owner's flag mirrored onto the pawn): materials are waived, same as bench recipes.
 		var free = Components.Get<PlayerCrafting>() is { AllCraftingHack: true };
 		var hasCost = def.Ingredients is { Count: > 0 };

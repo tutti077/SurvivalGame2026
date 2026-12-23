@@ -272,7 +272,33 @@ public sealed partial class PlayerVitals : Component
 		_jumpStaminaChargedThisAirborne = false;
 	}
 
-	/// <summary>True if current stamina can pay <paramref name="cost"/> (cost ≤ 0 always passes).</summary>
+	/// <summary>Step the Endurance Assist cost is rounded to (stamina points).</summary>
+	public const float EnduranceAssistRoundTo = 0.1f;
+
+	/// <summary>
+	/// What a stamina cost (a flat cost, or a per-second drain rate) really takes from this pawn: Endurance Assist (Legs /
+	/// Quads passive, Mark 2026-12-23: "stamina consumption reduced 10% (that should work for flat cost and per second,
+	/// rounded)") scales it by its <see cref="AugmentDefinition.EffectScale"/> (0.9) and rounds to the nearest
+	/// <see cref="EnduranceAssistRoundTo"/> - whole points would round every cost under 5 (sprint 2/s, a 4 point pick swing)
+	/// straight back to itself. Called by every spend on the player's own actions (<see cref="HasStaminaFor"/>,
+	/// <see cref="TrySpendStamina"/>, sprint / sneak / overweight / rope drains, combat costs); hits that knock stamina out
+	/// of the player are not consumption and stay whole. Runs on the owner and on the host, each with its own copy of the
+	/// sockets.
+	/// </summary>
+	public float StaminaCostAfterAugments( float cost )
+	{
+		if ( cost <= 0f )
+			return cost;
+
+		var augments = Components.Get<PlayerAugments>();
+		if ( augments is null || !augments.TryGetActiveDefinition( AugmentAbility.EnduranceAssist, out var def ) )
+			return cost;
+
+		var scaled = cost * Math.Clamp( def.EffectScale, 0f, 1f );
+		return MathF.Round( scaled / EnduranceAssistRoundTo, MidpointRounding.AwayFromZero ) * EnduranceAssistRoundTo;
+	}
+
+	/// <summary>True if current stamina can pay <paramref name="cost"/> (cost ≤ 0 always passes; Endurance Assist applied).</summary>
 	public bool HasStaminaFor( float cost )
 	{
 		if ( InfiniteStamina )
@@ -281,7 +307,7 @@ public sealed partial class PlayerVitals : Component
 		if ( cost <= 0f )
 			return true;
 
-		return CurrentStamina + 1e-4f >= cost;
+		return CurrentStamina + 1e-4f >= StaminaCostAfterAugments( cost );
 	}
 
 	/// <inheritdoc cref="HasStaminaFor"/>
@@ -335,6 +361,9 @@ public sealed partial class PlayerVitals : Component
 
 		if ( !MayIssueVitalsDelta() )
 			return false;
+
+		// Endurance Assist: the spend is the reduced cost (CanAffordStamina above already checked against it).
+		staminaCost = StaminaCostAfterAugments( staminaCost );
 
 		float? authorityStaminaBeforeSpend = null;
 		if ( GameObject.Network is { Active: true } && !GameObject.IsProxy )
