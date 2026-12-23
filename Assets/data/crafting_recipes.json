@@ -1494,6 +1494,76 @@
                 ]
               },
               {
+                // Mark 2026-12-23 Items sheet (Clover Hills "Roasted Badger Meat", "badger on spit").
+                "id": "food_roasted_badger",
+                "displayName": "Roasted Badger",
+                "icon": "ui/items/food_roasted_badger.png",
+                "outputAmount": 1,
+                "maxStack": 20,
+                "requiredStation": "campfire",
+                "ingredients": [
+                  { "resourceId": "rawmeat_badger", "amount": 1 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "Cooked badger meat" },
+                  { "label": "Type", "value": "Food" }
+                ]
+              },
+              {
+                // Mark 2026-12-23 Items sheet (Clover Hills "Twist Bread": "Campfire in range, crafted in pocket", "wheat + wood +
+                // open fire"): listed in the inventory and at the campfire, made only with a lit campfire near. One of each.
+                "id": "food_twist_bread",
+                "displayName": "Twist Bread",
+                "icon": "ui/items/food_twist_bread.png",
+                "outputAmount": 1,
+                "maxStack": 10,
+                "requiredStation": "campfire",
+                "stations": [ "inventory", "campfire" ],
+                "ingredients": [
+                  { "resourceId": "resource_wheat", "amount": 1 },
+                  { "resourceId": "resource_woodBasic", "amount": 1 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "Wheat dough baked on a stick over the fire" },
+                  { "label": "Type", "value": "Food" }
+                ]
+              },
+              {
+                // Mark 2026-12-23 Items sheet (Clover Hills consumables, "Player Pocket"): 5 plant fiber + 1 resin.
+                "id": "bandage_improvised",
+                "displayName": "Improvised Bandage",
+                "icon": "ui/items/bandage_improvised.png",
+                "outputAmount": 1,
+                "maxStack": 10,
+                "stations": [ "inventory", "workbench" ],
+                "ingredients": [
+                  { "resourceId": "resource_plantFiber", "amount": 5 },
+                  { "resourceId": "resource_resin", "amount": 1 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "Plant fiber wound tight and stuck with resin" },
+                  { "label": "Type", "value": "Consumable" }
+                ]
+              },
+              {
+                // Mark 2026-12-23 Items sheet, the Clover Hills row: "Honey + Plant Fiber", one of each, in the pocket. (Its
+                // Redwood row gives the same id "4 Spidersilk 1 Honey" - the Clover recipe is the one used here.)
+                "id": "bandage_sticky",
+                "displayName": "Sticky Bandage",
+                "icon": "ui/items/bandage_sticky.png",
+                "outputAmount": 1,
+                "maxStack": 10,
+                "stations": [ "inventory", "workbench" ],
+                "ingredients": [
+                  { "resourceId": "resource_honey", "amount": 1 },
+                  { "resourceId": "resource_plantFiber", "amount": 1 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "A fiber wrap soaked in honey" },
+                  { "label": "Type", "value": "Consumable" }
+                ]
+              },
+              {
                 "id": "food_roasted_lynx",
                 "displayName": "Roasted Lynx",
                 "icon": "ui/items/food_roasted_lynx.png",

@@ -42,6 +42,14 @@ ICONS = {
 	"standing_torch": ("ui/build/furniture_standing_torch.png", 35.0, 22.0),
 	# Mark 2026-12-18: the Feral Figurine (game sheet Items row, "Gold", from feral camps) goes in one camp basket
 	"scav_figurine": ("ui/items/resource_scavFigurine.png", 35.0, 22.0),
+	# Mark 2026-12-23 Items sheet, Clover Hills food / consumables that had no item yet ("we have item UI images depicting them all?")
+	"twist_bread": ("ui/items/food_twist_bread.png", 35.0, 30.0),
+	"roasted_badger": ("ui/items/food_roasted_badger.png", 35.0, 30.0),
+	"badger_meat": ("ui/items/rawmeat_badger.png", 35.0, 28.0),
+	"bandage_improvised": ("ui/items/bandage_improvised.png", 35.0, 28.0),
+	"bandage_sticky": ("ui/items/bandage_sticky.png", 35.0, 28.0),
+	# its icon was still a 64 px placeholder drawing; the item's own model (items_nature.py) now
+	"hobbits_leaf": ("ui/items/resource_hobbitsLeaf.png", 35.0, 60.0),
 }
 
 MODULES = [items_resources, items_held, items_wearables, items_nature, items_fish, items_metal, items_materials, items_heads,

@@ -22,6 +22,8 @@ public enum FarmPlantKind
 	Single = 0,
 	/// <summary>Blueberry / raspberry: harvest leaves the bush standing and it regrows. Never bolts.</summary>
 	Bush = 1,
+	/// <summary>Elm / ash seed (<c>"type": "tree"</c>): grows like a single plant, then becomes a real tree (<see cref="FarmPlantData.GrowsIntoPrefabs"/>). Never harvested, never bolts.</summary>
+	Tree = 2,
 }
 
 /// <summary>
@@ -37,7 +39,7 @@ public sealed class FarmPlantData
 	[JsonPropertyName( "plantName" )]
 	public string PlantName { get; set; } = string.Empty;
 
-	/// <summary><c>single</c> (one harvest, then gone) or <c>bush</c> (harvest repeatedly, regrows).</summary>
+	/// <summary><c>single</c> (one harvest, then gone), <c>bush</c> (harvest repeatedly, regrows) or <c>tree</c> (grows into one of <see cref="GrowsIntoPrefabs"/>).</summary>
 	[JsonPropertyName( "type" )]
 	public string Type { get; set; } = "single";
 
@@ -82,12 +84,36 @@ public sealed class FarmPlantData
 	[JsonPropertyName( "stageModels" )]
 	public List<string> StageModels { get; set; } = new();
 
+	/// <summary>
+	/// Tree seeds (Mark 2026-12-23: "Can you check that the cultivator lists the trees as a plantable object"): prefabs the
+	/// plant becomes on the host the moment it reaches <see cref="FarmPlantStage.Matured"/> - the Clover Hills elm / ash prefabs
+	/// the world scatters, so a grown tree chops, fells and drops like a wild one. One is picked by the plant's position, so a
+	/// reload or a peer picks the same one. Empty = an ordinary crop.
+	/// </summary>
+	[JsonPropertyName( "growsIntoPrefabs" )]
+	public List<string> GrowsIntoPrefabs { get; set; } = new();
+
 	public FarmPlantKind Kind =>
-		string.Equals( Type, "bush", StringComparison.OrdinalIgnoreCase ) ? FarmPlantKind.Bush : FarmPlantKind.Single;
+		string.Equals( Type, "bush", StringComparison.OrdinalIgnoreCase ) ? FarmPlantKind.Bush
+		: string.Equals( Type, "tree", StringComparison.OrdinalIgnoreCase ) || GrowsIntoTree ? FarmPlantKind.Tree
+		: FarmPlantKind.Single;
 
 	public bool IsBush => Kind == FarmPlantKind.Bush;
 
-	public bool CanBolt => !IsBush && BoltAfterSeconds > 0f;
+	/// <summary>Matures into a tree prefab instead of a crop to pick.</summary>
+	public bool GrowsIntoTree => GrowsIntoPrefabs is { Count: > 0 };
+
+	public bool CanBolt => Kind == FarmPlantKind.Single && BoltAfterSeconds > 0f;
+
+	/// <summary>The tree prefab for a plant whose position hashes to <paramref name="hash"/>; empty when none is listed.</summary>
+	public string PickTreePrefab( int hash )
+	{
+		if ( !GrowsIntoTree )
+			return string.Empty;
+
+		var index = (int)((uint)hash % (uint)GrowsIntoPrefabs.Count);
+		return GrowsIntoPrefabs[index] ?? string.Empty;
+	}
 
 	public float EffectiveRegrowSeconds => RegrowSeconds > 0f ? RegrowSeconds : Math.Max( 0.1f, MatureSeconds ) / 3f;
 

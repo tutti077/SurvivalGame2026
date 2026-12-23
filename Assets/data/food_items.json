@@ -161,6 +161,38 @@
       "restoreHealth": 25,
       "restoreStamina": 0,
       "fallbackColor": "0.55,0.35,0.18,1"
+    },
+    {
+      // Mark 2026-12-23 Items sheet (Clover Hills). His Consumables tab gives no numbers for these three yet: twist bread sits
+      // with the roasted mushroom, the badger roast with the roasted fox, until he sets them.
+      "resourceId": "food_twist_bread",
+      "displayName": "Twist Bread",
+      "edible": true,
+      "maxHealth": 7,
+      "maxStamina": 10,
+      "healthRegenPerSecond": 1,
+      "durationSeconds": 300,
+      "restoreHealth": 15,
+      "restoreStamina": 0,
+      "fallbackColor": "0.80,0.62,0.36,1"
+    },
+    {
+      "resourceId": "food_roasted_badger",
+      "displayName": "Roasted Badger",
+      "edible": true,
+      "maxHealth": 13,
+      "maxStamina": 5,
+      "healthRegenPerSecond": 1,
+      "durationSeconds": 480,
+      "restoreHealth": 17,
+      "restoreStamina": 0,
+      "fallbackColor": "0.66,0.42,0.28,1"
+    },
+    {
+      "resourceId": "rawmeat_badger",
+      "displayName": "Badger Meat",
+      "edible": false,
+      "fallbackColor": "0.66,0.36,0.30,1"
     }
   ]
 }

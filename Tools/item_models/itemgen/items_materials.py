@@ -576,6 +576,7 @@ _drumstick("wolf_meat", (194, 92, 90), 0.09)
 _drumstick("jackrabbit_meat", (218, 130, 126), 0.06)
 _drumstick("snowhare_meat", (222, 138, 134), 0.058)
 _drumstick("otter_meat", (210, 110, 106), 0.065)
+_drumstick("badger_meat", (168, 92, 76), 0.07)       # Mark 2026-12-23: the Roasted Badger (Items sheet) needs a raw cut
 
 
 @item("bullfrog_meat", "resources")

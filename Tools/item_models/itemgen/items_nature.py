@@ -495,6 +495,69 @@ def roasted_bird(rng):
 	return ground(m), cells
 
 
+@item("roasted_badger", "food")
+def roasted_badger(rng):
+	# Mark 2026-12-23 Items sheet (Clover Hills "Roasted Badger Meat"): a stocky badger haunch and a carved chunk on a board
+	cells = [C((132, 74, 42)), CRUST, BONE, P.wood_pale(), P.wood_end(), HERB, C((176, 110, 74))]
+	m = _plank(rng, 0.34, 0.2, 3, 4)
+	m.add(_roast_leg(rng, 0, 1, 2, 0.075).rotate("z", -16).translate(-0.05, 0.01, 0.022))
+	ch = blob(rng, 0.034, subdiv=1, jitter=0.4, noise=0.25, scale=(1.2, 0.9, 0.7), mat=0)
+	paint(ch, 6, lambda c, n: n[:, 0] > 0.6)
+	m.add(ch.translate(0.1, -0.045, 0.045))
+	for k in range(2):
+		m.add(leaf(rng, 0.04, 0.015, mat=5, bend=0.1, segments=2).rotate("z", 60 + 90 * k).translate(0.11, 0.05 - 0.02 * k, 0.024))
+	return ground(m), cells
+
+
+@item("twist_bread", "food")
+def twist_bread(rng):
+	# Mark 2026-12-23 Items sheet (Clover Hills "Twist Bread", wheat + wood over an open fire): a rope of dough wound round a
+	# green stick and baked golden, scorched in places, the bare stick end to hold
+	cells = [P.wood_pale(), C((214, 164, 92)), C((178, 118, 58)), C((92, 60, 34)), P.wood_end()]
+	m = tube(rng, length=0.46, radius=0.009, segs=6, rings=3, jitter=0.1, profile=lambda t: 1.0 - 0.5 * max(0, t - 0.9) / 0.1, mat=0, axis="x")
+	turns, x0, x1 = 7.0, 0.18, 0.42
+	path = []
+	for t in np.linspace(0, 1, 85):
+		a = 2 * math.pi * turns * t
+		path.append((x0 + (x1 - x0) * t, 0.02 * math.cos(a), 0.02 * math.sin(a)))
+	dough = path_tube(rng, np.array(path), radius=0.016, segs=6, jitter=0.12, radius_fn=lambda t: 0.75 + 0.25 * math.sin(math.pi * t), mat=1)
+	paint(dough, 2, lambda c, n: n[:, 2] > 0.35)
+	paint(dough, 3, lambda c, n: (n[:, 2] > 0.6) & (np.sin(c[:, 0] * 160) > 0.7))
+	m.add(dough)
+	return ground(m), cells
+
+
+def _bandage_roll(rng, wrap, edge, tail_len):
+	"""A roll of wound fiber lying on its side (axis along y), a loose tail laid out flat across the ground."""
+	m = lathe([(0.012, -0.03), (0.032, -0.03), (0.036, -0.026), (0.038, 0.0), (0.036, 0.026), (0.032, 0.03), (0.012, 0.03)],
+			  segs=12, mat=wrap, rng=rng, jitter=0.06)
+	paint(m, edge, lambda c, n: np.abs(n[:, 2]) > 0.8)
+	m.rotate("x", 90).translate(0, 0, 0.038)
+	tail = box((tail_len, 0.054, 0.004), center=(tail_len / 2 + 0.01, 0, 0.002), mat=wrap, jitter=0.002, rng=rng)
+	m.add(tail)
+	return m
+
+
+@item("bandage_improvised", "misc")
+def bandage_improvised(rng):
+	# Mark 2026-12-23 Items sheet (Clover Hills "Improvised Bandage", 5 plant fiber + 1 resin): a roll of pale woven plant
+	# fiber, its tail stuck down with a bead of amber resin
+	cells = [C((196, 184, 132), streak="x", stripes=(150, 140, 96), stripe_period=5, stripe_amt=0.35), C((160, 148, 102)), C((214, 140, 40))]
+	m = _bandage_roll(rng, 0, 1, 0.1)
+	m.add(blob(rng, 0.012, subdiv=1, jitter=0.2, noise=0.1, scale=(1.3, 1.0, 0.5), mat=2).translate(0.03, 0.01, 0.008))
+	return ground(m), cells
+
+
+@item("bandage_sticky", "misc", roughness=0.6)
+def bandage_sticky(rng):
+	# Mark 2026-12-23 Items sheet (Clover Hills "Sticky Bandage", honey + plant fiber): the same fiber roll soaked through
+	# with golden honey, a drip pooled under the tail
+	cells = [C((206, 160, 72), streak="x", stripes=(168, 120, 44), stripe_period=5, stripe_amt=0.3), C((176, 128, 52)), P.honey()]
+	m = _bandage_roll(rng, 0, 1, 0.09)
+	m.add(blob(rng, 0.016, subdiv=1, jitter=0.2, noise=0.1, scale=(1.6, 1.2, 0.25), mat=2).translate(0.07, -0.012, 0.004))
+	return ground(m), cells
+
+
 @item("hunter_stew", "food")
 def hunter_stew(rng):
 	cells = [P.wood_handle(), P.wood_end(), C((118, 70, 34)), C((150, 84, 46)), C((214, 120, 40)), P.leaf_dark(), P.wood_pale()]

@@ -136,8 +136,15 @@ public sealed class FarmPlant : Component
 			return;
 
 		var data = Data;
-		if ( data is null )
+		if ( data is null || _grewIntoTree )
 			return;
+
+		// A tree seed's plant does not stay a crop: at Matured it becomes the tree (also one restored from the save at Matured).
+		if ( data.GrowsIntoTree && IsMatured )
+		{
+			HostGrowIntoTree( data );
+			return;
+		}
 
 		if ( IsMatured && !data.CanBolt )
 			return;
@@ -145,6 +152,30 @@ public sealed class FarmPlant : Component
 		var stage = data.StageAt( Time.NowDouble - _growthStart );
 		if ( (int)stage != StageIndex )
 			StageIndex = (int)stage;
+	}
+
+	bool _grewIntoTree;
+
+	/// <summary>
+	/// Host: a matured tree seed (Mark 2026-12-23: "Can you check that the cultivator lists the trees as a plantable object")
+	/// becomes a real Clover Hills tree where it stood - one of the seed row's <c>growsIntoPrefabs</c>, picked by position - and
+	/// the plant is removed. The tree carries a <see cref="PlantedTree"/> so the world save keeps it (wild trees come back from
+	/// the seed; this one would not). If the prefab is missing the plant stays a sapling and says so once.
+	/// </summary>
+	void HostGrowIntoTree( FarmPlantData data )
+	{
+		_grewIntoTree = true;
+		var at = GameObject.WorldPosition;
+		var hash = (int)MathF.Floor( at.x ) * 73856093 ^ (int)MathF.Floor( at.y ) * 19349663;
+		var prefabPath = data.PickTreePrefab( hash );
+		var tree = PlantedTree.HostSpawn( prefabPath, at, GameObject.WorldRotation );
+		if ( tree is null )
+		{
+			Log.Warning( $"[FarmPlant] {SeedId}: tree prefab '{prefabPath}' missing - the plant stays a sapling." );
+			return;
+		}
+
+		GameObject.Destroy();
 	}
 
 	protected override void OnUpdate()

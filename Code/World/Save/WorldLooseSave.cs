@@ -8,7 +8,7 @@ namespace Survival;
 /// <summary>
 /// The world save's loose things (<see cref="WorldSave"/>, part 3), in <c>loose.json</c>: item piles lying on the ground
 /// (<see cref="WorldDroppedResource"/>, with the despawn time they had left), corpse bags with their contents, tilled soil and
-/// the crops sown on it (seed, stage and how long each had grown).
+/// the crops sown on it (seed, stage and how long each had grown), and the trees grown from sown tree seeds (<see cref="PlantedTree"/>).
 /// <para>
 /// Restored with the bases at the end of the world load (<see cref="WorldSave.HostRestoreBases"/>): soil first, then crops,
 /// then bags and piles. A pile comes back settled (frozen where it lay), so one far from the player does not fall through
@@ -29,6 +29,15 @@ public static class WorldLooseSave
 		public List<BagRecord> Bags { get; set; } = new();
 		public List<float[]> Soil { get; set; } = new();
 		public List<PlantRecord> Plants { get; set; } = new();
+		/// <summary>Trees grown from sown seeds (<see cref="PlantedTree"/>, Mark 2026-12-23). Missing in older saves: none.</summary>
+		public List<TreeRecord> Trees { get; set; } = new();
+	}
+
+	sealed class TreeRecord
+	{
+		public string Prefab { get; set; }
+		public float[] P { get; set; }
+		public float[] R { get; set; }
 	}
 
 	sealed class DropRecord
@@ -132,6 +141,20 @@ public static class WorldLooseSave
 			} );
 		}
 
+		// Planted trees that still stand whole; a felled or chopped one is not kept (its stump and log are not saved either).
+		foreach ( var tree in PlantedTree.All )
+		{
+			if ( tree is null || !tree.IsValid() || string.IsNullOrWhiteSpace( tree.PrefabPath ) || !tree.IsStanding )
+				continue;
+
+			file.Trees.Add( new TreeRecord
+			{
+				Prefab = tree.PrefabPath,
+				P = Pos( tree.WorldPosition ),
+				R = Rot( tree.WorldRotation ),
+			} );
+		}
+
 		return WorldSave.WriteFile( worldName, FileName, file );
 	}
 
@@ -181,6 +204,15 @@ public static class WorldLooseSave
 			plants++;
 		}
 
+		var trees = 0;
+		foreach ( var record in file.Trees ?? new() )
+		{
+			if ( record is null || !TryPos( record.P, out var at ) )
+				continue;
+			if ( PlantedTree.HostSpawn( record.Prefab, at, TryRot( record.R ) ) is not null )
+				trees++;
+		}
+
 		var bags = 0;
 		foreach ( var record in file.Bags ?? new() )
 		{
@@ -200,7 +232,7 @@ public static class WorldLooseSave
 				drops++;
 		}
 
-		Log.Info( $"[WorldSave] restored {drops} ground piles, {bags} corpse bags, {soil} tilled tiles and {plants} crops in '{worldName}'." );
+		Log.Info( $"[WorldSave] restored {drops} ground piles, {bags} corpse bags, {soil} tilled tiles, {plants} crops and {trees} planted trees in '{worldName}'." );
 	}
 
 	/// <summary>The world scene closed: the next world restores its own before it saves any.</summary>

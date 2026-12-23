@@ -95,7 +95,8 @@
       "id": "resin",
       "displayName": "Resin",
       "foundAny": [ "resource_resin" ],
-      "recipes": [ "arrow_fire" ]
+      // Improvised Bandage (Mark 2026-12-23 Items sheet: 5 plant fiber + 1 resin)
+      "recipes": [ "arrow_fire", "bandage_improvised" ]
     },
     {
       "id": "bone",
@@ -118,8 +119,15 @@
     {
       "id": "cooking",
       "displayName": "Campfire cooking",
-      "foundAny": [ "food_mushroom", "food_blueberry", "rawmeat_bird", "rawmeat_fox", "rawmeat_whitetail" ],
-      "recipes": [ "roasting_spit", "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail" ]
+      "foundAny": [ "food_mushroom", "food_blueberry", "rawmeat_bird", "rawmeat_fox", "rawmeat_whitetail", "rawmeat_badger" ],
+      // Mark 2026-12-23 Items sheet (Clover Hills): roasted badger, and twist bread (wheat on a stick over the fire)
+      "recipes": [ "roasting_spit", "food_roasted_bird", "food_roasted_fox", "food_roasted_whitetail", "food_roasted_badger" ]
+    },
+    {
+      "id": "baking",
+      "displayName": "Bread",
+      "foundAny": [ "resource_wheat" ],
+      "recipes": [ "food_twist_bread" ]
     },
     {
       "id": "redwood_cooking",
@@ -131,7 +139,8 @@
       "id": "beekeeping",
       "displayName": "Beekeeping",
       "foundAny": [ "resource_queenBee", "resource_honey" ],
-      "recipes": [ "beehive_box" ]
+      // Sticky Bandage (Mark 2026-12-23 Items sheet: honey + plant fiber)
+      "recipes": [ "beehive_box", "bandage_sticky" ]
     },
     {
       "id": "scrap",

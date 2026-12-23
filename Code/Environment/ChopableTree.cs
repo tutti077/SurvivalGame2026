@@ -162,6 +162,9 @@ public sealed class ChopableTree : Component
 
 	public bool IsBroken => _broken;
 
+	/// <summary>A whole standing tree: not felled to a stump, its crown not released, not broken (a planted tree's save, <see cref="PlantedTree"/>).</summary>
+	public bool IsStanding => !_broken && !_isStump && !_crownReleased;
+
 	bool IsHostAuthority =>
 		!Networking.IsActive || Networking.IsHost;
 

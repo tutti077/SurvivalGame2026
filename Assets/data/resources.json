@@ -647,7 +647,9 @@
         "boltAfterSeconds": 30,
         "boltSeedAmount": 2,
         "color": "0.95,0.95,0.75,1",
-        "matureHeightMeters": 0.35
+        "matureHeightMeters": 0.35,
+        // Mark 2026-12-23: "I don't think we even have models for our plants yet!" - Tools/item_models/crop_stages.py; matured = the wild daisy.
+        "stageModels": [ "models/farming/crops/crop_sown.vmdl", "models/farming/crops/crop_sprout.vmdl", "models/farming/crops/daisy_juvenile.vmdl", "models/environment/cloverHills/groundFoliage/daisy.vmdl", "models/farming/crops/daisy_bolting.vmdl" ]
       }
     },
     {
@@ -668,7 +670,9 @@
         "harvestAmountHigh": 3,
         "regrowSeconds": 10,
         "color": "0.3,0.4,0.8,1",
-        "matureHeightMeters": 0.5
+        "matureHeightMeters": 0.5,
+        // Mark 2026-12-23 (stage models, Tools/item_models/crop_stages.py). A bush never bolts: no fifth model.
+        "stageModels": [ "models/farming/crops/crop_sown.vmdl", "models/farming/crops/crop_sprout.vmdl", "models/farming/crops/blueberry_juvenile.vmdl", "models/farming/crops/blueberry_mature.vmdl" ]
       }
     },
     {
@@ -817,6 +821,55 @@
       "maxStack": 5,
       "weight": 0.2,
       "fallbackColor": "0.55,0.35,0.18,1"
+    },
+    {
+      // Mark 2026-12-23 (Items sheet, Clover Hills magenta rows): "Twist Bread" (sheet id stickBread), wheat dough wound on a
+      // stick and baked over an open fire - crafted from the inventory with a campfire in range.
+      "id": "food_twist_bread",
+      "displayName": "Twist Bread",
+      "description": "Wheat dough wound round a stick and baked over the fire.",
+      "icon": "ui/items/food_twist_bread.png",
+      "maxStack": 10,
+      "weight": 0.2,
+      "fallbackColor": "0.80,0.62,0.36,1"
+    },
+    {
+      // Mark 2026-12-23 (Items sheet, Clover Hills magenta "Roasted Badger Meat", "badger on spit"). The sheet lists no raw
+      // badger meat: rawmeat_badger below is added so the roast has something to cook (badger loot, animal_behaviors.json).
+      "id": "food_roasted_badger",
+      "displayName": "Roasted Badger",
+      "icon": "ui/items/food_roasted_badger.png",
+      "maxStack": 20,
+      "weight": 0.2,
+      "fallbackColor": "0.66,0.42,0.28,1"
+    },
+    {
+      "id": "rawmeat_badger",
+      "displayName": "Badger Meat",
+      "icon": "ui/items/rawmeat_badger.png",
+      "maxStack": 20,
+      "weight": 0.1,
+      "fallbackColor": "0.66,0.36,0.30,1"
+    },
+    {
+      // Mark 2026-12-23 (Items sheet, Clover Hills magenta rows): crafted in the pocket. Nothing uses a bandage yet - there is
+      // no heal item system; the Home MD quest ("Craft an Improvised Bandage") can count the craft once it is switched on.
+      "id": "bandage_improvised",
+      "displayName": "Improvised Bandage",
+      "description": "Plant fiber wound tight and stuck with resin.",
+      "icon": "ui/items/bandage_improvised.png",
+      "maxStack": 10,
+      "weight": 0.1,
+      "fallbackColor": "0.80,0.74,0.52,1"
+    },
+    {
+      "id": "bandage_sticky",
+      "displayName": "Sticky Bandage",
+      "description": "A fiber wrap soaked in honey.",
+      "icon": "ui/items/bandage_sticky.png",
+      "maxStack": 10,
+      "weight": 0.1,
+      "fallbackColor": "0.86,0.70,0.36,1"
     },
     {
       // RawMats from the item list.
@@ -1061,7 +1114,7 @@
       "fallbackColor": "0.92,0.91,0.85,1"
     },
     {
-      // Agriculture from the item list — seeds here are not sowable yet (no "seed" block).
+      // Agriculture from the item list. Rows with a "seed" block are sowable (elm, ash and wheat since 2026-12-23).
       "id": "resource_hobbitsLeaf",
       "displayName": "Hobbit's Leaf",
       "icon": "ui/items/resource_hobbitsLeaf.png",
@@ -1100,28 +1153,84 @@
       // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_elm",
       "displayName": "Elm Seed",
+      "description": "Sow on tilled soil. Grows into an elm.",
       "icon": "ui/items/seed_elm.png",
       "maxStack": 100,
       "weight": 0.2,
-      "fallbackColor": "0.68,0.60,0.38,1"
+      "fallbackColor": "0.68,0.60,0.38,1",
+      // Mark 2026-12-23: "Can you check that the cultivator lists the trees as a plantable object" - sown with the cultivator (or
+      // from the hand) on tilled soil, it grows mound > sprout > whip and at maturity becomes one of the world's own Elm prefabs
+      // (FarmPlant.HostGrowIntoTree; kept by the world save as a PlantedTree). The whip also stands in the Matured slot: that is
+      // what the sow ghost shows. matureSeconds is a test value like the crops' 10 s.
+      "seed": {
+        "plantName": "Elm Tree",
+        "type": "tree",
+        "matureSeconds": 30,
+        "color": "0.23,0.37,0.15,1",
+        "matureHeightMeters": 0.9,
+        "stageModels": [ "models/farming/crops/crop_sown.vmdl", "models/farming/crops/crop_sprout.vmdl", "models/farming/crops/elm_whip.vmdl", "models/farming/crops/elm_whip.vmdl" ],
+        "growsIntoPrefabs": [
+          "prefabs/environment/cloverHills/trees/elm/environment_elm1_v76.prefab",
+          "prefabs/environment/cloverHills/trees/elm/environment_elm2_v76.prefab",
+          "prefabs/environment/cloverHills/trees/elm/environment_elm3_v76.prefab",
+          "prefabs/environment/cloverHills/trees/elm/environment_elm4_v76.prefab",
+          "prefabs/environment/cloverHills/trees/elm/environment_elm5_v76.prefab",
+          "prefabs/environment/cloverHills/trees/elm/environment_elm6_v76.prefab"
+        ]
+      }
     },
     {
       // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_ash",
       "displayName": "Ash Seed",
+      "description": "Sow on tilled soil. Grows into an ash.",
       "icon": "ui/items/seed_ash.png",
       "maxStack": 100,
       "weight": 0.2,
-      "fallbackColor": "0.71,0.61,0.39,1"
+      "fallbackColor": "0.71,0.61,0.39,1",
+      // Mark 2026-12-23: "Can you check that the cultivator lists the trees as a plantable object" - sown with the cultivator (or
+      // from the hand) on tilled soil, it grows mound > sprout > whip and at maturity becomes one of the world's own Ash prefabs
+      // (FarmPlant.HostGrowIntoTree; kept by the world save as a PlantedTree). The whip also stands in the Matured slot: that is
+      // what the sow ghost shows. matureSeconds is a test value like the crops' 10 s.
+      "seed": {
+        "plantName": "Ash Tree",
+        "type": "tree",
+        "matureSeconds": 30,
+        "color": "0.32,0.48,0.2,1",
+        "matureHeightMeters": 0.9,
+        "stageModels": [ "models/farming/crops/crop_sown.vmdl", "models/farming/crops/crop_sprout.vmdl", "models/farming/crops/ash_whip.vmdl", "models/farming/crops/ash_whip.vmdl" ],
+        "growsIntoPrefabs": [
+          "prefabs/environment/cloverHills/trees/ash/environment_ash1_v1.prefab",
+          "prefabs/environment/cloverHills/trees/ash/environment_ash2_v1.prefab",
+          "prefabs/environment/cloverHills/trees/ash/environment_ash3_v1.prefab",
+          "prefabs/environment/cloverHills/trees/ash/environment_ash4_v1.prefab"
+        ]
+      }
     },
     {
       // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_wheat",
       "displayName": "Wheat Seed",
+      "description": "Sow on tilled soil.",
       "icon": "ui/items/seed_wheat.png",
       "maxStack": 100,
       "weight": 0.2,
-      "fallbackColor": "0.75,0.62,0.40,1"
+      "fallbackColor": "0.75,0.62,0.40,1",
+      // Mark 2026-12-23: Clover Hills crops on his Items sheet (green rows) are sowable - wheat grows like the radish / daisy
+      // (one harvest, bolts if left), matured = the wild wheat; other stages from Tools/item_models/crop_stages.py.
+      "seed": {
+        "plantName": "Wheat",
+        "type": "single",
+        "matureSeconds": 10,
+        "harvestResourceId": "resource_wheat",
+        "harvestAmountLow": 1,
+        "harvestAmountHigh": 1,
+        "boltAfterSeconds": 30,
+        "boltSeedAmount": 2,
+        "color": "0.85,0.70,0.31,1",
+        "matureHeightMeters": 0.6,
+        "stageModels": [ "models/farming/crops/crop_sown.vmdl", "models/farming/crops/wheat_sprout.vmdl", "models/farming/crops/wheat_juvenile.vmdl", "models/environment/cloverHills/groundFoliage/wheat_wild1_v2.vmdl", "models/farming/crops/wheat_bolting.vmdl" ]
+      }
     },
     {
       "id": "seed_carrot",

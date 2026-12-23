@@ -344,7 +344,8 @@
       "alertSeconds": 0.5,
       "trapSize": "small",
       "loot": [
-        { "resourceId": "resource_badgerClaws", "min": 1, "max": 2 }
+        { "resourceId": "resource_badgerClaws", "min": 1, "max": 2 },
+        { "resourceId": "rawmeat_badger", "min": 2, "max": 2 }
       ]
     },
     "jay": {
