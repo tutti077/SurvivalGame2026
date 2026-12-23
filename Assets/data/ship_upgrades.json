@@ -1,0 +1,101 @@
+// The Skiff's upgrades, bought on the Upgrades tab of its hull storage (Code/Vehicles/ShipUpgradeCatalog.cs,
+// Vehicle.Upgrades.cs). Mark 2026-12-16 (Game doc): "under the upgrades tab we can pay more resources to add upgrades to our
+// ship which will change how it looks. Some will be cosmetic, others functional. The list of functional upgrades is: Bigger
+// hull, Even bigger hull, Faster movement, Higher hover distance, faster hand crank."
+// Costs and amounts are first guesses (2026-12-23) for Mark to tune: the Skiff itself costs 150 wood, 32 rope, 20 fibre,
+// 20 levite and 15 femur.
+//   holdSlots / holdColumns: the hold's size while owned (the largest owned wins; the net still shows one crate per 20 %).
+//   speedMultiplier: top speed (straight and turning) and acceleration. hoverMultiplier: hover height.
+//   crankMultiplier: 2 = the hand crank brings the rotor to speed in half the time.
+//   show / hide: child objects of the vehicle switched on / off while owned. tint: a colour on those objects' renderers.
+{
+  "upgrades": [
+    {
+      "id": "bigger_hull",
+      "displayName": "Bigger Hull",
+      "description": "Raised sides: 24 hold slots",
+      "kind": "functional",
+      "costs": [
+        { "resourceId": "resource_woodBasic", "amount": 40 },
+        { "resourceId": "crafted_rope", "amount": 10 },
+        { "resourceId": "resource_plantFiber", "amount": 10 }
+      ],
+      "holdSlots": 24,
+      "holdColumns": 4,
+      "show": [ "Upgrade_Washstrake_1" ]
+    },
+    {
+      "id": "even_bigger_hull",
+      "displayName": "Even Bigger Hull",
+      "description": "A second raised strake: 32 hold slots",
+      "kind": "functional",
+      "requires": "bigger_hull",
+      "costs": [
+        { "resourceId": "resource_woodBasic", "amount": 60 },
+        { "resourceId": "crafted_rope", "amount": 15 },
+        { "resourceId": "resource_scrap", "amount": 10 }
+      ],
+      "holdSlots": 32,
+      "holdColumns": 4,
+      "show": [ "Upgrade_Washstrake_2" ]
+    },
+    {
+      "id": "faster_movement",
+      "displayName": "Faster Movement",
+      "description": "+25% top speed and acceleration",
+      "kind": "functional",
+      "costs": [
+        { "resourceId": "resource_levite", "amount": 10 },
+        { "resourceId": "resource_scrap", "amount": 10 },
+        { "resourceId": "crafted_rope", "amount": 8 }
+      ],
+      "speedMultiplier": 1.25
+    },
+    {
+      "id": "higher_hover",
+      "displayName": "Higher Hover Distance",
+      "description": "+50% hover height",
+      "kind": "functional",
+      "costs": [
+        { "resourceId": "resource_levite", "amount": 15 },
+        { "resourceId": "resource_femur", "amount": 5 },
+        { "resourceId": "crafted_rope", "amount": 5 }
+      ],
+      "hoverMultiplier": 1.5
+    },
+    {
+      "id": "faster_crank",
+      "displayName": "Faster Hand Crank",
+      "description": "Cranks to speed in half the time",
+      "kind": "functional",
+      "costs": [
+        { "resourceId": "resource_scrap", "amount": 10 },
+        { "resourceId": "resource_femur", "amount": 5 },
+        { "resourceId": "crafted_rope", "amount": 5 }
+      ],
+      "crankMultiplier": 2.0
+    },
+    {
+      "id": "red_sails",
+      "displayName": "Red-Dyed Sails",
+      "description": "Berry-dyed wing cloth",
+      "kind": "cosmetic",
+      "costs": [
+        { "resourceId": "food_raspberry", "amount": 8 },
+        { "resourceId": "resource_plantFiber", "amount": 5 }
+      ],
+      "tint": { "objects": [ "Wing_L", "Wing_R" ], "color": "0.9,0.45,0.38" }
+    },
+    {
+      "id": "tarred_hull",
+      "displayName": "Tarred Hull",
+      "description": "Dark resin-tarred planks",
+      "kind": "cosmetic",
+      "costs": [
+        { "resourceId": "resource_resin", "amount": 8 },
+        { "resourceId": "resource_woodBasic", "amount": 5 }
+      ],
+      "tint": { "objects": [ "Part_Platform", "Upgrade_Washstrake_1", "Upgrade_Washstrake_2" ], "color": "0.62,0.56,0.5" }
+    }
+  ]
+}

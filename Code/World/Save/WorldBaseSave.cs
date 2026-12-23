@@ -63,6 +63,8 @@ public static class WorldBaseSave
 		public int? BuiltParts { get; set; }
 		/// <summary>Only with <see cref="BuiltParts"/>: the parts whose materials were really paid (given back when the blueprint is destroyed).</summary>
 		public int? PaidParts { get; set; }
+		/// <summary>The ship upgrades it owns (<see cref="Vehicle.ShipUpgrades"/>, the Skiff); null when none.</summary>
+		public List<string> Upgrades { get; set; }
 		public List<InventorySlot> Slots { get; set; }
 		public Dictionary<string, string> State { get; set; }
 	}
@@ -118,6 +120,7 @@ public static class WorldBaseSave
 				HoverMeters = vehicle.HoverTargetHeightMeters,
 				BuiltParts = blueprint ? builtParts : null,
 				PaidParts = blueprint ? paidParts : null,
+				Upgrades = vehicle.OwnedShipUpgradeIds() is { Count: > 0 } upgrades ? upgrades : null,
 				Slots = CopySlots( vehicle.GameObject ),
 				State = CopyState( vehicle.GameObject ),
 			} );
@@ -183,6 +186,8 @@ public static class WorldBaseSave
 				vehicle = Vehicle.HostRestore( scene, record.PieceId, at );
 				if ( vehicle is not null )
 				{
+					// Upgrades first: a bigger hull's extra slots must exist before the slots load, and a higher hover's height before the saved one is clamped to it.
+					vehicle.HostApplySavedUpgrades( record.Upgrades );
 					vehicle.HostApplySaved( record.Health, record.HoverMeters );
 					if ( record.BuiltParts is int built )
 						vehicle.HostApplySavedConstruction( record.PieceId, built, record.PaidParts ?? 0 );

@@ -16,7 +16,7 @@ namespace Survival;
 /// slot is left out of both counts) and writes <see cref="HullNetCrates"/> = floor(5 x used / slots); every machine shows
 /// that many crates. The rule stays the same when an upgrade adds slots ("still 20% of the slots taken per crate as we
 /// increase the number of slots"). The storage menu shows the Hull Inventory / Upgrades tabs for a vehicle with a hull net
-/// (<see cref="ContainerMenuSection"/>).
+/// (<see cref="ContainerMenuSection"/>); the upgrades are in <c>Vehicle.Upgrades.cs</c>.
 /// </summary>
 public sealed partial class Vehicle
 {
@@ -32,15 +32,6 @@ public sealed partial class Vehicle
 	/// <summary>The storage box is a hull net that fills with crates, and the storage menu has the Hull Inventory / Upgrades tabs (the Skiff).</summary>
 	[Property, Group( "Vehicle" ), Title( "Has Hull Net" )]
 	public bool HasHullNet { get; set; }
-
-	/// <summary>
-	/// The ship upgrades Mark listed (2026-12-16): "Bigger hull, Even bigger hull, Faster movement, Higher hover distance,
-	/// faster hand crank". Shown greyed out as "Coming soon" on the Upgrades tab: their costs, looks and effects wait on Mark.
-	/// </summary>
-	public static readonly IReadOnlyList<string> ShipUpgradeNames = new[]
-	{
-		"Bigger Hull", "Even Bigger Hull", "Faster Movement", "Higher Hover Distance", "Faster Hand Crank",
-	};
 
 	/// <summary>Crates shown in the net (host-counted from the hull's slots).</summary>
 	[Sync( SyncFlags.FromHost ), Change]

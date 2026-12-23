@@ -570,6 +570,36 @@ public sealed class ContainerInventory : Component
 		ContentsChanged?.Invoke();
 	}
 
+	/// <summary>
+	/// Host: give the container <paramref name="slotCount"/> slots in <paramref name="columns"/> columns (the Skiff's Bigger Hull
+	/// upgrades, <see cref="Vehicle"/>). Never drops an item: it keeps at least as many slots as reach the last filled one.
+	/// The new size goes to every peer with the contents.
+	/// </summary>
+	public void HostResize( int slotCount, int columns )
+	{
+		if ( !HasHostAuthority )
+			return;
+
+		EnsureSlotArray();
+		var lastFilled = -1;
+		for ( var i = 0; i < _slots.Length; i++ )
+		{
+			if ( !_slots[i].IsEmpty )
+				lastFilled = i;
+		}
+
+		var count = Math.Max( Math.Max( 1, slotCount ), lastFilled + 1 );
+		var cols = Math.Max( 1, columns );
+		if ( count == SlotCount && cols == Columns )
+			return;
+
+		SlotCount = count;
+		Columns = cols;
+		EnsureSlotArray();
+		PushContentsToPeers();
+		ContentsChanged?.Invoke();
+	}
+
 	void PushContentsToPeers()
 	{
 		if ( !HasHostAuthority || GameObject.Network is not { Active: true } )

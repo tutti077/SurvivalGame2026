@@ -46,6 +46,8 @@ the skipped files):
     skiff_crank_v2         the hand crank, origin on its shaft at the housing top                     (Crank, turns about Z)
     skiff_brake_lever_v2   the brake lever, origin = its pivot on the deck                            (BrakeLever)
     skiff_brake_shoe_v2    the brake shoe and its arm, origin = its pivot under the hull             (BrakeShoe)
+    skiff_washstrake1_v2   the Bigger Hull upgrade: a plank lashed on each gunwale, origin as the hull (Upgrade_Washstrake_1)
+    skiff_washstrake2_v2   the Even Bigger Hull upgrade: a second plank on posts above it            (Upgrade_Washstrake_2)
 and preview sheets in Tools/item_models/preview/skiff_v2_*.png. The prefab (Assets/prefabs/build/vehicle_skiff.prefab) is
 edited by hand; the numbers it takes from here (child positions, the wing hinge frames, the deck collider widths) are
 printed at the end of a run (`layout()`).
@@ -365,29 +367,57 @@ def hull_paint(seed):
 
 
 def cloth_paint(seed, span, chord, tip_chord):
-	"""A wing's cloth in its own frame (x = span, y = chord from the leading edge): a coarse plain weave (warp along the
-	span, weft across it, a thread pair every 2 cm so it reads at the world's texel size), sewn from three widths with a
-	seam across the chord between them, a folded hem round the edge, and weathering - darker blotches and a faded
-	middle. Mark 2026-12-15: "some fibrous material like a primitive cloth instead of wood"."""
+	"""A wing's cloth, painted in the sheet's own frame as built (x = chord from the leading edge, y = thickness, + toward
+	the spar and ribs, z = span from the root; until 2026-12-23 this read x as the span and y as the chord, so the weave,
+	hem and seams never showed). Mark 2026-12-15 / 12-16: "the sails/wings are made out of some fibrous material like a
+	primitive cloth instead of wood": a coarse plain weave of hand-spun plant fibre (warp along the span, weft across it, a
+	thread pair every 2 cm so it reads at the world's texel size), sewn from three widths with a seam across the chord
+	between them, a folded hem round the edge, a frayed and nicked trailing edge with two sewn-on patches, and weathering.
+	Translucency is painted, not rendered (a renderer below full alpha drops into the translucent pass, KNOWLEDGE
+	[building]): on the face away from the frame the spar and ribs show through as soft shadows, and the cloth is a little
+	paler where the light comes through it between them."""
+	taper = lambda s: 1.0 - (1.0 - tip_chord / chord) * np.clip(s / span, 0.0, 1.0)
+	patches = [(0.48 * span, 0.62, 0.07, 0.05), (0.8 * span, 0.3, 0.05, 0.045)]   # (span, chord share, half span, half chord)
+
 	def field(P):
-		x, y, z = P[:, 0], P[:, 1], P[:, 2]
-		c = chord * (1.0 - (1.0 - tip_chord / chord) * np.clip(x / span, 0.0, 1.0))
+		ch, th, sp = P[:, 0], P[:, 1], P[:, 2]
+		c = chord * taper(sp)
+		u = ch / np.maximum(c, 1e-3)                       # 0 at the leading edge, 1 at the trailing edge
 		pitch = 0.02
-		wx = np.floor(x / pitch).astype(int)
-		wy = np.floor(y / pitch).astype(int)
+		wx = np.floor(sp / pitch).astype(int)
+		wy = np.floor(ch / pitch).astype(int)
 		over = ((wx + wy) & 1) == 0                       # which thread lies on top in this cell
-		weave = np.where(over, 1.04, 0.93)
-		slub = vn(x * 40, y * 6, z * 6, seed) * 0.5 + vn(x * 6, y * 40, z * 6, seed + 1) * 0.5   # uneven hand-spun thread
-		col = CLOTH[None, :] * (weave * (0.94 + 0.12 * slub))[:, None]
-		stain = smoothstep(0.58, 0.8, vn(x * 3.0, y * 3.0, z * 3.0, seed + 2))
-		col *= (1.0 - 0.16 * stain)[:, None]
-		edge = np.minimum.reduce([y, c - y, x, span - x])
+		weave = np.where(over, 1.05, 0.92)
+		slub = vn(sp * 40, ch * 6, th * 6, seed) * 0.5 + vn(sp * 6, ch * 40, th * 6, seed + 1) * 0.5   # uneven hand-spun thread
+		col = CLOTH[None, :] * (weave * (0.93 + 0.14 * slub))[:, None]
+		stain = smoothstep(0.58, 0.8, vn(sp * 3.0, ch * 3.0, th, seed + 2))
+		col *= (1.0 - 0.18 * stain)[:, None]
+		# light through the sheet: paler away from the frame, and the frame's shadow seen through it on the far face
+		far = th < 0.0
+		spar_d = np.abs(ch - 0.36 * c)
+		rib_d = np.min(np.stack([np.abs(sp - s * span) for s in (0.3, 0.62, 0.93)] + [sp]), axis=0)
+		frame_sh = np.maximum(1.0 - smoothstep(0.02, 0.07, spar_d), (1.0 - smoothstep(0.015, 0.06, rib_d)) * (u < 0.92))
+		glow = 1.0 + 0.06 * (1.0 - frame_sh)
+		col *= np.where(far, glow * (1.0 - 0.3 * frame_sh), 1.0 - 0.1 * frame_sh)[:, None]
+		# hem, seams
+		edge = np.minimum.reduce([ch, c - ch, sp, span - sp])
 		hem = edge < 0.035
-		col[hem] *= 0.84
-		col[np.abs(edge - 0.035) < 0.006] *= 0.78         # the hem's stitch line
-		for xs in (span / 3.0, 2.0 * span / 3.0):        # seams between the three widths of cloth
-			col[np.abs(x - xs) < 0.008] *= 0.74
-			col[np.abs(np.abs(x - xs) - 0.016) < 0.004] *= 0.88
+		col[hem] *= 0.85
+		col[np.abs(edge - 0.035) < 0.005] *= 0.76          # the hem's stitch line
+		for xs in (span / 3.0, 2.0 * span / 3.0):         # seams between the three widths of cloth
+			col[np.abs(sp - xs) < 0.008] *= 0.74
+			col[np.abs(np.abs(sp - xs) - 0.016) < 0.004] *= 0.88
+		# the trailing edge: frayed threads (a ragged darker fringe) and worn nicks
+		rag = 0.012 + 0.03 * smoothstep(0.35, 0.85, vn(sp * 22.0, np.zeros_like(sp), th, seed + 5))
+		fray = (c - ch) < rag
+		col[fray] = (CLOTH * 0.72)[None, :] * (0.85 + 0.3 * vn(sp[fray] * 300.0, ch[fray] * 300.0, np.zeros(int(fray.sum())), seed + 6))[:, None]
+		# two sewn-on patches of a darker cloth, a running stitch round each
+		for k, (ps, pu, hs, hc) in enumerate(patches):
+			dpx, dpy = np.abs(sp - ps), np.abs(ch - pu * c)
+			inside = (dpx < hs) & (dpy < hc)
+			col[inside] *= np.array([0.86, 0.82, 0.76])
+			rim = inside & ((hs - dpx < 0.006) | (hc - dpy < 0.006)) & (((np.floor(sp / 0.012) + np.floor(ch / 0.012)).astype(int) & 1) == 0)
+			col[rim] *= 0.65
 		return col
 	return field
 
@@ -957,6 +987,66 @@ def build_crate():
 	return pm
 
 
+# ---------------------------------------------------------------------------------------- ship upgrade: raised sides
+# Mark 2026-12-16 (Game doc): "This will be our basis for ship upgrades ... Some will be cosmetic, others functional. The
+# list of functional upgrades is: Bigger hull, Even bigger hull ...". The bigger hull's look: a washstrake (a plank lashed
+# on top of the gunwale, leaning out with the flare) down each side; the even bigger hull adds a second one on top of it,
+# held by short posts. Each is its own model on Part_Platform (Upgrade_Washstrake_1 / _2, origin = the deck's middle like
+# the hull), switched on by the upgrade (Assets/data/ship_upgrades.json, Code/Vehicles/Vehicle.Upgrades.cs).
+WASH_RUNS = ((-2.9, -0.16), (0.46, 3.05))     # fore and aft of the wing hinge block (x 0.15 +-0.16 m), clear of the net poles
+WASH_H = (0.22, 0.18)                         # plank height: lower strake, upper strake
+WASH_T = 0.035                                # plank thickness
+WASH_GAP = 0.012                              # between the two strakes
+WASH_LEAN = 22.0                              # degrees out from vertical (the sides flare; the strake follows a little)
+WASH_SEG = 0.5                                # plank length between lashings
+
+
+def wash_up(side):
+	"""The strake's 'up': vertical tipped WASH_LEAN degrees outward (side +1 = left)."""
+	a = math.radians(WASH_LEAN)
+	return np.array([0.0, side * math.sin(a), math.cos(a)])
+
+
+def wash_base(x, side, level):
+	"""The bottom edge's middle of strake `level` (1 or 2) at station x: on the gunwale top's middle, or on strake 1's top."""
+	B = half_beam(x)
+	gw = min(GUNWALE_W, 0.3 * B)
+	p = np.array([x, side * (B - gw / 2), sheer(x)])
+	if level == 2:
+		p = p + wash_up(side) * (WASH_H[0] + WASH_GAP)
+	return p
+
+
+def build_washstrake(level):
+	pm = PanelModel(PPM)
+	h = WASH_H[level - 1]
+	seed = 1000 + 100 * level
+	for side in (-1, 1):
+		up = wash_up(side)
+		for r, (x0, x1) in enumerate(WASH_RUNS):
+			n = max(2, int(round((x1 - x0) / WASH_SEG)))
+			xs = np.linspace(x0, x1, n + 1)
+			pts = [wash_base(x, side, level) + up * (h / 2) for x in xs]
+			for i, (a, b) in enumerate(zip(pts, pts[1:])):
+				timber(pm, a, b, WASH_T, h, wood(seed + 10 * r + i + (50 if side < 0 else 0), 1.12), up=up, over=0.015)   # fresh, paler planks
+			# a rope lashing over each joint between two planks, and one at each end
+			for i, p in enumerate(pts):
+				if i not in (0, len(pts) - 1) and i % 2:
+					continue
+				d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
+				d = d / np.linalg.norm(d)
+				lash(pm, p - d * (0.04 if i == len(pts) - 1 else -0.04 if i == 0 else 0.0), d, WASH_T, h, rope(seed + 70 + i + 30 * r),
+					 turns=0.045, up=up)
+			if level == 2:
+				# short posts on the inside of the lower strake hold the upper one up: from the gunwale to the upper strake's top
+				inward = np.cross(np.array([1.0, 0.0, 0.0]), up) * side
+				for x in xs[1:-1:2]:
+					foot = wash_base(x, side, 1) + inward * (WASH_T / 2 + 0.022)
+					top = wash_base(x, side, 2) + up * (h - 0.01) + inward * (WASH_T / 2 + 0.022)
+					timber(pm, foot, top, 0.04, 0.04, wood(seed + 90 + int(x * 10), 0.8), up=(1, 0, 0))
+	return pm
+
+
 # ------------------------------------------------------------------------------------------------- finish and export
 TEX_SIZES =[(256, 256), (512, 512), (1024, 512), (1024, 1024), (2048, 1024), (2048, 2048)]
 
@@ -1174,6 +1264,9 @@ def assemble(models, wings=(WING_FOLDED, WING_FOLDED), spin=0.0, crank=0.0, part
 	}
 	if "net" in models:
 		items["net"] = (posed(models["net"][0], I, NET_ORIGIN), models["net"][1])
+	for k in ("washstrake1", "washstrake2"):
+		if k in models:
+			items[k] = (posed(models[k][0], I, (0, 0, 0)), models[k][1])
 	if "crate" in models:
 		for i, (c, yaw) in enumerate(crate_slots()[:crates]):
 			items[f"crate_{i + 1}"] = (posed(models["crate"][0], z(yaw), c), models["crate"][1])
@@ -1187,6 +1280,7 @@ BUILDERS = {
 	"hull": build_hull, "wing_l": lambda: build_wing(1), "supports": build_supports, "column": build_column,
 	"tiller": build_tiller, "drive_frame": build_drive_frame, "drive_rotor": build_drive_rotor, "crank": build_crank,
 	"brake_lever": build_brake_lever, "brake_shoe": build_brake_shoe, "net": build_net, "crate": build_crate,
+	"washstrake1": lambda: build_washstrake(1), "washstrake2": lambda: build_washstrake(2),
 }
 
 

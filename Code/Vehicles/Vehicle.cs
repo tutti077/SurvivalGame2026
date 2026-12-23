@@ -94,6 +94,7 @@ public sealed partial class Vehicle : Component
 			HostSeedHealth();
 		HookFuelStorage();
 		HookHullNet();
+		ApplyShipUpgrades();
 		ApplyConstructionLook();
 		if ( !_restoredFromSave )
 			HostSettleOnGround();

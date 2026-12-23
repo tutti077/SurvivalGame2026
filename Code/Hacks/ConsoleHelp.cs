@@ -231,6 +231,7 @@ public static class ConsoleHelp
 		new( "Vehicles", "vehicle_stash", "[resourceId] [count]", "Drop a stack into the nearest vehicle's storage (wreck-drop test).", "vehicle_stash resource_woodBasic 5" ),
 		new( "Vehicles", "vehicle_storage", "", "Open the nearest vehicle's storage box.", "vehicle_storage" ),
 		new( "Vehicles", "vehicle_hullnet", "[slots]", "Hull net state of the nearest vehicle; with a number, REPLACE its storage with that many 1-stone slots (crate count test).", "vehicle_hullnet 10" ),
+		new( "Vehicles", "vehicle_upgrade", "[id|all|clear]", "Ship upgrades of the nearest Skiff: list them, give one free (with its requirement), give all, or clear them.", "vehicle_upgrade bigger_hull" ),
 		new( "Vehicles", "vehicle_tip", "[side|roof]", "Lay the nearest vehicle on its side or roof.", "vehicle_tip roof" ),
 		new( "Vehicles", "vehicle_flip", "[roof|wheels|front|back]", "Press Flip on the nearest vehicle (optionally stand on a side first).", "vehicle_flip" ),
 		new( "Vehicles", "vehicle_test", "", "Timed throttle / brake / reverse / turn / fuel script with logged numbers.", "vehicle_test" ),

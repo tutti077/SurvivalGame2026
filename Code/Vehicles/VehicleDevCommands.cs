@@ -330,6 +330,60 @@ public static partial class VehicleDevCommands
 		Log.Info( $"[Vehicle] hull net: {used} / {storage.SlotCount} slots taken -> {vehicle.HullNetCrates} crates." );
 	}
 
+	/// <summary>
+	/// Usage: <c>vehicle_upgrade [id|all|clear]</c> — host: the nearest ship's upgrades (Mark 2026-12-16, <c>ship_upgrades.json</c>).
+	/// No argument lists them with owned / not; an id gives it for free (its requirement too), <c>all</c> gives every one,
+	/// <c>clear</c> takes them all off again (the hold keeps any slot that still holds an item).
+	/// </summary>
+	[ConCmd( "vehicle_upgrade" )]
+	public static void ConCmdUpgrade( string id = "" )
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+		{
+			Log.Warning( "[Vehicle] vehicle_upgrade: host only." );
+			return;
+		}
+
+		var vehicle = FindNearestVehicle( FindLocalPawn() );
+		if ( vehicle is null || !vehicle.HasShipUpgrades )
+		{
+			Log.Warning( "[Vehicle] vehicle_upgrade: no ship (a vehicle with a hull net) nearby." );
+			return;
+		}
+
+		id = id?.Trim() ?? string.Empty;
+		if ( string.Equals( id, "clear", StringComparison.OrdinalIgnoreCase ) )
+		{
+			vehicle.HostClearShipUpgrades();
+		}
+		else if ( string.Equals( id, "all", StringComparison.OrdinalIgnoreCase ) )
+		{
+			// File order puts a requirement before what needs it; two passes cover a file that does not.
+			for ( var pass = 0; pass < 2; pass++ )
+			{
+				foreach ( var upgrade in ShipUpgradeCatalog.All )
+					vehicle.HostTryBuyShipUpgrade( null, upgrade.Id, free: true );
+			}
+		}
+		else if ( id.Length > 0 )
+		{
+			if ( !ShipUpgradeCatalog.TryGet( id, out var upgrade ) )
+			{
+				Log.Warning( $"[Vehicle] vehicle_upgrade: no upgrade '{id}' in ship_upgrades.json." );
+				return;
+			}
+
+			if ( !string.IsNullOrWhiteSpace( upgrade.Requires ) )
+				vehicle.HostTryBuyShipUpgrade( null, upgrade.Requires, free: true );
+			vehicle.HostTryBuyShipUpgrade( null, upgrade.Id, free: true );
+		}
+
+		var storage = vehicle.Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
+		foreach ( var upgrade in ShipUpgradeCatalog.All )
+			Log.Info( $"[Vehicle]   {( vehicle.OwnsShipUpgrade( upgrade.Id ) ? "[x]" : "[ ]" )} {upgrade.Id} - {upgrade.DisplayName}" );
+		Log.Info( $"[Vehicle] {vehicle.DisplayName}: hold {storage?.SlotCount ?? 0} slots, top speed {vehicle.MaxSpeedMetersPerSecond * 2.23694f:0.#} mph, hover {vehicle.HoverMinHeightMeters:0.##} m, crank {vehicle.HoverSpinUpSeconds:0.##} s." );
+	}
+
 	/// <summary>Usage: <c>vehicle_damage [amount]</c> — hits the nearest vehicle through its DamageReceiver (the melee / arrow path).</summary>
 	[ConCmd( "vehicle_damage" )]
 	public static void ConCmdDamage( float amount = 10f )

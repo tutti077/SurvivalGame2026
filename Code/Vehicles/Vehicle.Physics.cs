@@ -265,6 +265,7 @@ public sealed partial class Vehicle
 
 		UpdateWheelVisuals( Time.Delta );
 		UpdateHoverVisuals( Time.Delta );
+		TickShipUpgradesReload();
 	}
 
 	/// <summary>

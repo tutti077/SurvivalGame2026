@@ -60,6 +60,7 @@ public static class TuningDataReload
 		["data/raids.json"] = BaseRaidCatalog.Reload,
 		["data/resources.json"] = ResourceDefinitionCatalog.ForceReload,
 		["data/scav_combat_styles.json"] = ScavCombatStyleCatalog.ConCmdReload,
+		["data/ship_upgrades.json"] = ShipUpgradeCatalog.Reload,
 		["data/skills.json"] = SkillCatalog.ForceReload,
 		["data/sky_presets.json"] = SkyPresetCatalog.Reload,
 		["data/stratagems.json"] = StratagemCatalog.ForceReload,
