@@ -440,7 +440,8 @@ partial class PlayerMovement
 		_grappleTeleportLastPos = pos;
 		_grappleTeleportLastPosValid = true;
 
-		if ( !hadLast || !(GrappleAttached || IsHeldByPlayerGrapple) )
+		// The quick grapple's pull moves the pawn by position on purpose (PlayerMovement.GrappleQuick.cs).
+		if ( !hadLast || !(GrappleAttached || IsHeldByPlayerGrapple) || IsQuickGrapplePulling )
 			return;
 
 		var speed = ResolveGrappleBody()?.Velocity.Length ?? 0f;

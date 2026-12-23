@@ -968,8 +968,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 				ClearActionIfPressed( JumpInputAction );
 		}
 
-		// Mid ledge pull: Space is already spent, no hop on arrival.
-		if ( IsLedgePulling )
+		// Mid ledge pull (or the quick grapple's pull before it): Space is already spent, no hop on arrival.
+		if ( IsLedgePulling || IsQuickGrapplePulling )
 			ClearActionIfPressed( JumpInputAction );
 
 		TickWingsuitJumpGate();
@@ -1517,6 +1517,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappledByValidity();
 		TickGrappleTowValidity();
 		TickGrappleAnchorValidity();
+		HostTickQuickGrappleTimeout();
 		HostTickGrappleGearSync();
 		TickGrappleTowPull( Time.Delta );   // host drives the towed log, whoever holds the rope
 		HostTickFallRescue();   // host: a pawn inside the ground or under the world goes back on top (PlayerMovement.FallRescue.cs)
@@ -1532,6 +1533,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		// Before the rope constraint: a teleport drops the rope instead of being dragged back (GrappleAnchor.cs).
 		TickGrappleTeleportCheck( Time.Delta );
+
+		// A hook on a quick-grapple point: the pull to the edge, then the vault (PlayerMovement.GrappleQuick.cs).
+		TickQuickGrapplePull( Time.Delta );
 
 		// Physics step: melee / grapple mute before MoveModeWalk samples wish speed.
 		SuppressBlockedSprintInput();
@@ -1615,7 +1619,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	{
 		// The tow rope (ridden body, moving object) pulls through tension, never a position snap (PlayerMovement.GrappleRide.cs);
 		// a vanished anchor object stands the rope down until the host's detach lands (PlayerMovement.GrappleAnchor.cs).
-		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsMovingTargetAttach || UsesGrappleRideRope || IsGrappleAnchorLostHere )
+		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsMovingTargetAttach || UsesGrappleRideRope || IsGrappleAnchorLostHere
+		     || IsQuickGrappleAttach )
 			return;
 
 		var attach = ResolveGrappleAttachWorldPoint();
@@ -1637,8 +1642,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// Player attach: nobody is constrained — the rope stretches for the short tether
 		// (PlayerMovement.GrapplePlayer.cs).
 		// Anchor object gone on this machine: stand down until the host's detach lands, never pull toward where it was.
+		// Quick-grapple point: its own pull and vault move the pawn (PlayerMovement.GrappleQuick.cs).
 		if ( !GrappleAttached || GrappleRopeLengthEngine <= 1e-3f || IsLedgePulling || IsMovingTargetAttach || IsGrappleTeleportReleasePending
-		     || IsGrappleAnchorLostHere )
+		     || IsGrappleAnchorLostHere || IsQuickGrappleAttach )
 		{
 			_grapplePrevRopeLength = 0f;
 			_grappleRopeTaut = false;

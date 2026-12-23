@@ -61,6 +61,18 @@ partial class PlayerMovement
 	double _ledgePullDeadline;
 
 	/// <summary>
+	/// A pull whose corner and landing ride an object (a <see cref="QuickGrapplePoint"/> on a moving Skiff): the two points in
+	/// its frame, re-placed every step, and the frame's own motion added to the pull. Null = the world points above.
+	/// </summary>
+	GameObject _ledgePullFrame;
+	Vector3 _ledgePullCornerLocal;
+	Vector3 _ledgePullTargetLocal;
+
+	/// <summary>The frame whose transform <see cref="_ledgeFramePrev"/> holds (the velocity sampler's history).</summary>
+	GameObject _ledgeFrameVelocityFrame;
+	Transform _ledgeFramePrev;
+
+	/// <summary>
 	/// Space pressed while hanging on the rope — called from <see cref="PreInput"/> before the
 	/// grapple jump-clear eats the action. All traces run once, on the press only.
 	/// </summary>
@@ -84,6 +96,13 @@ partial class PlayerMovement
 		if ( _controller is null || _controller.IsOnGround )
 		{
 			LogLedgeGrabReject( "on ground" );
+			return;
+		}
+
+		// A quick-grapple point pulls and vaults by itself (PlayerMovement.GrappleQuick.cs).
+		if ( IsQuickGrappleAttach )
+		{
+			LogLedgeGrabReject( "quick grapple point" );
 			return;
 		}
 
@@ -307,8 +326,62 @@ partial class PlayerMovement
 	{
 		var pos = GameObject.WorldPosition;
 		var lip = TerrainWorldUnits.MetersToEngine( 0.2f );
+		_ledgePullFrame = null;
 		_ledgePullCorner = pos.WithZ( stand.z + lip );
 		_ledgePullTarget = stand + Vector3.Up * 1f;
+		BeginLedgePull( pos, breakRope );
+	}
+
+	/// <summary>
+	/// The same pull with its corner and landing given in <paramref name="frame"/>'s space, so it follows that object while
+	/// it moves (the quick grapple's auto-vault onto the Skiff, <c>PlayerMovement.GrappleQuick.cs</c>).
+	/// </summary>
+	void StartFramedLedgePull( GameObject frame, Vector3 cornerLocal, Vector3 targetLocal, bool breakRope )
+	{
+		_ledgePullFrame = frame;
+		_ledgePullCornerLocal = cornerLocal;
+		_ledgePullTargetLocal = targetLocal;
+		ResolveFramedLedgePullPoints();
+		BeginLedgePull( GameObject.WorldPosition, breakRope );
+	}
+
+	void ResolveFramedLedgePullPoints()
+	{
+		var tx = _ledgePullFrame.WorldTransform;
+		_ledgePullCorner = tx.PointToWorld( _ledgePullCornerLocal );
+		_ledgePullTarget = tx.PointToWorld( _ledgePullTargetLocal );
+	}
+
+	/// <summary>
+	/// How fast <paramref name="frame"/> carries <paramref name="worldPoint"/>: its simulated body's own number where this
+	/// machine simulates it, else the change of its transform since the last step (a ship that is a proxy here).
+	/// </summary>
+	Vector3 SampleLedgeFrameVelocity( GameObject frame, Vector3 worldPoint, float dt )
+	{
+		if ( frame is null || !frame.IsValid() )
+		{
+			_ledgeFrameVelocityFrame = null;
+			return Vector3.Zero;
+		}
+
+		var tx = frame.WorldTransform;
+		var hadPrev = _ledgeFrameVelocityFrame == frame;
+		var prev = _ledgeFramePrev;
+		_ledgeFrameVelocityFrame = frame;
+		_ledgeFramePrev = tx;
+
+		var bodyGo = FindSimulatedBodyOnHierarchy( frame );
+		if ( bodyGo is not null && !bodyGo.IsProxy && bodyGo.Components.Get<Rigidbody>() is { } rb && rb.IsValid() )
+			return rb.GetVelocityAtPoint( worldPoint );
+
+		if ( !hadPrev )
+			return Vector3.Zero;
+
+		return (worldPoint - prev.PointToWorld( tx.PointToLocal( worldPoint ) )) / Math.Max( 1e-4f, dt );
+	}
+
+	void BeginLedgePull( Vector3 pos, bool breakRope )
+	{
 		_ledgePullPastCorner = false;
 
 		var speed = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, LedgeGrabPullMetersPerSecond ) );
@@ -354,6 +427,20 @@ partial class PlayerMovement
 		var pos = GameObject.WorldPosition;
 		var speed = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, LedgeGrabPullMetersPerSecond ) );
 
+		// On a moving object the corner and the landing move with it, and the pawn rides its speed on top of the pull.
+		var frameVel = Vector3.Zero;
+		if ( _ledgePullFrame is not null )
+		{
+			if ( !_ledgePullFrame.IsValid() )
+			{
+				EndLedgePull();
+				return;
+			}
+
+			ResolveFramedLedgePullPoints();
+			frameVel = SampleLedgeFrameVelocity( _ledgePullFrame, pos, dt );
+		}
+
 		if ( !_ledgePullPastCorner && Vector3.DistanceBetween( pos, _ledgePullCorner ) <= speed * dt )
 			_ledgePullPastCorner = true;
 
@@ -363,15 +450,15 @@ partial class PlayerMovement
 
 		if ( _ledgePullPastCorner && dist <= speed * dt )
 		{
-			// Arrived over the stand — stop dead so the controller grounds cleanly.
-			body.Velocity = Vector3.Zero;
+			// Arrived over the stand — stop dead (moving with the deck, on a ship) so the controller grounds cleanly.
+			body.Velocity = frameVel;
 			EndLedgePull();
 			return;
 		}
 
 		if ( dist < 1e-3f )
 		{
-			body.Velocity = Vector3.Zero;
+			body.Velocity = frameVel;
 			EndLedgePull();
 			return;
 		}
@@ -379,13 +466,14 @@ partial class PlayerMovement
 		if ( body.Sleeping )
 			body.Sleeping = false;
 
-		body.Velocity = to / dist * Math.Min( speed, dist / dt );
+		body.Velocity = frameVel + to / dist * Math.Min( speed, dist / dt );
 	}
 
 	void EndLedgePull()
 	{
 		IsLedgePulling = false;
 		_ledgePullPastCorner = false;
+		_ledgePullFrame = null;
 		Components.Get<PlayerAnimation>()?.EndLedgeMantle();
 	}
 }

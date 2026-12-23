@@ -341,8 +341,9 @@ partial class PlayerMovement
 		TickGrappleControllerOverride();
 		TickGrappleTowHoldback();
 
-		// Mantle broke the rope this instant — no winch / stamina while the host detach lands.
-		if ( !GrappleAttached || IsLedgePulling || IsGrappleTeleportReleasePending )
+		// Mantle broke the rope this instant — no winch / stamina while the host detach lands. A quick-grapple hook is a
+		// pull and a vault, never a hang (PlayerMovement.GrappleQuick.cs).
+		if ( !GrappleAttached || IsLedgePulling || IsGrappleTeleportReleasePending || IsQuickGrappleAttach )
 			return;
 
 		PollLengthHoldState();
@@ -562,6 +563,10 @@ partial class PlayerMovement
 		AimHitWorldPoint = default;
 		_aimHitScreenValid = false;
 
+		// A quick-grapple point near the crosshair ray wins over every other surface (PlayerMovement.GrappleQuick.cs).
+		if ( TryUpdateQuickGrappleAim() )
+			return;
+
 		if ( !TryTraceGrappleAim( out var hitPoint, out var hitObject, out _, out var hitScreen, out var hasScreen, out var selectScreenDist ) )
 		{
 			ClearStickyAim();
@@ -645,6 +650,10 @@ partial class PlayerMovement
 
 		BumpAimHud();
 
+		// The quick grapple's pull owns the rope until the vault lets go of it.
+		if ( IsQuickGrapplePulling )
+			return;
+
 		if ( GrappleAttached )
 		{
 			RequestDetach();
@@ -679,6 +688,14 @@ partial class PlayerMovement
 		_grappleFiredAt = Time.NowDouble;
 		_autoReelIn = false;
 		_lastRetractPressAt = double.MinValue;
+
+		// Locked on a quick-grapple point: the pull and vault, not a rope swing.
+		if ( _aimQuickPoint is not null && _aimQuickPoint.IsValid() )
+		{
+			RequestQuickGrapple( _aimQuickPoint );
+			return;
+		}
+
 		RequestAttach( AimHitWorldPoint, intendedPlayerId );
 	}
 
@@ -1607,6 +1624,7 @@ partial class PlayerMovement
 		ClearGrapplePlayerAttachState();
 		ClearGrappleTowAttachState();
 		ClearGrappleAnchorState();
+		ClearGrappleQuickAttachState();
 		Components.Get<PlayerQuests>()?.HostReport( QuestEventIds.GrappleAttached );
 
 		if ( playerTargetId != Guid.Empty && TryResolveGrapplePlayerTarget( playerTargetId, out var target ) )
@@ -1684,6 +1702,7 @@ partial class PlayerMovement
 		ClearGrapplePlayerAttachState();
 		ClearGrappleTowAttachState();
 		ClearGrappleAnchorState();
+		ClearGrappleQuickAttachState();
 		_airborneStaminaDebt = 0f;
 		_grappleReleaseAir = true;
 

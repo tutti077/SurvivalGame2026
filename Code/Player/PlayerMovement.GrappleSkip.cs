@@ -57,7 +57,8 @@ partial class PlayerMovement
 	{
 		GrappleSkipCount = 0;
 		_controller ??= Components.Get<PlayerController>();
-		_grappleSkipArmed = !attached && _controller is not null && _controller.IsValid() && !_controller.IsOnGround;
+		// A mantle (ledge grab, quick-grapple vault) never ends in a skip: on a moving Skiff the vault lands at the deck's speed.
+		_grappleSkipArmed = !attached && !IsLedgePulling && _controller is not null && _controller.IsValid() && !_controller.IsOnGround;
 	}
 
 	/// <summary>

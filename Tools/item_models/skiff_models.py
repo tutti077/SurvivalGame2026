@@ -48,6 +48,7 @@ the skipped files):
     skiff_brake_shoe_v2    the brake shoe and its arm, origin = its pivot under the hull             (BrakeShoe)
     skiff_washstrake1_v2   the Bigger Hull upgrade: a plank lashed on each gunwale, origin as the hull (Upgrade_Washstrake_1)
     skiff_washstrake2_v2   the Even Bigger Hull upgrade: a second plank on posts above it            (Upgrade_Washstrake_2)
+    skiff_grapple_eye_v2   the quick-grapple eye bolt, origin = its foot on the gunwale top  (QuickGrapple_L / _R)
 and preview sheets in Tools/item_models/preview/skiff_v2_*.png. The prefab (Assets/prefabs/build/vehicle_skiff.prefab) is
 edited by hand; the numbers it takes from here (child positions, the wing hinge frames, the deck collider widths) are
 printed at the end of a run (`layout()`).
@@ -1047,6 +1048,37 @@ def build_washstrake(level):
 	return pm
 
 
+# ----------------------------------------------------------------------------------------- the quick-grapple eyes
+# Mark 2026-12-23 (playtest note): "Can we add a quick-grapple point to the 2 sides of the ship right in front of the wings?
+# If a player grapple that point it teleports them to the edge of the ship at that point and does an auto-vault into the
+# ship." One iron eye bolt on each gunwale, just ahead of the wing hinge block (x 0.15 +- 0.16) and behind the washstrake's
+# fore run (from x 0.46), so neither upgrade covers it; on top of the gunwale, so the folded wing (flush under the flare)
+# never hides it. The prefab's QuickGrapple_L / _R children sit at grapple_eye_pos() (printed by layout()).
+GRAPPLE_EYE_X = 0.40
+GRAPPLE_EYE_R, GRAPPLE_EYE_T = 0.065, 0.024     # the ring's centre radius and its square section
+
+
+def grapple_eye_pos(side):
+	"""The eye's foot in the model frame: on the middle of the gunwale's top at GRAPPLE_EYE_X. side +1 = left."""
+	B = half_beam(GRAPPLE_EYE_X)
+	gw = min(GUNWALE_W, 0.3 * B)
+	return (GRAPPLE_EYE_X, side * (B - gw / 2), sheer(GRAPPLE_EYE_X))
+
+
+def build_grapple_eye():
+	"""Origin = the middle of its foot on the gunwale top: an iron plate along the gunwale, a short neck and a ring standing
+	up in the boat's x-z plane (so it reads from the side), a rope wrap round the neck. The same model serves both sides."""
+	pm = PanelModel(PPM)
+	R, T = GRAPPLE_EYE_R, GRAPPLE_EYE_T
+	timber(pm, (-0.075, 0, 0.011), (0.075, 0, 0.011), 0.07, 0.022, iron(900), up=(0, 0, 1))
+	timber(pm, (0, 0, 0.01), (0, 0, 0.05), 0.032, 0.032, iron(901), up=(1, 0, 0))
+	c = np.array([0.0, 0.0, 0.05 + R])
+	pts = [c + R * np.array([math.sin(a), 0.0, -math.cos(a)]) for a in np.linspace(0, 2 * math.pi, 9)]
+	chain(pm, pts, T, T, iron(902), up=(0, 1, 0), over=0.008)
+	lash(pm, (0, 0, 0.032), (0, 0, 1), 0.032, 0.032, rope(903), turns=0.03, up=(1, 0, 0))
+	return pm
+
+
 # ------------------------------------------------------------------------------------------------- finish and export
 TEX_SIZES =[(256, 256), (512, 512), (1024, 512), (1024, 1024), (2048, 1024), (2048, 2048)]
 
@@ -1165,6 +1197,8 @@ def layout():
 	out["HullNet_box"] = dict(Center=eng((lo + hi) / 2 - np.asarray(NET_ORIGIN)), Scale=eng(hi - lo))
 	for i, (c, yaw) in enumerate(crate_slots()):
 		out[f"Crate_{i + 1}"] = dict(Position=eng(np.asarray(c) - np.asarray(NET_ORIGIN)), Rotation=quat(rot_matrix("z", yaw)))
+	for side, nm in ((1, "QuickGrapple_L"), (-1, "QuickGrapple_R")):
+		out[nm] = dict(Position=eng(grapple_eye_pos(side)))
 	out["deck_slabs"] = [(x0, x1, max(0.3, min(deck_half(x0 + 0.05), deck_half(x1 - 0.05)))) for x0, x1 in zip(DECK_CUTS, DECK_CUTS[1:])]
 	return out
 
@@ -1267,6 +1301,9 @@ def assemble(models, wings=(WING_FOLDED, WING_FOLDED), spin=0.0, crank=0.0, part
 	for k in ("washstrake1", "washstrake2"):
 		if k in models:
 			items[k] = (posed(models[k][0], I, (0, 0, 0)), models[k][1])
+	if "grapple_eye" in models:
+		for side, k in ((1, "grapple_eye_l"), (-1, "grapple_eye_r")):
+			items[k] = (posed(models["grapple_eye"][0], I, grapple_eye_pos(side)), models["grapple_eye"][1])
 	if "crate" in models:
 		for i, (c, yaw) in enumerate(crate_slots()[:crates]):
 			items[f"crate_{i + 1}"] = (posed(models["crate"][0], z(yaw), c), models["crate"][1])
@@ -1281,6 +1318,7 @@ BUILDERS = {
 	"tiller": build_tiller, "drive_frame": build_drive_frame, "drive_rotor": build_drive_rotor, "crank": build_crank,
 	"brake_lever": build_brake_lever, "brake_shoe": build_brake_shoe, "net": build_net, "crate": build_crate,
 	"washstrake1": lambda: build_washstrake(1), "washstrake2": lambda: build_washstrake(2),
+	"grapple_eye": build_grapple_eye,
 }
 
 
