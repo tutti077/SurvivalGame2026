@@ -1765,7 +1765,9 @@ public sealed partial class EntityBrain : Component
 		// Backing off (EntityCombat: dodging a swing, spacing between its attacks, catching its breath): out of reach, facing in.
 		if ( EntityCombat.IsBackingOff )
 		{
-			if ( charges )
+			if ( charges && EntityCombat.IsTakingBreather )
+				TickFeralBreather( dist );   // a dodge in a breather keeps to the breather's ring (EntityBrain.Breather.cs)
+			else if ( charges )
 				FeralStepOnLine( dist, EntityCombat.OutOfReachUnits, TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond ), closeOnly: false );
 			else
 				BackOffFromTarget( dist );
@@ -1784,9 +1786,27 @@ public sealed partial class EntityBrain : Component
 			EntityCombat.BackstepDistanceUnits + TargetBodyRadiusUnits + TerrainWorldUnits.MetersToEngine( 1f ) );
 		if ( charges )
 			leaveAt = Math.Max( leaveAt, EngageRange * FeralLeaveEngageFactor );
+		// A breather's walk back is still this fight, not a reason to chase (EntityBrain.Breather.cs).
+		var breather = charges && EntityCombat.IsTakingBreather;
+		if ( breather )
+		{
+			EnsureBreatherSetUp( dist );
+			leaveAt = Math.Max( leaveAt, _breatherRingUnits + TargetBodyRadiusUnits + TerrainWorldUnits.MetersToEngine( 1f ) );
+		}
 		if ( dist > leaveAt || !hasLos || !IsWithinMeleeVertical( _target ) )
 		{
 			EnterState( EnemyAiState.Chasing, _target );
+			return;
+		}
+
+		// A feral's breather (Mark 2026-12-22: "back up a little bit, stop attacking ... act like last oasis rupus"): no
+		// token (a packmate may take it), back off and sidestep; its combat still guards and dodges.
+		if ( breather )
+		{
+			EntityCombat.AttackPermitted = false;
+			EntityAttackSlots.ReturnToken( this );
+			TickFeralBreather( dist );
+			EntityCombat.TickCombat( _target );
 			return;
 		}
 

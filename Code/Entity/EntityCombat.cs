@@ -31,7 +31,9 @@ namespace Survival;
 	/// stamina reserve, and its pauses are <see cref="FeralPauseScale"/> of the level's. Its brain moves it in and out on
 	/// the line to the target (never round it, Mark 2026-12-22) from <see cref="OwnStrikeInSeconds"/>,
 	/// <see cref="HasChainPlanned"/> and <see cref="OutOfReachUnits"/>; a player just past its reach pulls its swing in
-	/// (turn assist and a short lunge, <see cref="TryGetLungeGoal"/>, Mark 2026-12-22).</item>
+	/// (turn assist and a short lunge, <see cref="TryGetLungeGoal"/>, Mark 2026-12-22). Every few swings it takes a
+	/// breather like a Last Oasis Rupu: no attacks for a moment, backed off and sidestepping, maybe behind its guard
+	/// (<see cref="IsTakingBreather"/>, <c>EntityCombat.Breather.cs</c>, Mark 2026-12-22).</item>
 	/// </list>
 	/// Backsteps are carried out by the brain (<see cref="IsBackingOff"/>, <see cref="BackstepDistanceUnits"/>). Yaw locks
 	/// from the click through the release; the body turns toward the target between swings and in the recovery. Against a
@@ -233,8 +235,10 @@ public sealed partial class EntityCombat : Component
 	/// <summary>The charging swing's light windup as the host scheduled it (read at its first tick, before a charge grows it).</summary>
 	float _chargeWindupSeconds;
 
-	/// <summary>Free for the next opener (the think pause after its last sequence has run out).</summary>
-	public bool IsReadyToSwing => Time.NowDouble >= _nextOffenseAt && !IsMovementLocked && Time.NowDouble >= _stunnedUntil;
+	/// <summary>Free for the next opener (the think pause after its last sequence has run out; a feral's breather is over,
+	/// EntityCombat.Breather.cs).</summary>
+	public bool IsReadyToSwing => Time.NowDouble >= _nextOffenseAt && !IsMovementLocked && Time.NowDouble >= _stunnedUntil
+	                              && !IsTakingBreather;
 
 	/// <summary>Host: its own swing is winding up (the body may still step in).</summary>
 	public bool IsWindingUp => Combat is not null && Combat.TryGetHostSwing( out var s ) && s.Phase == MeleeSwingPhase.Windup;
@@ -414,6 +418,7 @@ public sealed partial class EntityCombat : Component
 		CancelHeldCharge( "out of the fight" );
 		_backstepUntil = 0;
 		_defensiveUntil = 0;
+		ResetBreather();
 		_wantGuard = false;
 		_guardPulse = false;
 		_riposteArmed = false;
@@ -511,6 +516,7 @@ public sealed partial class EntityCombat : Component
 		if ( _foe is not null )
 			TickDefense( now, ownActive );
 
+		TickBreather( now );   // a feral's breather: crowded check, end, held guard (EntityCombat.Breather.cs)
 		TickOffense( now, ownActive, in own );
 		TickGuardOutput( now );
 	}
@@ -530,7 +536,10 @@ public sealed partial class EntityCombat : Component
 
 		if ( ownActive && phase == MeleeSwingPhase.Release
 		     && (_presentedSeq != own.Sequence || _presentedPhase == MeleeSwingPhase.Windup) )
+		{
 			StrikeSerial++;
+			CountBreatherSwing();   // a feral's swings toward its next breather (EntityCombat.Breather.cs)
+		}
 
 		if ( SwordCocked != cocked )
 			SwordCocked = cocked;
@@ -574,6 +583,11 @@ public sealed partial class EntityCombat : Component
 			// Mark 2026-12-22, EntityBrain.TickFeralAttackMovement).
 			if ( _foe is not null && !feral )
 				BeginBackstep( Math.Min( gap, RandRange( 0.4f, 0.8f ) ), "spacing" );
+			// A feral that has thrown its few swings takes a breather instead of charging straight back in (Mark 2026-12-22:
+			// "there should be some breaks in there where they back up a little bit, stop attacking ... act like last oasis
+			// rupus"; EntityCombat.Breather.cs). The think pause runs alongside; the longer of the two holds the next opener.
+			if ( feral )
+				TryBeginBreather( now );
 			AttackCycleFinished?.Invoke();
 		}
 	}
@@ -902,6 +916,7 @@ public sealed partial class EntityCombat : Component
 			// overhead"): the defensive wait ends; it ripostes in the window or swings back shortly after.
 			_riposteWindowSeen = true;
 			_defensiveUntil = 0;
+			EndBreather( "blocked a light - takes the initiative" );
 			var st = Style;
 			if ( Roll( st.RiposteChance ) )
 			{
@@ -915,6 +930,10 @@ public sealed partial class EntityCombat : Component
 				Duel( $"blocked a light - swings back in {(_nextOffenseAt - now):0.00}s" );
 			}
 		}
+
+		// A feral's breather (EntityCombat.Breather.cs): no openers until it ends; its defense above and in TickDefense runs on.
+		if ( IsTakingBreather )
+			return;
 
 		// A dodge about to start (the backstep's reaction is running) wins over an opener.
 		if ( _wantGuard || _guardPulse || Combat.IsAuthoritativeMeleeBlocking || Combat.IsAttackLocked || IsBackingOff

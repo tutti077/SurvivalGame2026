@@ -64,6 +64,29 @@
   //                           extra distance) once the lunge started and the lunge ends for that swing
   //   lungeTurnDegreesPerSecond  in the last 0.3 s of a windup it turns toward you at most this fast (0 = off; a charge
   //                           already turns after you the whole windup)
+  // Feral breathers (Mark 2026-12-22: "The combat is too fast paced, the scav is like ALWAYS trying to attack, there should
+  // be some breaks in there where they back up a little bit, stop attacking, that kinda thing. I want them to act like last
+  // oasis rupus"; EntityCombat.Breather.cs). Defaults, the same on every level, until the numbers from Mark's Rupu videos
+  // come in. While it takes a breather it still guards, dodges and takes hits as always; it only starts no attacks.
+  //   breatherAfterSwingsMin/Max  swings it throws (every release: landed, blocked or missed) before a breather, a whole
+  //                           number rolled again after each one; the breather starts when that attack sequence ends
+  //                           (0 in breatherAfterSwingsMin = no breathers)
+  //   breatherBackOffMeters   it walks backwards, facing you, this much further out than it stood (at least this far past
+  //                           your reach + feralOutStepMeters), on its nav agent
+  //   breatherHopChance       rolled at each breather: it backs off at all; otherwise it stays where it stands, in reach,
+  //                           and waits (1 = always backs off)
+  //   breatherBackOffMetersPerSecond  the pace of that walk back
+  //   breatherSecondsMin/Max  how long it holds off attacking, from the breather's start (0 in breatherSecondsMax = off)
+  //   breatherGuardChance     rolled at each breather: it holds its guard up through it (a block of a light still hands it
+  //                           the initiative and ends the breather, like the defensive wait)
+  //   breatherStrafeMetersPerSecond  once backed off it sidesteps round you this fast, a random side, at most one switch
+  //                           (0 = it stands still)
+  //   breatherCrowdedSeconds  you stand in its reach this long: the breather ends early and it attacks (0 = never)
+  // Numbers from Mark's Last Oasis clip 2026-11-14 19-24-37 (PC session, 2026-12-23): a Rupu throws ONE telegraphed swing,
+  // then breaks 0.4-2.9 s (mean 1.4) before the next windup; after 9 of 14 strikes it hopped 2-3 m back or sideways in about
+  // 0.3 s and held hunched at 2-3 m, shuffling a little; after the other 5 it stayed within about 1 m; no guard pose seen.
+  // So: a breather after every attack sequence, hop chance 0.65, 2.5 m at 7 m/s, 0.6-2.2 s, no guard, a 0.3 m/s shuffle.
+  // A hurt feral's break-off ends a breather; a hit it takes does not (the defensive wait runs alongside it).
   "levels": [
     {
       "name": "Scav",
@@ -105,7 +128,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     },
     {
       "name": "Novice",
@@ -147,7 +180,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     },
     {
       "name": "Easy",
@@ -189,7 +232,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     },
     {
       "name": "Medium",
@@ -231,7 +284,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     },
     {
       "name": "Hard",
@@ -273,7 +336,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     },
     {
       "name": "Expert",
@@ -315,7 +388,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     },
     {
       "name": "God",
@@ -357,7 +440,17 @@
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
-      "lungeTurnDegreesPerSecond": 120
+      "lungeTurnDegreesPerSecond": 120,
+      "breatherAfterSwingsMin": 1,
+      "breatherAfterSwingsMax": 1,
+      "breatherBackOffMeters": 2.5,
+      "breatherHopChance": 0.65,
+      "breatherBackOffMetersPerSecond": 7,
+      "breatherSecondsMin": 0.6,
+      "breatherSecondsMax": 2.2,
+      "breatherGuardChance": 0,
+      "breatherStrafeMetersPerSecond": 0.3,
+      "breatherCrowdedSeconds": 1
     }
   ]
 }

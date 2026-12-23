@@ -73,6 +73,38 @@ public sealed class ScavCombatStyle
 	public float LungeConeDegrees { get; set; } = 35f;
 	/// <summary>In the last 0.3 s of a windup the body turns toward the player at most this fast (degrees / second). Default 120.</summary>
 	public float LungeTurnDegreesPerSecond { get; set; } = 120f;
+
+	// ---- ferals only: breathers (EntityCombat.Breather.cs, EntityBrain.Breather.cs). Mark 2026-12-22: "The combat is too
+	// fast paced, the scav is like ALWAYS trying to attack, there should be some breaks in there where they back up a little
+	// bit, stop attacking, that kinda thing. I want them to act like last oasis rupus". Defaults, the same on every level,
+	// until the numbers measured from Mark's Rupu videos come in. 0 in breatherAfterSwingsMin or breatherSecondsMax turns
+	// breathers off.
+
+	/// <summary>Swings thrown (landed, blocked or missed: every release) before a breather starts, a whole number rolled
+	/// between min and max again after each breather; the breather waits for the attack sequence to end. Defaults 2 / 3.</summary>
+	public float BreatherAfterSwingsMin { get; set; } = 2f;
+	public float BreatherAfterSwingsMax { get; set; } = 3f;
+	/// <summary>At the start of a breather it walks backwards (facing the target) this much further out (m) than where it
+	/// stood, at least this far past the opponent's reach + <see cref="FeralOutStepMeters"/>. Default 1.5.</summary>
+	public float BreatherBackOffMeters { get; set; } = 1.5f;
+	/// <summary>Chance, rolled at each breather, that it hops out at all; otherwise it stays where it stands, in reach, and
+	/// waits (Mark's Last Oasis clip: the Rupu hopped 2-3 m out after 9 of 14 strikes and stayed within about 1 m after the
+	/// other 5). Default 1.</summary>
+	public float BreatherHopChance { get; set; } = 1f;
+	/// <summary>The pace of that walk backwards (m/s). Default 2.</summary>
+	public float BreatherBackOffMetersPerSecond { get; set; } = 2f;
+	/// <summary>How long the breather holds off its attacks, counted from its start (random between min and max, seconds).
+	/// Defaults 1.5 / 3.</summary>
+	public float BreatherSecondsMin { get; set; } = 1.5f;
+	public float BreatherSecondsMax { get; set; } = 3f;
+	/// <summary>Chance, rolled at each breather's start, that it holds its guard up through the breather. Default 0.5.</summary>
+	public float BreatherGuardChance { get; set; } = 0.5f;
+	/// <summary>Once backed off it sidesteps round the target this fast (m/s; a random side, maybe one switch), facing in;
+	/// 0 = it stands still. Default 0.8.</summary>
+	public float BreatherStrafeMetersPerSecond { get; set; } = 0.8f;
+	/// <summary>The opponent in its own reach this long (seconds) ends the breather early and it fights again; 0 = never
+	/// cut short this way. Default 1.</summary>
+	public float BreatherCrowdedSeconds { get; set; } = 1f;
 }
 
 /// <summary>

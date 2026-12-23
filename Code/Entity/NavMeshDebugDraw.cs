@@ -117,7 +117,8 @@ public sealed class NavMeshDebugDraw : Component
 		Log.Info(
 			$"[NavDebug] {go.Name} state={brain.CurrentState} nav={isNavigating} wishSpd={wishSpeed:0} " +
 			$"path={brain.LastPathStatus} pts={pathPts} lastNav={brain.LastNavBlockReason} " +
-			$"root={FormatVec( rootPos )} goal={FormatVec( brain.LastNavGoal )} target={targetName} [{blockers}]" );
+			$"root={FormatVec( rootPos )} goal={FormatVec( brain.LastNavGoal )} target={targetName} [{blockers}]" +
+			(brain.EntityCombat is { IsTakingBreather: true } combat ? $" {combat.BreatherReadout}" : "") );
 	}
 
 	static string FormatVec( Vector3 v ) => $"({v.x:0}, {v.y:0}, {v.z:0})";
