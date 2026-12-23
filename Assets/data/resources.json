@@ -468,10 +468,11 @@
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stack 50 (was 20).
       "id": "resource_scrap",
       "displayName": "Scrap",
       "icon": "ui/items/resource_scrap.png",
-      "maxStack": 20,
+      "maxStack": 50,
       "weight": 0.2,
       "fallbackColor": "0.95,0.87,0.87,1"
     },
@@ -834,14 +835,6 @@
       "maxStack": 20,
       "weight": 0.2,
       "fallbackColor": "0.30,0.21,0.14,1"
-    },
-    {
-      "id": "resource_mycelium",
-      "displayName": "Mycelium",
-      "icon": "ui/items/resource_mycelium.png",
-      "maxStack": 20,
-      "weight": 0.2,
-      "fallbackColor": "0.80,0.69,0.82,1"
     },
     {
       "id": "resource_kelp",
@@ -1579,18 +1572,20 @@
     },
     {
       // Equipment from the item list — registered as items only; each still needs a crafting recipe and an equipment_profiles.json row to be crafted / equipped.
+      // Mark 2026-12-23 Items tab: arrow stacks 100 (were 50).
       "id": "arrow_fire",
       "displayName": "Fire Arrow",
       "icon": "ui/items/arrow_fire.png",
-      "maxStack": 50,
+      "maxStack": 100,
       "weight": 0.1,
       "fallbackColor": "0.83,0.56,0.29,1"
     },
     {
+      // Mark 2026-12-23 Items tab: Flint Arrow is now the Scrap Arrow (id kept for saves).
       "id": "arrow_flint",
-      "displayName": "Flint Arrow",
+      "displayName": "Scrap Arrow",
       "icon": "ui/items/arrow_flint.png",
-      "maxStack": 50,
+      "maxStack": 100,
       "weight": 0.1,
       "fallbackColor": "0.67,0.47,0.36,1"
     },
@@ -1635,8 +1630,9 @@
       "fallbackColor": "0.53,0.47,0.41,1"
     },
     {
+      // Mark 2026-12-23 Items tab: the scrap armour is the "Iron" set and the reforged gear the "Steel" set (names only, ids kept).
       "id": "helmet_scrap",
-      "displayName": "Scrap Helmet",
+      "displayName": "Iron Helmet",
       "icon": "ui/items/helmet_scrap.png",
       "maxStack": 1,
       "weight": 3,
@@ -1644,7 +1640,7 @@
     },
     {
       "id": "chestplate_scrap",
-      "displayName": "Scrap Chest Plate",
+      "displayName": "Iron Chest Plate",
       "icon": "ui/items/chestplate_scrap.png",
       "maxStack": 1,
       "weight": 6,
@@ -1652,7 +1648,7 @@
     },
     {
       "id": "pants_scrap",
-      "displayName": "Scrap Pants",
+      "displayName": "Iron Pants",
       "icon": "ui/items/pants_scrap.png",
       "maxStack": 1,
       "weight": 4,
@@ -1660,7 +1656,7 @@
     },
     {
       "id": "greatsword_reforged",
-      "displayName": "Reforged Greatsword",
+      "displayName": "Steel Greatsword",
       "icon": "ui/items/greatsword_reforged.png",
       "maxStack": 1,
       "weight": 7,
@@ -1676,7 +1672,7 @@
     },
     {
       "id": "helmet_reforged",
-      "displayName": "Reforged Helmet",
+      "displayName": "Steel Helmet",
       "icon": "ui/items/helmet_reforged.png",
       "maxStack": 1,
       "weight": 4,
@@ -1684,7 +1680,7 @@
     },
     {
       "id": "chestplate_reforged",
-      "displayName": "Reforged Chest Plate",
+      "displayName": "Steel Chest Plate",
       "icon": "ui/items/chestplate_reforged.png",
       "maxStack": 1,
       "weight": 7,
@@ -1700,7 +1696,7 @@
     },
     {
       "id": "gloves_reforged",
-      "displayName": "Reforged Gloves",
+      "displayName": "Steel Gloves",
       "icon": "ui/items/gloves_reforged.png",
       "maxStack": 1,
       "weight": 2,
@@ -1716,7 +1712,7 @@
     },
     {
       "id": "pants_reforged",
-      "displayName": "Reforged Pants",
+      "displayName": "Steel Pants",
       "icon": "ui/items/pants_reforged.png",
       "maxStack": 1,
       "weight": 5,

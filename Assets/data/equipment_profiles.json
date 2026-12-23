@@ -162,11 +162,29 @@
       "durabilityMax": 100,
       "statModifiers": { "armor": 0, "damage": 10, "speed": 0 }
     },
+    // Scrap Axe (Mark 2026-12-23 Items tab: Clover Hills, workbench). Copied from the stone axe (weight 6 = scrap tier). Damage 15 is our pick, not
+    // Mark's (chop damage = weapon damage, so it fells trees 1.5x faster than the stone axe); he may change it later.
+    {
+      "resourceId": "axe_scrap",
+      "displayName": "Scrap Axe",
+      "slot": "mainHand",
+      "weight": 6,
+      "allowedSlots": ["mainHand"],
+      "actions": ["PrimaryMelee", "Block"],
+      "weaponClass": "oneHanded",
+      "twoHanded": false,
+      "hotbarEquipable": true,
+      "harvestToolType": "Axe",
+      "harvestToolTier": 0,
+      "heldModel": "models/tools/axe_scrap/axe_scrap.vmdl",
+      "durabilityMax": 120,
+      "statModifiers": { "armor": 0, "damage": 15, "speed": 0 }
+    },
     // Rumple's artist-pack sword and axe (Blender/scripts/import_artist_pack.py) are the Reforged weapons (Mark 2026-11-06).
     // Stats mirror the wooden club / stone axe until the Reforged tier is tuned.
     {
       "resourceId": "sword_reforged",
-      "displayName": "Reforged Sword",
+      "displayName": "Steel Sword",
       "slot": "mainHand",
       "weight": 7,
       "allowedSlots": ["mainHand"],

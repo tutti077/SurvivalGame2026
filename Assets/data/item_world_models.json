@@ -208,7 +208,6 @@
     "resource_lithium": "models/materials/lithium/lithium.vmdl",
     "resource_levite": [ "models/resources/levite/levite_ore1_v1.vmdl", "models/resources/levite/levite_ore2_v1.vmdl", "models/resources/levite/levite_ore3_v1.vmdl" ],
     "resource_lynxPelt": "models/resources/lynx_pelt/lynx_pelt.vmdl",
-    "resource_mycelium": "models/resources/mycelium/mycelium.vmdl",
     "resource_obsidian": "models/materials/obsidian/obsidian.vmdl",
     "resource_oreCopper": "models/materials/ore_copper/ore_copper.vmdl",
     "resource_oreIron": "models/materials/ore_iron/ore_iron.vmdl",

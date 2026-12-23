@@ -21,7 +21,7 @@
   // Quests reordered to Mark's Quests tab (2026-12-17): Rest Easy pays basic_bow + arrow_wood; A Three-Hour Tour pays hub_portal;
   // Clover Runs Red pays sword_bone, dagger_wood (the wooden dagger IS the Wooden Stake), spear_flint and fist_scrap, so all
   // of these left their groups (and dagger_wood left "defaults"). Living Off the Land is off, so roasting_spit is found with
-  // any food again (the "cooking" group). Flint arrows still come from finding flint.
+  // any food again (the "cooking" group). Scrap Arrows (arrow_flint, Mark 2026-12-23) come from finding scrap.
 
   // Biomes (Mark 2026-12-17: "only allow recipes that are in clover hills when they're unlocked via finding recipes? For
   // instance we shouldn't see fishing rod there."): an item found in Clover Hills reveals only recipes his items sheet
@@ -87,13 +87,16 @@
       "id": "redwood_gear",
       "displayName": "Redwood gear",
       "foundAny": [ "resource_hardwood", "resource_spiderSilk" ],
-      "recipes": [ "fishing_rod", "basic_wingsuit" ]
+      // Mark 2026-12-23 Items tab: scrap wire, scrap pipe and the scrap club ("Iron Mace") are Redwood, so they moved here from "scrap".
+      "recipes": [ "fishing_rod", "basic_wingsuit", "crafted_scrapWire", "crafted_scrapPipe", "club_scrap" ]
     },
     {
       "id": "flint",
       "displayName": "Flint knapping",
       "foundAny": [ "resource_flint", "resource_obsidian" ],
-      "recipes": [ "arrow_flint" ]
+      // Mark 2026-12-23 Items tab: arrow_flint (now the Scrap Arrow) moved to "scrap". Flint itself is on its way out (waits on
+      // Mark's answers); until then the group stays, revealing nothing (the loader takes an empty list).
+      "recipes": [ ]
     },
     {
       "id": "resin",
@@ -141,10 +144,11 @@
       "id": "scrap",
       "displayName": "Scrap salvage",
       "foundAny": [ "resource_scrap" ],
+      // Mark 2026-12-23 Items tab: scrap is a Clover Hills find, so it reveals only Clover recipes (plus the no-biome scrap tech):
+      // scrap axe, pickaxe, sword and the Scrap Arrow (arrow_flint). Wire, pipe and the scrap club went to "redwood_gear".
       "recipes": [
         "tool_wireStripper", "trap_small", "trap_large", "circuit_light", "circuit_lever",
-        "crafted_scrapWire", "crafted_scrapPipe",
-        "axe_scrap", "pickaxe_scrap", "sword_scrap", "club_scrap"
+        "axe_scrap", "pickaxe_scrap", "sword_scrap", "arrow_flint"
       ]
     },
     {

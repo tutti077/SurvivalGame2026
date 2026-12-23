@@ -201,8 +201,12 @@
                 "icon": "ui/items/axe_scrap.png",
                 "outputAmount": 1,
                 "maxStack": 1,
+                "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 5 scrap, 10 wood, 3 rope at the workbench (was a 1-wood placeholder).
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 1 }
+                  { "resourceId": "resource_scrap", "amount": 5 },
+                  { "resourceId": "resource_woodBasic", "amount": 10 },
+                  { "resourceId": "crafted_rope", "amount": 3 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Axe hammered out of scrap" },
@@ -215,8 +219,12 @@
                 "icon": "ui/items/pickaxe_scrap.png",
                 "outputAmount": 1,
                 "maxStack": 1,
+                "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 10 scrap, 10 wood, 5 rope at the workbench (was a 1-wood placeholder).
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 1 }
+                  { "resourceId": "resource_scrap", "amount": 10 },
+                  { "resourceId": "resource_woodBasic", "amount": 10 },
+                  { "resourceId": "crafted_rope", "amount": 5 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Pickaxe hammered out of scrap" },
@@ -489,8 +497,9 @@
                 ]
               },
               {
+                // Mark 2026-12-23 Items tab: Flint Arrow became Scrap Arrow (id kept for saves), 5 wood + 5 scrap.
                 "id": "arrow_flint",
-                "displayName": "Flint Arrow",
+                "displayName": "Scrap Arrow",
                 "icon": "ui/items/arrow_flint.png",
                 "outputAmount": 10,
                 "maxStack": 100,
@@ -499,10 +508,10 @@
                 "stations": [ "workbench" ],
                 "ingredients": [
                   { "resourceId": "resource_woodBasic", "amount": 5 },
-                  { "resourceId": "resource_flint", "amount": 5 }
+                  { "resourceId": "resource_scrap", "amount": 5 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Flint-headed arrows" },
+                  { "label": "Description", "value": "Scrap-headed arrows" },
                   { "label": "Type", "value": "Ammo" },
                   { "label": "Damage", "value": "Pierce 10" },
                   { "label": "Ammo", "value": "bow" }
@@ -615,7 +624,7 @@
               },
               {
                 "id": "sword_reforged",
-                "displayName": "Reforged Sword",
+                "displayName": "Steel Sword",
                 "icon": "ui/items/sword_reforged.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -629,7 +638,7 @@
               },
               {
                 "id": "mace_reforged",
-                "displayName": "Reforged Mace",
+                "displayName": "Steel Mace",
                 "icon": "ui/items/mace_reforged.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -643,7 +652,7 @@
               },
               {
                 "id": "dagger_reforged",
-                "displayName": "Reforged Stiletto",
+                "displayName": "Steel Dagger",
                 "icon": "ui/items/dagger_reforged.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -657,7 +666,7 @@
               },
               {
                 "id": "spear_reforged",
-                "displayName": "Reforged Pike",
+                "displayName": "Steel Pike",
                 "icon": "ui/items/spear_reforged.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -1062,8 +1071,9 @@
                 "icon": "ui/items/crafted_ingotIron.png",
                 "outputAmount": 1,
                 "maxStack": 20,
+                // Mark 2026-12-23 Items tab: 2 iron ore per ingot (was 3).
                 "ingredients": [
-                  { "resourceId": "resource_oreIron", "amount": 3 }
+                  { "resourceId": "resource_oreIron", "amount": 2 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Iron Ingot for crafting" },

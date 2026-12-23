@@ -768,6 +768,9 @@ public sealed class ChopableTree : Component
 		     && string.Equals( profile.HarvestToolType, "Axe", StringComparison.OrdinalIgnoreCase ) )
 			return true;
 
-		return id.Contains( "axe", StringComparison.OrdinalIgnoreCase );
+		// Name fallback for ids with no Axe profile. "pickaxe" also contains "axe", so pickaxes are left out here: they mine,
+		// they don't chop (2026-12-23, with the Scrap Pickaxe becoming craftable).
+		return id.Contains( "axe", StringComparison.OrdinalIgnoreCase )
+		       && !id.Contains( "pickaxe", StringComparison.OrdinalIgnoreCase );
 	}
 }

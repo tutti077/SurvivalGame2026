@@ -176,7 +176,7 @@
       "description": "Description to come...",
       "requires": [ "stone_and_spark" ],
       "objectives": [
-        { "event": "item_crafted", "match": "axe_stone", "count": 1, "label": "Craft an axe" },
+        { "event": "item_crafted", "match": "axe_stone|axe_scrap", "count": 1, "label": "Craft an axe" },
         { "event": "item_crafted", "match": "pickaxe_scrap", "count": 1, "label": "Craft a pickaxe" },
         { "event": "item_crafted", "match": "tool_hoe", "count": 1, "label": "Craft a hoe" }
       ]
