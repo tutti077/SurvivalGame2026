@@ -52,6 +52,9 @@ public sealed partial class PlayerAnimation
 	[Property, Group( "Bola" ), Title( "Hanging swing limit (°)" ), Description( "How far from straight down a hanging stone may swing (the spin takes them out past it)." ), Range( 5f, 90f ), Step( 1f )]
 	public float BolaHangMaxSwingDegrees { get; set; } = 40f;
 
+	[Property, Group( "Bola" ), Title( "Hanging sway" ), Description( "How much the hanging stones lag the hand when it speeds up, slows down or turns: 0 = carried stiffly under the fist, 1 = free pendulums (those streamed out level while running)." ), Range( 0f, 1f ), Step( 0.05f )]
+	public float BolaHangSway { get; set; } = 0.2f;
+
 	[Property, Group( "Bola" ), Title( "Hand empty after a throw (s)" ), Range( 0f, 2f ), Step( 0.05f )]
 	public float BolaThrowHiddenSeconds { get; set; } = 0.5f;
 
@@ -356,7 +359,11 @@ public sealed partial class PlayerAnimation
 		// How far the hand moved this frame and last frame. The stones are damped against the HAND's motion, not the world:
 		// damped in the world they dragged behind like a flag whenever the player walked, ran or turned, so the cords stood
 		// out sideways and whirled about (Mark 2026-12-17: "3 completely disconnected ropes that hang horizontally and spin
-		// about"). Now only the hand speeding up or slowing down swings them, and they settle back under the fist.
+		// about"). Now only the hand speeding up, slowing down or turning swings them, by BolaHangSway (2026-12-23, the same note
+		// again: "Bola looks really bad, when held in hand ..."; they should hang down and only sway a little): a stone keeps that share of the hand's
+		// last step, so a start, a stop or a turn leaves it behind a little and it swings back under the fist. Offline test
+		// of this step (60 fps, 5 m/s start / stop, arm swing, 180° turn in 0.3 s): about 10° from straight down at rest (the
+		// three stones touching), up to ~20° while walking and turning at 0.2; 0 was stiff, 1 hit the 40° limit.
 		var knotStep = fresh ? Vector3.Zero : knot - _bolaLastKnot;
 		var lastKnotStep = fresh ? Vector3.Zero : _bolaLastKnotStep;
 		_bolaLastKnotStep = knotStep;
@@ -386,7 +393,8 @@ public sealed partial class PlayerAnimation
 		{
 			var pos = _bolaStonePos[i];
 			var relative = (pos - _bolaStonePrev[i]) - lastKnotStep;
-			var velocity = knotStep + relative * keep;
+			var carried = lastKnotStep + (knotStep - lastKnotStep) * (1f - Math.Clamp( BolaHangSway, 0f, 1f ));
+			var velocity = carried + relative * keep;
 			var next = pos + velocity + gravity * (dt * dt);
 
 			// The cord stays taut under the stone's weight: back onto the sphere round the knot.
@@ -444,7 +452,6 @@ public sealed partial class PlayerAnimation
 
 	void PlaceBolaStonesAndCords( Vector3 knot, float unitsPerMeter )
 	{
-		var stoneRadius = BolaStoneRadiusMeters * unitsPerMeter;
 		for ( var i = 0; i < BolaStoneCount; i++ )
 		{
 			var stone = _bolaStonePos[i];
@@ -462,8 +469,10 @@ public sealed partial class PlayerAnimation
 
 			if ( _bolaCords[i] is { IsValid: true } c )
 			{
-				// bola_cord is 1 m along +X from its origin: stretch it from the knot to the stone's surface.
-				var cordLength = MathF.Max( 0.5f, length - stoneRadius );
+				// bola_cord is 1 m along +X from its origin: stretch it from the knot into the stone's middle, so the cord's end
+				// is always inside the stone (cut at the surface, a stone the push-apart nudged or a lumpy blob left a gap and
+				// the cord read as loose).
+				var cordLength = MathF.Max( 0.5f, length );
 				c.WorldPosition = knot;
 				c.WorldRotation = rot;
 				c.LocalScale = new Vector3( cordLength / unitsPerMeter, 1f, 1f );

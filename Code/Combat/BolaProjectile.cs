@@ -4,8 +4,12 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Host-simulated thrown bola (Mark 2026-11-02, prompt 15). Flies a forward-and-down arc under gravity,
-/// spinning round its flight axis, drawn <see cref="FlightScale"/>x so it reads in the air. It catches as wide as
+/// Host-simulated thrown bola (Mark 2026-11-02, prompt 15). Flies a forward-and-down arc under gravity, drawn
+/// <see cref="FlightScale"/>x so it reads in the air, spinning flat round its knot like a real bola (2026-12-23, Mark asked
+/// for the bolas to spin): the knot in the middle and the three cords out to their stones a third of a turn apart, built on
+/// every peer from the held bola's parts (<see cref="BuildSpinStar"/>) and turned about the vertical (<see cref="OnUpdate"/>).
+/// It used to draw the old hanging model (<c>bola_basic</c>: the stones bunched under the knot) rolled round the flight
+/// axis, a stick turning like a wheel. It catches as wide as
 /// the spinning model is (<see cref="CatchRadiusUnits"/>, read from the model's bounds - Mark 2026-11-30: "its
 /// catch-range should be as wide as the model is"): if any part of the spread reaches the LEGS (lower
 /// <see cref="LegHeightFraction"/> of the body) of a <see cref="TrapSize.Small"/> creature (a player, a fox, a scav -
@@ -19,7 +23,17 @@ namespace Survival;
 public sealed class BolaProjectile : Component
 {
 	public const string BolaResourceId = "bola_basic";
+	/// <summary>The old hanging bola: only its bounds are read now, for <see cref="CatchRadiusUnits"/> (unchanged catch width).</summary>
 	const string BolaModelPath = "models/weapons/bola_basic.vmdl";
+	/// <summary>The bola item on the ground (data/item_world_models.json), for the fallback pickup.</summary>
+	const string BolaWorldModelPath = "models/weapons/bola/bola.vmdl";
+	// the held bola's parts (Tools/item_models/itemgen/items_held.py; PlayerAnimation.Bola.cs): a knot and a stone, each on
+	// its own origin, and 1 m of cord along +X from its origin
+	const string BolaKnotModelPath = "models/weapons/bola_knot/bola_knot.vmdl";
+	const string BolaStoneModelPath = "models/weapons/bola_stone/bola_stone.vmdl";
+	const string BolaCordModelPath = "models/weapons/bola_cord/bola_cord.vmdl";
+	/// <summary>bola_stone's radius (itemgen 0.055 m, 40 u/m).</summary>
+	const float StoneRadiusUnits = 0.055f * 40f;
 	/// <summary>A hit in this lower fraction of the victim's height is on the legs; higher bounces off.</summary>
 	const float LegHeightFraction = 0.45f;
 	/// <summary>Legs reach at least this high on a squat body (units; 0.6 m).</summary>
@@ -33,6 +47,9 @@ public sealed class BolaProjectile : Component
 
 	[Property] public float LifetimeSeconds { get; set; } = 8f;
 	[Property] public float SpinDegreesPerSecond { get; set; } = 900f;
+
+	/// <summary>Host → every peer: the bola has caught someone and sits at their ankles, so it stops spinning.</summary>
+	[Sync] public bool Wrapped { get; set; }
 
 	static float _catchRadiusUnits = -1f;
 
@@ -62,6 +79,7 @@ public sealed class BolaProjectile : Component
 	bool _spent;
 	bool _authority;
 	float _spinAngle;
+	GameObject _spin;
 
 	// Hold bookkeeping (host)
 	GameObject _victimRoot;
@@ -75,20 +93,74 @@ public sealed class BolaProjectile : Component
 		_authority = hostAuthority;
 		_age = 0f;
 		_spent = false;
-		if ( velocity.LengthSquared > 1e-6f )
-			WorldRotation = Rotation.LookAt( velocity.Normal, Vector3.Up );
+		// Level, facing the way it flies: the spin below turns the star about the vertical, so it flies flat.
+		var heading = velocity.WithZ( 0f );
+		if ( heading.LengthSquared > 1e-6f )
+			WorldRotation = Rotation.LookAt( heading.Normal, Vector3.Up );
+	}
+
+	protected override void OnStart()
+	{
+		base.OnStart();
+		BuildSpinStar();
 	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( _spent || !GameObject.IsValid() )
+		if ( _spent || Wrapped || !GameObject.IsValid() )
 			return;
 
-		// Spin round the flight axis - every peer, it is only looks.
+		// Spin flat round the knot - every peer, it is only looks; the networked root keeps its level heading.
 		_spinAngle = (_spinAngle + SpinDegreesPerSecond * Time.Delta) % 360f;
-		var axis = _velocity.LengthSquared > 1e-6f ? _velocity.Normal : WorldRotation.Forward;
-		WorldRotation = Rotation.LookAt( axis, Vector3.Up ) * Rotation.FromRoll( _spinAngle );
+		if ( _spin is { IsValid: true } )
+			_spin.LocalRotation = Rotation.FromYaw( _spinAngle );
+	}
+
+	/// <summary>
+	/// Every peer, once: the knot at the origin and three cords out level to their stones, 120° apart, under a local child
+	/// that <see cref="OnUpdate"/> turns. Its reach (cord + stone) is <see cref="CatchRadiusUnits"/> at the flight scale, so
+	/// the drawn bola is exactly as wide as it catches (Mark 2026-11-30: "its catch-range should be as wide as the model
+	/// is"). Local presentation (<see cref="NetworkMode.Never"/>), like the held bola's parts.
+	/// </summary>
+	void BuildSpinStar()
+	{
+		if ( _spin is { IsValid: true } )
+			return;
+
+		_spin = new GameObject( true, "bola_spin" );
+		_spin.NetworkMode = NetworkMode.Never;
+		_spin.Parent = GameObject;
+		_spin.LocalPosition = Vector3.Zero;
+		_spin.LocalRotation = Rotation.Identity;
+		_spin.LocalScale = Vector3.One;
+
+		// knot centre to stone centre, in the bola's own (unscaled) units
+		var reach = Math.Max( StoneRadiusUnits * 2f, CatchRadiusUnits / FlightScale - StoneRadiusUnits );
+		AddSpinPart( BolaKnotModelPath, Vector3.Zero, Rotation.Identity, Vector3.One );
+		for ( var i = 0; i < 3; i++ )
+		{
+			var turn = Rotation.FromYaw( 120f * i );
+			// the cord runs into the stone's middle, so it never shows a gap
+			AddSpinPart( BolaCordModelPath, Vector3.Zero, turn, new Vector3( reach / 40f, 1f, 1f ) );
+			AddSpinPart( BolaStoneModelPath, turn.Forward * reach, turn, Vector3.One );
+		}
+	}
+
+	void AddSpinPart( string modelPath, Vector3 localPosition, Rotation localRotation, Vector3 localScale )
+	{
+		var model = Model.Load( modelPath );
+		if ( model is null || model.IsError )
+			return;
+
+		var go = new GameObject( true, "bola_part" );
+		go.NetworkMode = NetworkMode.Never;
+		go.Parent = _spin;
+		go.LocalPosition = localPosition;
+		go.LocalRotation = localRotation;
+		go.LocalScale = localScale;
+		go.Tags.Add( "ignore" );
+		go.Components.Create<ModelRenderer>().Model = model;
 	}
 
 	protected override void OnFixedUpdate()
@@ -202,10 +274,12 @@ public sealed class BolaProjectile : Component
 
 		// The wrapped bola sits round the ankles and rides the victim.
 		_velocity = Vector3.Zero;
+		Wrapped = true;
 		GameObject.SetParent( root, true );
 		WorldScale = Vector3.One;
 		WorldPosition = root.WorldPosition + Vector3.Up * 6f;
-		WorldRotation = Rotation.FromPitch( 90f );
+		// lying level round the ankles, stones out round the feet (it was stood on end for the old hanging model)
+		WorldRotation = Rotation.FromYaw( WorldRotation.Yaw() );
 		return true;
 	}
 
@@ -252,7 +326,7 @@ public sealed class BolaProjectile : Component
 		go.Parent = scene;
 		go.WorldPosition = at;
 		var renderer = go.Components.Create<ModelRenderer>();
-		renderer.Model = Model.Load( BolaModelPath );
+		renderer.Model = Model.Load( ItemWorldModelCatalog.TryGetModelPath( BolaResourceId, out var worldModel ) ? worldModel : BolaWorldModelPath );
 		var drop = go.Components.Create<WorldDroppedResource>();
 		drop.Configure( BolaResourceId, 1 );
 		drop.SetDespawnAfterSeconds( 120f );
@@ -271,9 +345,7 @@ public sealed class BolaProjectile : Component
 		go.WorldPosition = origin;
 		go.WorldScale = FlightScale;
 
-		var renderer = go.Components.Create<ModelRenderer>();
-		renderer.Model = Model.Load( BolaModelPath );
-
+		// no renderer on the networked root: every peer builds the spinning bola under it (BuildSpinStar)
 		var bola = go.Components.Create<BolaProjectile>();
 		bola.Configure( attackerRoot, velocity, rootSeconds, hostAuthority: true );
 		go.Enabled = true;
