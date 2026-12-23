@@ -1309,6 +1309,7 @@ public sealed partial class TerrainWorldManager : Component
 		PoiCatalog.Reload();
 		BossSiteCatalog.Reload();   // the fixed boss spots are planned again for this load (BossSites)
 		PipeSystemCatalog.Reload();   // also drops the planned routes: the settings of this load decide them
+		BindWorldSiteClearance();   // pods, veins and structures keep clear of the camps and structures of this load
 		// The world save: the host reads the world's play state (felled trees, mined rocks, picked bushes into the scatter
 		// memory; the time of day, weather and wind; looted generated chests and dead population slots; the saved creatures into
 		// the entity memory) before any chunk plants

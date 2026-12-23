@@ -30,6 +30,10 @@ public static class EnemyCampSites
 	public const float FlatToleranceMeters = 1.5f;
 	public const float DryRadiusMeters = 35f;
 	public const float ClearingRadiusMeters = 14f;
+	/// <summary>Most extra candidate points a grid row can ask for (<see cref="TryPlanCell"/>).</summary>
+	public const int MaxExtraCandidates = 16;
+	/// <summary>Salt offset of the extra candidate points: clear of the first four (+11..+18), the yaw (+30), the POI layout (+40) and the camp variant / wall map rolls (+90, +91).</summary>
+	const int ExtraCandidateSalt = 200;
 
 	/// <summary>World camps stamped this session (host): slot prefix → camp root. Cleared with the world (<see cref="ClearWorldCamps"/>).</summary>
 	static readonly Dictionary<string, EnemyCamp> Stamped = new( StringComparer.Ordinal );
@@ -135,6 +139,9 @@ public static class EnemyCampSites
 	/// One cell of a site grid (camps and points of interest alike): the <paramref name="weight01"/> roll, then up to
 	/// <see cref="CandidatesPerCell"/> seeded points tried against the site rules. <paramref name="salt"/> seeds every hash,
 	/// so two grids with different salts never roll the same cells and points.
+	/// <paramref name="extraCandidates"/> more points (their own salts from <see cref="ExtraCandidateSalt"/>, so the first
+	/// four and every site they already gave stay put) are tried after them, and <paramref name="accept"/>, when set, is one
+	/// more site rule a point must pass (POIs: clear of the scav camps, <see cref="PoiSites"/>).
 	/// </summary>
 	public static bool TryPlanCell(
 		TerrainPreviewSettings settings,
@@ -146,18 +153,24 @@ public static class EnemyCampSites
 		in TerrainVegetationScatter.ForestPatchField forest,
 		int cx,
 		int cy,
-		out Site site )
+		out Site site,
+		int extraCandidates = 0,
+		Func<float, float, bool> accept = null )
 	{
 		site = default;
 		var spacing = Math.Clamp( spacingMeters, 64f, 4000f );
 		if ( TerrainPreviewNoise.Hash01( salt, cx, cy ) > Math.Clamp( weight01, 0f, 1f ) )
 			return false;
 
-		for ( var k = 0; k < CandidatesPerCell; k++ )
+		var candidates = CandidatesPerCell + Math.Clamp( extraCandidates, 0, MaxExtraCandidates );
+		for ( var k = 0; k < candidates; k++ )
 		{
-			var x = (cx + 0.15f + (0.7f * TerrainPreviewNoise.Hash01( salt + 11 + (k * 2), cx, cy ))) * spacing;
-			var y = (cy + 0.15f + (0.7f * TerrainPreviewNoise.Hash01( salt + 12 + (k * 2), cx, cy ))) * spacing;
+			var pointSalt = k < CandidatesPerCell ? salt + 11 + (k * 2) : salt + ExtraCandidateSalt + ((k - CandidatesPerCell) * 2);
+			var x = (cx + 0.15f + (0.7f * TerrainPreviewNoise.Hash01( pointSalt, cx, cy ))) * spacing;
+			var y = (cy + 0.15f + (0.7f * TerrainPreviewNoise.Hash01( pointSalt + 1, cx, cy ))) * spacing;
 			if ( !TryCheckSite( settings, backend, biome, forest, x, y, out var heightMeters ) )
+				continue;
+			if ( accept is not null && !accept( x, y ) )
 				continue;
 
 			site = new Site

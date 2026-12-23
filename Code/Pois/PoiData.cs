@@ -29,6 +29,13 @@ public sealed class PoiStructureData
 	public int SeedSalt { get; set; }
 	/// <summary>The <see cref="PoiLayoutData"/> ids a cell picks from, by hash.</summary>
 	public List<string> Layouts { get; set; } = new();
+	/// <summary>
+	/// Seeded points a cell tries after the first four before it gives up (<see cref="EnemyCampSites.TryPlanCell"/>; own salts,
+	/// so the first four and the sites they gave never move). The clearing / flat / dry rules turned most cells down with four.
+	/// </summary>
+	public int ExtraCandidatesPerCell { get; set; }
+	/// <summary>&gt; 0 = no structure within this many metres of a scav camp (<see cref="WorldSiteClearance"/>); the cell tries its next point.</summary>
+	public float MinMetersFromCamps { get; set; }
 
 	public TerrainPreviewBiomeId ResolveBiome() =>
 		!string.IsNullOrWhiteSpace( Biome ) && Enum.TryParse( Biome.Trim(), ignoreCase: true, out TerrainPreviewBiomeId parsed )
@@ -71,6 +78,10 @@ public sealed class PoiLandmarkData
 	public float ClearingRadiusMeters { get; set; }
 	/// <summary>&gt; 0 = the ground this far round it is bare soil with no grass (burnt ground under the wreck).</summary>
 	public float BareGroundRadiusMeters { get; set; }
+	/// <summary>&gt; 0 = only where the ground round it (a ring of the bare-ground radius, at least 1 m) rises or falls no steeper than this, so the wreck never hangs off a hillside.</summary>
+	public float MaxSlopeDegrees { get; set; }
+	/// <summary>&gt; 0 = never this near a scav camp or a structure POI (<see cref="WorldSiteClearance"/>).</summary>
+	public float MinMetersFromStructures { get; set; }
 
 	public TerrainPreviewBiomeId ResolveBiome() =>
 		!string.IsNullOrWhiteSpace( Biome ) && Enum.TryParse( Biome.Trim(), ignoreCase: true, out TerrainPreviewBiomeId parsed )

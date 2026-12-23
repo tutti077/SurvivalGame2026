@@ -432,9 +432,10 @@ static class TerrainPreviewBlackwater
 		py = Math.Clamp( py, 0, res - 1 );
 	}
 
-	static float Hash01( int seed, int salt )
-	{
-		var hash = HashCode.Combine( seed, salt );
-		return (hash & 0x7fffffff) / (float)int.MaxValue;
-	}
+	/// <summary>
+	/// The spots' seeded rolls. Was <c>HashCode.Combine( seed, salt )</c>, which .NET seeds at random per process, so the
+	/// Blackwater spots moved on every launch and differed between a host and its clients (found 2026-12-23 by running the
+	/// sampler twice on one seed in a plain .NET harness: different biome maps). Now the terrain's own deterministic hash.
+	/// </summary>
+	static float Hash01( int seed, int salt ) => TerrainPreviewNoise.Hash01( seed, salt, 0x4b1d );
 }

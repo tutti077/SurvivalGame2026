@@ -15,7 +15,16 @@
       "spacingMeters": 450,
       "chance": 0.85,
       "seedSalt": 900,
-      "layouts": [ "abandoned_shack", "abandoned_cabin", "abandoned_leanto" ]
+      "layouts": [ "abandoned_shack", "abandoned_cabin", "abandoned_leanto" ],
+      // Placement pass 2026-12-23 (Mark's Game doc prompt: "Improve procedural POI placement, vegetation distribution and
+      // terrain generation"), measured offline on seeds 1337 and 42 within 8 km of spawn:
+      // extraCandidatesPerCell: points a cell tries after its first four (new salts, so the sites it had never move). With four,
+      //   the clearing / flat / dry rules turned most cells down: 71 / 79 / 90 structures (seeds 1337 / 42 / 2026); with 4 more,
+      //   119 / 104 / 130, and the share of Clover Hills more than 500 m from any camp or structure fell from 37 / 31 / 25 % to
+      //   23 / 21 / 17 %. 0 = the old count.
+      // minMetersFromCamps: 8 / 16 / 13 structures stood within 250 m of a scav camp (the closest 12 m, inside the camp); now none.
+      "extraCandidatesPerCell": 4,
+      "minMetersFromCamps": 250
     }
   ],
   "landmarks": [
@@ -25,10 +34,18 @@
       "displayName": "Crashed Stasis Pod",
       "biome": "CloverHills",
       "prefab": "prefabs/props/crashed_pod_v1.prefab",
-      "chancePerChunk": 0.02,
+      "chancePerChunk": 0.03,
       "seedSalt": 0,
       "clearingRadiusMeters": 7,
-      "bareGroundRadiusMeters": 3.85
+      "bareGroundRadiusMeters": 3.85,
+      // Placement pass 2026-12-23 (seeds 1337 / 42, 8 km round spawn): 20-25 % of the pods lay on ground steeper than 15° over
+      // the bare-ground radius (up to 44°, a 4 m drop under the wreck) and 6 / 10 lay within 100 m of a scav camp or an abandoned
+      // structure (the closest 6 m). maxSlopeDegrees = steepest ground round it; minMetersFromStructures = clear of camps and
+      // structures. Those rules leave out ~40 % of the pods, so chancePerChunk went 0.02 -> 0.03 (a higher chance only adds
+      // chunks: every pod that passes the rules keeps its place): 202 / 155 / 188 pods before (seeds 1337 / 42 / 2026), 190 /
+      // 120 / 154 after.
+      "maxSlopeDegrees": 15,
+      "minMetersFromStructures": 150
     }
   ],
   // Layouts: build pieces as offsets from the structure's origin, in metres at the build kit's scale (a 2 m floor is one

@@ -9,8 +9,9 @@ namespace Survival;
 /// seemingly player-built structures. When the player enters the structure they can find a chest, a campfire thats not
 /// lit, a roasting spit, and a bed with no assignment"). Every <see cref="PoiStructureData"/> row of <c>pois.json</c> is a
 /// grid of <c>spacingMeters</c> world cells; a cell rolls the row's <c>chance</c>, then the shared cell planner
-/// (<see cref="EnemyCampSites.TryPlanCell"/>: up to four seeded points against the open / flat / dry / clearing site
-/// rules) names its site, and <see cref="LayoutFor"/> picks which of the row's layouts stands there. Pure and seeded, so
+/// (<see cref="EnemyCampSites.TryPlanCell"/>: four seeded points plus the row's <c>extraCandidatesPerCell</c> against the
+/// open / flat / dry / clearing site rules, and at least <c>minMetersFromCamps</c> from every scav camp,
+/// <see cref="WorldSiteClearance"/>) names its site, and <see cref="LayoutFor"/> picks which of the row's layouts stands there. Pure and seeded, so
 /// every chunk agrees which chunk owns a site; that chunk's population pass (host, inside Collision Range, collider up)
 /// stamps it once per session through <see cref="PoiSpawner"/>; what players did to it (a looted chest, a broken wall, a lit
 /// fire) is kept by the world save (<see cref="WorldLootSave"/>, keyed by the site key). The pieces stay for the session and go with the world
@@ -100,7 +101,15 @@ public static class PoiSites
 			return false;
 
 		var salt = worldSeed + SeedBase + row.SeedSalt;
-		if ( !EnemyCampSites.TryPlanCell( settings, backend, salt, row.SpacingMeters, row.Chance, biome, forest, cx, cy, out var cell ) )
+		// Clear of the scav camps (WorldSiteClearance): a point that near a camp is turned down and the cell tries its next one
+		var minFromCamps = Math.Max( 0f, row.MinMetersFromCamps );
+		Func<float, float, bool> clearOfCamps = null;
+		if ( minFromCamps > 0f )
+		{
+			var campForest = forest;   // an `in` parameter cannot be captured
+			clearOfCamps = ( x, y ) => !WorldSiteClearance.IsNearCamp( settings, backend, campForest, x, y, minFromCamps );
+		}
+		if ( !EnemyCampSites.TryPlanCell( settings, backend, salt, row.SpacingMeters, row.Chance, biome, forest, cx, cy, out var cell, row.ExtraCandidatesPerCell, clearOfCamps ) )
 			return false;
 
 		site = new Site

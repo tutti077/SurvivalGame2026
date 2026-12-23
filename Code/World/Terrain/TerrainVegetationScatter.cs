@@ -223,6 +223,15 @@ public static class TerrainVegetationScatter
 		/// <see cref="FootprintRadiusMeters"/> out (tilt capped at 30°), its height the ground at its centre - the fallen logs, which
 		/// would float at one end on a hillside (Mark 2026-12-02). Four samples once per placement.</summary>
 		public bool AlignToGround { get; init; }
+		/// <summary>&gt; 0 = no cluster whose centre's ground rises or falls steeper than this (degrees) to six points on a ring of
+		/// <see cref="SlopeProbeMeters"/>: a crashed pod hanging off a hillside, a levite vein on a cliff its 30° ground tilt cannot
+		/// follow (2026-12-23 placement pass: 20-25 % of the pods stood on more than 15°, 9-13 % of the veins on more than 30°).
+		/// A satellite kind gives the same numbers as its leader, so it leaves the same centres out.</summary>
+		public float MaxSlopeDegrees { get; init; }
+		public float SlopeProbeMeters { get; init; }
+		/// <summary>&gt; 0 = no cluster centre this near a scav camp or a structure POI (<see cref="WorldSiteClearance"/>): pods and
+		/// levite veins stood inside camps and shacks. Planned last (it may plan a camp or structure cell, cached per world).</summary>
+		public float ClearOfSitesMeters { get; init; }
 	}
 
 	/// <summary>The open-meadow field of a cluster kind at a point (0..1); a kind with <see cref="PropClusterOptions.MeadowThreshold01"/> plants nothing where it is above that.</summary>
@@ -1405,7 +1414,25 @@ public static class TerrainVegetationScatter
 		if ( !centerSample.IsInsideWorld || !centerSample.IsOnLand || centerSample.OceanHeight01 > 0.5f )
 			return false;
 
-		return TerrainPreviewBiomeResolver.ResolveLandOverlay( settings, centerSample, cx, cy ).BiomeId == props.BiomeId;
+		if ( TerrainPreviewBiomeResolver.ResolveLandOverlay( settings, centerSample, cx, cy ).BiomeId != props.BiomeId )
+			return false;
+		if ( props.MaxSlopeDegrees > 0f && CentreSlopeDegrees( settings, backend, cx, cy, centerSample.HeightMeters, Math.Max( 0.5f, props.SlopeProbeMeters ) ) > props.MaxSlopeDegrees )
+			return false;
+		return props.ClearOfSitesMeters <= 0f || !WorldSiteClearance.IsNearCampOrStructure( settings, cx, cy, props.ClearOfSitesMeters );
+	}
+
+	/// <summary>Steepest rise or fall (degrees) from the centre's ground to six points on a ring of <paramref name="radiusMeters"/>.</summary>
+	static float CentreSlopeDegrees( TerrainPreviewSettings settings, ITerrainPreviewBackend backend, float x, float y, float centreZ, float radiusMeters )
+	{
+		var steepest = 0f;
+		for ( var k = 0; k < 6; k++ )
+		{
+			var a = k * (MathF.PI / 3f);
+			var rim = backend.Sample( settings, x + (MathF.Cos( a ) * radiusMeters), y + (MathF.Sin( a ) * radiusMeters) );
+			if ( rim.IsInsideWorld )
+				steepest = MathF.Max( steepest, MathF.Abs( rim.HeightMeters - centreZ ) );
+		}
+		return MathF.Atan( steepest / radiusMeters ) * (180f / MathF.PI);
 	}
 
 	/// <summary>

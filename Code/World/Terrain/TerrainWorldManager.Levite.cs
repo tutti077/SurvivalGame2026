@@ -32,6 +32,18 @@ public sealed partial class TerrainWorldManager
 	[Property, Group( "Levite" ), Title( "Bare Ground Radius (m)" ), Range( 1f, 6f )]
 	public float LeviteBareGroundRadiusMeters { get; set; } = 2.4f;
 
+	/// <summary>
+	/// No vein where the ground round its mound (1.4 m) is steeper than this: the mound tilts with the ground only up to 30°, so
+	/// a vein on a cliff hung off it (2026-12-23 placement pass: 9-13 % of the veins stood on more than 30°, the steepest 79°).
+	/// Its rocks and pebbles leave the same centres out.
+	/// </summary>
+	[Property, Group( "Levite" ), Title( "Max Slope (deg)" ), Range( 0f, 90f )]
+	public float LeviteMaxSlopeDegrees { get; set; } = 30f;
+
+	/// <summary>No vein this near a scav camp or an abandoned structure (<see cref="WorldSiteClearance"/>; veins stood inside camps). 0 = off.</summary>
+	[Property, Group( "Levite" ), Title( "Clear Of Camps And Structures (m)" ), Range( 0f, 200f )]
+	public float LeviteClearOfSitesMeters { get; set; } = 40f;
+
 	static readonly TerrainPreviewBiomeId[] LeviteBiomes =
 	[
 		TerrainPreviewBiomeId.CloverHills,
@@ -57,6 +69,9 @@ public sealed partial class TerrainWorldManager
 				Prefab = LeviteFolder + "levite_vein_v1.prefab",
 				InstancePrefix = "veg_levite_vein",
 				KindLabel = "levite",
+				MaxSlopeDegrees = LeviteMaxSlopeDegrees,
+				SlopeProbeMeters = 1.4f,
+				ClearOfSitesMeters = LeviteClearOfSitesMeters,
 				NoiseSeedSalt = LeviteSeedSalt,
 				ClusterSpacingMeters = LeviteSiteCellMeters,
 				ClusterChance01 = LeviteSiteChance01,
@@ -87,6 +102,9 @@ public sealed partial class TerrainWorldManager
 				Prefab = LeviteFolder + "levite_rock1_v1.prefab",
 				InstancePrefix = "veg_levite_rock",
 				KindLabel = "levite_rock",
+				MaxSlopeDegrees = LeviteMaxSlopeDegrees,
+				SlopeProbeMeters = 1.4f,
+				ClearOfSitesMeters = LeviteClearOfSitesMeters,
 				NoiseSeedSalt = LeviteSeedSalt + 1,
 				CentreSeedSalt = LeviteSeedSalt,
 				ClusterSpacingMeters = LeviteSiteCellMeters,
@@ -115,6 +133,9 @@ public sealed partial class TerrainWorldManager
 				Prefab = LeviteFolder + "levite_pebble1_v1.prefab",
 				InstancePrefix = "veg_levite_pebble",
 				KindLabel = "levite_pebble",
+				MaxSlopeDegrees = LeviteMaxSlopeDegrees,
+				SlopeProbeMeters = 1.4f,
+				ClearOfSitesMeters = LeviteClearOfSitesMeters,
 				NoiseSeedSalt = LeviteSeedSalt + 2,
 				CentreSeedSalt = LeviteSeedSalt,
 				ClusterSpacingMeters = LeviteSiteCellMeters,

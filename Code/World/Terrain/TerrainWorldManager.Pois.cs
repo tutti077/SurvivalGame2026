@@ -61,6 +61,11 @@ public sealed partial class TerrainWorldManager
 				ClearingRadiusMeters = Math.Max( 0f, row.ClearingRadiusMeters ),
 				TilledPatchPadMeters = Math.Max( 0f, row.BareGroundRadiusMeters - memberRadius ),
 				PatchIsBare = true,
+				// pois.json maxSlopeDegrees / minMetersFromStructures (2026-12-23 placement pass): level ground round the wreck,
+				// and never in a scav camp or an abandoned structure
+				MaxSlopeDegrees = Math.Max( 0f, row.MaxSlopeDegrees ),
+				SlopeProbeMeters = Math.Max( 1f, row.BareGroundRadiusMeters ),
+				ClearOfSitesMeters = Math.Max( 0f, row.MinMetersFromStructures ),
 			} );
 		}
 		return clusters.ToArray();
@@ -109,6 +114,15 @@ public sealed partial class TerrainWorldManager
 		}
 		forest = _poiForest;
 		return true;
+	}
+
+	/// <summary>World load (<see cref="BeginWorldLoad"/>, after the catalogs reloaded): the camps and structures every other site keeps clear of (<see cref="WorldSiteClearance"/>).</summary>
+	void BindWorldSiteClearance()
+	{
+		if ( TryGetPoiPlanning( out var settings, out var backend, out var forest ) )
+			WorldSiteClearance.Bind( settings, backend, forest );
+		else
+			WorldSiteClearance.Bind( null, null, default );
 	}
 
 	/// <summary>Dev (<c>world_find poi</c>): the planned structure POI sites within a radius - (x, y, ground) metres.</summary>
