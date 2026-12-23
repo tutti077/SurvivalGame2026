@@ -1,0 +1,96 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+// iron_vein1_v1 section 2 - Tools/item_models/iron_rock_models.py
+{
+	rootNode =
+	{
+		_class = "RootNode"
+		children =
+		[
+			{
+				_class = "MaterialGroupList"
+				children =
+				[
+					{
+						_class = "DefaultMaterialGroup"
+						remaps =
+						[
+							{
+								from = "iron_stone"
+								to = "materials/environment/redwoodForest/rocks/iron_stone.vmat"
+							},
+							{
+								from = "iron_stone.vmat"
+								to = "materials/environment/redwoodForest/rocks/iron_stone.vmat"
+							},
+							{
+								from = "iron_stone_rust"
+								to = "materials/environment/redwoodForest/rocks/iron_stone_rust.vmat"
+							},
+							{
+								from = "iron_stone_rust.vmat"
+								to = "materials/environment/redwoodForest/rocks/iron_stone_rust.vmat"
+							},
+							{
+								from = "iron_stone_cut"
+								to = "materials/environment/redwoodForest/rocks/iron_stone_cut.vmat"
+							},
+							{
+								from = "iron_stone_cut.vmat"
+								to = "materials/environment/redwoodForest/rocks/iron_stone_cut.vmat"
+							},
+							{
+								from = "redwood_stone_moss"
+								to = "materials/environment/redwoodForest/rocks/redwood_stone_moss.vmat"
+							},
+							{
+								from = "redwood_stone_moss.vmat"
+								to = "materials/environment/redwoodForest/rocks/redwood_stone_moss.vmat"
+							},
+						]
+						use_global_default = false
+						global_default_material = "materials/environment/redwoodForest/rocks/iron_stone.vmat"
+					},
+				]
+			},
+			{
+				_class = "PhysicsShapeList"
+				children =
+				[
+					{
+						_class = "PhysicsMeshFromRender"
+						parent_bone = ""
+						surface_prop = "rock"
+						collision_tags = "solid"
+					},
+				]
+			},
+			{
+				_class = "RenderMeshList"
+				children =
+				[
+					{
+						_class = "RenderMeshFile"
+						name = "iron_vein1_v1_s2"
+						filename = "models/environment/redwoodForest/rocks/iron/iron_vein1_v1_s2.obj"
+						import_translation = [ 0.0, 0.0, 0.0 ]
+						import_rotation = [ 0.0, 0.0, 0.0 ]
+						import_scale = 40.0
+						align_origin_x_type = "None"
+						align_origin_y_type = "None"
+						align_origin_z_type = "None"
+						parent_bone = ""
+						import_filter =
+						{
+							exclude_by_default = false
+							exception_list = [  ]
+						}
+					},
+				]
+			},
+		]
+		model_archetype = ""
+		primary_associated_entity = ""
+		anim_graph_name = ""
+		base_model_name = ""
+	}
+}

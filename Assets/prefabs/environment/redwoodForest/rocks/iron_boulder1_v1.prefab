@@ -1,0 +1,125 @@
+{
+  "RootObject": {
+    "__guid": "e299a5d5-3b4c-5419-9306-9ee5b6cf5026",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "iron_boulder1_v1",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "Survival.MineableRock",
+        "__guid": "eb70a96d-903d-51cb-b6c6-3f67f9f3e94a",
+        "__enabled": true,
+        "Flags": 0,
+        "HitsPerSection": 5,
+        "RequireMineTool": true,
+        "GroundedSections": [
+          0
+        ],
+        "SectionLinks": [],
+        "StoneResourceId": "resource_oreIron",
+        "StoneMin": 2,
+        "StoneMax": 4,
+        "CollapseStoneMin": 1,
+        "CollapseStoneMax": 2,
+        "PieceModels": [],
+        "BitModels": [
+          "models/environment/redwoodForest/rocks/iron/iron_rock_bit1_v1.vmdl",
+          "models/environment/redwoodForest/rocks/iron/iron_rock_bit2_v1.vmdl",
+          "models/environment/redwoodForest/rocks/iron/iron_rock_bit3_v1.vmdl"
+        ],
+        "ChipModels": [
+          "models/resources/stone/stone_drop1_v3.vmdl",
+          "models/resources/stone/stone_drop2_v3.vmdl",
+          "models/resources/stone/stone_drop3_v3.vmdl",
+          "models/resources/stone/stone_drop4_v3.vmdl"
+        ],
+        "BitsPerSection": 6,
+        "BitScale": 1.0,
+        "DebrisLifetimeSeconds": 3.5,
+        "DebrisScatterMeters": 1.5,
+        "LogMining": false
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "59f77329-5a3e-5d72-a9b0-5a23e3a166d7",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "section0",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "rock_section",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "06aef77a-cedd-5f7f-ac7f-40bd263b5f74",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/environment/redwoodForest/rocks/iron/iron_boulder1_v1_s0.vmdl",
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          },
+          {
+            "__type": "Sandbox.ModelCollider",
+            "__guid": "6e3f0ffb-97c6-5219-b0d5-097bcb70cadc",
+            "__enabled": true,
+            "Flags": 0,
+            "ColliderFlags": 0,
+            "Elasticity": null,
+            "Friction": null,
+            "IsTrigger": false,
+            "Model": "models/environment/redwoodForest/rocks/iron/iron_boulder1_v1_s0.vmdl",
+            "RollingResistance": null,
+            "Static": true,
+            "Surface": null,
+            "SurfaceVelocity": "0,0,0"
+          }
+        ],
+        "Children": []
+      }
+    ],
+    "__properties": {
+      "NetworkInterpolation": true,
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {}
+    },
+    "__variables": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,11 @@
+// Redwood iron ore stone (Tools/item_models/iron_rock_models.py): 256 px point-filtered, faceted, tiled x1 -
+// the rock UVs are authored at 2 m per tile = 128 texels / m, like the redwood slabs.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.900"
+	PixelFlatShading "1.000"
+	PixelTexCoordScale "[1.000 1.000]"
+	TextureColor "materials/environment/redwoodForest/rocks/iron_stone_rust.png"
+}

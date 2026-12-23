@@ -168,9 +168,9 @@ public sealed partial class TerrainWorldManager
 		Stats.SpawnGateBlocked = _unloadingChunks.Count;
 	}
 
-	/// <summary>A small pickup (rock, stick, forage): drawn only within Pickup Visible Range (m). Trees, beehives, tree nests, the landmark boulders / spires, the fallen logs and the landmark points of interest (pois.json: the crashed pod and its smoke) are not.</summary>
+	/// <summary>A small pickup (rock, stick, forage): drawn only within Pickup Visible Range (m). Trees, beehives, tree nests, the landmark boulders / spires, the redwood iron rocks, the fallen logs and the landmark points of interest (pois.json: the crashed pod and its smoke) are not.</summary>
 	static bool IsPickupPlan( in TerrainVegetationScatter.SpawnPlan plan )
-		=> !plan.Sapling && plan.Kind is not ("tree" or "beehive" or "treenest" or "boulder" or "fallenlog") && !IsFarRingRockKind( plan.Kind ) && !PoiCatalog.IsLandmark( plan.Kind );
+		=> !plan.Sapling && plan.Kind is not ("tree" or "beehive" or "treenest" or "boulder" or "fallenlog") && !IsFarRingRockKind( plan.Kind ) && !IsRedwoodIronKind( plan.Kind ) && !PoiCatalog.IsLandmark( plan.Kind );
 
 	/// <summary>The stone spires and what stands round them (TerrainWorldManager.Stones.cs): far-ring landmarks whose real object appears over its own far model.</summary>
 	static bool IsFarRingRockKind( string kind ) => kind is "spire" or "spirelet" or "spirerock";
