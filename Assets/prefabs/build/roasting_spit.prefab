@@ -38,6 +38,14 @@
         "Flags": 0,
         "IsBlueprint": false,
         "PieceId": "roasting_spit"
+      },
+      {
+        "__type": "Survival.CraftingSlotStation",
+        "__guid": "01eb724a-312b-50af-8b27-bf91917d0452",
+        "__enabled": true,
+        "Flags": 0,
+        "StationId": "roasting_spit",
+        "UseRangeMeters": 4
       }
     ],
     "Children": [

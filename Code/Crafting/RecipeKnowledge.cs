@@ -274,7 +274,8 @@ public static class RecipeKnowledge
 		PlayerCrafting.InventoryStationId => "Inventory",
 		Workbench.StationId => "Workbench",
 		Campfire.StationId => "Campfire",
-		DryingRack.StationId => "Drying Rack",
+		CraftingSlotStation.DryingRackId => "Drying Rack",
+		CraftingSlotStation.RoastingSpitId => "Roasting Spit",
 		Furnace.StationId => "Furnace",
 		_ => string.Join( " ", stationId.Split( '_', StringSplitOptions.RemoveEmptyEntries )
 			.Select( w => char.ToUpperInvariant( w[0] ) + w[1..] ) ),

@@ -13,7 +13,7 @@ namespace Survival;
 /// <see cref="FurnaceCatalog.Capacity"/> ore (20). It smelts on its own: <see cref="FurnaceSmelt.InputAmount"/> ore (2 iron
 /// ore) becomes one ingot every <see cref="FurnaceSmelt.Seconds"/> real seconds of play (10 s, a placeholder), oldest ore
 /// first, and stops while <see cref="FurnaceCatalog.OutputCapacity"/> ingots wait. Host-authoritative like the
-/// <see cref="DryingRack"/>: the owner sends intent through <c>PlayerInventoryInteraction</c>, the host checks range once
+/// drying rack (<see cref="CraftingSlotStation"/>): the owner sends intent through <c>PlayerInventoryInteraction</c>, the host checks range once
 /// and runs <see cref="HostUse"/>; contents live on the host and the synced counts drive every peer's prompt. Saved with
 /// the base (<see cref="IWorldSaveState"/>, keys <c>furnace.*</c>). No fuel for now (a fuel item, like the campfire's wood,
 /// is a possible later addition).

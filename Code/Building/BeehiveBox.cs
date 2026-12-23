@@ -9,11 +9,11 @@ namespace Survival;
 /// (<c>build_pieces.json</c> <c>beehive_box</c>, <c>requiresWorkbench</c>), it fills with <see cref="HoneyPerDay"/> honey
 /// per game day up to <see cref="MaxHoney"/>. Production pauses while it is full; the next honey is a full interval
 /// after the box has room again. E takes all the honey that fits in the inventory - no menu, like the
-/// <see cref="DryingRack"/>: the owner sends intent through <c>PlayerInventoryInteraction</c>, the host checks range
+/// drying rack (<see cref="CraftingSlotStation"/>): the owner sends intent through <c>PlayerInventoryInteraction</c>, the host checks range
 /// and runs <see cref="HostUse"/>. The count is synced for every peer's prompt (<see cref="PromptText"/>) and saved with
 /// the base (<see cref="IWorldSaveState"/>, keys <c>hive.*</c>). Hours come from
 /// <see cref="EnvironmentDayNightCycle.TryGetGameHours"/>; a scene without a cycle counts
-/// <see cref="DryingRack.FallbackSecondsPerHour"/> real seconds per hour.
+/// <see cref="CraftingSlotStation.FallbackSecondsPerHour"/> real seconds per hour.
 /// </summary>
 [Title( "Beehive Box" )]
 public sealed class BeehiveBox : Component, IWorldSaveState
@@ -130,7 +130,7 @@ public sealed class BeehiveBox : Component, IWorldSaveState
 	}
 
 	static double NowHours() =>
-		EnvironmentDayNightCycle.TryGetGameHours( out var hours ) ? hours : Time.NowDouble / DryingRack.FallbackSecondsPerHour;
+		EnvironmentDayNightCycle.TryGetGameHours( out var hours ) ? hours : Time.NowDouble / CraftingSlotStation.FallbackSecondsPerHour;
 
 	/// <summary>Is <paramref name="player"/> within use range (plus <paramref name="slackMeters"/>) of this box?</summary>
 	public bool IsWithinUseRange( GameObject player, float slackMeters = 1f )

@@ -649,7 +649,7 @@
       "costs": []
     },
     {
-      // Roasting spit (create_camp_props.py): stands over a campfire. Free in the Furniture tab, no cooking function yet (Mark 2026-11-19); the abandoned structures stamp it too.
+      // Roasting spit (create_camp_props.py): stands over a campfire; three places on the pole for raw meat that roast while a lit campfire is within 1.5 m (CraftingSlotStation, crafting_slot_stations.json; Mark 2026-12-17). The abandoned structures stamp it too.
       "id": "roasting_spit",
       "displayName": "Roasting Spit",
       "icon": "ui/build/roasting_spit.png",

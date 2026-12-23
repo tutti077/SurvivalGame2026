@@ -112,6 +112,7 @@ public sealed class PlayerScreenHud : PanelComponent
 	Label _promptKeyLabel;
 	Label _promptLabel;
 	bool _promptWasVisible;
+	bool _promptGreyShown;
 
 	Label _timeTrialCountdown;
 	Label _timeTrialTimer;
@@ -331,7 +332,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		     || _inventoryInteraction?.FocusedArenaMenuButton is not null
 		     || _inventoryInteraction?.FocusedHubKiosk is not null
 		     || _inventoryInteraction?.FocusedBeehiveBox is not null
-		     || _inventoryInteraction?.FocusedFurnace is not null )
+		     || _inventoryInteraction?.FocusedFurnace is not null
+		     || _inventoryInteraction?.FocusedCraftingStation is not null )
 			using ( Prof( "interactionPrompt" ) ) OnInteractionPromptChanged();
 
 		if ( _timeTrialMenu is not null && _inventoryInteraction is { IsTimeTrialMenuOpen: true } )
@@ -403,7 +405,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			_inventoryInteraction.HubMenuOpenChanged -= OnHubMenuOpenChanged;
 			_inventoryInteraction.AugmentStationChanged -= OnAugmentStationChanged;
 			_inventoryInteraction.FocusedWorkbenchChanged -= OnInteractionPromptChanged;
-			_inventoryInteraction.FocusedDryingRackChanged -= OnInteractionPromptChanged;
+			_inventoryInteraction.FocusedCraftingStationChanged -= OnInteractionPromptChanged;
 			_inventoryInteraction.FocusedBeehiveBoxChanged -= OnInteractionPromptChanged;
 			_inventoryInteraction.FocusedFurnaceChanged -= OnInteractionPromptChanged;
 			_inventoryInteraction.WorkbenchChanged -= OnWorkbenchChanged;
@@ -1343,7 +1345,7 @@ public sealed class PlayerScreenHud : PanelComponent
 			_inventoryInteraction.ArenaMenuOpenChanged += OnArenaMenuOpenChanged;
 			_inventoryInteraction.AugmentStationChanged += OnAugmentStationChanged;
 			_inventoryInteraction.FocusedWorkbenchChanged += OnInteractionPromptChanged;
-			_inventoryInteraction.FocusedDryingRackChanged += OnInteractionPromptChanged;
+			_inventoryInteraction.FocusedCraftingStationChanged += OnInteractionPromptChanged;
 			_inventoryInteraction.FocusedBeehiveBoxChanged += OnInteractionPromptChanged;
 			_inventoryInteraction.FocusedFurnaceChanged += OnInteractionPromptChanged;
 			_inventoryInteraction.WorkbenchChanged += OnWorkbenchChanged;
@@ -1512,11 +1514,12 @@ public sealed class PlayerScreenHud : PanelComponent
 		var showArena = !arenaMenuOpen && !showOpen && !showTrial
 		                && focusedArenaButton is not null && focusedArenaButton.IsValid();
 		var showCampfire = !showOpen && !showTrial && !showArena && focusedCampfire is not null && focusedCampfire.IsValid();
-		var focusedRack = _inventoryInteraction?.FocusedDryingRack;
+		var focusedSlotStation = _inventoryInteraction?.FocusedCraftingStation;
 		var focusedHiveBox = _inventoryInteraction?.FocusedBeehiveBox;
 		var focusedFurnace = _inventoryInteraction?.FocusedFurnace;
-		// the drying rack, the beehive box and the furnace share one line (one E, one text from the station)
-		var rackPrompt = focusedRack is not null && focusedRack.IsValid() ? _inventoryInteraction.FocusedDryingRackPrompt
+		// the crafting slot stations (drying rack, roasting spit), the beehive box and the furnace share one line (one E, one text from the station)
+		var slotStationFocused = focusedSlotStation is not null && focusedSlotStation.IsValid();
+		var rackPrompt = slotStationFocused ? _inventoryInteraction.FocusedCraftingStationPrompt
 			: focusedHiveBox is not null && focusedHiveBox.IsValid() ? focusedHiveBox.PromptText
 			: focusedFurnace is not null && focusedFurnace.IsValid() ? focusedFurnace.PromptText : null;
 		var showRack = !showOpen && !showTrial && !showArena && !showCampfire && rackPrompt is not null;
@@ -1562,7 +1565,10 @@ public sealed class PlayerScreenHud : PanelComponent
 		                        && !focusedVehicle.CanUse( vInteraction.GameObject, vInteraction.FocusedVehicleHandle );
 		// A trap's own victim cannot open it: the prompt only says so.
 		var trapIsInfoOnly = showTrap && _inventoryInteraction is { } tInteraction && focusedTrap.IsHolding && !focusedTrap.CanOpen( tInteraction.GameObject );
-		var infoOnly = bedIsInfoOnly || vehicleIsInfoOnly || trapIsInfoOnly;
+		// Mark 2026-12-17: nothing to put in the slot is "just a grey popup that says "No items available"" (no E either).
+		var slotStationIsInfoOnly = showRack && slotStationFocused && _inventoryInteraction.FocusedCraftingStationInfoOnly;
+		var infoOnly = bedIsInfoOnly || vehicleIsInfoOnly || trapIsInfoOnly || slotStationIsInfoOnly;
+		SetPromptGrey( show && slotStationIsInfoOnly );
 		if ( _promptKeyCap is not null && infoOnly != _promptKeyCapHidden )
 		{
 			_promptKeyCapHidden = infoOnly;
@@ -1662,6 +1668,17 @@ public sealed class PlayerScreenHud : PanelComponent
 
 		_promptWasVisible = show;
 		_promptRoot.Style.Set( "display", show ? "flex" : "none" );
+	}
+
+	/// <summary>Grey the prompt pill out (a station slot with nothing to add). Style writes only when it flips.</summary>
+	void SetPromptGrey( bool grey )
+	{
+		if ( grey == _promptGreyShown || _promptRoot is null || _promptLabel is null )
+			return;
+
+		_promptGreyShown = grey;
+		_promptLabel.Style.FontColor = grey ? UiTheme.Colors.TextSecondaryColor : UiTheme.Colors.TextPrimaryColor;
+		_promptRoot.Style.Set( "opacity", grey ? "0.8" : "1" );
 	}
 
 	/// <summary>Fill the prompt's hold bar (0 hides it). Style writes only when the value moves.</summary>

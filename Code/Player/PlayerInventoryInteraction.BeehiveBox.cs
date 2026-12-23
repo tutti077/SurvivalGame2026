@@ -5,7 +5,7 @@ namespace Survival;
 
 /// <summary>
 /// Look-at beehive box: E takes all the honey that fits (<see cref="BeehiveBox.HostUse"/>). No menu. Owner sends intent;
-/// the host checks range once. The same shape as the drying rack (<c>PlayerInventoryInteraction.DryingRack.cs</c>).
+/// the host checks range once. The same shape as the drying rack (<c>PlayerInventoryInteraction.CraftingSlots.cs</c>).
 /// </summary>
 public sealed partial class PlayerInventoryInteraction
 {
@@ -51,7 +51,7 @@ public sealed partial class PlayerInventoryInteraction
 
 		// Chest / augment station / workbench / campfire / drying rack keep the prompt when they are what is under the reticule.
 		if ( FocusedContainer is not null || FocusedAugmentStation is not null || FocusedWorkbench is not null || FocusedCampfire is not null
-		     || FocusedDryingRack is not null )
+		     || FocusedCraftingStation is not null )
 		{
 			SetFocusedBeehiveBox( null );
 			return;

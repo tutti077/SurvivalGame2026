@@ -6,7 +6,7 @@ namespace Survival;
 /// <summary>
 /// Look-at furnace: E collects finished ingots and loads every ore from the bag (reading order) and hotbar
 /// (<see cref="Furnace.HostUse"/>). No menu. Owner sends intent; the host checks range once. The same shape as the
-/// drying rack and beehive box (<c>PlayerInventoryInteraction.DryingRack.cs</c>, <c>.BeehiveBox.cs</c>).
+/// drying rack and beehive box (<c>PlayerInventoryInteraction.CraftingSlots.cs</c>, <c>.BeehiveBox.cs</c>).
 /// </summary>
 public sealed partial class PlayerInventoryInteraction
 {
@@ -52,7 +52,7 @@ public sealed partial class PlayerInventoryInteraction
 
 		// Chest / augment station / workbench / campfire / drying rack / hive box keep the prompt when they are under the reticule.
 		if ( FocusedContainer is not null || FocusedAugmentStation is not null || FocusedWorkbench is not null || FocusedCampfire is not null
-		     || FocusedDryingRack is not null || FocusedBeehiveBox is not null )
+		     || FocusedCraftingStation is not null || FocusedBeehiveBox is not null )
 		{
 			SetFocusedFurnace( null );
 			return;

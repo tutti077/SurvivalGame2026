@@ -181,7 +181,7 @@ def drying_rack(rng):
 	m.add(pole(rng, (0, -1.1, H), (0, 1.1, H), 0.03, 0))
 	for sx in (-1, 1):
 		m.add(pole(rng, (sx * 0.16, -1.05, 1.05), (sx * 0.16, 1.05, 1.05), 0.026, 0))
-	# nothing baked on the poles: DryingRack hangs each loaded item from the ridge itself (Mark 2026-12-16)
+	# nothing baked on the poles: CraftingSlotStation hangs each loaded item from the ridge itself (Mark 2026-12-16; slots in crafting_slot_stations.json)
 	return centered(m), cells
 
 

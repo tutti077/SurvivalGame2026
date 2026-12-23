@@ -9,7 +9,7 @@ namespace Survival;
 /// (<c>PlayerCrafting.HostTryCraft</c>). The workbench is not one of these — it has its own menu and
 /// shelter rule (<see cref="Workbench"/>). Add a station here when its recipes should appear in the
 /// personal menu by proximity. The drying rack is not one either: it processes items pulled from the
-/// inventory on its own clock (<see cref="DryingRack"/>), no recipe lists there; nor is the furnace, which smelts
+/// inventory into its slots on its own clock (<see cref="CraftingSlotStation"/>, the roasting spit too), no recipe lists there; nor is the furnace, which smelts
 /// ore pulled from the inventory the same way (<see cref="Furnace"/>, Mark 2026-12-23).
 /// </summary>
 public static class CraftingStations

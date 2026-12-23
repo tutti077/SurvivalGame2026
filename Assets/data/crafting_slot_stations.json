@@ -1,0 +1,48 @@
+{
+  // Physical crafting stations (Mark 2026-12-17: "This will be our physical crafting system, like objects must go into
+  // places and be on things etc. WE'll eventually use this for almost all cooking recipes etc."). One row per station
+  // id (the CraftingSlotStation component's Station Id on its prefab). Each slot is one place an item goes, in
+  // station-local metres (X across, Y along the bar / ridge, Z up from the model centre):
+  //   anchor  - where the item sits: "hang" = the top of the item touches it, "skewer" = the item's middle is on it
+  //   size    - the largest the item may be there (X, Y, Z metres); it is also the box the look has to hit
+  // processes: one input item in a slot becomes outputAmount of output after `hours` game-clock hours.
+  // needsLitCampfireMeters > 0: a slot only makes progress while a lit or fuelled campfire is that close to the station.
+  "stations": [
+    {
+      // Drying rack (Mark 2026-11-08): hide -> 2 leather in 6 h; jerky from meat, 12 h, once a jerky item exists.
+      // Three hang points under the ridge pole; the A-frames stand at +-0.95 m (drying_rack.obj).
+      "id": "drying_rack",
+      "displayName": "Drying Rack",
+      "processingWord": "drying",
+      "slots": [
+        { "anchor": [ 0, -0.6, 0.79 ], "mount": "hang", "size": [ 0.4, 0.5, 0.7 ] },
+        { "anchor": [ 0, 0, 0.79 ], "mount": "hang", "size": [ 0.4, 0.5, 0.7 ] },
+        { "anchor": [ 0, 0.6, 0.79 ], "mount": "hang", "size": [ 0.4, 0.5, 0.7 ] }
+      ],
+      "processes": [
+        { "input": "resource_hide", "output": "crafted_leather", "outputAmount": 2, "hours": 6 }
+      ]
+    },
+    {
+      // Roasting spit (create_camp_props.py): the pole lies in the forks at z 0.44 m, along Y from -0.98 to 0.86, the
+      // forks at +-0.8. Three places along it; cooks only over a lit campfire. The campfire menu keeps its own roast
+      // recipes for now.
+      "id": "roasting_spit",
+      "displayName": "Roasting Spit",
+      "processingWord": "cooking",
+      "needsLitCampfireMeters": 1.5,
+      "slots": [
+        { "anchor": [ 0, -0.5, 0.44 ], "mount": "skewer", "size": [ 0.3, 0.4, 0.3 ] },
+        { "anchor": [ 0, 0, 0.44 ], "mount": "skewer", "size": [ 0.3, 0.4, 0.3 ] },
+        { "anchor": [ 0, 0.5, 0.44 ], "mount": "skewer", "size": [ 0.3, 0.4, 0.3 ] }
+      ],
+      "processes": [
+        { "input": "rawmeat_bird", "output": "food_roasted_bird", "outputAmount": 1, "hours": 1 },
+        { "input": "rawmeat_fox", "output": "food_roasted_fox", "outputAmount": 1, "hours": 1 },
+        { "input": "rawmeat_whitetail", "output": "food_roasted_whitetail", "outputAmount": 1, "hours": 1 },
+        { "input": "rawmeat_lynx", "output": "food_roasted_lynx", "outputAmount": 1, "hours": 1 },
+        { "input": "food_mushroom", "output": "food_roasted_mushroom", "outputAmount": 1, "hours": 0.5 }
+      ]
+    }
+  ]
+}

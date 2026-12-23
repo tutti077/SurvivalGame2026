@@ -889,6 +889,13 @@ def stats(obj):
 	return f"{tris} tris, {max(xs) - min(xs):.2f} x {max(ys) - min(ys):.2f} x {max(zs) - min(zs):.2f} m, z {min(zs):.2f}..{max(zs):.2f}"
 
 
+def spit_station():
+	"""The spit's physical crafting slots (Mark 2026-12-17; Code/Building/CraftingSlotStation.cs, data crafting_slot_stations.json)."""
+	rel = f"{PREFAB_DIR}/roasting_spit.prefab"
+	return {"__type": "Survival.CraftingSlotStation", "__guid": guid(rel, "station"), "__enabled": True, "Flags": 0,
+			"StationId": "roasting_spit", "UseRangeMeters": 4}
+
+
 def main_spit():
 	"""Only the roasting spit: reuses the camp_wood texture already on disk, touches no other file."""
 	bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -899,7 +906,8 @@ def main_spit():
 	export_fbx([spit], fbx)
 	write_vmdl(f"{BUILD_MODEL_DIR}/{spit.name}.vmdl", fbx, spit.name, [m.name for m in spit.data.materials], None, "roasting spit over a campfire")
 	half = [v * 20.0 for v in SPIT_SIZE_M]   # 40 u/m, half extents; the prefab box is in the mesh frame (bar along Y)
-	write_build_prefab("roasting_spit", f"{BUILD_MODEL_DIR}/roasting_spit.vmdl", ("box", f"{half[1] * 2:g},{half[0] * 2:g},{half[2] * 2:g}", "0,0,0"))
+	write_build_prefab("roasting_spit", f"{BUILD_MODEL_DIR}/roasting_spit.vmdl", ("box", f"{half[1] * 2:g},{half[0] * 2:g},{half[2] * 2:g}", "0,0,0"),
+					   extra=(spit_station(),))
 	print(f"[camp] {spit.name}: {stats(spit)}")
 	bpy.ops.mesh.primitive_plane_add(size=30.0, location=(0.0, 0.0, -0.602))
 	bpy.context.active_object.name = "ground"
@@ -972,7 +980,7 @@ def main():
 	write_build_prefab("camp_fence_a", f"{CAMP_MODEL_DIR}/camp_fence_a.vmdl", ("box", "88,10,54", "0,0,26"))
 	write_build_prefab("camp_fence_b", f"{CAMP_MODEL_DIR}/camp_fence_b.vmdl", ("box", "88,10,54", "0,0,26"))
 	write_hive_prefab(hive)
-	write_build_prefab("roasting_spit", f"{BUILD_MODEL_DIR}/roasting_spit.vmdl", ("box", "12,80,48", "0,0,0"))
+	write_build_prefab("roasting_spit", f"{BUILD_MODEL_DIR}/roasting_spit.vmdl", ("box", "12,80,48", "0,0,0"), extra=(spit_station(),))
 
 	render(hut_a, "camp_hut_a", 7.5, 3.2)
 	render(hut_b, "camp_hut_b", 7.0, 3.0)

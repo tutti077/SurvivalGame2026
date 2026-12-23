@@ -34,7 +34,7 @@ public static class TuningDataReload
 		["data/boss_sites.json"] = BossSiteCatalog.Reload,
 		["data/build_pieces.json"] = BuildPieceCatalog.ForceReload,
 		["data/crafting_recipes.json"] = CraftingRecipeCatalog.ForceReload,
-		["data/drying_rack.json"] = DryingRackCatalog.Reload,
+		["data/crafting_slot_stations.json"] = CraftingSlotStationCatalog.Reload,
 		["data/enemy_camps.json"] = EnemyCampCatalog.Reload,
 		["data/entity_perception.json"] = EntityPerceptionCatalog.ForceReload,
 		["data/equipment_profiles.json"] = EquipmentCatalog.ForceReload,
