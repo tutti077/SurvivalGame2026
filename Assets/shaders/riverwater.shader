@@ -21,12 +21,16 @@
 //                   turns see-through to the bed — never a darkened surface, never a crisp edge: the shade is the
 //                   average sun visibility down the water column, and the bed blurs with the path through the water.
 //   ripples       : a tileable two-layer slope texture (Blender/scripts/create_river_ripples.py) at three scales — 2 m,
-//                   8 m sheared, 32 m transposed (all divide the 64 m along-river UV wrap) — advected with two-phase
-//                   flow so the current can vary along the river without stretching. Mips flatten the far water.
+//                   8 m sheared, 32 m transposed (all divide the 64 m along-river UV wrap), squeezed across the current
+//                   so the crests lie across it, carried on the travel coordinate (the current along the river) plus
+//                   a two-phase flow map for the current across it. Boils well up from the bed and spread as they
+//                   drift. Mips flatten the far water.
 //   current       : COLOR0.g = the local current from the slope (calm pools on the flats, quick and choppy on steep
-//                   stretches); ripples, foam and chop scale with it.
-//   foam          : soft patches of the dome's tileable cloud noise drifting with the current (more where fast), shore
-//                   foam in the shallows, and foam where a pawn cuts the surface.
+//                   stretches), fastest down the middle and slow at the banks (CurrentProfile); ripples, foam and
+//                   chop scale with it.
+//   foam          : soft patches of the dome's tileable cloud noise drifting with the current (more where fast), foam
+//                   lines on the seams between the fast middle and the slow edges, shore foam in the shallows, white
+//                   water bands on the rapids, torn flecks shed by all of it, and foam where a pawn cuts the surface.
 //   swimmers      : up to four pawns near the camera (WaterRipplerPos/Vel, published by TerrainWorldManager.RiverWater; water_common.hlsl):
 //                   rings while treading water, a Kelvin wake when moving. A body only disturbs the water it cuts.
 //   fog           : the frame-buffer copy is already fogged, so fog is applied only to what the surface adds.
@@ -188,13 +192,21 @@ float SpecularStrength < Default( 1.0 ); Range( 0.0, 4.0 ); UiGroup( "Lights,17/
 float ShadeReflection < Default( 0.3 ); Range( 0.0, 1.0 ); UiGroup( "Lights,17/40" ); >;
 
 // ---- flow
-float FlowSpeed < Default( 1.5 ); Range( 0.0, 10.0 ); UiGroup( "Flow,20/10" ); >;   // metres per second at the median slope
+float FlowSpeed < Default( 2.1 ); Range( 0.0, 10.0 ); UiGroup( "Flow,20/10" ); >;   // metres per second at the median slope
+// The current across the channel (Mark 2026-12-21: rivers "stiff, slow moving, doesn't follow physics"): fastest down the
+// middle, held back by the banks. Multiples of the local current at the centre line and at the water's edge.
+float CoreSpeed < Default( 1.2 ); Range( 0.5, 2.0 ); UiGroup( "Flow,20/20" ); >;
+float BankSpeed < Default( 0.42 ); Range( 0.0, 1.0 ); UiGroup( "Flow,20/21" ); >;
+// One flow-map cycle of the speed difference across the channel, seconds (see ProfilePhases)
+float ProfileCycleSeconds < Default( 3.2 ); Range( 1.0, 10.0 ); UiGroup( "Flow,20/22" ); >;
 float RippleStrength < Default( 1.0 ); Range( 0.0, 4.0 ); UiGroup( "Flow,20/40" ); >;
 // Long streaks running with the current (slope of the stretched swell layers)
-float FlowLineStrength < Default( 0.14 ); Range( 0.0, 1.0 ); UiGroup( "Flow,20/45" ); >;
+float FlowLineStrength < Default( 0.16 ); Range( 0.0, 1.0 ); UiGroup( "Flow,20/45" ); >;
+// Boils: water welling up from the bed, a low glassy dome that spreads as it rides the current
+float BoilStrength < Default( 1.0 ); Range( 0.0, 2.0 ); UiGroup( "Flow,20/80" ); >;
 // Extra chop where the current is fast (× the current multiple above 1)
 float FastWaterChop < Default( 0.6 ); Range( 0.0, 2.0 ); UiGroup( "Flow,20/60" ); >;
-// Rapids on the steepest stretches: more foam clumps and bubbles, milky, much less see-through
+// Rapids on the steepest stretches: more foam clumps and flecks, milky, much less see-through
 float RapidsStrength < Default( 1.0 ); Range( 0.0, 1.0 ); UiGroup( "Flow,20/70" ); >;
 
 // ---- foam (Valheim: soft white patches drifting with the current, foam along the shore). The mask is the dome's
@@ -207,6 +219,8 @@ float FoamThreshold < Default( 0.68 ); Range( 0.2, 0.98 ); UiGroup( "Foam,25/30"
 // Threshold drop on the fastest water: rapids carry more foam
 float FastWaterFoam < Default( 0.18 ); Range( 0.0, 0.6 ); UiGroup( "Foam,25/35" ); >;
 float EdgeFoamStrength < Default( 0.6 ); Range( 0.0, 1.0 ); UiGroup( "Foam,25/40" ); >;
+// Foam gathering where the fast middle rubs past the slow bank water, broken up along the current
+float SeamFoamStrength < Default( 0.8 ); Range( 0.0, 1.0 ); UiGroup( "Foam,25/45" ); >;
 // Shore foam reaches this far in from the bank, as a fraction of the water depth range (depth01 < this)
 float EdgeFoamDepth01 < Default( 0.10 ); Range( 0.01, 0.5 ); UiGroup( "Foam,25/50" ); >;
 
@@ -244,8 +258,8 @@ float WaterColumnTap( float3 surfacePos, float3 tapOffset, float3 Ls, float3 rec
 
 // One ripple layer carried by the current. flowMeters.x is TRAVEL along the river (TerrainWorldManager.RiverWater:
 // metres ÷ the local current multiple, accumulated from the source), so scrolling it at a constant FlowSpeed moves
-// every ripple at its own local speed and nothing ever stretches — no two-phase cross-fade (its 3 s cycle made the
-// ripples surge forward and snap back, Mark 2026-10-25). Fast water shows the same pattern drawn out along the flow:
+// every ripple at its own local speed and nothing ever stretches. Only the difference ACROSS the channel is flow-mapped
+// (ProfilePhases): a whole-surface two-phase cross-fade made the ripples surge forward and snap back (Mark 2026-10-25). Fast water shows the same pattern drawn out along the flow:
 // streaks. speed = scroll multiple of FlowSpeed (layers drift at slightly different rates). Returns (along, across).
 float2 RippleLayer( float2 flowMeters, float tileMeters, float shear, bool transposed, bool broad, float speed, float phaseNoise )
 {
@@ -260,24 +274,61 @@ float2 RippleLayer( float2 flowMeters, float tileMeters, float shear, bool trans
 	return s;
 }
 
-// 0..1 foam: soft cloud-noise patches carried by the current (travel coordinate, like the ripples), denser on fast
-// water, plus shore foam in the shallows. Tiles a whole number of times per 64 m along the river.
-float GetFoam( float2 flowMeters, float depth01, float speedMul )
+// The current across the channel, as a multiple of the local current: CoreSpeed down the middle, falling to BankSpeed
+// at the water's edge (open-channel flow: the banks and the bed hold the water back, the middle runs free).
+float CurrentProfile( float across, float halfWidth )
+{
+	float a = saturate( abs( across ) / max( halfWidth, 1.0 ) );
+	return BankSpeed + (CoreSpeed - BankSpeed) * (1.0 - pow( a, 2.2 ));
+}
+
+// The speed DIFFERENCE across the channel can't ride the travel coordinate (the middle would pull ahead of the banks
+// forever and stretch the pattern into streaks), so it is flow-mapped in two phases half a cycle apart, cross-faded by
+// a triangle. Each pixel's cycle is shifted by slow noise, so the restarts never line up across the surface: the
+// 2026-10-25 surge was every pixel snapping back at once, and here only the small difference cycles - the bulk of the
+// current still scrolls continuously. dvTravel = travel metres per second of the difference. off = travel metres to
+// take off along for each phase, w = each phase's weight (w.x + w.y = 1).
+void ProfilePhases( float2 flowMeters, float dvTravel, out float2 off, out float2 w )
+{
+	float n = g_tCloudNoise.Sample( g_sCloudSampler, float2( flowMeters.x / 32.0 + 0.71, flowMeters.y / 17.0 + 0.13 ) ).r * 2.0;
+	float2 ph = frac( g_flTime / ProfileCycleSeconds + n + float2( 0.0, 0.5 ) );
+	off = ph * (ProfileCycleSeconds * dvTravel);
+	w = 1.0 - abs( ph * 2.0 - 1.0 );
+}
+
+// 0..1 foam: soft cloud-noise patches drifting with the current (flow-mapped like the ripples, so the middle carries
+// them faster than the banks), denser on fast water, plus shore foam in the shallows. Tiles a whole number of times
+// per 64 m along the river.
+float GetFoam( float2 flowMeters, float depth01, float speedMul, float prof, float2 phOff, float2 phW )
 {
 	float scale = max( 1.0, RIVER_RIPPLE_TILE_METERS / round( RIVER_RIPPLE_TILE_METERS / FoamScaleMeters ) );
-	float along = flowMeters.x - g_flTime * FlowSpeed * 0.9;   // foam rides a little slower than the surface
-	float n = g_tCloudNoise.Sample( g_sCloudSampler, float2( along, flowMeters.y ) / scale ).r;
-	float gate = g_tCloudNoise.Sample( g_sCloudSampler, flowMeters / (scale * 4.0) + float2( 0.13, 0.71 ) ).g;
-	float threshold = FoamThreshold - FastWaterFoam * saturate( (speedMul - 1.0) / (RIVER_SPEED_MUL_MAX - 1.0) );
+	float along = flowMeters.x - g_flTime * FlowSpeed * 0.95;
+	float n = g_tCloudNoise.Sample( g_sCloudSampler, float2( (along - phOff.x) / scale, flowMeters.y / (scale * 0.4) + 0.7 ) ).r * phW.x
+		+ g_tCloudNoise.Sample( g_sCloudSampler, float2( (along - phOff.y) / scale + 0.31, flowMeters.y / (scale * 0.4) + 0.7 ) ).r * phW.y;
+	float threshold = FoamThreshold + 0.02 - FastWaterFoam * 0.65 * saturate( speedMul - 1.0 );
 	// A wide band: a narrow one on the 8-bit noise drew every patch with a contour-line outline
-	float patches = smoothstep( threshold, threshold + 0.32, n * (0.55 + 0.45 * gate) );
+	float patches = smoothstep( threshold, 0.98, n ) * prof;
 
-	float shore = smoothstep( EdgeFoamDepth01, 0.0, depth01 ) * EdgeFoamStrength;
-	// A continuous band, thicker and thinner along the bank (the lace breaks it up) — a hard threshold on the noise
-	// drew evenly spaced white dashes down every bank
-	float shoreFoam = shore * lerp( 0.3, 1.0, smoothstep( 0.2, 0.8, n ) );
+	// Shore foam: a continuous band, thicker and thinner along the bank. A hard threshold on the noise drew evenly
+	// spaced white dashes down every bank.
+	float nb = g_tCloudNoise.Sample( g_sCloudSampler, float2( along, flowMeters.y ) / scale ).r;
+	float shore = smoothstep( EdgeFoamDepth01 * 1.2, 0.0, depth01 ) * EdgeFoamStrength * 0.92;
+	float shoreFoam = shore * lerp( 0.4, 1.0, smoothstep( 0.25, 0.8, nb ) );
 
 	return saturate( patches * FoamStrength + shoreFoam );
+}
+
+// Foam gathering on the seams where the fast middle rubs past the slow bank water (a real river's foam lines), wavering
+// across the channel and torn into pieces along it. The seam rides at its own speed, so it never shears.
+float SeamFoam( float2 flowMeters, float halfWidth, float speedMul )
+{
+	float seamProf = CurrentProfile( halfWidth * 0.58, halfWidth );
+	float along = flowMeters.x - g_flTime * FlowSpeed * seamProf * 0.95;
+	float wob = (g_tCloudNoise.Sample( g_sCloudSampler, float2( flowMeters.x / 64.0 + 0.2, 0.37 ) ).r - 0.5) * 0.42 * halfWidth;
+	float seam = exp( -pow( (abs( flowMeters.y + wob ) - halfWidth * 0.58) / max( 1.3, halfWidth * 0.11 ), 2.0 ) );
+	float n = g_tCloudNoise.Sample( g_sCloudSampler, float2( along / 16.0, flowMeters.y / 1.6 + 0.4 ) ).r * 0.65
+		+ g_tCloudNoise.Sample( g_sCloudSampler, float2( along / 4.0 + 0.3, flowMeters.y / 0.9 ) ).g * 0.35;
+	return seam * smoothstep( 0.42, 0.78, n ) * (0.35 + 0.5 * min( speedMul, 2.0 )) * SeamFoamStrength;
 }
 
 float4 BubbleHash( float2 p )
@@ -287,29 +338,60 @@ float4 BubbleHash( float2 p )
 	return frac( (p4.xxyz + p4.yzzw) * p4.zywx );
 }
 
-// One layer of round bubbles riding the current: at most one per cell (cell metres, divides the 64 m wrap), a bright
-// rim round a fainter middle. density 0..1 = share of cells with a bubble. Past a pixel or two a bubble becomes the
-// coverage it would average to, so far rapids read as a faint haze, never sparkling noise.
-float BubbleLayer( float2 flowMeters, float cell, float speed, float density, float footprintMeters, float seed )
+// Torn flecks of foam riding the current (Mark 2026-12-21: the round ring bubbles "look weird"): at most one per cell,
+// cells 1 m along x 0.35 m across so a fleck is drawn out along the flow, and only where there is foam already - they
+// are the bits it sheds. Past a pixel or two they are gone (the foam's own lace carries the far look).
+float FleckLayer( float alongMeters, float across, float amount, float footprintMeters )
 {
-	float along = flowMeters.x - g_flTime * FlowSpeed * speed;
-	float2 q = float2( along, flowMeters.y ) / cell;
+	float2 q = float2( alongMeters / 1.0, across / 0.35 );
 	float2 id = floor( q );
 	float2 f = q - id;
-	float wrap = RIVER_RIPPLE_TILE_METERS / cell;
-	id.x -= wrap * floor( id.x / wrap );
-	float4 h = BubbleHash( id + seed );
-	float present = step( h.x, density );
-	float r = lerp( 0.12, 0.28, h.w );   // radius in cells: the disc stays inside its own cell
-	float d = length( f - (0.3 + 0.4 * h.yz) ) / r;
-	float aa = max( footprintMeters / (cell * r), 0.05 );
-	// A bubble is a thin bright rim round a clear middle, with a glint toward the upstream bank side
-	float2 off = (f - (0.3 + 0.4 * h.yz)) / r;
-	float glint = 1.0 - smoothstep( 0.0, 0.35, length( off - float2( -0.35, 0.35 ) ) );
-	float disc = (1.0 - smoothstep( 1.0 - aa, 1.0 + aa, d )) * max( lerp( 0.12, 1.0, smoothstep( 0.62, 0.95, d ) ), glint );
-	// Unresolved: the layer's average cover, the same in every cell (gating it per cell drew white squares)
-	float resolved = smoothstep( 0.8, 2.0, cell * r / max( footprintMeters, 1e-4 ) );
-	return lerp( density * 0.08, present * disc, resolved );
+	id.x -= RIVER_RIPPLE_TILE_METERS * floor( id.x / RIVER_RIPPLE_TILE_METERS );
+	float4 h = BubbleHash( id + 5.0 );
+	float present = step( h.x, saturate( (amount - 0.12) * 1.2 ) );
+	float2 o = (f - (0.3 + 0.4 * h.yz)) / float2( 0.22 + 0.2 * h.w, 0.16 + 0.1 * h.w );
+	float blob = 1.0 - smoothstep( 0.6, 1.0, length( o ) );
+	float resolved = smoothstep( 0.8, 2.0, 0.35 / max( footprintMeters, 1e-4 ) );
+	return present * blob * resolved * 0.7;
+}
+
+// Boils: water welling up from the bed. Each is a low dome that grows from nothing to a few metres across over its
+// life and fades, glassy inside (its ripples smoothed away) with a ring of broken water at its edge, riding the current
+// at its row's own speed. Cells 8 m (a whole number per 64 m wrap), half of them live at a time, staggered. Returns
+// the slope (along, across) and, through glass / ring, how smooth the inside is and the rim's foam.
+float2 Boils( float2 flowMeters, float halfWidth, float speedMul, out float glass, out float ring )
+{
+	const float cell = 8.0;
+	const float life = 5.0;
+	float2 slope = 0;
+	glass = 0;
+	ring = 0;
+	[unroll] for ( int k = 0; k < 2; k++ )
+	{
+		float seed = k * 41.0;
+		float rowShift = k * 0.37;
+		float iy = floor( flowMeters.y / cell + rowShift );
+		float rowProf = CurrentProfile( (iy + 0.5 - rowShift) * cell, halfWidth );
+		float along = flowMeters.x - g_flTime * FlowSpeed * rowProf * 0.9;
+		float ix = floor( along / cell );
+		float4 h = BubbleHash( float2( ix - (RIVER_RIPPLE_TILE_METERS / cell) * floor( ix / (RIVER_RIPPLE_TILE_METERS / cell) ), iy ) + seed );
+		float2 c = float2( (ix + 0.2 + 0.6 * h.x) * cell, (iy + 0.2 + 0.6 * h.y - rowShift) * cell );
+		float age = frac( g_flTime / life + h.z );
+		float live = step( h.w, 0.55 ) * smoothstep( 0.0, 0.12, age ) * (1.0 - smoothstep( 0.6, 1.0, age ));
+		// boils only where there is water to well up: not out over the banks
+		live *= 1.0 - smoothstep( 0.8, 1.0, abs( c.y ) / max( halfWidth, 1.0 ) );
+		float R = (0.8 + 2.4 * age) * (0.7 + 0.6 * h.x);
+		float2 d = float2( along, flowMeters.y ) - c;
+		float dist = length( d ) + 1e-4;
+		float r = dist / R;
+		float s = sin( saturate( r ) * 3.14159 ) * 0.22 * live;
+		slope += d / dist * s;
+		glass += step( r, 1.0 ) * live * (1.0 - r) * 0.9;
+		ring += exp( -pow( (r - 1.0) / 0.12, 2.0 ) ) * live * 0.6;
+	}
+	glass = saturate( glass * BoilStrength );
+	ring = saturate( ring * BoilStrength );
+	return slope * BoilStrength;
 }
 
 [shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
@@ -355,23 +437,39 @@ float BubbleLayer( float2 flowMeters, float cell, float speed, float density, fl
 	float speedMul = i.vRiver.g * RIVER_SPEED_MUL_MAX;
 	float tintAxis = i.vRiver.b;
 	float halfWidth = i.vRiver.a * RIVER_HALF_WIDTH_RANGE_METERS;
-	float drift = FlowSpeed * speedMul;   // m/s here (the lace below)
 	// Rapids: the steepest stretches (current ≥ 2× the network's median-slope speed, full at the 3× cap) churn white
 	float rapids = smoothstep( 1.8, RIVER_SPEED_MUL_MAX, speedMul ) * RapidsStrength;
 
-	// ---- ripples: three layers of the slope texture carried by the current; choppier where it is fast
+	// ---- ripples: three layers of the slope texture carried by the current; choppier where it is fast. The current
+	// is fastest down the middle and slow at the banks (CurrentProfile); that difference is flow-mapped (ProfilePhases).
+	float prof = CurrentProfile( flowMeters.y, halfWidth );
+	float2 phOff, phW;
+	ProfilePhases( flowMeters, FlowSpeed * (prof - 1.0), phOff, phW );
 	float phaseNoise = g_tRipples.Sample( g_sRippleSampler, flowMeters / 64.0 + 0.5 ).b;
-	float2 slope = RippleLayer( flowMeters, 2.0, 0.0, false, false, 1.0, phaseNoise ) * 0.10
-		+ RippleLayer( flowMeters, 8.0, 0.6, false, true, 0.92, phaseNoise + 0.33 ) * 0.08
-		+ RippleLayer( flowMeters, 32.0, 0.0, true, false, 0.8, phaseNoise + 0.66 ) * 0.05;
-	// Flow lines: the broad swells drawn out six times along the current and racing ahead of the chop - long streaks
-	// that run WITH the river, stronger the faster it goes. They are what reads as water going somewhere; the three
-	// layers above alone read as a pond sliding sideways (Mark 2026-11-18: "needs to look more flowing").
-	float2 streak = RippleLayer( float2( flowMeters.x / 6.0, flowMeters.y ), 4.0, 0.0, false, true, 1.6 / 6.0, phaseNoise + 0.21 )
-		+ RippleLayer( float2( flowMeters.x / 4.0, flowMeters.y ), 16.0, 0.35, false, true, 1.25 / 4.0, phaseNoise + 0.57 ) * 0.7;
-	// Stretched along the flow, a slope texture tilts almost only ACROSS it: keep that component
-	slope.y += streak.y * FlowLineStrength * (0.35 + 0.65 * saturate( speedMul ));
-	slope *= RippleStrength * (1.0 + FastWaterChop * saturate( speedMul - 1.0 ));
+	float2 slope = 0;
+	float2 streak = 0;
+	[unroll] for ( int k = 0; k < 2; k++ )
+	{
+		float2 fm = float2( flowMeters.x - phOff[k], flowMeters.y );
+		float ph = phaseNoise + k * 0.37;
+		// The crests run ACROSS the current, short along it and long across (the across coordinate is squeezed):
+		// moving water wrinkles against the flow, a pond's chop has no direction (Mark 2026-12-21: "stiff")
+		float2 s = RippleLayer( float2( fm.x, fm.y * 0.45 ), 2.0, 0.0, false, false, 1.0, ph ) * 0.11
+			+ RippleLayer( float2( fm.x, fm.y * 0.6 ), 8.0, 0.25, false, true, 0.95, ph + 0.33 - k * 0.16 ) * 0.09
+			+ RippleLayer( fm, 32.0, 0.0, true, false, 0.85, phaseNoise + 0.66 ) * 0.04;
+		// Flow lines: the broad swells drawn out eight times along the current - long streaks that run WITH the river
+		// (Mark 2026-11-18: "needs to look more flowing"); 4 m x 8 = a 32 m period, a whole number per 64 m wrap
+		float2 st = RippleLayer( float2( fm.x / 8.0, fm.y ), 4.0, 0.0, false, true, 1.5 / 8.0, ph + 0.21 - k * 0.07 );
+		slope += s * phW[k];
+		streak += st * phW[k];
+	}
+	// Stretched along the flow, a slope texture tilts almost only ACROSS it: keep that component. Strongest in the core.
+	slope.y += streak.y * FlowLineStrength * prof * (0.5 + 0.5 * min( speedMul, 1.5 ));
+	slope *= RippleStrength * (0.75 + 0.45 * prof) * (1.0 + FastWaterChop * saturate( speedMul - 1.0 ));
+	// Boils welling up from the bed: their inside goes glassy, the dome tilts the surface out from its middle
+	float boilGlass, boilRing;
+	float2 boilSlope = Boils( flowMeters, halfWidth, speedMul, boilGlass, boilRing );
+	slope = slope * (1.0 - 0.75 * boilGlass) + boilSlope;
 	float2 slopeWs = slope.x * alongWs + slope.y * acrossWs;
 
 	// Pawns cutting the surface
@@ -590,13 +688,14 @@ float BubbleLayer( float2 flowMeters, float cell, float speed, float density, fl
 	float2 laceP = worldPos.xy / UNITS_PER_METER - alongWs * (g_flTime * FlowSpeed * 0.8);
 	// Bank foam follows the REAL water depth too: where a tributary flows in, the bank line of this strip crosses deep
 	// water, and a foam line drawn there cut the confluence off (Mark 2026-10-25)
-	float foamAmount = GetFoam( flowMeters, max( depth01, waterDepthU / (RIVER_DEPTH_COLOR_RANGE_METERS * UNITS_PER_METER) ), speedMul );
+	float foamAmount = GetFoam( flowMeters, max( depth01, waterDepthU / (RIVER_DEPTH_COLOR_RANGE_METERS * UNITS_PER_METER) ), speedMul, prof, phOff, phW );
+	// Foam lines on the seams between the fast middle and the slow bank water, and the broken rim of each boil
+	foamAmount = saturate( foamAmount + SeamFoam( flowMeters, halfWidth, speedMul ) + boilRing * 0.5 );
 	// White water (Mark 2026-10-25, a painting of a mountain river: "should be horizontal white"; foam clumps on 5 m
 	// tiles repeated in columns): STANDING WAVES — broken white bands ACROSS the channel that stay where they are (the
 	// current piles up over the bed there; it does not carry them), churning inside, shedding foam that streams away
 	// downstream and thins out, with clear water between the bands. A stationary world-space field makes some
-	// stretches rough and others glassy, so nothing repeats down the river. Bubbles ride only in the white.
-	float bubbles = 0.0;
+	// stretches rough and others glassy, so nothing repeats down the river.
 	float whiteFoam = 0.0;
 	{
 		float fast = smoothstep( 1.15, 2.4, speedMul );
@@ -623,12 +722,11 @@ float BubbleLayer( float2 flowMeters, float cell, float speed, float density, fl
 		// Fed to the shared foam lace with the rest of the foam below: thick white solid, its edges torn into wisps
 		whiteFoam = saturate( max( inBand, trail ) ) * fast;
 		foamAmount = max( foamAmount, whiteFoam * 0.9 );
-		// Bubbles in the white water and its trail only
-		float density = saturate( max( band, trail ) * lerp( 0.35, 0.8, rapids ) ) * fast;
-		bubbles = max( BubbleLayer( flowMeters, 0.4, 1.15, density, footprintMeters, 0.0 ),
-			BubbleLayer( flowMeters, 0.2, 1.22, density * 0.9, footprintMeters, 17.0 ) );
 	}
-	float foam = saturate( FoamThroughLace( foamAmount, FoamLace( laceP, g_flTime ) ) + swim.z + bubbles * 0.9 );
+	// Flecks the foam sheds, riding with it (they replace the round ring bubbles)
+	float seamAlong = flowMeters.x - g_flTime * FlowSpeed * CurrentProfile( halfWidth * 0.58, halfWidth ) * 0.95;
+	float flecks = FleckLayer( seamAlong, flowMeters.y, foamAmount, footprintMeters );
+	float foam = saturate( FoamThroughLace( foamAmount, FoamLace( laceP, g_flTime ) ) + swim.z + flecks * 0.6 );
 	float skyLum = dot( skyUp, float3( 0.30, 0.59, 0.11 ) );
 	// Foam is a near-white diffuse surface: the sky's light plus every light that reaches it, at full strength (scaled
 	// down it came out no brighter than the sunlit sand under it, and rings / surf vanished against the bed)
