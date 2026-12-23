@@ -372,14 +372,6 @@
       "fallbackColor": "0.83,0.39,0.13,1"
     },
     {
-      "id": "resource_flint",
-      "displayName": "Flint",
-      "icon": "ui/items/resource_flint.png",
-      "maxStack": 50,
-      "weight": 0.2,
-      "fallbackColor": "0.74,0.74,0.74,1"
-    },
-    {
       "id": "resource_femur",
       "displayName": "Bone",
       "icon": "ui/items/resource_femur.png",
@@ -590,10 +582,11 @@
       "fallbackColor": "0.95,0.87,0.87,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 50 (was 20).
       "id": "food_blueberry",
       "displayName": "Blueberry",
       "icon": "ui/items/food_blueberry.png",
-      "maxStack": 20,
+      "maxStack": 50,
       "weight": 0.1,
       "fallbackColor": "0.25,0.35,0.85,1"
     },
@@ -636,11 +629,12 @@
       }
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_daisy",
       "displayName": "Daisy Seeds",
       "description": "Sow on tilled soil.",
       "icon": "ui/items/seed_daisy.png",
-      "maxStack": 20,
+      "maxStack": 100,
       "weight": 0.2,
       "fallbackColor": "0.95,0.95,0.75,1",
       "seed": {
@@ -657,11 +651,12 @@
       }
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_blueberry",
       "displayName": "Blueberry Seeds",
       "description": "Sow on tilled soil.",
       "icon": "ui/items/seed_blueberry.png",
-      "maxStack": 20,
+      "maxStack": 100,
       "weight": 0.2,
       "fallbackColor": "0.25,0.35,0.85,1",
       "seed": {
@@ -715,10 +710,11 @@
       "fallbackColor": "0.97,0.95,0.8,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 50 (was 20).
       "id": "food_mushroom",
       "displayName": "Mushroom",
       "icon": "ui/items/food_mushroom.png",
-      "maxStack": 20,
+      "maxStack": 50,
       "weight": 0.1,
       "fallbackColor": "0.55,0.42,0.28,1"
     },
@@ -772,26 +768,29 @@
       "fallbackColor": "0.62,0.48,0.3,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 20 (was 10).
       "id": "food_roasted_bird",
       "displayName": "Roasted Bird",
       "icon": "ui/items/food_roasted_bird.png",
-      "maxStack": 10,
+      "maxStack": 20,
       "weight": 0.2,
       "fallbackColor": "0.78,0.5,0.35,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 20 (was 10).
       "id": "food_roasted_fox",
       "displayName": "Roasted Fox",
       "icon": "ui/items/food_roasted_fox.png",
-      "maxStack": 10,
+      "maxStack": 20,
       "weight": 0.2,
       "fallbackColor": "0.75,0.48,0.32,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 20 (was 10).
       "id": "food_roasted_whitetail",
       "displayName": "Roasted Whitetail",
       "icon": "ui/items/food_roasted_whitetail.png",
-      "maxStack": 10,
+      "maxStack": 20,
       "weight": 0.2,
       "fallbackColor": "0.72,0.45,0.28,1"
     },
@@ -1089,34 +1088,38 @@
       "fallbackColor": "0.86,0.66,0.2,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 50 (was 20).
       "id": "resource_wheat",
       "displayName": "Wheat",
       "icon": "ui/items/resource_wheat.png",
-      "maxStack": 20,
+      "maxStack": 50,
       "weight": 0.2,
       "fallbackColor": "0.85,0.70,0.31,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_elm",
       "displayName": "Elm Seed",
       "icon": "ui/items/seed_elm.png",
-      "maxStack": 20,
+      "maxStack": 100,
       "weight": 0.2,
       "fallbackColor": "0.68,0.60,0.38,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_ash",
       "displayName": "Ash Seed",
       "icon": "ui/items/seed_ash.png",
-      "maxStack": 20,
+      "maxStack": 100,
       "weight": 0.2,
       "fallbackColor": "0.71,0.61,0.39,1"
     },
     {
+      // Mark 2026-12-23 Items tab: stacks 100 (was 20).
       "id": "seed_wheat",
       "displayName": "Wheat Seed",
       "icon": "ui/items/seed_wheat.png",
-      "maxStack": 20,
+      "maxStack": 100,
       "weight": 0.2,
       "fallbackColor": "0.75,0.62,0.40,1"
     },
@@ -1622,8 +1625,9 @@
       "fallbackColor": "0.69,0.55,0.45,1"
     },
     {
+      // Mark 2026-12-23 Items tab: the Redwood "Iron 2 handed", shown as "Iron Greatsword" (id kept; no recipe yet).
       "id": "greatsword_scrap",
-      "displayName": "Scrap Greatsword",
+      "displayName": "Iron Greatsword",
       "icon": "ui/items/greatsword_scrap.png",
       "maxStack": 1,
       "weight": 6,

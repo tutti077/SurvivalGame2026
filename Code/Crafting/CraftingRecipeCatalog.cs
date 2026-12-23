@@ -119,6 +119,9 @@ public static class CraftingRecipeCatalog
 		return null;
 	}
 
+	/// <summary>A crafting recipe switched off in the JSON (<see cref="CraftingRecipe.Disabled"/>). Unknown ids are not disabled.</summary>
+	public static bool IsDisabled( string recipeId ) => Get( recipeId )?.Disabled == true;
+
 	/// <summary>Recipe whose <see cref="CraftingRecipe.Id"/> matches (crafted-only items).</summary>
 	public static bool TryGetRecipeByOutput( string outputResourceId, out CraftingRecipe recipe )
 	{

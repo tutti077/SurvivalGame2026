@@ -153,6 +153,13 @@ public sealed partial class PlayerCrafting : Component
 			return false;
 		}
 
+		if ( recipe.Disabled )
+		{
+			if ( LogCrafting )
+				Log.Info( $"[PlayerCrafting] Recipe '{recipeId}' is disabled (crafting_recipes.json)." );
+			return false;
+		}
+
 		// Recipe discovery: the player must know the recipe (or run the Show all recipes dev switch).
 		if ( !HostKnowsRecipe( recipe.Id ) )
 		{

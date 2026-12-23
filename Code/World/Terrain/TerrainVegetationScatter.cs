@@ -265,11 +265,6 @@ public static class TerrainVegetationScatter
 		public string[] NearLargeTreeRockPrefabs { get; init; }
 		public float NearLargeTreeRockChance01 { get; init; }
 		public int NearLargeTreeRockMax { get; init; }
-		/// <summary>Loose flint in the ring under a large tree, rolled on its own (Mark 2026-12-17: "Can you make flint spawn
-		/// underneath the trees? Like around them in the shade?"). Null / empty = none.</summary>
-		public string NearLargeTreeFlintPrefab { get; init; }
-		public float NearLargeTreeFlintChance01 { get; init; }
-		public int NearLargeTreeFlintMax { get; init; }
 		/// <summary>Clover Hills only: after each large tree, roll this chance to hang a beehive from a low limb (0.02 = one tree in fifty).</summary>
 		public string[] BeehivePrefabs { get; init; }
 		public float BeehiveChance01 { get; init; }
@@ -1167,9 +1162,6 @@ public static class TerrainVegetationScatter
 		if ( rocks is { Length: > 0 } )
 			DropRoundTree( 40, Math.Clamp( options.NearLargeTreeRockChance01, 0f, 1f ), Math.Clamp( options.NearLargeTreeRockMax, 1, 4 ),
 				h => NormalizePrefabPath( rocks[Math.Min( rocks.Length - 1, (int)(h * rocks.Length) )] ), "veg_rock_near", "rock", 0.8f, 1.3f );
-		var flintPath = NormalizePrefabPath( options.NearLargeTreeFlintPrefab );
-		if ( !string.IsNullOrWhiteSpace( flintPath ) && PrefabPathResolves( flintPath ) )
-			DropRoundTree( 80, Math.Clamp( options.NearLargeTreeFlintChance01, 0f, 1f ), Math.Clamp( options.NearLargeTreeFlintMax, 1, 4 ), _ => flintPath, "veg_flint_near", "rock", 0.9f, 1.2f );
 
 		void DropRoundTree( int salt, float chance, int max, Func<float, string> pick, string prefix, string kind, float scaleMin, float scaleMax )
 		{

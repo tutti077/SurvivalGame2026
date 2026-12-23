@@ -61,9 +61,10 @@
       "durabilityMax": 80,
       "statModifiers": { "armor": 0, "damage": 30, "speed": 0 }
     },
+    // Mark 2026-12-23 Items tab: greatclub_wood is the "Wooden Staff" (id kept for saves).
     {
       "resourceId": "greatclub_wood",
-      "displayName": "Wooden Greatclub",
+      "displayName": "Wooden Staff",
       "slot": "mainHand",
       "weight": 5,
       "allowedSlots": ["mainHand"],
@@ -74,6 +75,23 @@
       "heldModel": "models/weapons/wooden_greatclub_v2/wooden_greatclub_v2.vmdl",
       "durabilityMax": 140,
       "statModifiers": { "armor": 0, "damage": 44, "speed": 0 }
+    },
+    // Hardwood Staff (Mark 2026-12-23 Items tab, Redwood Forest): the Wooden Staff a step up (damage 44 -> 55, the same +25 % as
+    // the scrap -> iron sword; weight 6 and durability 160 for hardwood). Uses the Wooden Staff's held model for now: it needs
+    // its own look.
+    {
+      "resourceId": "greatclub_hardwood",
+      "displayName": "Hardwood Staff",
+      "slot": "mainHand",
+      "weight": 6,
+      "allowedSlots": ["mainHand"],
+      "actions": ["PrimaryMelee", "Block"],
+      "weaponClass": "twoHanded",
+      "twoHanded": true,
+      "hotbarEquipable": true,
+      "heldModel": "models/weapons/wooden_greatclub_v2/wooden_greatclub_v2.vmdl",
+      "durabilityMax": 160,
+      "statModifiers": { "armor": 0, "damage": 55, "speed": 0 }
     },
     // Hand Wraps are the Clover Hills fist weapon (the knuckledusters), held in the main hand - not a worn piece.
     {
@@ -164,6 +182,10 @@
     },
     // Scrap Axe (Mark 2026-12-23 Items tab: Clover Hills, workbench). Copied from the stone axe (weight 6 = scrap tier). Damage 15 is our pick, not
     // Mark's (chop damage = weapon damage, so it fells trees 1.5x faster than the stone axe); he may change it later.
+    // Speed (Mark 2026-12-23 Items tab: "Axe should be faster but weaker and sword slower and stronger"): statModifiers.speed is
+    // read by nothing, so the swing speed is meleeOverrides on the oneHanded class - windup 0.6 -> 0.5 s, recovery 0.5 -> 0.4,
+    // heavy windup 0.9 -> 0.75, heavy recovery 0.75 -> 0.6, stamina 5/8 -> 4/6 (a seventh of the 58.3 x windup budget, as the
+    // classes). The scrap sword below goes the other way.
     {
       "resourceId": "axe_scrap",
       "displayName": "Scrap Axe",
@@ -178,6 +200,10 @@
       "harvestToolTier": 0,
       "heldModel": "models/tools/axe_scrap/axe_scrap.vmdl",
       "durabilityMax": 120,
+      "meleeOverrides": {
+        "windupSeconds": 0.5, "recoverySeconds": 0.4, "heavyWindupSeconds": 0.75, "heavyRecoverySeconds": 0.6,
+        "staminaCost": 4, "staminaHeavyCost": 6
+      },
       "statModifiers": { "armor": 0, "damage": 15, "speed": 0 }
     },
     // Rumple's artist-pack sword and axe (Blender/scripts/import_artist_pack.py) are the Reforged weapons (Mark 2026-11-06).
@@ -212,6 +238,10 @@
       "durabilityMax": 100,
       "statModifiers": { "armor": 0, "damage": 45, "speed": 0 }
     },
+    // Scrap Sword (Mark 2026-12-23 Items tab: Clover Hills, workbench; "Axe should be faster but weaker and sword slower and
+    // stronger"): the oneHanded class slowed by meleeOverrides - windup 0.6 -> 0.7 s, recovery 0.5 -> 0.6, heavy windup
+    // 0.9 -> 1.05, heavy recovery 0.75 -> 0.85, stamina 5/8 -> 6/9 - and damage 40, the one-handed budget at that windup
+    // (58.3 x 0.7 = 40.8; the club is 35 at 0.6 s, the bone sword 45). Durability 120 = the scrap axe's.
     {
       "resourceId": "sword_scrap",
       "displayName": "Scrap Sword",
@@ -223,8 +253,33 @@
       "twoHanded": false,
       "hotbarEquipable": true,
       "heldModel": "models/weapons/sword_scrap/sword_scrap.vmdl",
-      "durabilityMax": 100,
-      "statModifiers": { "armor": 0, "damage": 10, "speed": 0 }
+      "durabilityMax": 120,
+      "meleeOverrides": {
+        "windupSeconds": 0.7, "recoverySeconds": 0.6, "heavyWindupSeconds": 1.05, "heavyRecoverySeconds": 0.85,
+        "staminaCost": 6, "staminaHeavyCost": 9
+      },
+      "statModifiers": { "armor": 0, "damage": 40, "speed": 0 }
+    },
+    // Iron Sword (Mark 2026-12-23 Items tab: Redwood Forest, sheet id swordScrap): the scrap sword's swing a step up - damage
+    // 40 -> 50, durability 150, weight 8 (iron on the weight ladder). It took the old Ocean placeholder id sword_iron, with that
+    // item's own model and icon.
+    {
+      "resourceId": "sword_iron",
+      "displayName": "Iron Sword",
+      "slot": "mainHand",
+      "weight": 8,
+      "allowedSlots": ["mainHand"],
+      "actions": ["PrimaryMelee", "Block"],
+      "weaponClass": "oneHanded",
+      "twoHanded": false,
+      "hotbarEquipable": true,
+      "heldModel": "models/weapons/sword_iron/sword_iron.vmdl",
+      "durabilityMax": 150,
+      "meleeOverrides": {
+        "windupSeconds": 0.7, "recoverySeconds": 0.6, "heavyWindupSeconds": 1.05, "heavyRecoverySeconds": 0.85,
+        "staminaCost": 6, "staminaHeavyCost": 9
+      },
+      "statModifiers": { "armor": 0, "damage": 50, "speed": 0 }
     },
     {
       "resourceId": "axe_reforged",
@@ -258,7 +313,8 @@
     },
     {
       "resourceId": "fishing_rod",
-      "displayName": "Fishing Rod",
+      // Mark 2026-12-23 Items tab: the Redwood rod is the "Iron Fishing Rod" (sheet id fishingRodScrap).
+      "displayName": "Iron Fishing Rod",
       "slot": "mainHand",
       "weight": 2,
       "allowedSlots": ["mainHand"],
@@ -297,7 +353,8 @@
     // line through the aim point, sowSpacingMeters apart (the middle one on the aim; the wheel turns the line). One wear per click that planted.
     {
       "resourceId": "cultivator_scrap",
-      "displayName": "Scrap Cultivator",
+      // Mark 2026-12-23 Items tab: the "Iron Cultivator" (id kept; the Ocean cultivator_iron recipe is disabled).
+      "displayName": "Iron Cultivator",
       "slot": "mainHand",
       "weight": 4,
       "allowedSlots": ["mainHand"],

@@ -50,7 +50,9 @@ public static class ResourceCatalog
 			["sand"] = "resource_sand",
 			["clay"] = "resource_clay",
 			["sap"] = "resource_resin",
-			["flint"] = "resource_flint",
+			// Flint is gone (Mark 2026-12-23 Items tab): old saves' flint loads as stone instead of a grey "Resource Flint" box.
+			["flint"] = "resource_stone",
+			["resource_flint"] = "resource_stone",
 			["femur"] = "resource_femur",
 			["hide"] = "resource_hide",
 			["animal_fat"] = "resource_animalFat",
@@ -217,7 +219,6 @@ public static class ResourceCatalog
 			["resource_sand"] = "ui/items/sand.png",
 			["resource_clay"] = "ui/items/clay.png",
 			["resource_resin"] = "ui/items/sap.png",
-			["resource_flint"] = "ui/items/flint.png",
 			["resource_femur"] = "ui/items/femur.png",
 			["resource_hide"] = "ui/items/hide.png",
 			["resource_animalFat"] = "ui/items/animal_fat.png",

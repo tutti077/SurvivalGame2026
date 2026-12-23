@@ -162,7 +162,9 @@
       "objectives": [ { "event": "entity_killed", "match": "feral_chieftain", "count": 1, "label": "Kill the Feral Chieftain" } ]
     },
     {
+      // Off (Mark 2026-12-23 Items tab): flint is gone from the game. The chain re-links, so Tool Time follows Round 1, Fight!
       "id": "stone_and_spark",
+      "disabled": true,
       "displayName": "Stone and Spark",
       "summary": "Find flint",
       "description": "Description to come...",

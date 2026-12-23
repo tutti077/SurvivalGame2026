@@ -433,7 +433,7 @@ public static class EquipmentCatalog
 		yield return new EquipmentProfileData
 		{
 			ResourceId = "fishing_rod",
-			DisplayName = "Fishing Rod",
+			DisplayName = "Iron Fishing Rod", // Mark 2026-12-23 Items tab
 			Slot = "mainHand",
 			AllowedSlots = { "mainHand" },
 			Actions = { "Fish" },

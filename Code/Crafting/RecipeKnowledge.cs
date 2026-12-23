@@ -277,9 +277,9 @@ public static class RecipeKnowledge
 	static bool RecipeExists( string id ) =>
 		CraftingRecipeCatalog.Get( id ) is not null || BuildPieceCatalog.TryGet( id, out _ ) || AugmentCatalog.TryGet( id, out _ );
 
-	/// <summary>Hidden build pieces (camp huts) never announce or list.</summary>
+	/// <summary>Hidden build pieces (camp huts) and disabled crafting recipes never announce or list.</summary>
 	static bool IsAnnounceable( string id ) =>
-		BuildPieceCatalog.TryGet( id, out var piece ) ? !piece.Hidden : RecipeExists( id );
+		BuildPieceCatalog.TryGet( id, out var piece ) ? !piece.Hidden : RecipeExists( id ) && !CraftingRecipeCatalog.IsDisabled( id );
 
 	static void AnnounceNew( bool quiet )
 	{

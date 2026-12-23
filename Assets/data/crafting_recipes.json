@@ -21,9 +21,11 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 3 rope, 1 stone, 1 bone glue (bone glue added).
                 "ingredients": [
                   { "resourceId": "crafted_rope", "amount": 3 },
-                  { "resourceId": "resource_stone", "amount": 1 }
+                  { "resourceId": "resource_stone", "amount": 1 },
+                  { "resourceId": "crafted_boneGlue", "amount": 1 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "GLHF" },
@@ -100,9 +102,11 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 5 wood, 3 stone, 3 rope (was 3 wood, 3 stone).
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 3 },
-                  { "resourceId": "resource_stone", "amount": 3 }
+                  { "resourceId": "resource_woodBasic", "amount": 5 },
+                  { "resourceId": "resource_stone", "amount": 3 },
+                  { "resourceId": "crafted_rope", "amount": 3 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Tills dirt into farm soil for sowing seeds" },
@@ -111,7 +115,8 @@
               },
               {
                 "id": "cultivator_scrap",
-                "displayName": "Scrap Cultivator",
+                // Mark 2026-12-23 Items tab: the Redwood "Iron Cultivator" (id kept for saves; recipe unchanged, see the Mark 2026-11-30 line).
+                "displayName": "Iron Cultivator",
                 "icon": "ui/items/cultivator_scrap.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -129,6 +134,8 @@
               },
               {
                 "id": "cultivator_iron",
+                // Off (Mark 2026-12-23 Items tab): Ocean "Iron" placeholder, see axe_iron.
+                "disabled": true,
                 "displayName": "Iron Cultivator",
                 "icon": "ui/items/cultivator_iron.png",
                 "outputAmount": 1,
@@ -261,6 +268,9 @@
               },
               {
                 "id": "axe_iron",
+                // Off (Mark 2026-12-23 Items tab: the Ocean "Iron" placeholders - "Just disable all those for now anyway. I don't
+                // want to see any of them"). The item keeps its name and icon; no menu lists the recipe.
+                "disabled": true,
                 "displayName": "Iron Axe",
                 "icon": "ui/items/axe_iron.png",
                 "outputAmount": 1,
@@ -275,6 +285,8 @@
               },
               {
                 "id": "pickaxe_iron",
+                // Off (Mark 2026-12-23 Items tab): Ocean "Iron" placeholder, see axe_iron.
+                "disabled": true,
                 "displayName": "Iron Pickaxe",
                 "icon": "ui/items/pickaxe_iron.png",
                 "outputAmount": 1,
@@ -378,8 +390,9 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "inventory", "workbench" ],
+                // Mark 2026-12-23 Items tab: 10 wood (was 5).
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 5 }
+                  { "resourceId": "resource_woodBasic", "amount": 10 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "A crude wooden club. Better than nothing." },
@@ -405,19 +418,42 @@
               },
               {
                 "id": "greatclub_wood",
-                "displayName": "Wooden Greatclub",
+                // Mark 2026-12-23 Items tab: the Wooden Staff (id kept for saves), 15 wood, 3 leather, 5 rope (was 12 wood, 2 rope).
+                "displayName": "Wooden Staff",
                 "icon": "ui/items/greatclub_wood.png",
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 12 },
-                  { "resourceId": "crafted_rope", "amount": 2 }
+                  { "resourceId": "resource_woodBasic", "amount": 15 },
+                  { "resourceId": "crafted_leather", "amount": 3 },
+                  { "resourceId": "crafted_rope", "amount": 5 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "A straight fighting staff with wrapped grips. Slow, long and hard to stand up to." },
                   { "label": "Type", "value": "Two Handed" },
                   { "label": "Damage", "value": "44" }
+                ]
+              },
+              {
+                // Mark 2026-12-23 Items tab: the Redwood Forest Hardwood Staff, 15 hardwood, 3 leather, 5 rope at the workbench (the
+                // sheet's "Workbench Lv2"). The sheet asks for bear leather, which is no item yet, so it takes plain leather for now.
+                // Icon is the Wooden Staff's until it gets its own look.
+                "id": "greatclub_hardwood",
+                "displayName": "Hardwood Staff",
+                "icon": "ui/items/greatclub_wood.png",
+                "outputAmount": 1,
+                "maxStack": 1,
+                "stations": [ "workbench" ],
+                "ingredients": [
+                  { "resourceId": "resource_hardwood", "amount": 15 },
+                  { "resourceId": "crafted_leather", "amount": 3 },
+                  { "resourceId": "crafted_rope", "amount": 5 }
+                ],
+                "stats": [
+                  { "label": "Description", "value": "A hardwood fighting staff with wrapped grips. Slow, long and heavier than the wooden one." },
+                  { "label": "Type", "value": "Two Handed" },
+                  { "label": "Damage", "value": "55" }
                 ]
               },
               {
@@ -427,9 +463,11 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 5 wood, 5 rope, 4 leather (leather added).
                 "ingredients": [
                   { "resourceId": "resource_woodBasic", "amount": 5 },
-                  { "resourceId": "crafted_rope", "amount": 5 }
+                  { "resourceId": "crafted_rope", "amount": 5 },
+                  { "resourceId": "crafted_leather", "amount": 4 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Wooden bow — hold to draw, release to fire" },
@@ -440,7 +478,8 @@
               },
               {
                 "id": "fishing_rod",
-                "displayName": "Fishing Rod",
+                // Mark 2026-12-23 Items tab: the Redwood rod is the "Iron Fishing Rod" (sheet id fishingRodScrap, id kept for saves).
+                "displayName": "Iron Fishing Rod",
                 "icon": "ui/items/tool_fishingRod.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -557,9 +596,11 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 5 bone, 3 rope, 4 bone glue (bone glue added).
                 "ingredients": [
                   { "resourceId": "resource_femur", "amount": 5 },
-                  { "resourceId": "crafted_rope", "amount": 3 }
+                  { "resourceId": "crafted_rope", "amount": 3 },
+                  { "resourceId": "crafted_boneGlue", "amount": 4 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Sharpened bone blade" },
@@ -572,17 +613,24 @@
                 "icon": "ui/items/sword_scrap.png",
                 "outputAmount": 1,
                 "maxStack": 1,
+                "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: the Clover Hills Scrap Sword (sheet id scrapSword), 10 scrap, 5 wood, 5 rope at the
+                // workbench (was a 1-wood placeholder).
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 1 }
+                  { "resourceId": "resource_scrap", "amount": 10 },
+                  { "resourceId": "resource_woodBasic", "amount": 5 },
+                  { "resourceId": "crafted_rope", "amount": 5 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Blade ground from scrap" },
-                  { "label": "Type", "value": "One Handed" }
+                  { "label": "Description", "value": "Blade ground from scrap. Slower than the scrap axe, and hits harder" },
+                  { "label": "Type", "value": "One Handed" },
+                  { "label": "Damage", "value": "40" }
                 ]
               },
               {
                 "id": "club_scrap",
-                "displayName": "Scrap Club",
+                // Mark 2026-12-23 Items tab: the Redwood "Iron Mace" (id kept for saves; still a 1-wood placeholder recipe).
+                "displayName": "Iron Mace",
                 "icon": "ui/items/club_scrap.png",
                 "outputAmount": 1,
                 "maxStack": 1,
@@ -632,7 +680,7 @@
                   { "resourceId": "resource_woodBasic", "amount": 1 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Reforged scrap sword" },
+                  { "label": "Description", "value": "Steel sword" },
                   { "label": "Type", "value": "One Handed" }
                 ]
               },
@@ -646,7 +694,7 @@
                   { "resourceId": "resource_woodBasic", "amount": 1 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Reforged scrap mace" },
+                  { "label": "Description", "value": "Steel mace" },
                   { "label": "Type", "value": "One Handed" }
                 ]
               },
@@ -660,7 +708,7 @@
                   { "resourceId": "resource_woodBasic", "amount": 1 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Thin reforged stabbing blade" },
+                  { "label": "Description", "value": "Thin steel stabbing blade" },
                   { "label": "Type", "value": "One Handed" }
                 ]
               },
@@ -674,26 +722,35 @@
                   { "resourceId": "resource_woodBasic", "amount": 1 }
                 ],
                 "stats": [
-                  { "label": "Description", "value": "Reforged scrap pike" },
+                  { "label": "Description", "value": "Steel pike" },
                   { "label": "Type", "value": "Two Handed" }
                 ]
               },
               {
+                // Mark 2026-12-23 Items tab: the Redwood Forest Iron Sword (sheet id swordScrap), 10 scrap, 10 hardwood, 3 spider silk
+                // at the workbench (the sheet's "Workbench Lv2"; the workbench has no levels yet). This id was the Ocean "Iron Sword"
+                // placeholder (1 wood); both rows share the name, so the Redwood sword took the id, its model and its icon.
                 "id": "sword_iron",
                 "displayName": "Iron Sword",
                 "icon": "ui/items/sword_iron.png",
                 "outputAmount": 1,
                 "maxStack": 1,
+                "stations": [ "workbench" ],
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 1 }
+                  { "resourceId": "resource_scrap", "amount": 10 },
+                  { "resourceId": "resource_hardwood", "amount": 10 },
+                  { "resourceId": "resource_spiderSilk", "amount": 3 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Iron sword" },
-                  { "label": "Type", "value": "One Handed" }
+                  { "label": "Type", "value": "One Handed" },
+                  { "label": "Damage", "value": "50" }
                 ]
               },
               {
                 "id": "club_iron",
+                // Off (Mark 2026-12-23 Items tab): Ocean "Iron" placeholder, see axe_iron.
+                "disabled": true,
                 "displayName": "Iron Mace",
                 "icon": "ui/items/club_iron.png",
                 "outputAmount": 1,
@@ -708,6 +765,8 @@
               },
               {
                 "id": "fist_iron",
+                // Off (Mark 2026-12-23 Items tab): Ocean "Iron" placeholder, see axe_iron.
+                "disabled": true,
                 "displayName": "Spiked Knuckles",
                 "icon": "ui/items/fist_iron.png",
                 "outputAmount": 1,
@@ -722,6 +781,8 @@
               },
               {
                 "id": "bow_iron",
+                // Off (Mark 2026-12-23 Items tab): Ocean "Iron" placeholder, see axe_iron.
+                "disabled": true,
                 "displayName": "Iron Bow",
                 "icon": "ui/items/bow_iron.png",
                 "outputAmount": 1,
@@ -736,6 +797,8 @@
               },
               {
                 "id": "spear_iron",
+                // Off (Mark 2026-12-23 Items tab): Ocean "Iron" placeholder, see axe_iron.
+                "disabled": true,
                 "displayName": "Iron Spear",
                 "icon": "ui/items/spear_iron.png",
                 "outputAmount": 1,
@@ -952,8 +1015,9 @@
                 "outputAmount": 1,
                 "maxStack": 50,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 2 bone (was 3).
                 "ingredients": [
-                  { "resourceId": "resource_femur", "amount": 3 }
+                  { "resourceId": "resource_femur", "amount": 2 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Bone Glue for crafting" },
@@ -1375,7 +1439,7 @@
                 "displayName": "Roasted Bird",
                 "icon": "ui/items/food_roasted_bird.png",
                 "outputAmount": 1,
-                "maxStack": 10,
+                "maxStack": 20,
                 "requiredStation": "campfire",
                 "ingredients": [
                   { "resourceId": "rawmeat_bird", "amount": 1 }
@@ -1390,7 +1454,7 @@
                 "displayName": "Roasted Fox",
                 "icon": "ui/items/food_roasted_fox.png",
                 "outputAmount": 1,
-                "maxStack": 10,
+                "maxStack": 20,
                 "requiredStation": "campfire",
                 "ingredients": [
                   { "resourceId": "rawmeat_fox", "amount": 1 }
@@ -1405,7 +1469,7 @@
                 "displayName": "Roasted Whitetail",
                 "icon": "ui/items/food_roasted_whitetail.png",
                 "outputAmount": 1,
-                "maxStack": 10,
+                "maxStack": 20,
                 "requiredStation": "campfire",
                 "ingredients": [
                   { "resourceId": "rawmeat_whitetail", "amount": 1 }
@@ -1470,8 +1534,10 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 3 leather, 3 bone glue (bone glue added).
                 "ingredients": [
-                  { "resourceId": "crafted_leather", "amount": 3 }
+                  { "resourceId": "crafted_leather", "amount": 3 },
+                  { "resourceId": "crafted_boneGlue", "amount": 3 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Light leather cap — 1 armor, leather set" },
@@ -1485,8 +1551,10 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 7 leather, 5 bone glue (bone glue added).
                 "ingredients": [
-                  { "resourceId": "crafted_leather", "amount": 7 }
+                  { "resourceId": "crafted_leather", "amount": 7 },
+                  { "resourceId": "crafted_boneGlue", "amount": 5 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Light leather chest — 3 armor, covers the arms and hands, leather set" },
@@ -1500,8 +1568,10 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 5 leather, 3 bone glue (bone glue added).
                 "ingredients": [
-                  { "resourceId": "crafted_leather", "amount": 5 }
+                  { "resourceId": "crafted_leather", "amount": 5 },
+                  { "resourceId": "crafted_boneGlue", "amount": 3 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Light leather pants — 2 armor, covers the feet, leather set" },
@@ -1515,8 +1585,10 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 3 leather, 2 bone glue (bone glue added).
                 "ingredients": [
-                  { "resourceId": "crafted_leather", "amount": 3 }
+                  { "resourceId": "crafted_leather", "amount": 3 },
+                  { "resourceId": "crafted_boneGlue", "amount": 2 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Leather cowl" },
@@ -1530,8 +1602,11 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 2 leather, 2 bone glue, 1 feather (bone glue and feather added; it still comes out bare, feathers go on by dropping them on it).
                 "ingredients": [
-                  { "resourceId": "crafted_leather", "amount": 2 }
+                  { "resourceId": "crafted_leather", "amount": 2 },
+                  { "resourceId": "crafted_boneGlue", "amount": 2 },
+                  { "resourceId": "resource_feathers", "amount": 1 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "A bare leather headband. Drop a feather on it to add it - one of each bird" },
@@ -1545,8 +1620,9 @@
                 "outputAmount": 1,
                 "maxStack": 1,
                 "stations": [ "workbench" ],
+                // Mark 2026-12-23 Items tab: 2 fox pelt (was 2 leather).
                 "ingredients": [
-                  { "resourceId": "crafted_leather", "amount": 2 }
+                  { "resourceId": "resource_foxPelt", "amount": 2 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Leather bandana" },

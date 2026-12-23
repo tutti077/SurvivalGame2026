@@ -67,6 +67,14 @@ public sealed class CraftingRecipe
 	[JsonPropertyName( "stations" )]
 	public List<string> Stations { get; set; } = new();
 
+	/// <summary>
+	/// Off for now (Mark 2026-12-23 Items tab: the Ocean "Iron" placeholders - "I don't want to see any of them"): the recipe stays
+	/// in the catalog, so items already made keep their name and icon, but no crafting menu lists it, it never announces, and the
+	/// host refuses to craft it. Neither "Show all recipes" nor the all-crafting dev switch brings it back.
+	/// </summary>
+	[JsonPropertyName( "disabled" )]
+	public bool Disabled { get; set; }
+
 
 	/// <summary>Items granted / space required for one craft.</summary>
 	public int TotalOutputAmount => Math.Max( 1, OutputAmount );

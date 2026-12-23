@@ -88,15 +88,8 @@
       "displayName": "Redwood gear",
       "foundAny": [ "resource_hardwood", "resource_spiderSilk" ],
       // Mark 2026-12-23 Items tab: scrap wire, scrap pipe and the scrap club ("Iron Mace") are Redwood, so they moved here from "scrap".
-      "recipes": [ "fishing_rod", "basic_wingsuit", "crafted_scrapWire", "crafted_scrapPipe", "club_scrap" ]
-    },
-    {
-      "id": "flint",
-      "displayName": "Flint knapping",
-      "foundAny": [ "resource_flint", "resource_obsidian" ],
-      // Mark 2026-12-23 Items tab: arrow_flint (now the Scrap Arrow) moved to "scrap". Flint itself is on its way out (waits on
-      // Mark's answers); until then the group stays, revealing nothing (the loader takes an empty list).
-      "recipes": [ ]
+      // The Iron Sword (sword_iron, moved here from "iron") and the Hardwood Staff are Redwood gear too.
+      "recipes": [ "fishing_rod", "basic_wingsuit", "crafted_scrapWire", "crafted_scrapPipe", "club_scrap", "sword_iron", "greatclub_hardwood" ]
     },
     {
       "id": "resin",
@@ -193,7 +186,8 @@
       "recipes": [
         "anvil", "cultivator_iron", "crafted_ingotIron", "crafted_ingotArcsteel", "crafted_chains", "crafted_nails", "crafted_springs", "crafted_gears", "crafted_pipes",
         "axe_reforged", "pickaxe_reforged", "sword_reforged", "mace_reforged", "dagger_reforged", "spear_reforged", "bow_quickdraw",
-        "axe_iron", "pickaxe_iron", "sword_iron", "club_iron", "fist_iron", "bow_iron", "spear_iron"
+        // sword_iron is the Redwood Iron Sword now ("redwood_gear"); club_iron and cultivator_iron are disabled (Mark 2026-12-23 Items tab).
+        "axe_iron", "pickaxe_iron", "club_iron", "fist_iron", "bow_iron", "spear_iron"
       ]
     },
     {

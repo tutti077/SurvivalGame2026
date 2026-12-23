@@ -61,7 +61,7 @@ public sealed partial class EntityBrain
 	[Property, Group( "Dig" ), Title( "Rock cost per cell (walk metres)" ), Description( "A 1 m cell of the rock layers (and pockets) under the topsoil." )]
 	public float DigRockCostPerCell { get; set; } = 30f;
 
-	[Property, Group( "Dig" ), Title( "Pickaxe tier" ), Description( "The scavs dig what this pickaxe tier chips (data/underground.json): 1 = the flint / scrap pickaxe — topsoil and the upper rock layer, never the deep rock or bedrock." )]
+	[Property, Group( "Dig" ), Title( "Pickaxe tier" ), Description( "The scavs dig what this pickaxe tier chips (data/underground.json): 1 = the scrap pickaxe — topsoil and the upper rock layer, never the deep rock or bedrock." )]
 	public int DigPickaxeTier { get; set; } = 1;
 
 	[Property, Group( "Dig" ), Title( "Chip radius (m)" ), Description( "Each swing's chip: a 1.4 m wide, 0.75 m deep bite at the foot or head cell that opens the way; the walkable tunnel is then cleared to Tunnel radius." )]

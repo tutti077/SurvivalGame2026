@@ -20,7 +20,6 @@
     "resource_dirt": "models/resources/dirt/dirt.vmdl",
     "resource_resin": "models/resources/resin/resin.vmdl",
     "resource_plantFiber": "models/resources/plant_fiber/plant_fiber.vmdl",
-    "resource_flint": "models/resources/flint/flint.vmdl",
     "resource_femur": "models/resources/bone/bone.vmdl",
     "resource_animal_fat": "models/resources/animal_fat/animal_fat.vmdl",
     "rawmeat_fox": "models/resources/fox_meat/fox_meat.vmdl",
@@ -49,6 +48,8 @@
     "spear_flint": "models/weapons/flint_spear/flint_spear.vmdl",
     "dagger_wood": "models/weapons/wooden_stake/wooden_stake.vmdl",
     "greatclub_wood": "models/weapons/wooden_greatclub_v2/wooden_greatclub_v2.vmdl",
+    // Mark 2026-12-23 Items tab: the Hardwood Staff draws the Wooden Staff until it gets its own look.
+    "greatclub_hardwood": "models/weapons/wooden_greatclub_v2/wooden_greatclub_v2.vmdl",
     "bola_basic": "models/weapons/bola/bola.vmdl",
     "basic_bow": "models/weapons/simple_bow/simple_bow.vmdl",
     "sword_bone": "models/weapons/bone_sword/bone_sword.vmdl",

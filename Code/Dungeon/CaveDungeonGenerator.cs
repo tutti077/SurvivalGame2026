@@ -163,7 +163,6 @@ public sealed class CaveDungeonGenerator : Component
 		("resource_obsidian", 2, 4),
 		("resource_lithium", 2, 4),
 		("resource_silica", 3, 6),
-		("resource_flint", 3, 8),
 		("food_hunter_stew", 1, 2),
 	};
 

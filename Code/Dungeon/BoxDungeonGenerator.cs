@@ -139,7 +139,6 @@ public sealed class BoxDungeonGenerator : Component
 	static readonly (string id, int min, int max)[] ChestLoot =
 	{
 		("resource_scrap", 3, 8),
-		("resource_flint", 2, 6),
 		("resource_obsidian", 1, 3),
 		("resource_lithium", 1, 3),
 		("resource_silica", 2, 5),

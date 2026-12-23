@@ -48,8 +48,9 @@ public sealed partial class TerrainWorldManager
 		CloverRockFolder + "environment_cloverhills_pebble2.prefab",
 		CloverRockFolder + "environment_cloverhills_pebble3.prefab",
 		CloverRockFolder + "environment_rockpickup1.prefab",
-		// Loose flint to pick up by hand (Mark 2026-12-17 playtest: "I dont think flint spawns anywhere! Can we make it spawn in clover hills?").
-		CloverRockFolder + "environment_flintpickup1.prefab",
+		// Was the loose flint (Mark 2026-12-17); flint is gone (Mark 2026-12-23 Items tab), so this slot is a second rockpickup1:
+		// each member picks its prefab by hash over this list, so the list keeps its length and every other stone stays put.
+		CloverRockFolder + "environment_rockpickup1.prefab",
 		CloverRockFolder + "rock_break1_v1.prefab",
 		CloverRockFolder + "rock_break2_v1.prefab",
 		CloverRockFolder + "rock_break3_v1.prefab",
@@ -63,7 +64,8 @@ public sealed partial class TerrainWorldManager
 		CloverRockFolder + "environment_cloverhills_pebble2.prefab",
 		CloverRockFolder + "environment_cloverhills_pebble3.prefab",
 		CloverRockFolder + "environment_rockpickup1.prefab",
-		CloverRockFolder + "environment_flintpickup1.prefab",
+		// Was the flint pickup (gone, Mark 2026-12-23 Items tab): a second rockpickup1 keeps the list length, so placement is unchanged.
+		CloverRockFolder + "environment_rockpickup1.prefab",
 	];
 
 	[Property, Group( "Vegetation" ), Title( "Clover — Rock Prefabs" ), Description( "Stones in the rock clusters; each member picks one by hash. Empty = the built-in pebble1–3 + rockpickup1 (hand harvest) and rock_break1–4 (pickaxe)." )]

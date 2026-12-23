@@ -336,7 +336,7 @@ public sealed class CraftingMenuSection : IPlayerMenuSection
 
 		foreach ( var recipe in CraftingRecipeCatalog.All )
 		{
-			if ( recipe is null || string.IsNullOrWhiteSpace( recipe.Id ) )
+			if ( recipe is null || string.IsNullOrWhiteSpace( recipe.Id ) || recipe.Disabled )
 				continue;
 
 			if ( workbenchOpen )
