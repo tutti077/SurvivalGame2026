@@ -1527,6 +1527,47 @@ public static class TerrainVegetationScatter
 		}
 	}
 
+	/// <summary>
+	/// The planned centres of <paramref name="clusters"/> in ONE terrain chunk (chunk coords as the streamer counts them, from
+	/// the world's -radius corner), as (x, y) metres with the kind label. The planner <see cref="FindClusterCenters"/> uses,
+	/// split by chunk so a caller can spread the work over frames and cache it per chunk (the dev map markers, Mark
+	/// 2026-12-23). <paramref name="forest"/> is the Clover Hills field (<see cref="ForestPatchField.ForBiome"/>). Read-only.
+	/// </summary>
+	public static void FindClusterCentersInChunk(
+		TerrainPreviewSettings settings,
+		ITerrainPreviewBackend backend,
+		PropClusterOptions[] clusters,
+		in ForestPatchField forest,
+		int chunkX,
+		int chunkY,
+		float chunkSizeMeters,
+		List<(Vector2 Meters, string Kind)> result )
+	{
+		if ( clusters is null || settings is null || backend is null || result is null )
+			return;
+		var chunkSize = Math.Max( 32f, chunkSizeMeters );
+		var worldRadius = settings.TotalWorldRadiusMeters;
+		var c = new TerrainChunkCoord( chunkX, chunkY );
+		var cMinX = -worldRadius + (chunkX * chunkSize);
+		var cMinY = -worldRadius + (chunkY * chunkSize);
+		foreach ( var props in clusters )
+		{
+			if ( !props.Enabled )
+				continue;
+			var cell = ClusterCell( props, chunkSize );
+			var cells = Math.Max( 1, (int)MathF.Floor( chunkSize / cell ) );
+			var noiseSeed = settings.WorldSeed + props.NoiseSeedSalt;
+			for ( var iy = 0; iy < cells; iy++ )
+			{
+				for ( var ix = 0; ix < cells; ix++ )
+				{
+					if ( TryPlanClusterCenter( settings, backend, c, cMinX, cMinY, cell, ix, iy, noiseSeed, props, forest, out var px, out var py ) )
+						result.Add( (new Vector2( px, py ), props.KindLabel) );
+				}
+			}
+		}
+	}
+
 	/// <summary>Most members one prop cluster can plant (a wild-wheat bed fills with up to 14 tufts).</summary>
 	const int MaxClusterSize = 16;
 

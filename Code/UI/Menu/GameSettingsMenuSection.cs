@@ -602,11 +602,26 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		_damageVolumesLabel = AddDevToolButton( column, "dev_damage_volumes", out _ );
 		_blockVolumesLabel = AddDevToolButton( column, "dev_block_volumes", out _ );
 		_hitboxesLabel = AddDevToolButton( column, "dev_hitboxes", out _ );
+
+		// Map markers (Mark 2026-12-23: "toggle on the location on the map of: Ferals, animals, scav camps, pois, bismuth
+		// spawns? I want buttons for each of these"). Host-wide; drawn on the Map page and the minimap (DevMapMarkers).
+		AddDevToolHint( column, "Map markers (everyone): live creatures only where they are streamed in; camps, POIs and levite from the world seed, spawned or not." )
+			.Style.Set( "margin-top", "14px" );
+		_mapFeralsLabel = AddDevToolButton( column, "dev_map_ferals", out _ );
+		_mapAnimalsLabel = AddDevToolButton( column, "dev_map_animals", out _ );
+		_mapCampsLabel = AddDevToolButton( column, "dev_map_camps", out _ );
+		_mapPoisLabel = AddDevToolButton( column, "dev_map_pois", out _ );
+		_mapLeviteLabel = AddDevToolButton( column, "dev_map_levite", out _ );
 	}
 
 	Label _damageVolumesLabel;
 	Label _blockVolumesLabel;
 	Label _hitboxesLabel;
+	Label _mapFeralsLabel;
+	Label _mapAnimalsLabel;
+	Label _mapCampsLabel;
+	Label _mapPoisLabel;
+	Label _mapLeviteLabel;
 
 	int DevPlayerIndex()
 	{
@@ -1055,6 +1070,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _damageVolumesLabel, $"Weapon damage volumes: {OnOff( DevToolsSettings.ShowDamageVolumes )}{suffix}" );
 		SetLabel( _blockVolumesLabel, $"Block volumes: {OnOff( DevToolsSettings.ShowBlockVolumes )}{suffix}" );
 		SetLabel( _hitboxesLabel, $"Player hitboxes: {OnOff( DevToolsSettings.ShowHitboxes )}{suffix}" );
+		SetLabel( _mapFeralsLabel, $"Map: ferals (red): {OnOff( DevToolsSettings.MapFerals )}{suffix}" );
+		SetLabel( _mapAnimalsLabel, $"Map: animals (green): {OnOff( DevToolsSettings.MapAnimals )}{suffix}" );
+		SetLabel( _mapCampsLabel, $"Map: scav camps (orange): {OnOff( DevToolsSettings.MapCamps )}{suffix}" );
+		SetLabel( _mapPoisLabel, $"Map: POIs + boss spots (blue): {OnOff( DevToolsSettings.MapPois )}{suffix}" );
+		SetLabel( _mapLeviteLabel, $"Map: bismuth / levite (purple): {OnOff( DevToolsSettings.MapLevite )}{suffix}" );
 		var level = DevToolsSettings.ScavDifficulty;
 		SetLabel( _scavDifficultyLabel, $"Scav difficulty: {level}/{ScavCombatStyleCatalog.LevelCount} {ScavCombatStyleCatalog.Get( level ).Name}{suffix}" );
 		var tint = host ? UiTheme.Colors.TextPrimaryColor : UiTheme.Colors.TextMutedColor;
@@ -1067,7 +1087,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
 			_characterCreatorLabel.Style.FontColor = tint;
 		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
-			_legacyWeaponsLabel, _wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel } )
+			_legacyWeaponsLabel, _wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel,
+			_mapFeralsLabel, _mapAnimalsLabel, _mapCampsLabel, _mapPoisLabel, _mapLeviteLabel } )
 		{
 			if ( label is not null && label.IsValid() )
 				label.Style.FontColor = tint;
@@ -1307,6 +1328,26 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_hitboxes":
 				DevToolsSettings.HostSetShowHitboxes( !DevToolsSettings.ShowHitboxes );
+				RefreshDevToolLabels();
+				break;
+			case "dev_map_ferals":
+				DevToolsSettings.HostSetMapFerals( !DevToolsSettings.MapFerals );
+				RefreshDevToolLabels();
+				break;
+			case "dev_map_animals":
+				DevToolsSettings.HostSetMapAnimals( !DevToolsSettings.MapAnimals );
+				RefreshDevToolLabels();
+				break;
+			case "dev_map_camps":
+				DevToolsSettings.HostSetMapCamps( !DevToolsSettings.MapCamps );
+				RefreshDevToolLabels();
+				break;
+			case "dev_map_pois":
+				DevToolsSettings.HostSetMapPois( !DevToolsSettings.MapPois );
+				RefreshDevToolLabels();
+				break;
+			case "dev_map_levite":
+				DevToolsSettings.HostSetMapLevite( !DevToolsSettings.MapLevite );
 				RefreshDevToolLabels();
 				break;
 			case "dev_resync":

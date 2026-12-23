@@ -86,6 +86,14 @@ public sealed class TerrainWorldMapFace
 	readonly List<Guid> _staleVehicleKeys = new();
 	readonly Dictionary<Guid, Panel> _corpseBagMarkers = new();
 	Panel _vehicleLayer;
+	/// <summary>Dev map markers (<see cref="DevMapMarkers"/>, Mark 2026-12-23), over the strokes and under the pins.</summary>
+	Panel _devLayer;
+	/// <summary>Map page only: what each dev marker colour is and how many are shown.</summary>
+	Panel _devLegend;
+	readonly List<DevMarkerView>[] _devPools = CreateDevPools();
+	readonly Label[] _devLegendRows = new Label[DevMapMarkers.SlotCount];
+	int _builtDevVersion = -1;
+	bool _builtDevRadarMode;
 	readonly List<Guid> _staleCrewKeys = new();
 	int _builtRemotePinKey;
 	/// <summary>Dungeon layer rebuild key: generator map identity, discovery version and the viewer's floor.</summary>
@@ -163,10 +171,14 @@ public sealed class TerrainWorldMapFace
 
 		_dungeonLayer = CreateLayer( _worldLayer, 0 );
 		_strokeLayer = CreateLayer( _worldLayer, 1 );
+		_devLayer = CreateLayer( _worldLayer, 2 );
 		_pinLayer = CreateLayer( _worldLayer, 3 );
 		_vehicleLayer = CreateLayer( _worldLayer, 3 );
 		_pingLayer = CreateLayer( _worldLayer, 4 );
 		_crewLayer = CreateLayer( _worldLayer, 5 );
+
+		if ( fillParent )
+			BuildDevLegend();
 
 		_placeholder = new Label { Parent = _host, Text = "Generating map…" };
 		FillAbsolute( _placeholder );
@@ -823,6 +835,7 @@ public sealed class TerrainWorldMapFace
 		UpdateCrewMarkers();
 		UpdateVehicleMarkers();
 		UpdateCorpseBagMarkers();
+		UpdateDevMarkers();
 
 		// Reading Pings prunes expired ones (and bumps the version), so compare afterwards.
 		var pings = MapPingFeed.Pings;
@@ -1302,6 +1315,242 @@ public sealed class TerrainWorldMapFace
 			}
 			_corpseBagMarkers.Remove( _staleVehicleKeys[i] );
 		}
+	}
+
+	// ------------------------------------------------------------------
+	// Dev map markers (Dev tools switches, Mark 2026-12-23)
+	// ------------------------------------------------------------------
+
+	sealed class DevMarkerView
+	{
+		public Panel Root;
+		public Label Label;
+		public string Text;
+	}
+
+	static List<DevMarkerView>[] CreateDevPools()
+	{
+		var pools = new List<DevMarkerView>[DevMapMarkers.SlotCount];
+		for ( var i = 0; i < pools.Length; i++ )
+			pools[i] = new List<DevMarkerView>();
+		return pools;
+	}
+
+	/// <summary>Per slot: marker edge (px on the Map page; the minimap draws them at <see cref="DevMinimapScale"/>), fill, rim, shape.</summary>
+	static (float Size, Color Fill, Color Rim, float RimPx, bool Diamond, bool Round) DevStyle( DevMapMarkers.Slot slot ) => slot switch
+	{
+		DevMapMarkers.Slot.Feral => (9f, new Color( 1f, 0.23f, 0.19f ), new Color( 0.12f, 0f, 0f ), 1f, false, true),
+		DevMapMarkers.Slot.Animal => (8f, new Color( 0.3f, 0.85f, 0.39f ), new Color( 0.02f, 0.17f, 0.05f ), 1f, false, true),
+		DevMapMarkers.Slot.Camp => (13f, new Color( 1f, 0.58f, 0f ), new Color( 0.17f, 0.08f, 0f ), 2f, false, false),
+		DevMapMarkers.Slot.Poi => (13f, new Color( 0.2f, 0.76f, 1f ), new Color( 0f, 0.13f, 0.2f ), 2f, true, false),
+		DevMapMarkers.Slot.Boss => (22f, Color.White, Color.Transparent, 0f, false, false),
+		_ => (10f, new Color( 0.71f, 0.42f, 1f ), new Color( 0.12f, 0f, 0.2f ), 1f, true, false),
+	};
+
+	const float DevMinimapScale = 0.75f;
+
+	static string DevLegendName( DevMapMarkers.Slot slot ) => slot switch
+	{
+		DevMapMarkers.Slot.Feral => "Ferals",
+		DevMapMarkers.Slot.Animal => "Animals",
+		DevMapMarkers.Slot.Camp => "Scav camps",
+		DevMapMarkers.Slot.Poi => "POIs",
+		DevMapMarkers.Slot.Boss => "Boss spots",
+		_ => "Levite (bismuth) veins",
+	};
+
+	/// <summary>Bottom-left of the Map page: one row per dev marker kind that is on (hidden while all are off).</summary>
+	void BuildDevLegend()
+	{
+		_devLegend = new Panel { Parent = _host };
+		_devLegend.Style.Set( "position", "absolute" );
+		_devLegend.Style.Set( "left", "10px" );
+		_devLegend.Style.Set( "bottom", "10px" );
+		_devLegend.Style.Set( "flex-direction", "column" );
+		_devLegend.Style.Set( "gap", "3px" );
+		_devLegend.Style.Set( "padding", "6px 8px" );
+		_devLegend.Style.Set( "border-radius", UiStyle.Px( UiTheme.Metrics.Radius ) );
+		_devLegend.Style.BackgroundColor = UiTheme.Colors.TooltipColor;
+		_devLegend.Style.Set( "pointer-events", "none" );
+		_devLegend.Style.Set( "z-index", "6" );
+		_devLegend.Style.Set( "display", "none" );
+
+		for ( var i = 0; i < DevMapMarkers.SlotCount; i++ )
+		{
+			var slot = (DevMapMarkers.Slot)i;
+			var style = DevStyle( slot );
+			var row = new Panel { Parent = _devLegend };
+			row.Style.Set( "flex-direction", "row" );
+			row.Style.Set( "align-items", "center" );
+			row.Style.Set( "gap", "6px" );
+			row.Style.Set( "pointer-events", "none" );
+
+			var swatch = new Panel { Parent = row };
+			swatch.Style.Width = Length.Pixels( 12f );
+			swatch.Style.Height = Length.Pixels( 12f );
+			swatch.Style.Set( "flex-shrink", "0" );
+			swatch.Style.Set( "pointer-events", "none" );
+			if ( slot == DevMapMarkers.Slot.Boss )
+				MenuUiTextures.ApplyBackground( swatch, MapPinCatalog.CrossOffTexturePath );
+			else
+			{
+				swatch.Style.BackgroundColor = style.Fill;
+				swatch.Style.BorderWidth = Length.Pixels( 1f );
+				swatch.Style.BorderColor = style.Rim;
+				if ( style.Round )
+					swatch.Style.Set( "border-radius", "50%" );
+				else if ( style.Diamond )
+					swatch.Style.Set( "transform", "rotate(45deg) scale(0.8)" );
+			}
+
+			var label = new Label { Parent = row, Text = "" };
+			UiStyle.Text( label, UiText.Hud, 13f );
+			label.Style.Set( "white-space", "nowrap" );
+			label.Style.Set( "pointer-events", "none" );
+			_devLegendRows[i] = label;
+		}
+	}
+
+	/// <summary>
+	/// Every dev marker kind that is on, at its world point (constant screen size like the pins). Pooled panels: a refresh
+	/// only re-places them (<see cref="PlaceCenter"/> skips unchanged ones) and hides the spare ones; nothing is rebuilt.
+	/// </summary>
+	void UpdateDevMarkers()
+	{
+		if ( _devLayer is null || !_devLayer.IsValid() )
+			return;
+
+		var any = DevToolsSettings.AnyMapMarkers;
+		SetStyleIfChanged( _devLayer, "display", any ? "flex" : "none" );
+		SetStyleIfChanged( _devLegend, "display", any ? "flex" : "none" );
+		if ( !any )
+		{
+			DevMapMarkers.Tick( Sandbox.Game.ActiveScene, _manager, Vector2.Zero );   // lets the lists go
+			return;
+		}
+
+		DevMapMarkers.Tick( Sandbox.Game.ActiveScene, _manager, DevViewerMeters() );
+		if ( DevMapMarkers.Version == _builtDevVersion && _builtDevRadarMode == _radarMode )
+			return;
+		_builtDevVersion = DevMapMarkers.Version;
+		_builtDevRadarMode = _radarMode;
+
+		for ( var i = 0; i < DevMapMarkers.SlotCount; i++ )
+		{
+			var slot = (DevMapMarkers.Slot)i;
+			var markers = DevMapMarkers.IsOn( slot ) ? DevMapMarkers.Get( slot ) : Array.Empty<DevMapMarkers.Marker>();
+			var pool = _devPools[i];
+			var size = DevStyle( slot ).Size * (_fillParent ? 1f : DevMinimapScale);
+			var half = size * 0.5f;
+
+			for ( var m = 0; m < markers.Count; m++ )
+			{
+				if ( m >= pool.Count )
+					pool.Add( CreateDevMarker( slot, size ) );
+				var view = pool[m];
+				if ( view.Root is null || !view.Root.IsValid() )
+					continue;
+
+				var marker = markers[m];
+				PlaceCenter( view.Root, WorldToLayerUv( marker.Meters ), -half, -half );
+				SetStyleIfChanged( view.Root, "display", "flex" );
+				if ( view.Label is not null && view.Label.IsValid() && !string.Equals( view.Text, marker.Label, StringComparison.Ordinal ) )
+				{
+					view.Text = marker.Label;
+					view.Label.Text = marker.Label ?? "";
+				}
+			}
+
+			for ( var m = markers.Count; m < pool.Count; m++ )
+				SetStyleIfChanged( pool[m].Root, "display", "none" );
+
+			UpdateDevLegendRow( slot, markers.Count );
+		}
+	}
+
+	/// <summary>The map's centre player: the stream position on the world map, the camera on the local radar.</summary>
+	Vector2 DevViewerMeters()
+	{
+		if ( !_radarMode && _manager is not null && _manager.IsValid() && _manager.HasStreamPosition )
+			return new Vector2( _manager.StreamXMeters, _manager.StreamYMeters );
+
+		return _radarOriginMeters;
+	}
+
+	void UpdateDevLegendRow( DevMapMarkers.Slot slot, int count )
+	{
+		var label = _devLegendRows[(int)slot];
+		if ( label is null || !label.IsValid() )
+			return;
+
+		var on = DevMapMarkers.IsOn( slot );
+		SetStyleIfChanged( label.Parent, "display", on ? "flex" : "none" );
+		if ( !on )
+			return;
+
+		var planning = DevMapMarkers.Planning ? ", planning..." : "";
+		var text = slot switch
+		{
+			DevMapMarkers.Slot.Feral or DevMapMarkers.Slot.Animal => $"{DevLegendName( slot )}: {count} (live, only where streamed in)",
+			DevMapMarkers.Slot.Boss => $"{DevLegendName( slot )}: {count} (seeded, whole world)",
+			DevMapMarkers.Slot.Levite => $"{DevLegendName( slot )}: {count} (seeded, {DevMapMarkers.LeviteRadiusMeters / 1000f:0.#} km{planning})",
+			_ => $"{DevLegendName( slot )}: {count} (seeded, {DevMapMarkers.SiteRadiusMeters / 1000f:0.#} km{planning})",
+		};
+		if ( !string.Equals( label.Text, text, StringComparison.Ordinal ) )
+			label.Text = text;
+	}
+
+	DevMarkerView CreateDevMarker( DevMapMarkers.Slot slot, float size )
+	{
+		var style = DevStyle( slot );
+		var root = new Panel { Parent = _devLayer };
+		root.Style.Set( "position", "absolute" );
+		root.Style.Width = Length.Pixels( size );
+		root.Style.Height = Length.Pixels( size );
+		root.Style.Set( "overflow", "visible" );
+		root.Style.Set( "pointer-events", "none" );
+
+		// The shape is a child so a diamond's rotation never turns its label.
+		var shape = new Panel { Parent = root };
+		FillAbsolute( shape );
+		shape.Style.Set( "pointer-events", "none" );
+		if ( slot == DevMapMarkers.Slot.Boss )
+			MenuUiTextures.ApplyBackground( shape, MapPinCatalog.CrossOffTexturePath );
+		else
+		{
+			shape.Style.BackgroundColor = style.Fill;
+			if ( style.RimPx > 0f )
+			{
+				shape.Style.BorderWidth = Length.Pixels( style.RimPx );
+				shape.Style.BorderColor = style.Rim;
+			}
+
+			if ( style.Round )
+				shape.Style.Set( "border-radius", "50%" );
+			else if ( style.Diamond )
+				shape.Style.Set( "transform", "rotate(45deg) scale(0.75)" );
+			else
+				shape.Style.Set( "border-radius", "2px" );
+		}
+
+		// Site names on the Map page only (camps: layout and wall map; POIs: structure / landmark; boss spots).
+		Label label = null;
+		if ( _showPinNames && slot is DevMapMarkers.Slot.Camp or DevMapMarkers.Slot.Poi or DevMapMarkers.Slot.Boss )
+		{
+			label = new Label { Parent = root, Text = "" };
+			label.Style.Set( "position", "absolute" );
+			label.Style.Set( "top", $"{size + 1f:0.##}px" );
+			label.Style.Set( "left", $"{-(PinLabelWidth - size) * 0.5f:0.##}px" );
+			label.Style.Width = Length.Pixels( PinLabelWidth );
+			label.Style.Set( "justify-content", "center" );
+			label.Style.Set( "text-align", "center" );
+			UiStyle.Text( label, UiText.Hud, 11f );
+			label.Style.FontColor = style.Fill;
+			label.Style.Set( "white-space", "nowrap" );
+			label.Style.Set( "pointer-events", "none" );
+		}
+
+		return new DevMarkerView { Root = root, Label = label };
 	}
 
 	void RebuildPings( IReadOnlyList<MapPingFeed.Ping> pings )

@@ -53,6 +53,11 @@ public static class DevToolsSettings
 		public bool CarryWeightLimit { get; set; }
 		public bool PlaytestMode { get; set; }
 		public bool LegacyWeapons { get; set; }
+		public bool MapFerals { get; set; }
+		public bool MapAnimals { get; set; }
+		public bool MapCamps { get; set; }
+		public bool MapPois { get; set; }
+		public bool MapLevite { get; set; }
 		public float TimeScale { get; set; } = 1f;
 	}
 
@@ -162,6 +167,11 @@ public static class DevToolsSettings
 			CarryWeightLimit = _cached.CarryWeightLimit,
 			PlaytestMode = _cached.PlaytestMode,
 			LegacyWeapons = _cached.LegacyWeapons,
+			MapFerals = _cached.MapFerals,
+			MapAnimals = _cached.MapAnimals,
+			MapCamps = _cached.MapCamps,
+			MapPois = _cached.MapPois,
+			MapLevite = _cached.MapLevite,
 			TimeScale = SlowMotionScale,
 		};
 	}
@@ -273,6 +283,26 @@ public static class DevToolsSettings
 	/// </summary>
 	public static bool LegacyWeapons => Remote?.LegacyWeapons ?? Saved.LegacyWeapons;
 
+	/// <summary>
+	/// Dev map markers (Mark 2026-12-23: "Can you add a way for me to toggle on the location on the map of: Ferals, animals, scav
+	/// camps, pois, bismuth spawns? I want buttons for each of these"). Each one puts its own markers on the Map page and the
+	/// minimap (<see cref="DevMapMarkers"/>, drawn by <see cref="TerrainWorldMapFace"/>): live ferals and animals where this
+	/// machine has them streamed in, and the seeded scav camp, POI and levite ("bismuth") vein sites, spawned or not. Off by
+	/// default. Host-wide like every dev setting, and saved.
+	/// </summary>
+	public static bool MapFerals => Remote?.MapFerals ?? Saved.MapFerals;
+
+	public static bool MapAnimals => Remote?.MapAnimals ?? Saved.MapAnimals;
+
+	public static bool MapCamps => Remote?.MapCamps ?? Saved.MapCamps;
+
+	public static bool MapPois => Remote?.MapPois ?? Saved.MapPois;
+
+	public static bool MapLevite => Remote?.MapLevite ?? Saved.MapLevite;
+
+	/// <summary>Any dev map marker kind is on (the map face skips the marker pass entirely otherwise).</summary>
+	public static bool AnyMapMarkers => MapFerals || MapAnimals || MapCamps || MapPois || MapLevite;
+
 	/// <summary>This machine's saved choice: the live value on the host / offline, the fallback on a client.</summary>
 	internal static bool SavedInfiniteStamina => Saved.InfiniteStamina;
 
@@ -315,6 +345,16 @@ public static class DevToolsSettings
 	public static bool HostSetShowBlockVolumes( bool value ) => HostChange( s => Swap( ref s.ShowBlockVolumes, value ) );
 
 	public static bool HostSetShowHitboxes( bool value ) => HostChange( s => Swap( ref s.ShowHitboxes, value ) );
+
+	public static bool HostSetMapFerals( bool value ) => HostChange( s => Swap( ref s.MapFerals, value ) );
+
+	public static bool HostSetMapAnimals( bool value ) => HostChange( s => Swap( ref s.MapAnimals, value ) );
+
+	public static bool HostSetMapCamps( bool value ) => HostChange( s => Swap( ref s.MapCamps, value ) );
+
+	public static bool HostSetMapPois( bool value ) => HostChange( s => Swap( ref s.MapPois, value ) );
+
+	public static bool HostSetMapLevite( bool value ) => HostChange( s => Swap( ref s.MapLevite, value ) );
 
 	public static bool HostSetPlaytestMode( bool value )
 	{
@@ -460,6 +500,45 @@ public static class DevToolsSettings
 		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetLegacyWeapons( IsOn( value ) ) )
 			WarnHostOnly( "legacy_weapons" );
 		Log.Info( $"[DevTools] legacy weapon recipes (everyone): {(LegacyWeapons ? "on" : "off - hidden and not craftable")}" );
+	}
+
+	/// <summary><c>map_markers [ferals|animals|camps|pois|levite|all] [on|off]</c>: the dev map markers (Mark 2026-12-23); no argument lists them.</summary>
+	[ConCmd( "map_markers" )]
+	public static void ConCmdMapMarkers( string kind = null, string value = null )
+	{
+		var on = value is null ? (bool?)null : IsOn( value );
+		var ok = true;
+		switch ( kind?.Trim().ToLowerInvariant() )
+		{
+			case null or "":
+				break;
+			case "ferals" or "feral":
+				ok = HostSetMapFerals( on ?? !MapFerals );
+				break;
+			case "animals" or "animal":
+				ok = HostSetMapAnimals( on ?? !MapAnimals );
+				break;
+			case "camps" or "camp":
+				ok = HostSetMapCamps( on ?? !MapCamps );
+				break;
+			case "pois" or "poi":
+				ok = HostSetMapPois( on ?? !MapPois );
+				break;
+			case "levite" or "bismuth":
+				ok = HostSetMapLevite( on ?? !MapLevite );
+				break;
+			case "all":
+				var all = on ?? !(MapFerals && MapAnimals && MapCamps && MapPois && MapLevite);
+				ok = HostSetMapFerals( all ) & HostSetMapAnimals( all ) & HostSetMapCamps( all ) & HostSetMapPois( all ) & HostSetMapLevite( all );
+				break;
+			default:
+				Log.Warning( "[DevTools] map_markers: ferals | animals | camps | pois | levite | all, then optional 1 / 0." );
+				break;
+		}
+
+		if ( !ok )
+			WarnHostOnly( "map_markers" );
+		Log.Info( $"[DevTools] map markers (everyone): ferals {(MapFerals ? "on" : "off")}, animals {(MapAnimals ? "on" : "off")}, camps {(MapCamps ? "on" : "off")}, pois {(MapPois ? "on" : "off")}, levite {(MapLevite ? "on" : "off")}" );
 	}
 
 	[ConCmd( "combat_volumes" )]
@@ -637,5 +716,11 @@ public static class DevToolsSettings
 		public bool PlaytestMode;
 		/// <summary>Legacy weapon recipes (<c>"legacy": true</c>) are listed and craftable. Off by default (Mark 2026-12-23).</summary>
 		public bool LegacyWeapons;
+		/// <summary>Dev map markers: live ferals / animals, seeded camp / POI / levite sites. Off by default (Mark 2026-12-23).</summary>
+		public bool MapFerals;
+		public bool MapAnimals;
+		public bool MapCamps;
+		public bool MapPois;
+		public bool MapLevite;
 	}
 }
