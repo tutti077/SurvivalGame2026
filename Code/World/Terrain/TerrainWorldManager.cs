@@ -588,6 +588,7 @@ public sealed partial class TerrainWorldManager : Component
 		TickDeferredUnloads();
 		MarkPhase( ref Stats.UnloadMs, phase );
 		TickStaleReloads();
+		TickChunkWork();   // the scatter the stale pass queued, nearest first within the budget (TerrainWorldManager.ChunkWork.cs)
 		MarkPhase( ref Stats.StaleMs, phase );
 		if ( _colliderPassPending && _loadSettings is not null && TryGetStreamTransform( out var colliderStreamPos, out _ ) )
 			UpdateChunkColliders( TerrainWorldUnits.EngineToMeters( colliderStreamPos ), BuildGenerationSettings(), Math.Max( 32f, ChunkSizeMeters ) );
@@ -1963,32 +1964,7 @@ public sealed partial class TerrainWorldManager : Component
 				remeshes++;
 			}
 
-			if ( wantVegetation && !entry.HasVegetation )
-				ScatterVegetationOnChunk( entry, settings, desiredVerts );
-			else if ( !_vegetationHidden && entry.HasVegetation && !entry.HasSmallVegetation && WantsSaplings( entry.HasLargeTrees, distance, chunkSize ) )
-				ScatterSmallVegetationOnChunk( entry, settings );
-
-			if ( !_vegetationHidden && entry.HasVegetation )
-			{
-				// Tree objects follow the camera: plant them when the chunk comes inside Tree Objects Range, hand
-				// them back to the far ring (overlap, then destroy) once it is a chunk past it.
-				if ( !entry.HasLargeTrees && !entry.TreesLeaving && distance <= VegetationObjectRangeMeters )
-					ScatterLargeTreesOnChunk( entry, settings, desiredVerts );
-				else if ( entry.HasLargeTrees && !entry.TreesLeaving && distance > VegetationObjectRangeMeters + chunkSize )
-					BeginTreesLeaving( entry );
-				else if ( entry.TreesLeaving && distance <= VegetationObjectRangeMeters )
-					entry.TreesLeaving = false;   // came straight back: the objects never went
-
-				// Rocks and sticks are what a remote player mines and picks: their whole ground gets them.
-				if ( !entry.HasProps && (distance <= VegetationPropRangeMeters || entry.RemoteGround) )
-					ScatterPropsOnChunk( entry, settings, desiredVerts );
-			}
-
-			var populationDistance = PopulationDistance( entry.Coord, hostDistance );
-			if ( ShouldScatterEntityPopulation( desiredVerts, populationDistance, chunkSize ) && !entry.HasEntityPopulation )
-			{
-				TryPopulateEntitiesOnChunk( entry, settings, populationDistance, chunkSize );
-			}
+			EvaluateChunkScatterWork( entry, settings, desiredVerts, wantVegetation, distance, hostDistance, chunkSize );
 		}
 	}
 
@@ -3064,6 +3040,7 @@ public sealed partial class TerrainWorldManager : Component
 		_unloadQueued.Clear();
 		_unloadingChunks.Clear();
 		_staleReloadPending = false;
+		ClearChunkWork();
 		DestroyAllVoxelColumns();
 		foreach ( var entry in _loaded.Values )
 			entry.GameObject.Destroy();
