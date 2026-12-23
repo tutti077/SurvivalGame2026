@@ -59,6 +59,9 @@ public sealed partial class AnimalBrain : Component
 	/// <summary>Fly-away bird: airborne and leaving.</summary>
 	bool _flyingAway;
 	double _flyAwayStartedAt;
+	/// <summary>Fly-away bird: which way its flight arcs (+1 starts bent left of straight away, -1 right).</summary>
+	float _flyCurveSign = 1f;
+	double _nextFlushCheckAt;
 	/// <summary>Fly-away bird left undisturbed: when it takes off on its own (0 = not rolled yet).</summary>
 	double _perchLeavesAt;
 	double _lowHealthFleeSuppressedUntil;
@@ -82,6 +85,9 @@ public sealed partial class AnimalBrain : Component
 	/// <summary>Minimum real walk for a wander leg — shorter projected goals count as "no usable nav here".</summary>
 	const float MinWanderLegDistance = 200f;
 	const float PerceptionInterval = 0.25f;
+	/// <summary>Fly-away birds: crouch before the spring (AnimalBirdAnimator draws it), then a short hop off the ground.</summary>
+	const float FlyCrouchSeconds = 0.1f;
+	const float FlyHopSeconds = 0.3f;
 	// The five below live in the "shared" block of data/animal_behaviors.json (AnimalBrainSharedData).
 	/// <summary>No fresh sight/sound for this long while tracking → lose interest.</summary>
 	static float TrackGiveUpSeconds => AnimalBehaviorCatalog.Shared.TrackGiveUpSeconds;
@@ -228,6 +234,7 @@ public sealed partial class AnimalBrain : Component
 
 		TickNavRecovery();
 		TickTamingOffer();
+		TickProximityFlush();
 		// No sight scan since 2026-12-15: every animal goes by sound alone (TryHearNoise). TickPerception stays for a later
 		// species that needs eyes; ferals and ascended keep theirs in EntityBrain.
 		TickLowHealthFlee();
@@ -286,6 +293,44 @@ public sealed partial class AnimalBrain : Component
 			// Aim at the player's eyes, not at this animal's own eye height (2026-12-15 audit: a 0.3 m jay aimed at the
 			// player's shins, so grass, rocks and small bumps hid the player from every small animal).
 			if ( !EntitySight.HasClearLos( Scene, eye, GameObject, go, PlayerEyeHeight ) )
+				continue;
+
+			SenseThreat( go, go.WorldPosition );
+			return;
+		}
+	}
+
+	/// <summary>
+	/// Fly-away birds, host: a living player inside <c>flushRangeMeters</c> (the <c>flushSneakFraction</c> of it while
+	/// crouched or sneaking) sends the bird off even when they made no sound - Mark 2026-12-16: "I also want it to fly away
+	/// when i get within range". Sound still carries further (data/action_noise.json); this is the floor, so a player
+	/// standing still beside a jay no longer leaves it on the ground. A player offering the species its food is left alone.
+	/// </summary>
+	void TickProximityFlush()
+	{
+		if ( _behavior.ThreatResponse != AnimalThreatResponse.FlyAway || _behavior.FlushRange <= 0f || IsTamed )
+			return;
+
+		if ( _state is not (AnimalAiState.Idle or AnimalAiState.Wander or AnimalAiState.Graze) )
+			return;
+
+		if ( Time.NowDouble < _nextFlushCheckAt )
+			return;
+		_nextFlushCheckAt = Time.NowDouble + PerceptionInterval;
+
+		var origin = GameObject.WorldPosition;
+		foreach ( var pv in Scene.GetAllComponents<PlayerVitals>() )
+		{
+			var go = pv.GameObject;
+			if ( !IsValidThreat( go ) || IsOfferingFood( go ) )
+				continue;
+
+			var range = _behavior.FlushRange;
+			var movement = go.Components.Get<PlayerMovement>();
+			if ( movement is not null && (movement.IsCrouchHeldForTaming() || movement.IsSneakingForNoise()) )
+				range *= _behavior.FlushSneakFraction;
+
+			if ( Vector3.DistanceBetween( origin, go.WorldPosition ) > range )
 				continue;
 
 			SenseThreat( go, go.WorldPosition );
@@ -974,6 +1019,9 @@ public sealed partial class AnimalBrain : Component
 
 		var away = (GameObject.WorldPosition - _threatLastPos).WithZ( 0f );
 		_fleeHeading = away.LengthSquared > 1e-4f ? away.Normal : GameObject.WorldRotation.Forward.WithZ( 0f ).Normal;
+		// The arc starts bent off to one side of straight away (TickFlyAway sweeps it across to the other).
+		_flyCurveSign = Sandbox.Game.Random.Float( 0f, 1f ) < 0.5f ? -1f : 1f;
+		_fleeHeading = Rotation.FromYaw( _flyCurveSign * _behavior.FlyCurveDegrees ) * _fleeHeading;
 
 		_agentOnNav = false;
 		if ( Agent is not null && Agent.IsValid() )
@@ -1000,7 +1048,7 @@ public sealed partial class AnimalBrain : Component
 
 	void TickFlyAway()
 	{
-		var elapsed = Time.NowDouble - _flyAwayStartedAt;
+		var elapsed = (float)(Time.NowDouble - _flyAwayStartedAt);
 		if ( elapsed >= _behavior.FlyAwaySeconds )
 		{
 			Components.Get<BiomePopulationSlot>()?.HandleOwnerDied();
@@ -1008,16 +1056,44 @@ public sealed partial class AnimalBrain : Component
 			return;
 		}
 
-		// Keep heading away from wherever the threat is now, easing the turn so the flight path curves.
+		// Away from wherever the threat is now, bent by the arc (Mark 2026-12-16: "fly away when i get within range"):
+		// flyCurveDegrees to one side at take-off, swept steadily across to the other side by the time it is gone, so the
+		// path is one smooth curve that never turns back toward the player. Eased, so the heading never snaps.
 		var away = (GameObject.WorldPosition - (_threat.IsValid() ? _threat.WorldPosition : _threatLastPos)).WithZ( 0f );
 		if ( away.LengthSquared > 1e-4f )
-			_fleeHeading = Vector3.Lerp( _fleeHeading, away.Normal, Time.Delta * 1.5f ).Normal;
+		{
+			var t = Math.Clamp( elapsed / _behavior.FlyAwaySeconds, 0f, 1f );
+			var want = Rotation.FromYaw( _flyCurveSign * _behavior.FlyCurveDegrees * (1f - 2f * t) ) * away.Normal;
+			_fleeHeading = Vector3.Lerp( _fleeHeading, want, Math.Min( 1f, Time.Delta * 2.5f ) ).Normal;
+		}
 
-		// Steep climb for the first second, then level off into a long glide away.
-		var climb = elapsed < 1.0 ? _behavior.FlyClimbSpeed * 2f : _behavior.FlyClimbSpeed * 0.5f;
-		var velocity = _fleeHeading * _behavior.RunSpeed + Vector3.Up * climb;
+		// A beat crouched, a short hop straight off the ground, a steep beating climb that picks up speed, then level off
+		// into a long flight away.
+		float forward, climb;
+		if ( elapsed < FlyCrouchSeconds )
+		{
+			forward = 0f;
+			climb = 0f;
+		}
+		else if ( elapsed < FlyCrouchSeconds + FlyHopSeconds )
+		{
+			forward = 0.25f;
+			climb = _behavior.FlyClimbSpeed * 2.6f;
+		}
+		else
+		{
+			forward = MathX.Lerp( 0.4f, 1f, Math.Clamp( (elapsed - FlyCrouchSeconds - FlyHopSeconds) / 0.8f, 0f, 1f ) );
+			climb = elapsed < 1.3f ? _behavior.FlyClimbSpeed * 2f : _behavior.FlyClimbSpeed * 0.5f;
+		}
+
+		var velocity = _fleeHeading * (_behavior.RunSpeed * forward) + Vector3.Up * climb;
 		GameObject.WorldPosition += velocity * Time.Delta;
-		GameObject.WorldRotation = Rotation.LookAt( velocity.Normal, Vector3.Up );
+
+		// Face along the flight, nose up no more than ~30 degrees however steep the climb, leaning into the turn.
+		var facing = (_fleeHeading + Vector3.Up * Math.Min( climb / MathF.Max( 1f, _behavior.RunSpeed ), 0.6f )).Normal;
+		var turningLeft = _behavior.FlyCurveDegrees > 0f ? -_flyCurveSign : 0f;
+		var left = Rotation.LookAt( facing, Vector3.Up ).Left;
+		GameObject.WorldRotation = Rotation.LookAt( facing, (Vector3.Up + left * (turningLeft * 0.35f)).Normal );
 	}
 
 	// ------------------------------------------------------------------

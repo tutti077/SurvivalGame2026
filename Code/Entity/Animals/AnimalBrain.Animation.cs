@@ -7,10 +7,10 @@ namespace Survival;
 /// Animal animation presentation, every peer. The host writes the coarse state (<see cref="AnimState"/>,
 /// <see cref="BiteSerial"/>); each machine picks the clip on its <see cref="SkinnedModelRenderer"/> by
 /// sequence name (no anim graph: <c>idle</c> / <c>walk</c> / <c>run</c> / <c>sneak</c> / <c>graze</c> /
-/// <c>alert</c> / <c>bite</c> / <c>takeoff</c> / <c>fly</c>, authored in <c>create_deer.py</c>,
-/// <c>create_fox_anims.py</c>, <c>create_bluejay.py</c>) and matches the playback rate to the measured
+/// <c>alert</c> / <c>bite</c>, authored in <c>create_deer.py</c>, <c>create_fox_anims.py</c>) and matches the playback rate to the measured
 /// ground speed against the clip's authored speed (the json walk / run / sneak m/s), so the feet plant.
-/// A model without those clips (the dev box) just ignores the names.
+/// A model without those clips (the dev box) just ignores the names. The jay has no skinned model since 2026-12-23: its
+/// rigid parts are posed from <see cref="AnimState"/> by <see cref="AnimalBirdAnimator"/>.
 /// </summary>
 public sealed partial class AnimalBrain
 {
@@ -65,7 +65,7 @@ public sealed partial class AnimalBrain
 
 		if ( IsDead() )
 		{
-			PlaySequence( Species == AnimalSpecies.Jay ? "sit" : "idle", true, 1f );
+			PlaySequence( "idle", true, 1f );
 			return;
 		}
 
@@ -134,14 +134,6 @@ public sealed partial class AnimalBrain
 					rate = _animSpeed / MathF.Max( 1f, _behavior.WalkSpeed );
 				}
 				break;
-		}
-
-		// The jay has only sit / takeoff / fly: every ground state is the perched sit (an unknown name
-		// leaves the bind pose up - wings spread out to the sides).
-		if ( Species == AnimalSpecies.Jay && name != "fly" )
-		{
-			name = "sit";
-			rate = 1f;
 		}
 
 		PlaySequence( name, true, rate );

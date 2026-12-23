@@ -371,6 +371,11 @@
       "flyClimbMps": 3.5,
       "perchMinSeconds": 40,
       "perchMaxSeconds": 150,
+      // Mark 2026-12-16: "I also want it to fly away when i get within range" - any living player inside 8 m sends it off
+      // (4 m crouched or sneaking), heard or not; the flight arcs 45 degrees either side of straight away.
+      "flushRangeMeters": 8,
+      "flushSneakFraction": 0.5,
+      "flyCurveDegrees": 45,
       "loot": [
         { "resourceId": "resource_feathers", "min": 1, "max": 1 },
         { "resourceId": "rawmeat_bird", "min": 1, "max": 2 }

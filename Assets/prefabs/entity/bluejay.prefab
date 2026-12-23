@@ -177,6 +177,65 @@
           "go": "26606767-f762-466f-bb9f-cba6b77e9c3b",
           "component_type": "EntityVitals"
         }
+      },
+      {
+        "__type": "Survival.AnimalBirdAnimator",
+        "__guid": "dad05ffa-3963-566f-a10e-775554e72bfa",
+        "__enabled": true,
+        "Flags": 0,
+        "AnimateRange": 4000,
+        "Body": {
+          "_type": "gameobject",
+          "go": "fbe7b14f-d307-420b-83ba-d37649aa78d2"
+        },
+        "Brain": {
+          "_type": "component",
+          "component_id": "8b75816b-c9c5-476f-93d1-2df43b9e5ad1",
+          "go": "26606767-f762-466f-bb9f-cba6b77e9c3b",
+          "component_type": "AnimalBrain"
+        },
+        "FlapDegrees": 52,
+        "FlapsPerSecond": 6,
+        "Head": {
+          "_type": "gameobject",
+          "go": "3a4abaaf-2431-5c49-a7b5-e4b2c8992853"
+        },
+        "HeadTurnDegrees": 75,
+        "HopHeight": 6,
+        "HopSeconds": 0.26,
+        "LegTuckDegrees": 80,
+        "Legs": {
+          "_type": "gameobject",
+          "go": "89a2bcc3-951b-5ccb-b6e0-daa491140c4d"
+        },
+        "OnComponentDestroy": null,
+        "OnComponentDisabled": null,
+        "OnComponentEnabled": null,
+        "OnComponentFixedUpdate": null,
+        "OnComponentStart": null,
+        "OnComponentUpdate": null,
+        "PeckDegrees": 62,
+        "Tail": {
+          "_type": "gameobject",
+          "go": "47f08f32-e1fd-58a6-b16f-694e72662210"
+        },
+        "TakeoffFlapsPerSecond": 9,
+        "WingInnerLeft": {
+          "_type": "gameobject",
+          "go": "9c10f47b-a786-51ee-b629-ecf027c4bf38"
+        },
+        "WingInnerRight": {
+          "_type": "gameobject",
+          "go": "cea551fc-ab6c-5a2a-bcf8-2be022f14b6d"
+        },
+        "WingOuterLeft": {
+          "_type": "gameobject",
+          "go": "25b1bd2a-a91f-539a-9ae9-8b38cf742c14"
+        },
+        "WingOuterRight": {
+          "_type": "gameobject",
+          "go": "e35e9f85-18ff-5148-997e-9442fc70bfaa"
+        }
       }
     ],
     "Children": [
@@ -213,54 +272,379 @@
         "NetworkOrphaned": 0,
         "NetworkTransmit": true,
         "OwnerTransfer": 1,
-        "Components": [
+        "Components": [],
+        "Children": [
           {
-            "__type": "Sandbox.SkinnedModelRenderer",
-            "__guid": "161c5ad2-62b8-42a7-904e-8d787f275c42",
-            "__enabled": true,
+            "__guid": "9edde786-9fe2-5131-b9cb-6bf48d87a35f",
+            "__version": 2,
             "Flags": 0,
-            "AnimationGraph": null,
-            "BodyGroups": 18446744073709551615,
-            "BoneMergeTarget": null,
-            "CreateAttachments": false,
-            "CreateBoneObjects": false,
-            "LodOverride": null,
-            "MaterialGroup": null,
-            "MaterialOverride": null,
-            "Materials": null,
-            "Model": "models/entities/bluejay.vmdl",
-            "Morphs": {},
-            "OnComponentDestroy": null,
-            "OnComponentDisabled": null,
-            "OnComponentEnabled": null,
-            "OnComponentFixedUpdate": null,
-            "OnComponentStart": null,
-            "OnComponentUpdate": null,
-            "Parameters": {
-              "bools": {},
-              "ints": {},
-              "floats": {},
-              "vectors": {},
-              "rotations": {}
-            },
-            "PlaybackRate": 1,
-            "RenderOptions": {
-              "GameLayer": true,
-              "OverlayLayer": false,
-              "BloomLayer": false,
-              "AfterUILayer": false
-            },
-            "RenderType": "On",
-            "Sequence": {
-              "Name": "idle",
-              "Looping": true,
-              "Blending": false
-            },
-            "Tint": "1,1,1,1",
-            "UseAnimGraph": false
+            "Name": "BodyMesh",
+            "Position": "0,0,0",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "84eb8235-2bdd-5a00-9288-db4a91262ae1",
+                "__enabled": true,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entities/bluejay/bluejay_body.vmdl",
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          },
+          {
+            "__guid": "89a2bcc3-951b-5ccb-b6e0-daa491140c4d",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "Legs",
+            "Position": "0.2,0,3.36",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "6e40c522-9e9d-5d84-8253-d0fec2ad41b6",
+                "__enabled": true,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entities/bluejay/bluejay_legs.vmdl",
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          },
+          {
+            "__guid": "3a4abaaf-2431-5c49-a7b5-e4b2c8992853",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "Head",
+            "Position": "5.12,0,8.4",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "66dc6ef4-1278-5418-824a-4f46cb81264b",
+                "__enabled": true,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entities/bluejay/bluejay_head.vmdl",
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          },
+          {
+            "__guid": "47f08f32-e1fd-58a6-b16f-694e72662210",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "Tail",
+            "Position": "-5.6,0,6.56",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "6d145930-bb68-557e-92ba-1fd9127505ce",
+                "__enabled": true,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entities/bluejay/bluejay_tail.vmdl",
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": []
+          },
+          {
+            "__guid": "9c10f47b-a786-51ee-b629-ecf027c4bf38",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "WingInnerLeft",
+            "Position": "2.32,2.24,6.8",
+            "Rotation": "-0.324027,0.308231,0.616462,0.648055",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "fff753de-fbc9-5ed3-b390-ddffbb0d45d1",
+                "__enabled": true,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entities/bluejay/bluejay_wing_inner_l.vmdl",
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": [
+              {
+                "__guid": "25b1bd2a-a91f-539a-9ae9-8b38cf742c14",
+                "__version": 2,
+                "Flags": 0,
+                "Name": "WingOuterLeft",
+                "Position": "0,6.6,0",
+                "Rotation": "-0.0176347,-0.141201,-0.00352342,0.989818",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 1,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [
+                  {
+                    "__type": "Sandbox.ModelRenderer",
+                    "__guid": "56b15b96-3c2f-570a-b0fc-9bb92c363cc8",
+                    "__enabled": true,
+                    "Flags": 0,
+                    "BodyGroups": 18446744073709551615,
+                    "CreateAttachments": false,
+                    "LodOverride": null,
+                    "MaterialGroup": null,
+                    "MaterialOverride": null,
+                    "Materials": null,
+                    "Model": "models/entities/bluejay/bluejay_wing_outer_l.vmdl",
+                    "OnComponentDestroy": null,
+                    "OnComponentDisabled": null,
+                    "OnComponentEnabled": null,
+                    "OnComponentFixedUpdate": null,
+                    "OnComponentStart": null,
+                    "OnComponentUpdate": null,
+                    "RenderOptions": {
+                      "GameLayer": true,
+                      "OverlayLayer": false,
+                      "BloomLayer": false,
+                      "AfterUILayer": false
+                    },
+                    "RenderType": "On",
+                    "Tint": "1,1,1,1"
+                  }
+                ],
+                "Children": []
+              }
+            ]
+          },
+          {
+            "__guid": "cea551fc-ab6c-5a2a-bcf8-2be022f14b6d",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "WingInnerRight",
+            "Position": "2.32,-2.24,6.8",
+            "Rotation": "0.324027,0.308231,-0.616462,0.648055",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 1,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "135a5679-86d6-52c8-a3c8-ed251b7599c5",
+                "__enabled": true,
+                "Flags": 0,
+                "BodyGroups": 18446744073709551615,
+                "CreateAttachments": false,
+                "LodOverride": null,
+                "MaterialGroup": null,
+                "MaterialOverride": null,
+                "Materials": null,
+                "Model": "models/entities/bluejay/bluejay_wing_inner_r.vmdl",
+                "OnComponentDestroy": null,
+                "OnComponentDisabled": null,
+                "OnComponentEnabled": null,
+                "OnComponentFixedUpdate": null,
+                "OnComponentStart": null,
+                "OnComponentUpdate": null,
+                "RenderOptions": {
+                  "GameLayer": true,
+                  "OverlayLayer": false,
+                  "BloomLayer": false,
+                  "AfterUILayer": false
+                },
+                "RenderType": "On",
+                "Tint": "1,1,1,1"
+              }
+            ],
+            "Children": [
+              {
+                "__guid": "e35e9f85-18ff-5148-997e-9442fc70bfaa",
+                "__version": 2,
+                "Flags": 0,
+                "Name": "WingOuterRight",
+                "Position": "0,-6.6,0",
+                "Rotation": "0.0176347,-0.141201,0.00352342,0.989818",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 1,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [
+                  {
+                    "__type": "Sandbox.ModelRenderer",
+                    "__guid": "c9a8372b-11b5-547e-a031-5abd7a1a77d5",
+                    "__enabled": true,
+                    "Flags": 0,
+                    "BodyGroups": 18446744073709551615,
+                    "CreateAttachments": false,
+                    "LodOverride": null,
+                    "MaterialGroup": null,
+                    "MaterialOverride": null,
+                    "Materials": null,
+                    "Model": "models/entities/bluejay/bluejay_wing_outer_r.vmdl",
+                    "OnComponentDestroy": null,
+                    "OnComponentDisabled": null,
+                    "OnComponentEnabled": null,
+                    "OnComponentFixedUpdate": null,
+                    "OnComponentStart": null,
+                    "OnComponentUpdate": null,
+                    "RenderOptions": {
+                      "GameLayer": true,
+                      "OverlayLayer": false,
+                      "BloomLayer": false,
+                      "AfterUILayer": false
+                    },
+                    "RenderType": "On",
+                    "Tint": "1,1,1,1"
+                  }
+                ],
+                "Children": []
+              }
+            ]
           }
-        ],
-        "Children": []
+        ]
       },
       {
         "__guid": "3d02fa49-e64c-4a39-8f49-6eefd46027f8",

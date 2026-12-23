@@ -1,9 +1,9 @@
-// Blue jay (Blender/scripts/create_bluejay.py): 256 px point-filtered texture, faceted.
+// Blue jay (Tools/entity_models/create_bluejay.py): 512 px point-filtered texture, one normal per panel.
 Layer0
 {
 	shader "shaders/pixel_lit.shader"
 
 	PixelRoughness "0.950"
-	PixelFlatShading "1.000"
+	PixelFlatShading "0.000"
 	TextureColor "materials/entities/bluejay.png"
 }

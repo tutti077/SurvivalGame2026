@@ -175,6 +175,21 @@ public sealed class AnimalBehaviorData
 	[JsonPropertyName( "perchMaxSeconds" )]
 	public float PerchMaxSeconds { get; set; }
 
+	/// <summary>
+	/// "flyaway" birds: a living player this close sends it off, heard or not (Mark 2026-12-16: "I also want it to fly away
+	/// when i get within range"). 0 = off (sound alone, <see cref="AnimalBrain.TryHearNoise"/>).
+	/// </summary>
+	[JsonPropertyName( "flushRangeMeters" )]
+	public float FlushRangeMeters { get; set; }
+
+	/// <summary>"flyaway" birds: the flush range is this fraction of <see cref="FlushRangeMeters"/> while the player crouches / sneaks.</summary>
+	[JsonPropertyName( "flushSneakFraction" )]
+	public float FlushSneakFraction { get; set; } = 0.5f;
+
+	/// <summary>"flyaway" birds: the flight away bends this many degrees either side of straight away (a steady arc, side picked at random). 0 = straight.</summary>
+	[JsonPropertyName( "flyCurveDegrees" )]
+	public float FlyCurveDegrees { get; set; }
+
 	/// <summary>Hand taming: the food a crouching player must hold (resource id). Empty = this species cannot be hand-fed.</summary>
 	[JsonPropertyName( "tameFoodResourceId" )]
 	public string TameFoodResourceId { get; set; } = string.Empty;
@@ -296,6 +311,10 @@ public readonly struct AnimalBehaviorProfile
 	/// <summary>Seconds; 0 = the bird only leaves when spooked.</summary>
 	public float PerchMinSeconds { get; init; }
 	public float PerchMaxSeconds { get; init; }
+	/// <summary>Units; 0 = no proximity flush (sound alone).</summary>
+	public float FlushRange { get; init; }
+	public float FlushSneakFraction { get; init; }
+	public float FlyCurveDegrees { get; init; }
 	/// <summary>Normalised resource id, empty = not hand-tameable.</summary>
 	public string TameFood { get; init; }
 	public float TameOfferRange { get; init; }
@@ -369,6 +388,9 @@ public readonly struct AnimalBehaviorProfile
 			FlyClimbSpeed = M( Math.Max( 0.2f, data.FlyClimbMps ) ),
 			PerchMinSeconds = Math.Max( 0f, data.PerchMinSeconds ),
 			PerchMaxSeconds = Math.Max( Math.Max( 0f, data.PerchMinSeconds ), data.PerchMaxSeconds ),
+			FlushRange = data.FlushRangeMeters > 0f ? M( data.FlushRangeMeters ) : 0f,
+			FlushSneakFraction = Math.Clamp( data.FlushSneakFraction, 0f, 1f ),
+			FlyCurveDegrees = Math.Clamp( data.FlyCurveDegrees, 0f, 80f ),
 			TameFood = string.IsNullOrWhiteSpace( data.TameFoodResourceId ) ? string.Empty : ResourceCatalog.NormalizeResourceId( data.TameFoodResourceId ),
 			TameOfferRange = M( Math.Clamp( data.TameOfferRangeMeters, 1f, 40f ) ),
 			TameEatRange = M( Math.Clamp( data.TameEatRangeMeters, 0.5f, 5f ) ),
