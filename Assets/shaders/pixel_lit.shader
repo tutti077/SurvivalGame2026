@@ -670,151 +670,11 @@ float PixelFarCard < Default( 0.0 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/90
 // the stasis suit's chosen colour (PlayerCharacter.SuitColors, 2026-12-02). White = the texture as painted.
 float3 g_vPixelTint < Attribute( "PixelTint" ); Default3( 1.0, 1.0, 1.0 ); >;
 
-// Ring fog: the same fog as shaders/environment/aerial_perspective.shader, applied here for draws that come AFTER
-// that full-screen pass because they are not in the scene depth it reads - the FarTrees ring (a command list, never
-// in the depth prepass). Set per draw by TerrainWorldManager.FarTrees from AerialPerspective.TryGetFog; the default
-// z = 0 leaves every other draw untouched (those are fogged by the pass). Keep the maths in step with that shader.
-//   RingFogShape  x = 1 / fog distance, y = 1 / scale height (1 / engine units), z = strength (0 = off),
-//                 w = clear distance (engine units): no fog closer than this
-float4 g_vRingFogShape < Attribute( "RingFogShape" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
-float3 g_vRingFogZenith < Attribute( "RingFogZenith" ); Default3( 0.25, 0.45, 0.85 ); >;
-float3 g_vRingFogHorizon < Attribute( "RingFogHorizon" ); Default3( 0.72, 0.76, 0.84 ); >;
-float4 g_vRingFogSunGlow < Attribute( "RingFogSunGlow" ); Default4( 1.0, 0.9, 0.7, 0.0 ); >;
-float3 g_vRingFogSunDirection < Attribute( "RingFogSunDirection" ); Default3( 0.0, 0.0, 1.0 ); >;
-//   RingFogMistTint / SunTint / Inverse / Start / Max, RingFogColorHold   the camera's biome air, the pass's FogMist* values, each its own
-//                 scalar attribute (the density first rode in a float4 alpha and did not arrive as set: ring trees at the mist cap,
-//                 2026-11-23)
-float3 g_vRingFogMistTint < Attribute( "RingFogMistTint" ); Default3( 1.0, 1.0, 1.0 ); >;
-float g_flRingFogMistInverse < Attribute( "RingFogMistInverse" ); Default( 0.0 ); >;
-float g_flRingFogMistStart < Attribute( "RingFogMistStart" ); Default( 0.0 ); >;
-float g_flRingFogMistMax < Attribute( "RingFogMistMax" ); Default( 1.0 ); >;
-float g_flRingFogMistFloor < Attribute( "RingFogMistFloor" ); Default( 0.0 ); >;
-float3 g_vRingFogMistSunTint < Attribute( "RingFogMistSunTint" ); Default3( 0.0, 0.0, 0.0 ); >;
-// How much of their own hue the ring's trees keep in the fog (lower than the ground's: Mark 2026-11-23, "the earth
-// material itself should hold more color than trees")
-float g_flRingFogColorHold < Attribute( "RingFogColorHold" ); Default( 0.0 ); >;
-float g_flRingFogMax < Attribute( "RingFogMax" ); Default( 1.0 ); >;
-float3 g_vRingFogTint < Attribute( "RingFogTint" ); Default3( 1.0, 1.0, 1.0 ); >;
-
-float3 RingFog( float3 vColor, float3 vPositionWs )
-{
-	float flStrength = g_vRingFogShape.z;
-	if ( flStrength <= 0.0 )
-		return vColor;
-
-	float3 vRay = vPositionWs - g_vCameraPositionWs;
-	float flDist = length( vRay );
-	float3 dir = vRay / max( flDist, 1e-3 );
-	float flFogDist = max( flDist - g_vRingFogShape.w, 0.0 );
-	float3 vFrom = g_vCameraPositionWs + dir * g_vRingFogShape.w;
-
-	float k = g_vRingFogShape.y;
-	float h0 = max( vFrom.z, 0.0 ) * k;
-	float h1 = max( vPositionWs.z, 0.0 ) * k;
-	float dh = h1 - h0;
-	float flDensity = abs( dh ) > 1e-3 ? ( exp( -h0 ) - exp( -h1 ) ) / dh : exp( -h0 );
-	float flFog = min( 1.0 - exp( -flFogDist * flDensity * g_vRingFogShape.x ), g_flRingFogMax );
-
-	float h = saturate( dir.z );
-	float3 vSky = lerp( g_vRingFogHorizon, g_vRingFogZenith, pow( h, 0.5 ) );
-	float3 vSunDir = normalize( g_vRingFogSunDirection );
-	float2 vFlatDir = normalize( dir.xy + 1e-4 );
-	float2 vFlatSun = normalize( vSunDir.xy + 1e-4 );
-	float flSunSide = pow( saturate( dot( vFlatDir, vFlatSun ) * 0.5 + 0.5 ), 4.0 );
-	float flBand = 1.0 - saturate( h * 4.0 );
-	vSky = lerp( vSky, g_vRingFogSunGlow.rgb, saturate( g_vRingFogSunGlow.a * flSunSide * flBand ) );
-	float flSunDot = saturate( dot( normalize( float3( dir.xy, max( dir.z, 0.0 ) ) + float3( 0, 0, 1e-4 ) ), vSunDir ) );
-	vSky += g_vRingFogSunGlow.rgb * g_vRingFogSunGlow.a * ( pow( flSunDot, 48.0 ) * 0.8 + pow( flSunDot, 6.0 ) * 0.15 );
-
-	// The camera's biome air, as in the pass (MistColour / HoldColour there): the biome's mist - sky colour x tint, the
-	// sun's colour toward the sun - then the world fog toward the misted sky; only the world fog keeps part of the tree's own hue
-	float flLuma = dot( vColor, float3( 0.299, 0.587, 0.114 ) );
-	float3 vHold = lerp( float3( 1.0, 1.0, 1.0 ), clamp( vColor / max( flLuma, 1e-3 ), 0.35, 1.9 ), g_flRingFogColorHold );
-	float flPhase = pow( saturate( dot( dir, vSunDir ) * 0.5 + 0.5 ), 4.0 ) * saturate( vSunDir.z * 4.0 + 0.2 );
-	float3 vMistColour = lerp( vSky * g_vRingFogMistTint, g_vRingFogSunGlow.rgb * g_vRingFogMistSunTint, flPhase * step( 1e-4, dot( g_vRingFogMistSunTint, float3( 1.0, 1.0, 1.0 ) ) ) );
-	float flMistFloor = g_flRingFogMistFloor * smoothstep( g_flRingFogMistStart, g_flRingFogMistStart + 1600.0, flDist );
-	float flMist = min( flMistFloor + ( 1.0 - flMistFloor ) * ( 1.0 - exp( -max( flDist - g_flRingFogMistStart, 0.0 ) * g_flRingFogMistInverse ) ), g_flRingFogMistMax );
-	flMist *= step( 1e-9, g_flRingFogMistInverse );
-	float3 vMisted = lerp( vColor, vMistColour, flMist );
-	float3 vFogged = lerp( vMisted, lerp( vSky * g_vRingFogTint * vHold, vMistColour, flMist ), flFog );
-	return lerp( vColor, vFogged, flStrength );
-}
-
-// Ring smoke (Mark 2026-12-15: through a smoke column "we can see objects ... TOO clearly ... like i have some ir
-// vision"). The FarTrees ring draws after every translucent, so its trees were painted straight over the smoke columns
-// (SmokeColumn sprites) in front of them. TerrainWorldManager.FarSmoke hands the ring the puffs of the nearest columns
-// as drawn this frame; a ring pixel keeps the share of itself that those puffs would have let through (a sprite's
-// coverage at its distance from the view ray, only for puffs in front of the pixel, faded over the sprites' own depth
-// feather) and is screened out by that share like TreeFade, so the smoke drawn over the ground behind shows there.
-// RingSmoke is 1 on the ring's attributes only: every other draw skips it. Buffer, per column: ( bounds min, feather ),
-// ( bounds max, puff count ), then per puff ( centre, half the sprite's size ), ( alpha, 0, 0, 0 ); element 0 x = columns.
-// RING_SMOKE_* must match TerrainWorldManager.FarSmoke (FarSmokeOcclusionColumns / FarSmokeOcclusionMaxPuffs).
-#define RING_SMOKE_COLUMNS 6
-#define RING_SMOKE_MAX_PUFFS 80
-float g_flRingSmoke < Attribute( "RingSmoke" ); Default( 0.0 ); >;
-StructuredBuffer<float4> g_RingSmokeData < Attribute( "RingSmokeData" ); >;
-
-// Ring light (Mark 2026-12-23: far trees in a band past the real ones drew as flat dark red-brown silhouettes, "like the
-// LOD shading is failing here"). The ring is a camera command list at BeforePostProcess; under the Borealis renderer
-// (engine 26.12.08a, the 2026-12-15 primary-sun / world-ambient change) the sun constants, its cascades and the world
-// ambient are not trusted to be bound there, and a ring tree with no light is black plus RingFog: a flat dark
-// silhouette. With RingOwnLight 1 (ring draws only, TerrainWorldManager.FarTrees) the ring takes the lit light and the
-// fill from its own attributes instead: RingLightDirection (toward the sun or moon that is up), RingLightColor (its
-// LightColor), RingLightAmbient (the world's AmbientLightColor). No sun shadow, no local lights, no screen AO (it is
-// drawn after the AO pass and was never occluded); the far ring starts at Tree Objects Range (330 m), past every caster.
-float g_flRingOwnLight < Attribute( "RingOwnLight" ); Default( 0.0 ); >;
-float3 g_vRingLightDirection < Attribute( "RingLightDirection" ); Default3( 0.0, 0.0, 1.0 ); >;
-float3 g_vRingLightColor < Attribute( "RingLightColor" ); Default3( 0.0, 0.0, 0.0 ); >;
-float3 g_vRingLightAmbient < Attribute( "RingLightAmbient" ); Default3( 0.0, 0.0, 0.0 ); >;
-
-float RingSmokeTransmittance( float3 vToPixel )
-{
-	int columns = min( (int)g_RingSmokeData[0].x, RING_SMOKE_COLUMNS );
-	if ( columns <= 0 )
-		return 1.0;
-	float flDist = length( vToPixel );
-	float3 dir = vToPixel / max( flDist, 1e-3 );
-	// slab test against each column's bounds first: only pixels whose ray passes through a column loop its puffs
-	float3 vSign = step( 0.0, dir ) * 2.0 - 1.0;
-	float3 vInv = 1.0 / ( dir + vSign * 1e-6 );
-	float flKeep = 1.0;
-	int k = 1;
-	[loop]
-	for ( int c = 0; c < columns; c++ )
-	{
-		float4 lo = g_RingSmokeData[k];
-		float4 hi = g_RingSmokeData[k + 1];
-		int puffs = min( (int)hi.w, RING_SMOKE_MAX_PUFFS );
-		float3 t0 = ( lo.xyz - g_vCameraPositionWs ) * vInv;
-		float3 t1 = ( hi.xyz - g_vCameraPositionWs ) * vInv;
-		float3 tMin = min( t0, t1 );
-		float3 tMax = max( t0, t1 );
-		float flNear = max( max( tMin.x, tMin.y ), max( tMin.z, 0.0 ) );
-		float flFar = min( min( tMax.x, tMax.y ), tMax.z );
-		if ( flFar >= flNear && flNear < flDist )
-		{
-			float flFeather = max( lo.w, 1.0 );
-			[loop]
-			for ( int j = 0; j < puffs; j++ )
-			{
-				float4 puff = g_RingSmokeData[k + 2 + j * 2];
-				float flAlpha = g_RingSmokeData[k + 3 + j * 2].x;
-				float3 vToPuff = puff.xyz - g_vCameraPositionWs;
-				float flAlong = dot( vToPuff, dir );
-				// the sprite is a camera-facing plane through the puff: it covers the pixel only from in front of it
-				float flFront = saturate( ( flDist - flAlong ) / flFeather );
-				if ( flFront <= 0.0 || flAlong <= 0.0 )
-					continue;
-				float flR = length( vToPuff - dir * flAlong ) / max( puff.w, 1.0 );
-				// smoke_puff.png's alpha by radius (Tools/small_textures/make_smoke_puff.py): solid core, rim gone by 0.8
-				float flCover = flAlpha * ( 1.0 - smoothstep( 0.38, 0.8, flR ) ) * flFront;
-				flKeep *= 1.0 - saturate( flCover );
-			}
-		}
-		k += 2 + puffs * 2;
-	}
-	return flKeep;
-}
+// Ring draw (TerrainWorldManager.FarTrees sets RingDraw 1 around the far-tree ring's draws, 0 after): no screen-space AO
+// on the ring, the level its far cards were matched to (see the AO block in MainPs). The ring is drawn inside the opaque
+// pass by a scene object since 2026-12-23, so the engine lights it, the fog pass fogs it and smoke sorts over it like
+// any other model; the ring's own fog, smoke screen and light that used to live here are gone.
+float g_flRingDraw < Attribute( "RingDraw" ); Default( 0.0 ); >;
 
 float PixelRoughness < Default( 0.9 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/30" ); >;
 // 0 = no specular at all: no highlight from any light and no reflected sky / probe (the surface is pure diffuse —
@@ -918,9 +778,6 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 		float3 vView = normalize( g_vCameraPositionWs - vPositionWs );
 		flFade *= saturate( ( abs( vView.z ) - 0.17 ) / 0.25 );
 	}
-	// Ring draws only: screened out behind the smoke columns in front of it (RingSmokeTransmittance above)
-	if ( g_flRingSmoke > 0.5 )
-		flFade *= RingSmokeTransmittance( i.vPositionWithOffsetWs );
 	if ( flFade < 0.999 )
 	{
 		static const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
@@ -1031,17 +888,7 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	// directional light (the moon by day, or the sun when the moon was added last) arrives as an "extra sun" in the light
 	// list below, so the loop skips only the light these constants already drew, matched by direction as the water does.
 	float3 vFastSunDir = 0.0;
-	// Far-tree ring: its own sun / moon and fill (see RingOwnLight above), nothing from the engine's light constants
-	bool bRingOwnLight = g_flRingOwnLight > 0.5;
-	if ( bRingOwnLight )
-	{
-		float3 L = normalize( g_vRingLightDirection );
-		float f = QuantizeLight( min( saturate( dot( N, L ) ), PixelDirectMax ), PixelSunSteps, 0.0 ) * flSkyLight;
-		vDirectDiffuse += g_vRingLightColor * f;
-		float3 H = normalize( L + V );
-		vDirectSpecular += g_vRingLightColor * ( pow( saturate( dot( N, H ) ), flGloss ) * flSpecWeight * f );
-	}
-	else if ( g_DirectionalLightEnabled )
+	if ( g_DirectionalLightEnabled )
 	{
 		float3 L = normalize( -g_DirectionalLightDirection.xyz );
 		vFastSunDir = L;
@@ -1064,7 +911,7 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	}
 
 	// Local lights from the cluster list (plus baked ones when a probe / lightmap is bound).
-	uint nLightCount = bRingOwnLight ? 0 : Light::Count( i.vPositionSs );
+	uint nLightCount = Light::Count( i.vPositionSs );
 	[loop]
 	for ( uint n = 0; n < nLightCount; n++ )
 	{
@@ -1100,19 +947,12 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 
 	float3 vDiffuseAO = CalculateDiffuseAmbientOcclusion( ci, lt );
 	float3 vSpecularAO = CalculateSpecularAmbientOcclusion( ci, lt );
-	// Far impostor cards: no screen-space AO. The LOD3 ring they continue is drawn after the AO pass (command list,
-	// never in the depth prepass) and so is never occluded; cards baked into the far chunks ARE in the prepass and the
-	// dense little geometry occluded itself 1.4-1.8x darker than the ring whenever ambient light led (night / dusk, 2026-10-20).
-	if ( PixelFarCard > 0.5 || bRingOwnLight )
+	// Far impostor cards and the LOD3 ring they continue (RingDraw): no screen-space AO. The dense little geometry
+	// occluded itself 1.4-1.8x darker whenever ambient light led (night / dusk, 2026-10-20), and the two must match.
+	if ( PixelFarCard > 0.5 || g_flRingDraw > 0.5 )
 	{
 		vDiffuseAO = float3( 1.0, 1.0, 1.0 );
 		vSpecularAO = float3( 1.0, 1.0, 1.0 );
-	}
-	// Far-tree ring: the world's flat fill from its attribute, no sky reflection (a few pixels per tree, rough bark / leaves)
-	if ( bRingOwnLight )
-	{
-		lt.vIndirectDiffuse.rgb = g_vRingLightAmbient;
-		lt.vIndirectSpecular.rgb = float3( 0.0, 0.0, 0.0 );
 	}
 	// Underground: the sky fill and its reflections reach dug ground by the same share (flSkyLight above)
 	lt.vIndirectDiffuse.rgb *= vDiffuseAO * flSkyLight;
@@ -1123,7 +963,6 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	              + vDirectSpecular + lt.vIndirectSpecular.rgb + ci.vEmissive.rgb;
 
 	float4 vOut = DoAtmospherics( m.WorldPosition, m.ScreenPosition.xy, float4( vColor, 1.0 ) );
-	vOut.rgb = RingFog( vOut.rgb, m.WorldPosition );
 	return vOut;
 }
 

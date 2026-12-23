@@ -251,7 +251,7 @@ public sealed partial class TerrainWorldManager
 		var fadeText = fadeBand > 0 ? $" ({fadeMin:0}-{fadeMax:0} m)" : "";
 		return $"camera {height} over the ground; tree objects LOD0 {perLevel[0]} / LOD1 {perLevel[1]} / LOD2 {perLevel[2]} / LOD3 {perLevel[3]}; "
 			+ $"by camera distance: <300 m {nearBand}, wind fade 300-360 m {fadeBand}{fadeText}, >360 m {pastBand}; "
-			+ $"near chunks the far ring still draws {ringOverNear}; far ring {(FarRingHidden || !_farActive ? "off" : "on")}, own light {(VegetationFarOwnLight ? "on" : "off")}; "
+			+ $"near chunks the far ring still draws {ringOverNear}; far ring {(FarRingHidden || !_farActive ? "off" : "on")}; "
 			+ $"far terrain {(FarTerrainEnabled ? $"on, {_far.Count} chunks, sunk {FarSinkMeters:0.#} m under the near square" : "off")}";
 	}
 }

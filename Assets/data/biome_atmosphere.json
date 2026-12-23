@@ -27,9 +27,7 @@
   //   ceilingMeters      height above the ground where the biome's air ends (0 = no ceiling): fades out over the 30 m
   //                      above it, so a camera over the canopy sees the world as usual
   // blendSeconds     how long the air takes to change when the camera's biome changes (a teleport, a border).
-  // groundColorHold  how much of its own hue the land keeps as it fades into fog (0 = fades to plain sky colour, "SO white").
-  // treeColorHold    the same for the far trees: lower, so forests soften before the land does (Mark 2026-11-23:
-  //                  "the earth material itself should hold more color than trees").
+  // groundColorHold  how much of its own hue the land (far trees included, since 2026-12-23) keeps as it fades into fog (0 = fades to plain sky colour, "SO white").
   // sunShafts        strength of the sun shafts (god rays) through gaps toward the sun; 0 = off.
   // fogMax           the most the world's distance fog may cover anything (0-1). Mark 2026-11-23: "thin out the ambient fog
   //                  of the whole game ... I want the max foggyness to be decreased" - the same day the mist caps (mistMax)
@@ -40,7 +38,6 @@
   //                  darks dark and reads as distance instead.
   "blendSeconds": 4,
   "groundColorHold": 0.45,
-  "treeColorHold": 0.25,
   "sunShafts": 0.35,
   "fogMax": 0.8,
   "fogTint": [ 0.22, 0.34, 0.56 ],

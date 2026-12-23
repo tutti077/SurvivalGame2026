@@ -13,14 +13,9 @@ namespace Survival;
 /// property, with Fade In on. The column is a function of its position and the scene clock, so when the real pod arrives
 /// (Tree Objects Range) its column is already the same column and the stand-in is simply removed.</para>
 /// <para>Sites come with the chunk's far plan (<see cref="BuildFarBatches"/>); the stand-ins follow the ring's own rebuild
-/// (<see cref="BuildFarCommandList"/>), so nothing here runs per frame. Local on every machine, never saved or networked.</para>
-/// <para>SMOKE IN FRONT OF THE RING (Mark 2026-12-15: "we can see objects through it but like TOO clearly through it like i
-/// have some ir vision"). The ring is drawn after the fog pass, which comes after every translucent, so its trees were
-/// painted straight over any smoke in front of them: behind a column the far forest stood crisp and unsmoked while the
-/// ground around it was veiled. Every frame the columns nearest the camera (<see cref="FarSmokeOcclusionColumns"/>) hand
-/// their puffs, as drawn, to one small buffer that the ring's draws read (<c>RingSmokeData</c>, with <c>RingSmoke</c> 1 on
-/// the ring's attributes only), and pixel_lit.shader screens a ring tree's pixel out by the share of it the puffs in
-/// front would have covered: the smoke drawn over the ground behind it shows there instead.</para>
+/// (<see cref="BuildFarDrawList"/>), so nothing here runs per frame. Local on every machine, never saved or networked.</para>
+/// <para>The ring is drawn inside the opaque pass (2026-12-23), so a column in front of far trees is blended over them
+/// like over any model; the puff buffer the ring used to screen itself with (RingSmoke) is gone.</para>
 /// </summary>
 public sealed partial class TerrainWorldManager
 {
@@ -31,18 +26,6 @@ public sealed partial class TerrainWorldManager
 	readonly Dictionary<TerrainChunkCoord, List<GameObject>> _farSmokeObjects = new();
 	readonly HashSet<TerrainChunkCoord> _farSmokeWanted = new();
 	readonly List<TerrainChunkCoord> _farSmokeScratch = new();
-	/// <summary>Columns whose puffs the ring screens its trees behind: the nearest ones (crashed pods are a few per km²).</summary>
-	const int FarSmokeOcclusionColumns = 6;
-	/// <summary>Puff entries a column may use in the buffer (Smoke Column - Puffs is at most 80).</summary>
-	const int FarSmokeOcclusionMaxPuffs = 80;
-	/// <summary>pixel_lit.shader's RING_SMOKE_* limits must match these two.</summary>
-	const int FarSmokeOcclusionCapacity = 1 + (FarSmokeOcclusionColumns * (2 + (FarSmokeOcclusionMaxPuffs * 2)));
-
-	GpuBuffer<Vector4> _farSmokeOcclusionBuffer;
-	readonly Vector4[] _farSmokeOcclusionData = new Vector4[FarSmokeOcclusionCapacity];
-	readonly List<(float DistSq, SmokeColumn Column)> _farSmokeOcclusionPick = new();
-	int _farSmokeOcclusionColumnsSent = -1;
-
 	/// <summary>Prefab path → its column template, or null when the prefab has none. Resolved once per prefab.</summary>
 	readonly Dictionary<string, SmokeColumn> _farSmokeTemplates = new( StringComparer.OrdinalIgnoreCase );
 
@@ -142,64 +125,6 @@ public sealed partial class TerrainWorldManager
 			if ( go.IsValid() )
 				go.Destroy();
 		}
-	}
-
-	/// <summary>The buffer the ring's draws read; made once, so the attributes that hold it never change.</summary>
-	GpuBuffer<Vector4> FarSmokeOcclusionBuffer
-	{
-		get
-		{
-			if ( _farSmokeOcclusionBuffer is null )
-			{
-				_farSmokeOcclusionBuffer = new GpuBuffer<Vector4>( FarSmokeOcclusionCapacity );
-				_farSmokeOcclusionData[0] = Vector4.Zero;
-				_farSmokeOcclusionBuffer.SetData( _farSmokeOcclusionData.AsSpan() );
-				_farSmokeOcclusionColumnsSent = 0;
-				// bound scene-wide too, so every pixel_lit draw in the world has it (only the ring's read it: RingSmoke 1)
-				Scene.RenderAttributes.Set( "RingSmokeData", _farSmokeOcclusionBuffer );
-			}
-			return _farSmokeOcclusionBuffer;
-		}
-	}
-
-	/// <summary>
-	/// Per frame while the ring is up: the puffs of the columns nearest the camera, out to the ring's range, into the
-	/// buffer. A handful of registered columns, no scene query; nothing is uploaded while there is no column near.
-	/// </summary>
-	void TickFarSmokeOcclusion( Vector3 cameraEngine )
-	{
-		var range = TerrainWorldUnits.MetersToEngine( Math.Max( 600f, VegetationFarCardRangeMeters ) + 200f );
-		_farSmokeOcclusionPick.Clear();
-		foreach ( var column in SmokeColumn.Live )
-		{
-			if ( column is null || !column.IsValid() || !column.Active )
-				continue;
-			var d = (column.FootPosition - cameraEngine).WithZ( 0f ).LengthSquared;
-			if ( d <= range * range )
-				_farSmokeOcclusionPick.Add( (d, column) );
-		}
-
-		var columns = 0;
-		if ( _farSmokeOcclusionPick.Count > 0 )
-		{
-			_farSmokeOcclusionPick.Sort( ( a, b ) => a.DistSq.CompareTo( b.DistSq ) );
-			var at = 1;
-			for ( var k = 0; k < _farSmokeOcclusionPick.Count && columns < FarSmokeOcclusionColumns; k++ )
-			{
-				var written = _farSmokeOcclusionPick[k].Column.WriteRingOcclusion( _farSmokeOcclusionData, at );
-				if ( written <= 0 )
-					continue;
-				at += written;
-				columns++;
-			}
-			_farSmokeOcclusionPick.Clear();
-		}
-
-		if ( columns == 0 && _farSmokeOcclusionColumnsSent == 0 )
-			return;
-		_farSmokeOcclusionData[0] = new Vector4( columns, 0f, 0f, 0f );
-		FarSmokeOcclusionBuffer.SetData( _farSmokeOcclusionData.AsSpan() );
-		_farSmokeOcclusionColumnsSent = columns;
 	}
 
 	void ClearFarSmoke()

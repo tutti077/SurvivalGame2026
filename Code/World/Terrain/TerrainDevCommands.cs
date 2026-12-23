@@ -97,14 +97,6 @@ public static partial class TerrainDevCommands
 		Log.Info( $"[TerrainDev] stream radius {manager.StreamRadiusChunks} chunks, unload margin {manager.StreamUnloadMarginChunks} (applies at the next refresh)" );
 	}
 
-	/// <summary>Usage: <c>far_trees_mode [0|1|2]</c> — dev: 0 instanced far model, 1 one DrawModel per tree (first 400), 2 instanced dev box.</summary>
-	[ConCmd( "far_trees_mode" )]
-	public static void ConCmdFarTreesMode( int mode = 0 )
-	{
-		TerrainWorldManager.FarDrawMode = mode;
-		Log.Info( $"[TerrainDev] far trees draw mode {mode}" );
-	}
-
 	/// <summary>Usage: <c>far_trees [0|1]</c> — the far-tree ring (each tree's lowest LOD past the loaded chunks) on / off, live.</summary>
 	[ConCmd( "far_trees" )]
 	public static void ConCmdFarTrees( string on = "1" )
@@ -116,20 +108,6 @@ public static partial class TerrainDevCommands
 
 		manager.VegetationFarCardsEnabled = on != "0";
 		Log.Info( $"[TerrainDev] far trees {( manager.VegetationFarCardsEnabled ? "on" : "off" )}" );
-	}
-
-	/// <summary>Usage: <c>far_trees_light [0|1]</c> — the far-tree ring lights itself from the day cycle (1) or takes the engine's light constants (0), live (Mark 2026-12-23: dark far trees).</summary>
-	[ConCmd( "far_trees_light" )]
-	public static void ConCmdFarTreesLight( string on = "1" )
-	{
-		var scene = global::Sandbox.Game.ActiveScene;
-		var manager = scene.IsValid() ? scene.GetAllComponents<TerrainWorldManager>().FirstOrDefault() : null;
-		if ( manager is null || !manager.IsValid() )
-			return;
-
-		manager.VegetationFarOwnLight = on != "0";
-		manager.MarkFarRingDirty();
-		Log.Info( $"[TerrainDev] far trees own light {( manager.VegetationFarOwnLight ? "on" : "off" )}" );
 	}
 
 	/// <summary>Usage: <c>tree_tiers</c> — which tier draws the trees round the camera: tree objects per LOD level and per wind-fade band, near chunks the far ring still covers, the camera's height, the far terrain (Mark 2026-12-23: "black LOD2 trees", "a secondary terrain mesh underneath").</summary>

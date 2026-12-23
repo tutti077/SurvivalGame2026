@@ -11,9 +11,8 @@
 // without clouds or stars), so a fully fogged object IS the sky behind it: no pale band where rock meets sky.
 // The sky itself (depth past the dome) is left alone. Depth is the engine's scene depth (Depth::GetLinear, the prepass
 // chain): a grabbed copy of the live depth buffer came back banded and stale in the live viewport (2026-11-19, the
-// "shaders partially visible through the fog" bug). Things that are not in the prepass (the FarTrees ring) cannot be
-// fogged here: they are drawn AFTER this pass and fog themselves with the same maths (pixel_lit.shader RingFog) - keep
-// the two in step.
+// "shaders partially visible through the fog" bug). The FarTrees ring is a scene object in the opaque pass since
+// 2026-12-23, so it is fogged here like everything else.
 //
 //   ColorBuffer       the frame so far (GrabFrameTexture)
 //   FogShape          x = 1 / fog distance, y = 1 / scale height (both 1/engine units), z = strength (0 = off), w = sky cut-off (engine units)
@@ -26,7 +25,7 @@
 //                     inverse = 1 / mist distance (1 / engine units, 0 = no mist), start = mist clear distance (engine units),
 //                     max = the most the mist may cover
 //   FogMistSunTint    the mist's sun side: sun glow colour x this, added toward the sun
-//   FogColorHold      how much of its own hue a fogged thing keeps (ground; the ring has its own, lower)
+//   FogColorHold      how much of its own hue a fogged thing keeps (the land and everything on it)
 //   FogShafts / FogSunU / FogSunV   sun shafts: strength and the sun's place on screen
 //   FogMax / FogTint  the most the world fog may cover anything; its colour as a multiple of the sky colour
 //   FogSnow / FogSnowWind   falling snow 0-1 and its wind drift (engine units / s)
@@ -221,7 +220,7 @@ float3 Fogged( float2 ss, float3 scene, float3 ray, float strength )
 
 	// The camera's biome air first, nearest the eye: the biome's own mist (Mark 2026-11-23: a light fogginess in Clover
 	// Hills, dark and mysterious under the Redwood trees). The dark itself is real light - the biome's shade scales the
-	// sky ambient in EnvironmentDayNightCycle, so sunlit patches stay bright. Keep in step with pixel_lit RingFog.
+	// sky ambient in EnvironmentDayNightCycle, so sunlit patches stay bright.
 	float3 skyFog = FogColour( ray );
 	float3 mistColour = MistColour( ray, skyFog );   // the mist is the air's colour alone: silhouettes fade to it
 	// The mist does not creep up from nothing: it comes in at its floor over the 40 m past the clear distance and

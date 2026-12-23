@@ -72,8 +72,6 @@ public static class BiomeAtmosphereCatalog
 
 	/// <summary>How much of its own hue the ground (everything the fog pass sees) keeps in the fog, 0-1.</summary>
 	public static float GroundColorHold { get; private set; } = 0.45f;
-	/// <summary>The same for the far-tree ring: lower, so far forests soften before the land does.</summary>
-	public static float TreeColorHold { get; private set; } = 0.25f;
 	/// <summary>Sun shaft strength (0 = off).</summary>
 	public static float SunShafts { get; private set; } = 0.5f;
 	/// <summary>The most the world's distance fog may cover anything (0-1).</summary>
@@ -94,7 +92,6 @@ public static class BiomeAtmosphereCatalog
 			var file = JsonSerializer.Deserialize<AtmosphereFile>( FileSystem.Mounted.ReadAllText( FilePath ), JsonOptions );
 			BlendSeconds = Math.Max( 0f, file?.BlendSeconds ?? 4f );
 			GroundColorHold = Math.Clamp( file?.GroundColorHold ?? 0.45f, 0f, 1f );
-			TreeColorHold = Math.Clamp( file?.TreeColorHold ?? 0.25f, 0f, 1f );
 			SunShafts = Math.Clamp( file?.SunShafts ?? 0.5f, 0f, 4f );
 			FogMax = Math.Clamp( file?.FogMax ?? 0.8f, 0f, 1f );
 			FogTint = file?.FogTint is { Length: >= 3 } ft ? new Vector3( ft[0], ft[1], ft[2] ) : new Vector3( 0.22f, 0.34f, 0.56f );
@@ -224,7 +221,6 @@ public static class BiomeAtmosphereCatalog
 	{
 		public float BlendSeconds { get; set; } = 4f;
 		public float GroundColorHold { get; set; } = 0.45f;
-		public float TreeColorHold { get; set; } = 0.25f;
 		public float SunShafts { get; set; } = 0.5f;
 		public float FogMax { get; set; } = 0.8f;
 		public float[] FogTint { get; set; }

@@ -25,10 +25,6 @@ namespace Survival;
 /// (<c>TerrainWorldManager.FarSmoke.cs</c>, a bare object carrying only this component out to the far-tree range) and the
 /// crashed pod's own column swap without a puff moving (Mark 2026-11-23: "make the LOD smoke stack move even from far
 /// away"). <see cref="FadeIn"/> grows it from nothing when it appears ("dont make it just pop in").</para>
-/// <para>The far-tree ring is drawn after every translucent (it fogs itself after the fog pass), so on its own it painted
-/// the far trees behind a column straight over the smoke. Every live column therefore hands its puffs to the ring
-/// (<see cref="WriteRingOcclusion"/>, <c>TerrainWorldManager.FarSmoke.cs</c>) and the ring screens its trees out behind
-/// them as the smoke would have covered them (pixel_lit.shader, RingSmokeTransmittance).</para>
 /// <para>With <see cref="StopWhenMinedOut"/> the column dies down once every section of the <see cref="MineableRock"/> on
 /// the same object is gone (the crashed pod has been taken apart).</para>
 /// </summary>
@@ -37,11 +33,8 @@ public sealed class SmokeColumn : Component
 {
 	public const string PuffTexturePath = "materials/environment/shared/smoke_puff.png";
 	const float SpriteFill = 1.25f;
-	/// <summary>The sprites' soft-particle fade against what stands behind them (metres); the ring's occlusion uses the same.</summary>
+	/// <summary>The sprites' soft-particle fade against what stands behind them (metres).</summary>
 	const float DepthFeatherMeters = 1.5f;
-
-	/// <summary>Every column that is drawing, for the far-tree ring's occlusion (<see cref="WriteRingOcclusion"/>).</summary>
-	internal static readonly List<SmokeColumn> Live = new();
 
 	[Property, Group( "Column" ), Title( "Origin (m)" ), Description( "Where the smoke leaves the object, local metres." )]
 	public Vector3 OriginMeters { get; set; } = new( 0f, 0f, 0.8f );
@@ -169,56 +162,13 @@ public sealed class SmokeColumn : Component
 		_phase = PlaceHash( WorldPosition, 0f ) * RiseSeconds;
 		if ( FadeIn )
 			_strength = 0f;
-		Live.Add( this );
 	}
 
 	protected override void OnDestroy()
 	{
-		Live.Remove( this );
 		if ( _effectObject.IsValid() )
 			_effectObject.Destroy();
 		base.OnDestroy();
-	}
-
-	/// <summary>Where the column stands (engine units), for picking the ones nearest the camera.</summary>
-	internal Vector3 FootPosition => WorldPosition + (WorldRotation * (OriginMeters * TerrainWorldUnits.MetersToEngine( 1f )));
-
-	/// <summary>
-	/// The column as the far-tree ring's occlusion reads it (pixel_lit.shader RingSmokeTransmittance), into
-	/// <paramref name="data"/> from <paramref name="at"/>: ( bounds min, depth feather ), ( bounds max, puff count ), then
-	/// per puff ( centre, half the sprite's size ) and ( alpha, 0, 0, 0 ), engine units. The puffs as drawn this frame, so
-	/// the ring screens its trees out exactly behind the smoke that is there. Returns the entries written (0 when the
-	/// column is not drawing or does not fit).
-	/// </summary>
-	internal int WriteRingOcclusion( Vector4[] data, int at )
-	{
-		if ( _puffs is null || !Active || _effectObject is null || !_effectObject.IsValid() )
-			return 0;
-		var needed = 2 + (_puffs.Length * 2);
-		if ( at + needed > data.Length )
-			return 0;
-
-		var min = new Vector3( float.MaxValue );
-		var max = new Vector3( float.MinValue );
-		var n = 0;
-		for ( var i = 0; i < _puffs.Length; i++ )
-		{
-			var p = _puffs[i];
-			if ( p is null || p.Alpha < 0.01f )
-				continue;
-			var half = p.Size.x * 0.5f;
-			var extent = new Vector3( half );
-			min = Vector3.Min( min, p.Position - extent );
-			max = Vector3.Max( max, p.Position + extent );
-			data[at + 2 + (n * 2)] = new Vector4( p.Position, half );
-			data[at + 3 + (n * 2)] = new Vector4( p.Alpha, 0f, 0f, 0f );
-			n++;
-		}
-		if ( n == 0 )
-			return 0;
-		data[at] = new Vector4( min, TerrainWorldUnits.MetersToEngine( DepthFeatherMeters ) );
-		data[at + 1] = new Vector4( max, n );
-		return 2 + (n * 2);
 	}
 
 	protected override void OnUpdate()

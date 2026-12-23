@@ -14,8 +14,8 @@ namespace Survival;
 /// colour is the <see cref="SkyDome"/>'s own colour along each view ray (gradient, sun-side band, halo). A fully fogged
 /// object is therefore exactly the sky behind it: the far world fades out instead of greying, the caldera foot melts into
 /// the horizon and the high crests stand out of the fog. Depth is the engine's scene depth (the prepass chain):
-/// a grabbed copy of the live depth buffer came back banded in the live viewport. The FarTrees ring is not in that depth,
-/// so it is drawn after this pass and fogs itself in pixel_lit.shader with the same numbers (<see cref="TryGetFog"/>).
+/// a grabbed copy of the live depth buffer came back banded in the live viewport. The FarTrees ring is a scene object
+/// in the opaque pass (2026-12-23), so it is in that depth and fogged here like everything else.
 /// The translucent sea is not in that depth either: the shader clamps a downward ray at sea level (the <c>SeaFogPlane</c>
 /// scene attribute from TerrainWorldManager.SeaWater), or the open sea was fogged at the floor behind it (2026-11-20 film).
 /// <see cref="EnvironmentDayNightCycle"/> hands it the preset sky each frame via <see cref="Apply"/>; without a cycle, the
@@ -62,7 +62,7 @@ public sealed class AerialPerspective : Component
 	Vector3 _sunDirection = Vector3.Up;
 	bool _applied;
 
-	/// <summary>The live fog, for draws that fog themselves (see <see cref="TryGetFog"/>).</summary>
+	/// <summary>The live fog, for the statics below.</summary>
 	static AerialPerspective _live;
 	Vector4 _shape;
 	float _startUnits;
@@ -77,7 +77,7 @@ public sealed class AerialPerspective : Component
 	bool _biomeSnap = true;
 	TerrainPreviewBiomeId? _cameraBiome;
 	Vector4 _mist;
-	/// <summary>x = mist clear distance (engine units), y = mist cap, z = the ring's colour hold, w = 1 / mist distance.</summary>
+	/// <summary>x = mist clear distance (engine units), y = mist cap, z unused, w = 1 / mist distance.</summary>
 	Vector4 _mistShape = new( 0f, 1f, 0f, 0f );
 	Vector3 _mistSun;
 	/// <summary>Falling snow 0-1 as drawn: the camera's biome share, eased over about a second.</summary>
@@ -88,9 +88,6 @@ public sealed class AerialPerspective : Component
 	/// the sun light's ambient fill by it, so the dark under the Redwood canopy is real light and the sun's patches stay
 	/// bright. 1 when no fog is live.
 	/// </summary>
-	/// <summary>What the live biome mist covers where it begins, for the far-tree ring's own fog.</summary>
-	public static float BiomeMistFloor => _live is { } live && live.IsValid() && live.Active ? live._biome.MistFloor : 0f;
-
 	public static float BiomeShade => _live is { } fog && fog.IsValid() && fog.Active ? fog._biome.Shade : 1f;
 
 	/// <summary>
@@ -100,38 +97,6 @@ public sealed class AerialPerspective : Component
 	/// </summary>
 	public static TerrainPreviewBiomeId? CameraBiome => _live is { } fog && fog.IsValid() && fog.Active ? fog._cameraBiome : null;
 
-	/// <summary>
-	/// This frame's fog numbers, for a draw that comes after the pass and is not in the scene depth (the far-tree ring):
-	/// the attributes pixel_lit.shader's RingFog reads. False when no fog is live or its strength is 0.
-	/// </summary>
-	public static bool TryGetFog( out Vector4 shape, out Vector3 zenith, out Vector3 horizon, out Vector4 sunGlow, out Vector3 sunDirection, out Vector4 mist, out Vector4 mistShape, out Vector3 mistSun )
-	{
-		var fog = _live;
-		if ( fog is null || !fog.IsValid() || !fog.Active || fog.Strength01 <= 0f )
-		{
-			shape = default;
-			zenith = default;
-			horizon = default;
-			sunGlow = default;
-			sunDirection = Vector3.Up;
-			mist = default;
-			mistShape = new Vector4( 0f, 1f, 0f, 0f );
-			mistSun = default;
-			return false;
-		}
-
-		// The ring has no sky cut (it is never sky): w carries the clear distance instead.
-		shape = new Vector4( fog._shape.x, fog._shape.y, fog._shape.z, fog._startUnits );
-		zenith = fog._zenith;
-		horizon = fog._horizon;
-		sunGlow = fog._sunGlow;
-		sunDirection = fog._sunDirection;
-		mist = fog._mist;
-		mistShape = fog._mistShape;
-		mistSun = fog._mistSun;
-		return true;
-	}
-
 	/// <summary>The live biome air, as one line for the console (<c>atmosphere</c>).</summary>
 	public static string DescribeBiomeAir()
 	{
@@ -140,7 +105,7 @@ public sealed class AerialPerspective : Component
 			return "no AerialPerspective in the active scene";
 		var b = fog._biome;
 		var mist = b.InverseMistMeters > 0f ? $"mist 63 % at {1f / b.InverseMistMeters:0} m from {b.MistStartMeters:0} m, floor {b.MistFloor:0.00}, max {b.MistMax:0.00}, tint {b.MistTint.x:0.00} {b.MistTint.y:0.00} {b.MistTint.z:0.00}, sun side {b.MistSunTint.x:0.00} {b.MistSunTint.y:0.00} {b.MistSunTint.z:0.00}" : "no mist";
-		return $"{mist}, snow {fog._snow:0.00}, shade (sky ambient) {b.Shade:0.00}, colour hold ground {BiomeAtmosphereCatalog.GroundColorHold:0.00} / trees {BiomeAtmosphereCatalog.TreeColorHold:0.00}, sun shafts {BiomeAtmosphereCatalog.SunShafts:0.00}, world fog max {BiomeAtmosphereCatalog.FogMax:0.00}{(fog._terrain.IsValid() ? "" : " (no terrain world: no biome air)")}";
+		return $"{mist}, snow {fog._snow:0.00}, shade (sky ambient) {b.Shade:0.00}, colour hold {BiomeAtmosphereCatalog.GroundColorHold:0.00}, sun shafts {BiomeAtmosphereCatalog.SunShafts:0.00}, world fog max {BiomeAtmosphereCatalog.FogMax:0.00}{(fog._terrain.IsValid() ? "" : " (no terrain world: no biome air)")}";
 	}
 
 	[ConCmd( "atmosphere" )]
@@ -196,11 +161,11 @@ public sealed class AerialPerspective : Component
 		if ( _terrain.IsValid() && _terrain.LoadSettings is not null )
 			_biomeSnap = false;
 
-		// Handed to the shaders as separate scalar attributes (OnPreRender, FarTrees): the density first rode in the tint's alpha
+		// Handed to the shaders as separate scalar attributes (OnPreRender): the density first rode in the tint's alpha
 		// and did not arrive as set - no mist at all in the pass, ring trees at the mist cap (Mark 2026-11-23: "something broke").
 		_mist = new Vector4( _biome.MistTint.x, _biome.MistTint.y, _biome.MistTint.z, BiomeAtmosphereCatalog.FogMax );   // w = the world fog's cap
 		_mistSun = _biome.MistSunTint;
-		_mistShape = new Vector4( TerrainWorldUnits.MetersToEngine( _biome.MistStartMeters ), _biome.MistMax, BiomeAtmosphereCatalog.TreeColorHold,
+		_mistShape = new Vector4( TerrainWorldUnits.MetersToEngine( _biome.MistStartMeters ), _biome.MistMax, 0f,
 			_biome.InverseMistMeters > 0f ? _biome.InverseMistMeters / TerrainWorldUnits.MetersToEngine( 1f ) : 0f );
 	}
 
@@ -225,9 +190,7 @@ public sealed class AerialPerspective : Component
 			Detach();
 			if ( cam is not null && cam.IsValid() )
 			{
-				// BEFORE the far-tree ring (FarTrees, -100 on this stage): the ring is not in the scene depth this pass reads,
-				// so it draws on top of the fogged frame and fogs itself. Before the underwater view (1000) too: under water
-				// the fog is already in the frame it tints.
+				// Before the underwater view (1000): under water the fog is already in the frame it tints.
 				cam.AddCommandList( _commands, Stage.BeforePostProcess, -200 );
 				_camera = cam;
 			}

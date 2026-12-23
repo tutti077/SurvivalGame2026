@@ -1,5 +1,4 @@
 ﻿using System.Threading.Tasks;
-using Sandbox.Rendering;
 
 namespace Survival;
 
@@ -16,8 +15,8 @@ namespace Survival;
 /// engine to regenerate it — which it applies 1-4 frames after its generator runs, more under load, with no way
 /// to ask when. Whatever the timing rule, some tree had no model for a frame or two ("trees flash when they
 /// pop in / out", Mark, four rounds of flash-probe rigs). Now each chunk's far trees are a per-model array of
-/// transforms built once from the cached plan, and a <see cref="CommandList"/> on the camera's opaque stage,
-/// rebuilt every frame, draws every chunk in range with DrawModelInstanced: a chunk's far trees stop in EXACTLY the frame this code
+/// transforms built once from the cached plan, and one scene object in the opaque pass (<see cref="DrawFarRing"/>)
+/// draws every chunk in range with DrawModelInstanced: a chunk's far trees stop in EXACTLY the frame this code
 /// decides (two frames after its last real clone stood; the moment it starts unloading) — a deliberate overlap
 /// of identical LOD3 meshes, never a gap. No shadows, no colliders.
 ///
@@ -32,15 +31,6 @@ public sealed partial class TerrainWorldManager
 
 	[Property, Group( "Vegetation" ), Title( "Far Trees — Range (m)" ), Range( 600f, 8000f ), Step( 100f ), Description( "Far trees are drawn out to this distance from the camera; nothing beyond." )]
 	public float VegetationFarCardRangeMeters { get; set; } = 1200f;
-
-	/// <summary>
-	/// Mark 2026-12-23: "I'm seeing this for trees far away, like the LOD shading is failing here" - a band of trees past
-	/// the real ones drew as flat dark red-brown silhouettes: the ring (a camera command list) getting no sun and no fill
-	/// under the Borealis renderer, so only its own fog showed. On: the ring lights itself from the day cycle's lit light
-	/// and fill (pixel_lit RingOwnLight); off: the engine's light constants as before. Live: <c>far_trees_light 0|1</c>.
-	/// </summary>
-	[Property, Group( "Vegetation" ), Title( "Far Trees — Own Light" ), Description( "The far-tree ring lights itself from the day cycle's sun / moon and ambient instead of the engine's light constants (which a camera command list does not get under Borealis). Scenes without a day cycle keep the engine path." )]
-	public bool VegetationFarOwnLight { get; set; } = true;
 
 	[Property, Group( "Vegetation" ), Title( "Far Trees — Fallback Model" ), Description( "Used for a tree prefab whose model has no <model>_far.vmdl beside it (the elm script writes one per variant)." )]
 	public string VegetationFarCardModel { get; set; } = "models/environment/cloverHills/trees/elm/environment_elm1_v76_far.vmdl";
@@ -72,14 +62,14 @@ public sealed partial class TerrainWorldManager
 	internal bool FarPlansPending => _farPlanWanted.Count > 0 || _farPlanInFlight.Count > 0;
 
 	/// <summary>
-	/// The command list is rebuilt only when something it draws changed (<see cref="_farDirty"/>: a plan cached or
+	/// The draw list is rebuilt only when something it draws changed (<see cref="_farDirty"/>: a plan cached or
 	/// evicted, a hand-over frame reached, a chunk unloading / its trees leaving, a fade in progress, the camera
 	/// moving a chunk-quarter or turning 10°), never more often than every <see cref="FarRebuildMinFrames"/> frames and
-	/// at least every <see cref="FarRebuildMaxFrames"/> as a safety net. Each rebuild copies every transform array
-	/// into the engine (~130 KB per model), which was 4-8 ms at 7 500 instances when it ran every other frame
-	/// (2026-10-20); standing still it now runs about never. Hand-over overlaps are sized so a stale list never shows a gap.
+	/// at least every <see cref="FarRebuildMaxFrames"/> as a safety net. Each rebuild copies every transform into the
+	/// draw list's arrays, which was 4-8 ms at 7 500 instances when it ran every other frame (2026-10-20); standing still
+	/// it now runs about never. Hand-over overlaps are sized so a stale list never shows a gap.
 	/// </summary>
-	/// <summary>10: each rebuild hands the engine a fresh Transform[] per draw (~0.5 MB at 11 k instances); every 3 frames while flying that was 50 MB / 4 s of garbage and 8 ms GC pauses (2026-10-20).</summary>
+	/// <summary>10: a rebuild copies ~0.5 MB of transforms at 11 k instances. Also what makes the two draw sets safe: the set being refilled was last drawn at least this many frames ago.</summary>
 	const int FarRebuildMinFrames = 10;
 	const int FarRebuildMaxFrames = 90;
 	const int FarRebuildEveryFrames = FarRebuildMinFrames;
@@ -90,7 +80,7 @@ public sealed partial class TerrainWorldManager
 	/// <summary>Hand-over frames still ahead: the frame one is reached, ChunkHasRealTrees flips and the list must rebuild.</summary>
 	readonly List<int> _farHandoverDue = new();
 
-	/// <summary>Something the far ring draws changed: rebuild its command list at the next opportunity.</summary>
+	/// <summary>Something the far ring draws changed: rebuild its draw list at the next opportunity.</summary>
 	internal void MarkFarRingDirty() => _farDirty = true;
 	/// <summary>Frames a chunk's far trees keep drawing after its last real clone stood (overlap, never a gap).</summary>
 	const int FarHandoverOverlapFrames = 2 + FarRebuildEveryFrames;
@@ -105,12 +95,34 @@ public sealed partial class TerrainWorldManager
 	}
 
 	bool _farActive;
-	CameraComponent _farHookCamera;
-	CommandList _farCommands;
-	/// <summary>Dev: 0 = instanced far model, 1 = one DrawModel per tree (first 400), 2 = instanced dev box at the tree transforms.</summary>
-	internal static int FarDrawMode;
-	Model _farDebugBox;
-	/// <summary>Per frame: every in-range chunk's transforms gathered per model and fade band, so the list holds ONE instanced draw per model per band (2765 per-chunk draws ran at 6 fps, 2026-10-20).</summary>
+	/// <summary>
+	/// The ring is drawn by ONE scene object inside the opaque pass (<see cref="DrawFarRing"/> is its render callback), so
+	/// the engine lights it, the sun shadows fall on it, the fog pass fogs it and smoke sorts over it like any model.
+	/// Until 2026-12-23 it was a camera command list at BeforePostProcess: under the Borealis renderer (engine 26.12.18) a
+	/// draw that is handed a RenderAttributes object, which every command-list model draw is, loses the colour texture
+	/// of some materials (the elm bark and leaves, the build wood, the gunmetal rock) and paints them flat black - the
+	/// "black trees" from 100-200 m up (KNOWLEDGE [trees]). So the draws here pass NO attributes object: TreeFade and
+	/// RingDraw go on <c>Graphics.Attributes</c> around them and are put back after.
+	/// </summary>
+	SceneCustomObject _farRingObject;
+	/// <summary>One instanced draw of the ring: a model's transforms in one fade band.</summary>
+	sealed class FarRingDraw
+	{
+		public Model Model;
+		public Transform[] Transforms = [];
+		public int Count;
+		public float Fade;
+	}
+	/// <summary>
+	/// Two draw sets: the render callback reads <see cref="_farDrawFront"/>, a rebuild refills the other one and swaps.
+	/// Rebuilds are at least <see cref="FarRebuildMinFrames"/> frames apart, so the set being refilled is long out of use.
+	/// </summary>
+	readonly List<FarRingDraw>[] _farDrawSets = [new(), new()];
+	readonly int[] _farDrawUsed = new int[2];
+	int _farDrawBack;
+	volatile List<FarRingDraw> _farDrawFront;
+	volatile int _farDrawFrontCount;
+	/// <summary>Per rebuild: every in-range chunk's transforms gathered per model and fade band, so the list holds ONE instanced draw per model per band (2765 per-chunk draws ran at 6 fps, 2026-10-20).</summary>
 	readonly Dictionary<Model, List<Transform>[]> _farGather = new();
 	/// <summary>
 	/// A chunk's far trees fade in over <see cref="VegetationFarFadeSeconds"/> from the moment they first become drawable
@@ -120,9 +132,6 @@ public sealed partial class TerrainWorldManager
 	/// <see cref="FarFadeBands"/> steps, one instanced draw per model per step.
 	/// </summary>
 	const int FarFadeBands = 8;
-	RenderAttributes[] _farBandAttributes;
-	/// <summary>Whether the last built list carried fog: a switch of the fog rebuilds the list.</summary>
-	bool _farFogOn;
 	readonly Dictionary<TerrainChunkCoord, float> _farShownSince = new();
 	readonly Dictionary<TerrainChunkCoord, float> _farLeavingSince = new();
 
@@ -185,14 +194,13 @@ public sealed partial class TerrainWorldManager
 		var haveCamera = TryGetStreamTransform( out var streamPosEngine, out var streamRotation );
 		if ( haveCamera )
 			_farCameraMeters = TerrainWorldUnits.EngineToMeters( streamPosEngine );
-		EnsureFarTreeHook();
+		EnsureFarRingObject( haveCamera ? streamPosEngine : TerrainWorldUnits.MetersToEngine( _farCameraMeters ) );
 		TickFarTreePlanning();
 		TickFarCardFades( _farCameraMeters );
 		TickFarCardLight();
 		Stats.FarImpostorInstances = _farCardCount;
 		if ( !haveCamera )
 			return;
-		TickFarSmokeOcclusion( streamPosEngine );
 
 		for ( var i = _farHandoverDue.Count - 1; i >= 0; i-- )
 		{
@@ -205,9 +213,7 @@ public sealed partial class TerrainWorldManager
 		var chunkQuarter = Math.Max( 32f, ChunkSizeMeters ) * 0.25f;
 		if ( !_farDirty )
 		{
-			if ( AerialPerspective.TryGetFog( out _, out _, out _, out _, out _, out _, out _, out _ ) != _farFogOn )
-				_farDirty = true;
-			else if ( _frameIndex - _farLastBuildFrame >= FarRebuildMaxFrames )
+			if ( _frameIndex - _farLastBuildFrame >= FarRebuildMaxFrames )
 				_farDirty = true;
 			else if ( (_farCameraMeters - _farBuildCamMeters).LengthSquared > chunkQuarter * chunkQuarter )
 				_farDirty = true;
@@ -221,7 +227,7 @@ public sealed partial class TerrainWorldManager
 			_farLastBuildFrame = _frameIndex;
 			_farBuildCamMeters = _farCameraMeters;
 			_farBuildCamForward = forward;
-			BuildFarCommandList( _farCameraMeters, streamRotation );
+			BuildFarDrawList( _farCameraMeters, streamRotation );
 			Stats.FarBuildMs = Math.Max( Stats.FarBuildMs, (float)sw.Elapsed.TotalMilliseconds );
 		}
 	}
@@ -242,36 +248,57 @@ public sealed partial class TerrainWorldManager
 		Log.Info( $"[TerrainWorldManager] far trees: instanced draw hook, {_farModelsByPrefab.Values.Distinct().Count()} far models for {_farModelsByPrefab.Count} tree prefabs, range {VegetationFarCardRangeMeters:0} m, plans on workers" );
 	}
 
-	/// <summary>The command list follows the scene camera (the fly camera and the pawn's camera are different components).</summary>
-	void EnsureFarTreeHook()
+	/// <summary>The ring's scene object: made once per world, kept centred on the camera with bounds that hold the whole range.</summary>
+	void EnsureFarRingObject( Vector3 cameraEngine )
 	{
-		var cam = Scene.Camera;
-		_farCommands ??= new CommandList( "FarTrees" );
-		if ( cam == _farHookCamera && _farHookCamera is not null && _farHookCamera.IsValid() )
-			return;
-
-		if ( _farHookCamera is not null && _farHookCamera.IsValid() )
+		if ( _farRingObject is null || !_farRingObject.IsValid() )
 		{
-			_farHookCamera.RemoveCommandList( _farCommands );
+			_farRingObject = new SceneCustomObject( Scene.SceneWorld ) { RenderOverride = DrawFarRing };
+			_farRingObject.Flags.IsOpaque = true;
+			_farRingObject.Flags.IsTranslucent = false;
+			_farRingObject.Flags.CastShadows = false;   // as before: the ring starts past every shadow cascade
+			_farDirty = true;
 		}
-		_farHookCamera = null;
-		if ( cam is null || !cam.IsValid() )
-			return;
 
-		cam.AddCommandList( _farCommands, Stage.BeforePostProcess, -100 );
-		_farHookCamera = cam;
-		_farDirty = true;
+		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 600f, VegetationFarCardRangeMeters ) + (Math.Max( 32f, ChunkSizeMeters ) * 2f) );
+		_farRingObject.Transform = new Transform( cameraEngine );
+		_farRingObject.Bounds = BBox.FromPositionAndSize( cameraEngine, reach * 2f );
 	}
 
-	/// <summary>Rebuild the far-tree command list for this frame: every cached chunk in range whose real trees are not standing, one instanced draw per model and fade step.</summary>
-	void BuildFarCommandList( Vector3 camMeters, Rotation camRotation )
+	/// <summary>
+	/// The ring's render callback (render thread): one instanced draw per model and fade band of the front set, with no
+	/// attributes object on the draw (see <see cref="_farRingObject"/>); TreeFade and RingDraw ride on the context's
+	/// attributes and are put back to their defaults for whatever is drawn next.
+	/// </summary>
+	void DrawFarRing( SceneObject _ )
 	{
-		if ( _farCommands is null )
+		var draws = _farDrawFront;
+		var count = _farDrawFrontCount;
+		if ( draws is null || count <= 0 )
 			return;
-		_farCommands.Reset();
+
+		Graphics.Attributes.Set( "RingDraw", 1f );
+		for ( var i = 0; i < count && i < draws.Count; i++ )
+		{
+			var draw = draws[i];
+			if ( draw.Count <= 0 || draw.Model is null )
+				continue;
+			Graphics.Attributes.Set( "TreeFade", draw.Fade );
+			Graphics.DrawModelInstanced( draw.Model, draw.Transforms.AsSpan( 0, draw.Count ) );
+		}
+		Graphics.Attributes.Set( "TreeFade", 1f );
+		Graphics.Attributes.Set( "RingDraw", 0f );
+	}
+
+	/// <summary>Rebuild the far-tree draw list: every cached chunk in range whose real trees are not standing, one instanced draw per model and fade step.</summary>
+	void BuildFarDrawList( Vector3 camMeters, Rotation camRotation )
+	{
 		Stats.FarHookCalls++;
 		if ( FarRingHidden || !_farActive || _loadSettings is null || _farBatches.Count == 0 )
+		{
+			_farDrawFrontCount = 0;
 			return;
+		}
 
 		var swGather = System.Diagnostics.Stopwatch.StartNew();
 		var chunkSize = Math.Max( 32f, ChunkSizeMeters );
@@ -364,59 +391,14 @@ public sealed partial class TerrainWorldManager
 
 		SyncFarSmoke();
 
-		if ( _farBandAttributes is null || _farBandAttributes.Length != FarFadeBands )
-		{
-			_farBandAttributes = new RenderAttributes[FarFadeBands];
-			for ( var b = 0; b < FarFadeBands; b++ )
-			{
-				_farBandAttributes[b] = new RenderAttributes();
-				_farBandAttributes[b].Set( "TreeFade", (b + 1) / (float)FarFadeBands );
-				// smoke columns in front of a ring tree screen it out (TerrainWorldManager.FarSmoke.cs); ring draws only
-				_farBandAttributes[b].Set( "RingSmoke", 1f );
-				_farBandAttributes[b].Set( "RingSmokeData", FarSmokeOcclusionBuffer );
-			}
-		}
-
-		// The ring lights itself (Mark 2026-12-23, VegetationFarOwnLight): the day cycle's lit light and fill, refreshed on
-		// every rebuild like the fog below; without a running cycle it falls back to the engine's light constants.
-		var cycleLit = EnvironmentDayNightCycle.TryGetLitLight( out var litToLight, out var litColor, out var litAmbient );
-		var ownLight = VegetationFarOwnLight && cycleLit;
-		for ( var b = 0; b < FarFadeBands; b++ )
-		{
-			_farBandAttributes[b].Set( "RingOwnLight", ownLight ? 1f : 0f );
-			if ( !ownLight )
-				continue;
-			_farBandAttributes[b].Set( "RingLightDirection", litToLight );
-			_farBandAttributes[b].Set( "RingLightColor", new Vector3( litColor.r, litColor.g, litColor.b ) );
-			_farBandAttributes[b].Set( "RingLightAmbient", new Vector3( litAmbient.r, litAmbient.g, litAmbient.b ) );
-		}
-
-		// The ring is not in the scene depth the fog pass reads, so it draws after that pass and fogs itself
-		// (pixel_lit.shader RingFog) with the pass's numbers. Refreshed on every rebuild (at least every
-		// FarRebuildMaxFrames; the sky moves slowly) and at once when the fog is switched.
-		var fogOn = AerialPerspective.TryGetFog( out var fogShape, out var fogZenith, out var fogHorizon, out var fogSunGlow, out var fogSunDirection, out var fogMist, out var fogMistShape, out var fogMistSun );
-		_farFogOn = fogOn;
-		for ( var b = 0; b < FarFadeBands; b++ )
-		{
-			_farBandAttributes[b].Set( "RingFogShape", fogOn ? fogShape : Vector4.Zero );
-			_farBandAttributes[b].Set( "RingFogZenith", fogZenith );
-			_farBandAttributes[b].Set( "RingFogHorizon", fogHorizon );
-			_farBandAttributes[b].Set( "RingFogSunGlow", fogSunGlow );
-			_farBandAttributes[b].Set( "RingFogSunDirection", fogSunDirection );
-			_farBandAttributes[b].Set( "RingFogMistTint", new Vector3( fogMist.x, fogMist.y, fogMist.z ) );
-			_farBandAttributes[b].Set( "RingFogMistInverse", fogMistShape.w );
-			_farBandAttributes[b].Set( "RingFogMistStart", fogMistShape.x );
-			_farBandAttributes[b].Set( "RingFogMistMax", fogMistShape.y );
-			_farBandAttributes[b].Set( "RingFogMistFloor", fogOn ? AerialPerspective.BiomeMistFloor : 0f );
-			_farBandAttributes[b].Set( "RingFogMistSunTint", fogMistSun );
-			_farBandAttributes[b].Set( "RingFogColorHold", fogMistShape.z );
-			_farBandAttributes[b].Set( "RingFogMax", fogOn ? fogMist.w : 1f );
-			_farBandAttributes[b].Set( "RingFogTint", BiomeAtmosphereCatalog.FogTint );
-		}
-
 		Stats.FarGatherMs = Math.Max( Stats.FarGatherMs, (float)swGather.Elapsed.TotalMilliseconds );
 		if ( fading )
 			_farDirty = true;   // bands move while a chunk fades: keep rebuilding at the minimum cadence
+
+		// Fill the set the render callback is not reading, then swap. Arrays are kept per slot and only grow.
+		var back = _farDrawBack;
+		var set = _farDrawSets[back];
+		var used = 0;
 		foreach ( var pair in _farGather )
 		{
 			for ( var b = 0; b < FarFadeBands; b++ )
@@ -424,26 +406,27 @@ public sealed partial class TerrainWorldManager
 				var list = pair.Value[b];
 				if ( list.Count == 0 )
 					continue;
-				var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan( list );
-				switch ( FarDrawMode )
-				{
-					case 1:
-						for ( var i = 0; i < span.Length && i < 400; i++ )
-							_farCommands.DrawModel( pair.Key, span[i], _farBandAttributes[b] );
-						break;
-					case 2:
-						_farDebugBox ??= Model.Load( "models/dev/box.vmdl" );
-						_farCommands.DrawModelInstanced( _farDebugBox, span, _farBandAttributes[b] );
-						break;
-					default:
-						_farCommands.DrawModelInstanced( pair.Key, span, _farBandAttributes[b] );
-						break;
-				}
+				if ( used == set.Count )
+					set.Add( new FarRingDraw() );
+				var draw = set[used++];
+				if ( draw.Transforms.Length < list.Count )
+					draw.Transforms = new Transform[Math.Max( list.Count, draw.Transforms.Length * 2 )];
+				list.CopyTo( draw.Transforms );
+				draw.Model = pair.Key;
+				draw.Count = list.Count;
+				draw.Fade = (b + 1) / (float)FarFadeBands;
 				drawCalls++;
-				instances += span.Length;
+				instances += list.Count;
 				list.Clear();
 			}
 		}
+		for ( var i = used; i < _farDrawUsed[back]; i++ )
+			set[i].Count = 0;
+		_farDrawUsed[back] = used;
+		_farDrawFrontCount = 0;
+		_farDrawFront = set;
+		_farDrawFrontCount = used;
+		_farDrawBack = 1 - back;
 
 		Stats.FarDrawCalls = Math.Max( Stats.FarDrawCalls, drawCalls );
 		Stats.FarDrawInstances = Math.Max( Stats.FarDrawInstances, instances );
@@ -744,15 +727,12 @@ public sealed partial class TerrainWorldManager
 	{
 		_farShownSince.Clear();
 		_farLeavingSince.Clear();
-		if ( _farHookCamera is not null && _farHookCamera.IsValid() )
-		{
-			if ( _farCommands is not null )
-				_farHookCamera.RemoveCommandList( _farCommands );
-		}
-		_farCommands?.Reset();
+		_farDrawFrontCount = 0;
+		if ( _farRingObject is not null && _farRingObject.IsValid() )
+			_farRingObject.Delete();
+		_farRingObject = null;
 		_farHandoverDue.Clear();
 		_farDirty = true;
-		_farHookCamera = null;
 		_farActive = false;
 		_farPlans.Clear();
 		_farBatches.Clear();
