@@ -154,6 +154,14 @@ public static class CraftingRecipeCatalog
 			recipe.ResolvedMaxStack );
 	}
 
+	/// <summary>
+	/// <paramref name="recipeId"/> is a legacy crafting recipe (<see cref="CraftingRecipe.Legacy"/>) and the host-wide dev switch
+	/// <see cref="DevToolsSettings.LegacyWeapons"/> is off: menus skip it, the unlock popup stays quiet and the host refuses it.
+	/// Build pieces and augments are never legacy.
+	/// </summary>
+	public static bool IsLegacyHidden( string recipeId ) =>
+		!DevToolsSettings.LegacyWeapons && Get( recipeId ) is { Legacy: true };
+
 	public static CraftingRecipe Get( string recipeId )
 	{
 		EnsureLoaded();

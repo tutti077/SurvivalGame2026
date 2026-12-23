@@ -557,15 +557,22 @@
                 ]
               },
               {
+                // Mark 2026-12-23: flint leaves the game, the Flint Spear stays - 12 wood, 3 scrap, 2 rope.
+                // Legacy weapon (off his Items sheet, kept in the game): Mark 2026-12-23, "Can you actually add a 'enable legacy
+                // weapons' button in dev tools that lets us toggle those crafting recipes on/off. I want them disabled by default
+                // but I might want to test with them later on." Hidden from every crafting menu and refused by the host unless
+                // Settings > Dev tools > Legacy weapons is on (DevToolsSettings.LegacyWeapons).
                 "id": "spear_flint",
                 "displayName": "Flint Spear",
                 "icon": "ui/items/spear_flint.png",
                 "outputAmount": 1,
                 "maxStack": 1,
+                "legacy": true,
                 "stations": [ "workbench" ],
                 "ingredients": [
-                  { "resourceId": "resource_woodBasic", "amount": 10 },
-                  { "resourceId": "resource_flint", "amount": 3 }
+                  { "resourceId": "resource_woodBasic", "amount": 12 },
+                  { "resourceId": "resource_scrap", "amount": 3 },
+                  { "resourceId": "crafted_rope", "amount": 2 }
                 ],
                 "stats": [
                   { "label": "Description", "value": "Sharpened flint on a wooden shaft" },
@@ -643,11 +650,14 @@
                 ]
               },
               {
+                // Legacy weapon (off Mark's Items sheet, kept in the game): Mark 2026-12-23, "I want them disabled by default but
+                // I might want to test with them later on." Crafted only with Settings > Dev tools > Legacy weapons on.
                 "id": "fist_scrap",
                 "displayName": "Scrap Knuckles",
                 "icon": "ui/items/fist_scrap.png",
                 "outputAmount": 1,
                 "maxStack": 1,
+                "legacy": true,
                 "ingredients": [
                   { "resourceId": "resource_woodBasic", "amount": 1 }
                 ],

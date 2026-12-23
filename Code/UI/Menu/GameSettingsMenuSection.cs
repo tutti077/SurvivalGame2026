@@ -45,6 +45,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	/// <summary>One Dev tools column; the page sets two side by side.</summary>
 	const float DevColumnWidth = ButtonWidth + 120f;
 	const float DevColumnGap = 48f;
+	/// <summary>Inside the Dev tools scroll list, around the two columns.</summary>
+	const float DevScrollPadding = 10f;
+	/// <summary>The Dev tools page's content: the two columns, the list padding and the scrollbar beside it.</summary>
+	static float DevToolsPageWidth => DevColumnWidth * 2f + DevColumnGap + DevScrollPadding * 2f + UiScrollView.BarWidth + UiScrollView.BarGap;
 
 	/// <summary>The root list's column: the buttons plus the section padding, border and some air.</summary>
 	const float RootPanelWidth = ButtonWidth + 80f;
@@ -75,6 +79,13 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	ControlsMenuPage _controlsPage;
 	Label _allCraftingLabel;
 	Label _showAllRecipesLabel;
+	Label _legacyWeaponsLabel;
+	/// <summary>
+	/// The Dev tools page's buttons scroll (Mark 2026-12-23: "we ran out of room for the buttons can you add a scroll bar and make
+	/// sure they appear on the page entirely"): the HUD forwards the wheel and the scrollbar pointer, and a button only answers
+	/// the cursor inside the visible list.
+	/// </summary>
+	UiScrollView _devToolsScroll;
 	Label _showAllItemsLabel;
 	DevItemsPage _devItemsPage;
 	Label _staminaLabel;
@@ -378,9 +389,20 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			// Dev toggles (DevToolsSettings): one fixed-width button per flag, its label reads the current state.
 			// Two fixed-width columns side by side: the flags on the left, the player controls on the right.
 			// Playtest mode sits above both (Mark 2026-12-17): one press for the real game's rules, host only.
-			_playtestLabel = AddDevToolButton( body, "dev_playtest", out var playtestButton );
+			// All of it in one scroll list, so no button is cut off however short the window (Mark 2026-12-23).
+			_devToolsScroll = new UiScrollView { Parent = body };
+			_devToolsScroll.Style.Set( "width", "100%" );
+			_devToolsScroll.Style.Set( "flex-grow", "1" );
+			_devToolsScroll.Style.Set( "flex-shrink", "1" );
+			_devToolsScroll.Style.Set( "flex-basis", "0px" );
+			_devToolsScroll.Style.MinHeight = Length.Pixels( 200f );
+			_devToolsScroll.Content.Style.Set( "align-items", "stretch" );
+			_devToolsScroll.Content.Style.Set( "padding", $"{DevScrollPadding}px" );
+			var scrollContent = _devToolsScroll.Content;
+
+			_playtestLabel = AddDevToolButton( scrollContent, "dev_playtest", out var playtestButton );
 			playtestButton.Style.Set( "margin-bottom", "14px" );
-			var columns = new Panel { Parent = body };
+			var columns = new Panel { Parent = scrollContent };
 			columns.Style.Set( "flex-direction", "row" );
 			columns.Style.Set( "align-items", "center" );
 			columns.Style.Set( "justify-content", "center" );
@@ -393,6 +415,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_allCraftingLabel = AddDevToolButton( column, "dev_all_crafting", out _ );
 			// No hint of its own (the column is full): the label says what OFF means.
 			_showAllRecipesLabel = AddDevToolButton( column, "dev_show_all_recipes", out _ );
+			// Legacy weapons (Mark 2026-12-23): the weapons off his Items sheet, crafted only with this on. Host-wide.
+			_legacyWeaponsLabel = AddDevToolButton( column, "dev_legacy_weapons", out _ );
 
 			AddDevToolHint( column, "Your wingsuit (next time you open it): 1 drag suit, 2 light wingsuit, 3 wingsuit, 4 powered (Shift burns fuel)." ).Style.Set( "margin-top", "14px" );
 			_wingsuitLevelLabel = AddDevStepperRow( column, "dev_wingsuit_lower", "dev_wingsuit_higher", out _wingsuitLowerLabel, out _wingsuitHigherLabel );
@@ -927,24 +951,38 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			NavigateToRoot();
 	}
 
-	// ---- Scrolled list (All items page): the HUD forwards the wheel and the scrollbar pointer while Settings is open ----
+	// ---- Scrolled lists (Dev tools, All items): the HUD forwards the wheel and the scrollbar pointer while Settings is open ----
+
+	bool OnDevToolsPage => string.Equals( _activeSubPageId, "dev_tools", StringComparison.OrdinalIgnoreCase );
+
+	/// <summary>Is the cursor over the visible part of the Dev tools list (true before it has laid out, so nothing is lost).</summary>
+	bool DevToolsListContains( Vector2 screenPos ) =>
+		_devToolsScroll is null || !_devToolsScroll.IsValid() || _devToolsScroll.ViewRect.Width <= 1f || _devToolsScroll.ViewContains( screenPos );
 
 	public void ApplyListWheel( Vector2 wheel )
 	{
-		if ( _menuOpen && _panelVisible && OnDevItemsPage && !IsConfirmOpen )
+		if ( !_menuOpen || !_panelVisible || IsConfirmOpen )
+			return;
+
+		if ( OnDevItemsPage )
 			_devItemsPage?.ApplyWheel( wheel );
+		else if ( OnDevToolsPage && _devToolsScroll is not null && _devToolsScroll.IsValid() )
+			_devToolsScroll.ApplyWheel( wheel );
 	}
 
 	public bool TryHandleScrollbarPointer( Vector2 screenPos, bool pressed )
 	{
-		if ( _devItemsPage is null )
-			return false;
+		var canPress = _menuOpen && _panelVisible && !IsConfirmOpen;
 
-		// A release always reaches the list, so a drag never outlives the page flip that hid it.
-		if ( pressed && ( !_menuOpen || !_panelVisible || !OnDevItemsPage || IsConfirmOpen ) )
-			return false;
+		// A release always reaches both lists, so a drag never outlives the page flip that hid it.
+		var handled = false;
+		if ( _devToolsScroll is not null && _devToolsScroll.IsValid() && ( !pressed || ( canPress && OnDevToolsPage ) ) )
+			handled = _devToolsScroll.TryHandlePointer( screenPos, pressed );
 
-		return _devItemsPage.TryHandleScrollbarPointer( screenPos, pressed );
+		if ( _devItemsPage is not null && ( !pressed || ( canPress && OnDevItemsPage ) ) )
+			handled |= _devItemsPage.TryHandleScrollbarPointer( screenPos, pressed );
+
+		return handled;
 	}
 
 	/// <summary>True while a bug report box has the keyboard or a key box waits for its key — the menu's page hotkeys and hotbar keys stand down.</summary>
@@ -992,6 +1030,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _allCraftingLabel, (GameHacks.AllCrafting ? "Recipes: all in pocket, free" : "Recipes: stations only") + suffix );
 		SetLabel( _showAllRecipesLabel, (DevToolsSettings.ShowAllRecipes ? "Show all recipes: ON" : "Show all recipes: OFF (discovered only)")
 			+ (DevToolsSettings.PlaytestMode ? "  (playtest)" : "") + suffix );
+		SetLabel( _legacyWeaponsLabel, $"Legacy weapons: {(DevToolsSettings.LegacyWeapons ? "ON (craftable)" : "OFF (hidden)")}{suffix}" );
 		SetLabel( _showAllItemsLabel, "Show all items" );
 		var unstuckStatus = PlayerMovement.LocalUnstuckStatus;
 		SetLabel( _unstuckLabel, PlayerMovement.LocalUnstuckUsed
@@ -1028,7 +1067,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
 			_characterCreatorLabel.Style.FontColor = tint;
 		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
-			_wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel } )
+			_legacyWeaponsLabel, _wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel } )
 		{
 			if ( label is not null && label.IsValid() )
 				label.Style.FontColor = tint;
@@ -1084,8 +1123,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				hit = _backButton;
 			else if ( string.Equals( _activeSubPageId, "game_settings", StringComparison.OrdinalIgnoreCase ) )
 				hit = FindButtonAt( _gameSettingButtons, pos );
-			else if ( string.Equals( _activeSubPageId, "dev_tools", StringComparison.OrdinalIgnoreCase ) )
-				hit = FindButtonAt( _devToolButtons, pos );
+			else if ( OnDevToolsPage )
+				hit = DevToolsListContains( pos ) ? FindButtonAt( _devToolButtons, pos ) : null;
 			else if ( string.Equals( _activeSubPageId, "audio", StringComparison.OrdinalIgnoreCase ) )
 				hit = FindButtonAt( _audioButtons, pos );
 		}
@@ -1171,8 +1210,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			if ( string.Equals( _activeSubPageId, "game_settings", StringComparison.OrdinalIgnoreCase ) )
 				return TryInvokeButtonAt( _gameSettingButtons, screenPos );
 
-			if ( string.Equals( _activeSubPageId, "dev_tools", StringComparison.OrdinalIgnoreCase ) )
-				return TryInvokeButtonAt( _devToolButtons, screenPos );
+			// A button scrolled out of the list keeps its box: only the visible part of the list takes a click.
+			if ( OnDevToolsPage )
+				return DevToolsListContains( screenPos ) && TryInvokeButtonAt( _devToolButtons, screenPos );
 
 			if ( string.Equals( _activeSubPageId, "audio", StringComparison.OrdinalIgnoreCase ) )
 				return TryInvokeButtonAt( _audioButtons, screenPos ) || TryBeginVolumeDrag( screenPos );
@@ -1220,6 +1260,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_show_all_recipes":
 				DevToolsSettings.HostSetShowAllRecipes( !DevToolsSettings.SavedShowAllRecipes );
+				RefreshDevToolLabels();
+				break;
+			case "dev_legacy_weapons":
+				DevToolsSettings.HostSetLegacyWeapons( !DevToolsSettings.LegacyWeapons );
 				RefreshDevToolLabels();
 				break;
 			case "dev_show_all_items":
@@ -1368,7 +1412,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		{
 			"controls" => ControlsMenuPage.PageWidth,
 			"audio" => AudioRowWidth,
-			"dev_tools" => DevColumnWidth * 2f + DevColumnGap,
+			"dev_tools" => DevToolsPageWidth,
 			"dev_items" => DevItemsPage.PageWidth,
 			"bug_report" => BugReportPage.FormWidth,
 			"character" => CharacterCreatorPage.PageWidth,
@@ -1420,6 +1464,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			else
 				_controlsPage.OnHidden();
 		}
+
+		_devToolsScroll?.EndDrag();
 
 		if ( _devItemsPage is not null )
 		{
@@ -1503,6 +1549,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		{
 			SetHoveredButton( null );
 			EndVolumeDrag();
+			_devToolsScroll?.EndDrag();
 			_devItemsPage?.EndDrag();
 			_devItemsPage?.OnHidden();
 			return;

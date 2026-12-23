@@ -67,7 +67,8 @@ public static class RecipeKnowledge
 		{
 			EnsureLoaded();
 			RecipeDiscoveryCatalog.EnsureLoaded();
-			return _version ^ (RecipeDiscoveryCatalog.ContentVersion << 12) ^ (ShowAll ? 1 << 30 : 0);
+			return _version ^ (RecipeDiscoveryCatalog.ContentVersion << 12) ^ (ShowAll ? 1 << 30 : 0)
+				^ (DevToolsSettings.LegacyWeapons ? 1 << 29 : 0);
 		}
 	}
 
@@ -84,8 +85,11 @@ public static class RecipeKnowledge
 		return !string.IsNullOrWhiteSpace( itemId ) && _itemsHad.Contains( ResourceCatalog.BaseId( itemId ) );
 	}
 
-	/// <summary>Should a menu list <paramref name="recipeId"/>: known, or the dev switch shows everything.</summary>
-	public static bool IsListed( string recipeId ) => ShowAll || IsKnown( recipeId );
+	/// <summary>
+	/// Should a menu list <paramref name="recipeId"/>: known, or the dev switch shows everything. A legacy weapon is never
+	/// listed while Dev tools → Legacy weapons is off (<see cref="CraftingRecipeCatalog.IsLegacyHidden"/>), known or not.
+	/// </summary>
+	public static bool IsListed( string recipeId ) => (ShowAll || IsKnown( recipeId )) && !CraftingRecipeCatalog.IsLegacyHidden( recipeId );
 
 	public static bool IsKnown( string recipeId )
 	{
@@ -277,9 +281,11 @@ public static class RecipeKnowledge
 	static bool RecipeExists( string id ) =>
 		CraftingRecipeCatalog.Get( id ) is not null || BuildPieceCatalog.TryGet( id, out _ ) || AugmentCatalog.TryGet( id, out _ );
 
-	/// <summary>Hidden build pieces (camp huts) and disabled crafting recipes never announce or list.</summary>
+	/// <summary>Hidden build pieces (camp huts) and disabled crafting recipes never announce or list; nor does a legacy weapon
+	/// while its dev switch is off.</summary>
 	static bool IsAnnounceable( string id ) =>
-		BuildPieceCatalog.TryGet( id, out var piece ) ? !piece.Hidden : RecipeExists( id ) && !CraftingRecipeCatalog.IsDisabled( id );
+		BuildPieceCatalog.TryGet( id, out var piece ) ? !piece.Hidden
+			: RecipeExists( id ) && !CraftingRecipeCatalog.IsDisabled( id ) && !CraftingRecipeCatalog.IsLegacyHidden( id );
 
 	static void AnnounceNew( bool quiet )
 	{

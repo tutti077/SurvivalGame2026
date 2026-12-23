@@ -9,7 +9,7 @@ namespace Survival;
 /// <para>
 /// <b>Every</b> dev setting is host-wide (Mark 2026-12-04: "Rumple couldn't use the powered Wingsuit ... If I enable something
 /// I want the clients to see it as well. Goes for all settings"): only the host (or an offline player) changes them and every
-/// client runs on the host's values — the stamina / clock / scav / character-creator / carry-weight flags, the wingsuit level, the combat debug
+/// client runs on the host's values — the stamina / clock / scav / character-creator / carry-weight / legacy-weapon flags, the wingsuit level, the combat debug
 /// volumes, show-all-recipes, the <see cref="GameHacks"/> flags and the slow-motion time scale. The host's values travel as one
 /// snapshot (<see cref="HostState"/>) by static RPC: a client asks the host once it is connected, the host answers that client,
 /// and every host change is broadcast. Until the answer lands a client uses its own saved values.
@@ -52,6 +52,7 @@ public static class DevToolsSettings
 		public bool SwingPathWatch { get; set; }
 		public bool CarryWeightLimit { get; set; }
 		public bool PlaytestMode { get; set; }
+		public bool LegacyWeapons { get; set; }
 		public float TimeScale { get; set; } = 1f;
 	}
 
@@ -129,6 +130,7 @@ public static class DevToolsSettings
 		var recipesChanged = _host is null
 			? EffectiveShowAll( state.ShowAllRecipes, state.PlaytestMode ) != EffectiveShowAll( SavedShowAllRecipes, Saved.PlaytestMode )
 			: EffectiveShowAll( _host.ShowAllRecipes, _host.PlaytestMode ) != EffectiveShowAll( state.ShowAllRecipes, state.PlaytestMode );
+		recipesChanged |= (_host?.LegacyWeapons ?? Saved.LegacyWeapons) != state.LegacyWeapons;
 		_host = state;
 		HostStateVersion++;
 		ApplySceneTimeScale( state.TimeScale );
@@ -159,6 +161,7 @@ public static class DevToolsSettings
 			SwingPathWatch = GameHacks.LocalSwingPathWatch,
 			CarryWeightLimit = _cached.CarryWeightLimit,
 			PlaytestMode = _cached.PlaytestMode,
+			LegacyWeapons = _cached.LegacyWeapons,
 			TimeScale = SlowMotionScale,
 		};
 	}
@@ -260,6 +263,16 @@ public static class DevToolsSettings
 	/// </summary>
 	public static bool CarryWeightLimit => PlaytestMode || SavedCarryWeightLimit;
 
+	/// <summary>
+	/// Legacy weapons (Mark 2026-12-23, of the weapons he took off his Items sheet but left in the game - the Flint Spear and
+	/// the Scrap Knuckles: "Can you actually add a 'enable legacy weapons' button in dev tools that lets us toggle those crafting
+	/// recipes on/off. I want them disabled by default but I might want to test with them later on"). Off (the default), every
+	/// recipe marked <c>"legacy": true</c> in <c>crafting_recipes.json</c> is left out of the crafting menus and the host refuses
+	/// to craft it (<see cref="CraftingRecipeCatalog.IsLegacyHidden"/>); on, they behave like any other recipe (discovery and the
+	/// other switches still apply). The items themselves stay in the game. Host-wide like every dev setting, and saved.
+	/// </summary>
+	public static bool LegacyWeapons => Remote?.LegacyWeapons ?? Saved.LegacyWeapons;
+
 	/// <summary>This machine's saved choice: the live value on the host / offline, the fallback on a client.</summary>
 	internal static bool SavedInfiniteStamina => Saved.InfiniteStamina;
 
@@ -311,6 +324,14 @@ public static class DevToolsSettings
 		GameHacks.BumpVersion();
 		if ( was != ShowAllRecipes )
 			RecipeKnowledge.NotifyListChanged();
+		return true;
+	}
+
+	public static bool HostSetLegacyWeapons( bool value )
+	{
+		if ( !HostChange( s => Swap( ref s.LegacyWeapons, value ) ) )
+			return false;
+		RecipeKnowledge.NotifyListChanged();
 		return true;
 	}
 
@@ -430,6 +451,15 @@ public static class DevToolsSettings
 		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetShowAllRecipes( IsOn( value ) ) )
 			WarnHostOnly( "recipes_show_all" );
 		Log.Info( $"[DevTools] show all recipes (everyone): {(ShowAllRecipes ? "on" : "off - only recipes each player knows")}" );
+	}
+
+	/// <summary><c>legacy_weapons [on|off]</c>: craft the legacy weapons (Flint Spear, Scrap Knuckles) again, or hide them (the default).</summary>
+	[ConCmd( "legacy_weapons" )]
+	public static void ConCmdLegacyWeapons( string value = null )
+	{
+		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetLegacyWeapons( IsOn( value ) ) )
+			WarnHostOnly( "legacy_weapons" );
+		Log.Info( $"[DevTools] legacy weapon recipes (everyone): {(LegacyWeapons ? "on" : "off - hidden and not craftable")}" );
 	}
 
 	[ConCmd( "combat_volumes" )]
@@ -605,5 +635,7 @@ public static class DevToolsSettings
 		public bool CarryWeightLimit;
 		/// <summary>Playtest mode: stamina, map discovery, learnt recipes, real build costs (Mark 2026-12-17). Off by default.</summary>
 		public bool PlaytestMode;
+		/// <summary>Legacy weapon recipes (<c>"legacy": true</c>) are listed and craftable. Off by default (Mark 2026-12-23).</summary>
+		public bool LegacyWeapons;
 	}
 }

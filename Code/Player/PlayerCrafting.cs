@@ -160,6 +160,14 @@ public sealed partial class PlayerCrafting : Component
 			return false;
 		}
 
+		// Legacy weapons (Mark 2026-12-23): the host's own Dev tools → Legacy weapons switch decides, whatever the client sent.
+		if ( CraftingRecipeCatalog.IsLegacyHidden( recipe.Id ) )
+		{
+			if ( LogCrafting )
+				Log.Info( $"[PlayerCrafting] {GameObject.Name}: '{recipeId}' is a legacy weapon (Dev tools → Legacy weapons is off)." );
+			return false;
+		}
+
 		// Recipe discovery: the player must know the recipe (or run the Show all recipes dev switch).
 		if ( !HostKnowsRecipe( recipe.Id ) )
 		{

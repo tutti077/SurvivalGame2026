@@ -75,6 +75,15 @@ public sealed class CraftingRecipe
 	[JsonPropertyName( "disabled" )]
 	public bool Disabled { get; set; }
 
+	/// <summary>
+	/// A legacy weapon (Mark 2026-12-23: off his Items sheet but kept in the game, "I want them disabled by default but I might
+	/// want to test with them later on"): no menu lists it and the host refuses to craft it unless Settings → Dev tools →
+	/// Legacy weapons is on (<see cref="DevToolsSettings.LegacyWeapons"/>, <see cref="CraftingRecipeCatalog.IsLegacyHidden"/>).
+	/// The item itself still exists: a quest reward, an old save or the dev item list can hand it out.
+	/// </summary>
+	[JsonPropertyName( "legacy" )]
+	public bool Legacy { get; set; }
+
 
 	/// <summary>Items granted / space required for one craft.</summary>
 	public int TotalOutputAmount => Math.Max( 1, OutputAmount );
