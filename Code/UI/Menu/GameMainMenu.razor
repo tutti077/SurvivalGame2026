@@ -8,7 +8,7 @@
 	<div class="backdrop">
 		<div class="art" @ref="_art"></div>
 		<div class="vignette ui-backdrop"></div>
-		<div class="card ui-frame @(Page == MenuPage.Worlds || Page == MenuPage.NewCharacter ? "wide" : "")">
+		<div class="card ui-frame @(Page == MenuPage.Worlds || Page == MenuPage.NewCharacter || Page == MenuPage.Characters ? "wide" : "")">
 			<div class="ui-corner tl"></div>
 			<div class="ui-corner tr"></div>
 			<div class="ui-corner br"></div>
@@ -19,7 +19,8 @@
 				<div class="subtitle ui-muted">Survive · Build · Augment</div>
 				<div class="rule ui-divider"></div>
 				<div class="button-row">
-					<div class="menu-button ui-button primary" onclick="@ShowCharactersPage">Start Game</div>
+					<div class="menu-button ui-button primary" onclick="@(() => StartMode( true ))">Singleplayer</div>
+					<div class="menu-button ui-button primary" onclick="@(() => StartMode( false ))">Multiplayer</div>
 					<div class="menu-button ui-button" onclick="@ShowSettingsPage">Settings</div>
 					<div class="menu-button ui-button ghost" onclick="@Quit">Quit</div>
 				</div>
@@ -50,37 +51,61 @@
 			}
 			else if ( Page == MenuPage.Characters )
 			{
-				<div class="title ui-title">Characters</div>
+				<div class="title ui-title">@ModeTitle</div>
+				<div class="subtitle ui-muted">Choose your player</div>
 				<div class="rule ui-divider"></div>
-				@if ( Characters.Count == 0 )
-				{
-					<div class="hint ui-secondary">No characters yet. Make one to start.</div>
-					<div class="menu-button ui-button primary" onclick="@ShowNewCharacterPage">New character</div>
-				}
-				else
-				{
-					<div class="carousel">
-						<div class="menu-button ui-button step @(Characters.Count > 1 ? "" : "disabled")" onclick="@(() => StepCharacter( -1 ))">◀</div>
-						<div class="preview-frame ui-sunken" @ref="_previewFrame"></div>
-						<div class="menu-button ui-button step @(Characters.Count > 1 ? "" : "disabled")" onclick="@(() => StepCharacter( 1 ))">▶</div>
+				<div class="select-layout">
+					<div class="select-list">
+						<div class="field-label ui-header">Players</div>
+						<div class="save-list character-list">
+							@if ( Characters.Count == 0 )
+							{
+								<div class="hint ui-secondary">No players yet. Press New player to make one.</div>
+							}
+							@foreach ( var entry in Characters )
+							{
+								<div class="save-row ui-row @(entry.Id == ShownCharacter.Id ? "selected" : "")" onclick="@(() => SelectCharacter( entry.Id ))">
+									<div class="character-row-top">
+										<div class="look-dots">
+											<div class="dot" style="background-color: @SkinCss( entry.Appearance.SkinTone )"></div>
+											<div class="dot" style="background-color: @HairCss( entry.Appearance )"></div>
+										</div>
+										<div class="save-name ui-value">@entry.DisplayName</div>
+									</div>
+									<div class="save-meta ui-muted">@LookLine( entry.Appearance )</div>
+									@if ( entry.IsLocked )
+									{
+										<div class="save-meta" style="color: @LockColor">@CharacterWorldLock.LockedToText( entry.LockedWorldName )</div>
+									}
+								</div>
+							}
+						</div>
+						<div class="menu-button ui-button action-small" onclick="@ShowNewCharacterPage">New player</div>
 					</div>
-					<div class="title ui-value">@ShownCharacter.DisplayName</div>
-					<div class="subtitle ui-secondary">@LookLine( ShownCharacter.Appearance )</div>
-					@if ( ShownCharacter.IsLocked )
-					{
-						<div class="lock-line" style="color: @LockColor">@CharacterWorldLock.LockedToText( ShownCharacter.LockedWorldName )</div>
-					}
-					else if ( CharacterWorldLock.MadeForWorld( ShownCharacter.Id ) is { } madeFor )
-					{
-						<div class="lock-line ui-secondary">Made for @madeFor</div>
-					}
-					<div class="subtitle ui-muted">@CharacterSubtitle</div>
-					<div class="menu-button ui-button primary" onclick="@ContinueWithCharacter">Continue</div>
-					<div class="load-actions-secondary">
-						<div class="menu-button ui-button action-small" onclick="@ShowNewCharacterPage">New character</div>
-						<div class="menu-button ui-button danger action-small" onclick="@StepDeleteCharacter">@ConfirmLabel( "Delete character", DeleteCharacterStep )</div>
+					<div class="select-preview">
+						@if ( Characters.Count > 0 )
+						{
+							<div class="preview-frame tall ui-sunken" @ref="_previewFrame"></div>
+							<div class="title ui-value">@ShownCharacter.DisplayName</div>
+							<div class="subtitle ui-secondary">@LookLine( ShownCharacter.Appearance )</div>
+							@if ( ShownCharacter.IsLocked )
+							{
+								<div class="lock-line" style="color: @LockColor">@CharacterWorldLock.LockedToText( ShownCharacter.LockedWorldName )</div>
+							}
+							else if ( CharacterWorldLock.MadeForWorld( ShownCharacter.Id ) is { } madeFor )
+							{
+								<div class="lock-line ui-secondary">Made for @madeFor</div>
+							}
+							<div class="subtitle ui-muted">@CharacterSubtitle</div>
+						}
+						else
+						{
+							<div class="preview-frame tall ui-sunken empty-preview">
+								<div class="hint ui-secondary">Make a player to see them here.</div>
+							</div>
+						}
 					</div>
-				}
+				</div>
 				@if ( !string.IsNullOrWhiteSpace( LockText ) )
 				{
 					<div class="lock-line" style="color: @LockColor">@LockText</div>
@@ -89,11 +114,25 @@
 				{
 					<div class="hint ui-secondary">@StatusText</div>
 				}
-				<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
+				<div class="load-actions">
+					@if ( Characters.Count == 0 )
+					{
+						<div class="menu-button ui-button primary load-primary" onclick="@ShowNewCharacterPage">New player</div>
+					}
+					else
+					{
+						<div class="menu-button ui-button primary load-primary" onclick="@ContinueWithCharacter">@(Singleplayer ? "Choose world" : "Continue")</div>
+					}
+					<div class="load-actions-secondary">
+						<div class="menu-button ui-button action-small @(Characters.Count > 0 ? "" : "disabled")" onclick="@NewWorldWithCharacter">New world</div>
+						<div class="menu-button ui-button danger action-small @(Characters.Count > 0 ? "" : "disabled")" onclick="@StepDeleteCharacter">@ConfirmLabel( "Delete player", DeleteCharacterStep )</div>
+					</div>
+					<div class="menu-button ui-button ghost" onclick="@ShowMainPage">Back</div>
+				</div>
 			}
 			else if ( Page == MenuPage.NewCharacter )
 			{
-				<div class="title ui-title">New Character</div>
+				<div class="title ui-title">New Player</div>
 				@if ( PendingLaunchWorld is not null )
 				{
 					<div class="subtitle ui-muted">For @PendingLaunchWorld (this world only)</div>
@@ -103,37 +142,47 @@
 					<div class="preview-frame tall ui-sunken" @ref="_previewFrame"></div>
 					<div class="creator-form">
 						<div class="field-label ui-header">Name</div>
-						<TextEntry class="text-field ui-field" Value:bind="@NewCharacterName" Placeholder="Your character's name" />
-						<div class="field-label ui-header">Look</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Body</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewBody( -1 ))">◀</div>
-							<div class="setting-value ui-value">@CharacterLook.BodyLabels[NewCharacterBody]</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewBody( 1 ))">▶</div>
+						<TextEntry class="text-field ui-field" Value:bind="@NewCharacterName" Placeholder="Your player's name" />
+						<div class="field-label ui-header">Body</div>
+						<div class="choice-row">
+							@foreach ( var body in BodyIndices )
+							{
+								<div class="menu-button ui-button chip @(body == NewCharacterBody ? "primary" : "")" onclick="@(() => PickBody( body ))">@CharacterLook.BodyLabels[body]</div>
+							}
 						</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Skin</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewSkin( -1 ))">◀</div>
-							<div class="setting-value ui-value"><div class="swatch" style="background-color: @SkinSwatch"></div>@CharacterLook.SkinLabel( NewCharacterSkin )</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewSkin( 1 ))">▶</div>
+						<div class="field-label ui-header">Skin tone · @CharacterLook.SkinLabel( NewCharacterSkin )</div>
+						<div class="swatch-grid">
+							@foreach ( var tone in SkinToneIndices )
+							{
+								<div class="menu-button ui-button swatch-button @(tone == NewCharacterSkin ? "primary" : "")" onclick="@(() => PickSkin( tone ))">
+									<div class="swatch-chip" style="background-color: @SkinCss( tone )"></div>
+								</div>
+							}
 						</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Hair</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewHair( -1 ))">◀</div>
-							<div class="setting-value ui-value">@CharacterLook.HairLabel( NewCharacterHair )</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewHair( 1 ))">▶</div>
+						<div class="field-label ui-header">Hair</div>
+						<div class="choice-row">
+							@foreach ( var style in CharacterLook.HairStylesFor( NewCharacterBody ) )
+							{
+								<div class="menu-button ui-button chip @(style.Id == NewCharacterHair ? "primary" : "")" onclick="@(() => PickHair( style.Id ))">@style.Label</div>
+							}
 						</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Hair colour</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewHairColor( -1 ))">◀</div>
-							<div class="setting-value ui-value"><div class="swatch" style="background-color: @HairSwatch"></div>@CharacterLook.HairColorLabel( NewCharacterHairColor )</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewHairColor( 1 ))">▶</div>
+						<div class="field-label ui-header @(NewCharacterHair == CharacterLook.Bald ? "dim" : "")">Hair colour · @CharacterLook.HairColorLabel( NewCharacterHairColor )</div>
+						<div class="swatch-grid @(NewCharacterHair == CharacterLook.Bald ? "dim" : "")">
+							@foreach ( var color in HairColorIndices )
+							{
+								<div class="menu-button ui-button swatch-button @(color == NewCharacterHairColor ? "primary" : "")" onclick="@(() => PickHairColor( color ))">
+									<div class="swatch-chip" style="background-color: @HairColorCss( color )"></div>
+								</div>
+							}
 						</div>
-						<div class="setting-row">
-							<div class="setting-label ui-secondary">Suit colour</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( -1 ))">◀</div>
-							<div class="setting-value ui-value"><div class="swatch" style="background-color: @SuitSwatch"></div>@PlayerCharacter.SuitColors[NewCharacterSuit].Label</div>
-							<div class="menu-button ui-button step" onclick="@(() => StepNewSuit( 1 ))">▶</div>
+						<div class="field-label ui-header">Suit colour · @PlayerCharacter.SuitColors[Math.Clamp( NewCharacterSuit, 0, PlayerCharacter.SuitColors.Length - 1 )].Label</div>
+						<div class="swatch-grid">
+							@foreach ( var suit in SuitIndices )
+							{
+								<div class="menu-button ui-button swatch-button @(suit == NewCharacterSuit ? "primary" : "")" onclick="@(() => PickSuit( suit ))">
+									<div class="swatch-chip" style="background-color: @SuitCss( suit )"></div>
+								</div>
+							}
 						</div>
 					</div>
 				</div>
@@ -147,10 +196,14 @@
 			else
 			{
 				<div class="title ui-title">@ShownCharacter.DisplayName</div>
-				<div class="tabs">
-					<div class="menu-button ui-button tab @(Tab == WorldsTab.Start ? "primary" : "")" onclick="@(() => ShowTab( WorldsTab.Start ))">Start game</div>
-					<div class="menu-button ui-button tab @(Tab == WorldsTab.Join ? "primary" : "")" onclick="@(() => ShowTab( WorldsTab.Join ))">Join game</div>
-				</div>
+				<div class="subtitle ui-muted">@ModeTitle · choose a world</div>
+				@if ( !Singleplayer )
+				{
+					<div class="tabs">
+						<div class="menu-button ui-button tab @(Tab == WorldsTab.Start ? "primary" : "")" onclick="@(() => ShowTab( WorldsTab.Start ))">Host game</div>
+						<div class="menu-button ui-button tab @(Tab == WorldsTab.Join ? "primary" : "")" onclick="@(() => ShowTab( WorldsTab.Join ))">Join game</div>
+					</div>
+				}
 				<div class="rule ui-divider"></div>
 				@if ( Tab == WorldsTab.Join )
 				{
@@ -186,7 +239,7 @@
 					}
 					@if ( OfferNewCharacter )
 					{
-						<div class="menu-button ui-button action-small" onclick="@NewCharacterForWorld">New character for this world</div>
+						<div class="menu-button ui-button action-small" onclick="@NewCharacterForWorld">New player for this world</div>
 					}
 					@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 					{
@@ -196,6 +249,7 @@
 						<div class="menu-button ui-button primary load-primary @(SelectedLobbyId != 0UL ? "" : "disabled")" onclick="@JoinSelected">Join</div>
 						<div class="load-actions-secondary">
 							<div class="menu-button ui-button action-small" onclick="@RefreshJoinList">Refresh</div>
+							<div class="menu-button ui-button action-small" onclick="@ShowNewCharacterPage">New player</div>
 							<div class="menu-button ui-button ghost action-small" onclick="@ShowCharactersPage">Back</div>
 						</div>
 					</div>
@@ -207,24 +261,27 @@
 					<TextEntry class="text-field ui-field" Value:bind="@NewWorldName" Placeholder="My World" />
 					<div class="field-label ui-header">Seed</div>
 					<TextEntry class="text-field ui-field" Value:bind="@NewWorldSeedText" Placeholder="1337" />
-					<div class="setting-row">
-						<div class="setting-label ui-header">Who can join</div>
-						<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
-					</div>
-					@if ( JoinAccess == WorldJoinAccess.SteamFriends )
+					@if ( !Singleplayer )
 					{
 						<div class="setting-row">
-							<div class="setting-label ui-secondary">Join game list</div>
-							<div class="menu-button ui-button toggle wide-toggle" onclick="@ToggleHideFromJoinList">@(HideFromJoinList ? "Hidden" : "Shown")</div>
+							<div class="setting-label ui-header">Who can join</div>
+							<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
 						</div>
-					}
-					<div class="setting-row">
-						<div class="setting-label ui-header">Password protect</div>
-						<div class="menu-button ui-button toggle @(JoinAccess == WorldJoinAccess.OnlyMe ? "disabled" : "")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
-					</div>
-					@if ( PasswordProtect && JoinAccess != WorldJoinAccess.OnlyMe )
-					{
-						<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
+						@if ( JoinAccess == WorldJoinAccess.SteamFriends )
+						{
+							<div class="setting-row">
+								<div class="setting-label ui-secondary">Join game list</div>
+								<div class="menu-button ui-button toggle wide-toggle" onclick="@ToggleHideFromJoinList">@(HideFromJoinList ? "Hidden" : "Shown")</div>
+							</div>
+						}
+						<div class="setting-row">
+							<div class="setting-label ui-header">Password protect</div>
+							<div class="menu-button ui-button toggle" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
+						</div>
+						@if ( PasswordProtect )
+						{
+							<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
+						}
 					}
 					<div class="setting-row">
 						<div class="setting-label ui-header">Characters</div>
@@ -236,7 +293,7 @@
 					}
 					@if ( OfferNewCharacter )
 					{
-						<div class="menu-button ui-button action-small" onclick="@NewCharacterForWorld">New character for this world</div>
+						<div class="menu-button ui-button action-small" onclick="@NewCharacterForWorld">New player for this world</div>
 					}
 					@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 					{
@@ -252,7 +309,7 @@
 							<div class="field-label ui-header">Worlds</div>
 							@if ( SaveEntries.Count == 0 )
 							{
-								<div class="hint ui-secondary">No worlds yet. Press New to make one.</div>
+								<div class="hint ui-secondary">No worlds yet. Press New world to make one.</div>
 							}
 							else
 							{
@@ -273,24 +330,27 @@
 						{
 							<div class="load-column">
 								<div class="field-label ui-header">Modifiers: @SelectedWorldName</div>
-								<div class="setting-row">
-									<div class="setting-label ui-secondary">Who can join</div>
-									<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
-								</div>
-								@if ( JoinAccess == WorldJoinAccess.SteamFriends )
+								@if ( !Singleplayer )
 								{
 									<div class="setting-row">
-										<div class="setting-label ui-secondary">Join game list</div>
-										<div class="menu-button ui-button toggle wide-toggle" onclick="@ToggleHideFromJoinList">@(HideFromJoinList ? "Hidden" : "Shown")</div>
+										<div class="setting-label ui-secondary">Who can join</div>
+										<div class="menu-button ui-button toggle wide-toggle" onclick="@StepJoinAccess">@JoinAccessLabel</div>
 									</div>
-								}
-								<div class="setting-row">
-									<div class="setting-label ui-secondary">Password protect</div>
-									<div class="menu-button ui-button toggle @(JoinAccess == WorldJoinAccess.OnlyMe ? "disabled" : "")" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
-								</div>
-								@if ( PasswordProtect && JoinAccess != WorldJoinAccess.OnlyMe )
-								{
-									<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
+									@if ( JoinAccess == WorldJoinAccess.SteamFriends )
+									{
+										<div class="setting-row">
+											<div class="setting-label ui-secondary">Join game list</div>
+											<div class="menu-button ui-button toggle wide-toggle" onclick="@ToggleHideFromJoinList">@(HideFromJoinList ? "Hidden" : "Shown")</div>
+										</div>
+									}
+									<div class="setting-row">
+										<div class="setting-label ui-secondary">Password protect</div>
+										<div class="menu-button ui-button toggle" onclick="@TogglePassword">@(PasswordProtect ? "On" : "Off")</div>
+									</div>
+									@if ( PasswordProtect )
+									{
+										<TextEntry class="text-field ui-field" Value:bind="@PasswordText" Placeholder="Password (joiners type it exactly)" />
+									}
 								}
 								<div class="setting-row">
 									<div class="setting-label ui-secondary">Characters</div>
@@ -347,7 +407,7 @@
 					}
 					@if ( OfferNewCharacter )
 					{
-						<div class="menu-button ui-button action-small" onclick="@NewCharacterForWorld">New character for this world</div>
+						<div class="menu-button ui-button action-small" onclick="@NewCharacterForWorld">New player for this world</div>
 					}
 					@if ( !string.IsNullOrWhiteSpace( StatusText ) )
 					{
@@ -358,10 +418,13 @@
 						<div class="menu-button ui-button primary load-primary @(HasSelection ? "" : "disabled")" onclick="@TryLoadSelected">Start</div>
 						<div class="load-actions-secondary">
 							<div class="menu-button ui-button action-small @(HasSelection ? "" : "disabled")" onclick="@ShowModifiers">Modifiers</div>
-							<div class="menu-button ui-button action-small" onclick="@ShowNewWorld">New</div>
+							<div class="menu-button ui-button action-small" onclick="@ShowNewWorld">New world</div>
 							<div class="menu-button ui-button danger action-small @(HasSelection ? "" : "disabled")" onclick="@StepDeleteWorld">@ConfirmLabel( "Delete", DeleteWorldStep )</div>
 						</div>
-						<div class="menu-button ui-button ghost" onclick="@ShowCharactersPage">Back</div>
+						<div class="load-actions-secondary">
+							<div class="menu-button ui-button action-small" onclick="@ShowNewCharacterPage">New player</div>
+							<div class="menu-button ui-button ghost action-small" onclick="@ShowCharactersPage">Back</div>
+						</div>
 					</div>
 				}
 			}
@@ -375,10 +438,14 @@
 @code
 {
 	/// <summary>
-	/// Mark 2026-12-16 (Game doc prompt, then "Maybe you just design it"): Start Game / Settings / Quit; Start Game shows your
-	/// characters (left / right, new, delete), then a character's worlds on two tabs - Start game (your worlds: Start,
-	/// Modifiers, New, Delete) and Join game (friends' games, the first step towards a server browser). Single player and
-	/// Multiplayer are gone: a world's Who can join (Only me / Steam friends / Private) decides whether it opens a lobby.
+	/// Mark 2026-12-16 (Game doc prompt, then "Maybe you just design it"): Settings / Quit, your characters (new, delete), then a
+	/// character's worlds. 2026-12-23, the same prompt still open: "When a player goes to load the game theyll hit "singleplayer"
+	/// or "multiplayer", select what player they want to use and then select which world they will be loading. They should also
+	/// be able to select "new player" or "new world" at any point. It should look similar to valheims load menu." So the main
+	/// page has Singleplayer and Multiplayer again; both go to the players page (a list on the left, the picked one standing
+	/// beside it) and then the worlds. Singleplayer: your worlds only, always played offline (Only me) whatever the world's
+	/// Who can join says, and that setting is left as it was. Multiplayer: Host game (your worlds, opened to Steam friends or
+	/// Private) and Join game (friends' games). New player and New world are on every one of those pages.
 	/// </summary>
 	public enum MenuPage
 	{
@@ -413,6 +480,17 @@
 	static readonly string[] ConfirmTexts = { "Are you sure?", "Are you sure sure?", "Are you sure sure sure?" };
 
 	public MenuPage Page { get; set; } = MenuPage.Main;
+	/// <summary>Singleplayer or Multiplayer, picked on the main page (Mark 2026-12-23 prompt).</summary>
+	public bool Singleplayer { get; set; } = true;
+	string ModeTitle => Singleplayer ? "Singleplayer" : "Multiplayer";
+
+	/// <summary>
+	/// Who can join for the launch the host makes now: Singleplayer is always Only me (offline); Multiplayer never is (a world
+	/// saved as Only me opens to Steam friends).
+	/// </summary>
+	public WorldJoinAccess LaunchJoinAccess => Singleplayer
+		? WorldJoinAccess.OnlyMe
+		: JoinAccess == WorldJoinAccess.OnlyMe ? WorldJoinAccess.SteamFriends : JoinAccess;
 	public WorldsTab Tab { get; set; } = WorldsTab.Start;
 	public WorldsView View { get; set; } = WorldsView.List;
 	public LoadPromptKind LoadPrompt { get; set; } = LoadPromptKind.None;
@@ -478,7 +556,7 @@
 	/// <summary>One line under the lists (a save file that could not be read, a name already taken).</summary>
 	public string StatusText { get; set; } = "";
 
-	/// <summary>This account's characters (<see cref="CharacterRoster"/>), and the one shown in the carousel.</summary>
+	/// <summary>This account's characters (<see cref="CharacterRoster"/>), and the one standing in the players page preview.</summary>
 	public List<CharacterRoster.Entry> Characters { get; set; } = new();
 	public int CharacterIndex { get; set; }
 	public int DeleteCharacterStep { get; set; }
@@ -496,16 +574,22 @@
 	public int NewCharacterHairColor { get; set; } = CharacterLook.DefaultHairColor;
 
 	CharacterAppearance NewCharacterLook => new CharacterAppearance( NewCharacterBody, NewCharacterSkin, NewCharacterHair, NewCharacterHairColor ).Validated();
-	string SkinSwatch => UiStyle.Css( CharacterLook.SkinTones[CharacterLook.ClampSkin( NewCharacterSkin )].Color );
-	string HairSwatch => UiStyle.Css( CharacterLook.HairColors[CharacterLook.ClampHairColor( NewCharacterHairColor )].Color );
+
+	// The creator's choices are swatches and buttons to click (Valheim's creator), not ◀ ▶ steppers: every tone and colour in view
+	static IEnumerable<int> BodyIndices => Enumerable.Range( 0, CharacterLook.BodyLabels.Length );
+	static IEnumerable<int> SkinToneIndices => Enumerable.Range( 0, CharacterLook.SkinTones.Length );
+	static IEnumerable<int> HairColorIndices => Enumerable.Range( 0, CharacterLook.HairColors.Length );
+	static IEnumerable<int> SuitIndices => Enumerable.Range( 0, PlayerCharacter.SuitColors.Length );
+
+	static string SkinCss( int tone ) => UiStyle.Css( CharacterLook.SkinTones[CharacterLook.ClampSkin( tone )].Color );
+	static string HairColorCss( int color ) => UiStyle.Css( CharacterLook.HairColors[CharacterLook.ClampHairColor( color )].Color );
+	/// <summary>A player row's hair dot: the hair colour, or the skin's for a bald player.</summary>
+	static string HairCss( CharacterAppearance look ) => look.HairStyle == CharacterLook.Bald ? SkinCss( look.SkinTone ) : HairColorCss( look.HairColor );
 	/// <summary>The suit's grey fabric times the tint, as the in-game Settings → Character swatch shows it.</summary>
-	string SuitSwatch
+	static string SuitCss( int suit )
 	{
-		get
-		{
-			var t = PlayerCharacter.SuitColors[Math.Clamp( NewCharacterSuit, 0, PlayerCharacter.SuitColors.Length - 1 )].Tint;
-			return UiStyle.Css( new Color( 0.62f * t.r, 0.62f * t.g, 0.62f * t.b, 1f ) );
-		}
+		var t = PlayerCharacter.SuitColors[Math.Clamp( suit, 0, PlayerCharacter.SuitColors.Length - 1 )].Tint;
+		return UiStyle.Css( new Color( 0.62f * t.r, 0.62f * t.g, 0.62f * t.b, 1f ) );
 	}
 
 	static string LookLine( CharacterAppearance look )
@@ -638,7 +722,7 @@
 		_art.Style.Set( "background-size", "cover" );
 	}
 
-	/// <summary>The standing character in the carousel / new character page: the shown character's look, or the new one's (live).</summary>
+	/// <summary>The standing character on the players page / New Player page: the shown character's look, or the new one's (live).</summary>
 	void SyncPreview()
 	{
 		if ( _previewFrame is null || !_previewFrame.IsValid() )
@@ -721,6 +805,14 @@
 
 	void Quit() => Sandbox.Game.Close();
 
+	/// <summary>Singleplayer / Multiplayer on the main page: the players page next, then that mode's worlds.</summary>
+	void StartMode( bool singleplayer )
+	{
+		Singleplayer = singleplayer;
+		Tab = WorldsTab.Start;
+		ShowCharactersPage();
+	}
+
 	const float VolumeStep = 0.05f;
 
 	static string VolumePercent( bool music )
@@ -768,13 +860,32 @@
 		Changed();
 	}
 
-	void StepCharacter( int direction )
+	/// <summary>A row of the players list: that player stands in the preview.</summary>
+	void SelectCharacter( string id )
 	{
-		if ( Characters.Count < 2 )
+		var at = Characters.FindIndex( c => c.Id == id );
+		if ( at < 0 || at == CharacterIndex )
 			return;
-		CharacterIndex = ((CharacterIndex + direction) % Characters.Count + Characters.Count) % Characters.Count;
+		CharacterIndex = at;
 		ResetTransient();
 		Changed();
+	}
+
+	/// <summary>New world from the players page: the shown player is picked and the worlds page opens on New world.</summary>
+	void NewWorldWithCharacter()
+	{
+		if ( Characters.Count == 0 )
+			return;
+		if ( !CharacterRoster.TrySelect( ShownCharacter.Id, out var reason ) )
+		{
+			StatusText = reason;
+			Changed();
+			return;
+		}
+		Page = MenuPage.Worlds;
+		Tab = WorldsTab.Start;
+		ShowTab( WorldsTab.Start );
+		ShowNewWorld();
 	}
 
 	void ContinueWithCharacter()
@@ -834,38 +945,34 @@
 		Changed();
 	}
 
-	void StepNewBody( int direction )
+	void PickBody( int body )
 	{
-		var n = CharacterLook.BodyLabels.Length;
-		NewCharacterBody = ((NewCharacterBody + direction) % n + n) % n;
+		NewCharacterBody = CharacterLook.ClampBody( body );
 		NewCharacterHair = CharacterLook.HairForNewBody( NewCharacterBody, NewCharacterHair );
 		Changed();
 	}
 
-	void StepNewSkin( int direction )
+	void PickSkin( int tone )
 	{
-		var n = CharacterLook.SkinTones.Length;
-		NewCharacterSkin = ((NewCharacterSkin + direction) % n + n) % n;
+		NewCharacterSkin = CharacterLook.ClampSkin( tone );
 		Changed();
 	}
 
-	void StepNewHair( int direction )
+	void PickHair( string id )
 	{
-		NewCharacterHair = CharacterLook.StepHair( NewCharacterBody, NewCharacterHair, direction );
+		NewCharacterHair = CharacterLook.ValidHair( NewCharacterBody, id );
 		Changed();
 	}
 
-	void StepNewHairColor( int direction )
+	void PickHairColor( int color )
 	{
-		var n = CharacterLook.HairColors.Length;
-		NewCharacterHairColor = ((NewCharacterHairColor + direction) % n + n) % n;
+		NewCharacterHairColor = CharacterLook.ClampHairColor( color );
 		Changed();
 	}
 
-	void StepNewSuit( int direction )
+	void PickSuit( int suit )
 	{
-		var n = PlayerCharacter.SuitColors.Length;
-		NewCharacterSuit = ((NewCharacterSuit + direction) % n + n) % n;
+		NewCharacterSuit = Math.Clamp( suit, 0, PlayerCharacter.SuitColors.Length - 1 );
 		Changed();
 	}
 
@@ -1079,14 +1186,10 @@
 			OnStepAutosavesKept?.Invoke( SelectedWorldName, direction );
 	}
 
+	/// <summary>Multiplayer's Who can join: Steam friends or Private (Only me is what Singleplayer is).</summary>
 	void StepJoinAccess()
 	{
-		JoinAccess = JoinAccess switch
-		{
-			WorldJoinAccess.OnlyMe => WorldJoinAccess.SteamFriends,
-			WorldJoinAccess.SteamFriends => WorldJoinAccess.Private,
-			_ => WorldJoinAccess.OnlyMe,
-		};
+		JoinAccess = JoinAccess == WorldJoinAccess.SteamFriends ? WorldJoinAccess.Private : WorldJoinAccess.SteamFriends;
 		StatusText = "";
 		Changed();
 	}
@@ -1100,7 +1203,7 @@
 
 	void TogglePassword()
 	{
-		if ( JoinAccess == WorldJoinAccess.OnlyMe )
+		if ( Singleplayer )
 			return;
 		PasswordProtect = !PasswordProtect;
 		StatusText = "";
@@ -1264,5 +1367,5 @@
 			HashCode.Combine( (int)Page, (int)Tab, (int)View, (int)LoadPrompt, SaveEntries.Count, SelectedWorldName, PromptWorldName, UiTheme.Version ),
 			HashCode.Combine( SlotEntries.Count, SlotEntries.Count > 0 ? SlotEntries[0].FileName : "", SelectedSlotFile, AutosaveMinutes, AutosavesKept, StatusText ),
 			HashCode.Combine( PasswordProtect, HideFromJoinList, (int)JoinAccess, CharacterIndex, Characters.Count, JoinEntries.Count, SelectedLobbyId, JoinLoading ),
-			HashCode.Combine( CharacterLockOn, LockText, OfferNewCharacter, _rev ) );
+			HashCode.Combine( CharacterLockOn, LockText, OfferNewCharacter, Singleplayer, _rev ) );
 }

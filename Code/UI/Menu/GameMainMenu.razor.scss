@@ -256,13 +256,62 @@ GameMainMenu
 		}
 	}
 
-	// Characters page: ◀ standing character ▶
-	.carousel
+	// Players page (Mark 2026-12-23: "similar to valheims load menu"): the players listed on the left, the picked one standing beside it
+	.select-layout
+	{
+		flex-direction: row;
+		align-items: flex-start;
+		gap: 28px;
+	}
+
+	.select-list
+	{
+		width: 38%;
+		flex-shrink: 0;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.save-list.character-list
+	{
+		height: 46vh;
+		max-height: 46vh;
+	}
+
+	.select-preview
+	{
+		flex-grow: 1;
+		flex-direction: column;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.empty-preview
+	{
+		justify-content: center;
+		align-items: center;
+	}
+
+	.character-row-top
 	{
 		flex-direction: row;
 		align-items: center;
-		justify-content: center;
-		gap: 18px;
+		gap: 10px;
+	}
+
+	// The row's small look: a skin dot and a hair dot
+	.look-dots
+	{
+		flex-direction: row;
+		gap: 4px;
+		flex-shrink: 0;
+	}
+
+	.look-dots .dot
+	{
+		width: 14px;
+		height: 14px;
+		border-radius: 7px;
 	}
 
 	.preview-frame
@@ -291,6 +340,51 @@ GameMainMenu
 		flex-grow: 1;
 		flex-direction: column;
 		gap: 10px;
+	}
+
+	// New Player's choices: every option in view, the picked one in the primary button style
+	.choice-row
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.menu-button.chip
+	{
+		padding: 8px 14px;
+		justify-content: center;
+		align-items: center;
+	}
+
+	.swatch-grid
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.menu-button.swatch-button
+	{
+		width: 42px;
+		height: 42px;
+		padding: 0;
+		justify-content: center;
+		align-items: center;
+	}
+
+	.swatch-button .swatch-chip
+	{
+		width: 28px;
+		height: 28px;
+		border-radius: 4px;
+		pointer-events: none;
+	}
+
+	// Hair colour while Bald is picked: still pickable, shown faded
+	.dim
+	{
+		opacity: 0.45;
 	}
 
 	.setting-value .swatch

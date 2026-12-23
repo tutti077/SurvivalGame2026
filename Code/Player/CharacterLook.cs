@@ -84,6 +84,8 @@ public static class CharacterLook
 		( "Dark brown", new Color( 0.23f, 0.15f, 0.10f ) ),
 		( "Black", new Color( 0.10f, 0.09f, 0.08f ) ),
 		( "Grey", new Color( 0.74f, 0.73f, 0.71f ) ),
+		// Added last so saved indices keep their colour (Mark: "all normal skin and hair colors"; grey went up to white)
+		( "White", new Color( 0.95f, 0.94f, 0.92f ) ),
 	};
 
 	public const int DefaultHairColor = 6;

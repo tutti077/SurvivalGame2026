@@ -98,7 +98,9 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 		var (protect, password) = string.IsNullOrWhiteSpace( worldName ) ? (false, "") : WorldSaveIO.ReadJoinPassword( worldName );
 		_menu.PasswordProtect = protect;
 		_menu.PasswordText = password;
-		_menu.JoinAccess = string.IsNullOrWhiteSpace( worldName ) ? WorldJoinAccess.SteamFriends : WorldSaveIO.ReadJoinAccess( worldName );
+		var access = string.IsNullOrWhiteSpace( worldName ) ? WorldJoinAccess.SteamFriends : WorldSaveIO.ReadJoinAccess( worldName );
+		// Multiplayer has no Only me (that is Singleplayer, Mark 2026-12-23): a world saved that way is offered to Steam friends
+		_menu.JoinAccess = !_menu.Singleplayer && access == WorldJoinAccess.OnlyMe ? WorldJoinAccess.SteamFriends : access;
 		_menu.HideFromJoinList = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadJoinHidden( worldName );
 		_menu.CharacterLockOn = !string.IsNullOrWhiteSpace( worldName ) && WorldSaveIO.ReadCharacterLocked( worldName );
 		RefreshSlots( worldName );
@@ -110,7 +112,7 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	/// </summary>
 	bool CheckJoinPassword()
 	{
-		if ( _menu.JoinAccess == WorldJoinAccess.OnlyMe || !_menu.PasswordProtect || !string.IsNullOrEmpty( _menu.PasswordText ) )
+		if ( _menu.LaunchJoinAccess == WorldJoinAccess.OnlyMe || !_menu.PasswordProtect || !string.IsNullOrEmpty( _menu.PasswordText ) )
 			return true;
 
 		_menu.ShowLaunchFailure( "Type a password, or turn Password protect off." );
@@ -294,14 +296,19 @@ public sealed class GameMainMenuHost : Component, Component.INetworkListener
 	/// </summary>
 	bool PrepareNetwork()
 	{
-		MultiplayerLobby.PrepareLaunch( _menu.JoinAccess, _menu.HideFromJoinList );
+		MultiplayerLobby.PrepareLaunch( _menu.LaunchJoinAccess, _menu.HideFromJoinList );
 		return true;
 	}
 
-	/// <summary>The world remembers who can join (world.json), prefilled next time it is picked.</summary>
+	/// <summary>
+	/// The world remembers who can join (world.json), prefilled next time it is picked. A Singleplayer launch leaves it as it was
+	/// (it plays offline whatever the world says), so the world still opens the same way from Multiplayer.
+	/// </summary>
 	void WriteJoinPrivate( string worldName )
 	{
-		WorldSaveIO.TryWriteJoinAccess( worldName, _menu.JoinAccess );
+		if ( _menu.Singleplayer )
+			return;
+		WorldSaveIO.TryWriteJoinAccess( worldName, _menu.LaunchJoinAccess );
 		WorldSaveIO.TryWriteJoinHidden( worldName, _menu.HideFromJoinList );
 	}
 

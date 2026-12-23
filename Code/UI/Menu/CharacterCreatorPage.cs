@@ -114,6 +114,8 @@ public sealed class CharacterCreatorPage
 		var hairColors = AddChoiceRow( form );
 		for ( var i = 0; i < CharacterLook.HairColors.Length; i++ )
 			AddSwatch( hairColors, _hairColorButtons, CharacterLook.HairColors[i].Color );
+		FitRow( _hairColorButtons );
+		FitRow( _skinButtons );
 
 		_colorHeader = AddFieldLabel( form, "Suit colour" );
 		var colors = AddChoiceRow( form );
@@ -168,6 +170,19 @@ public sealed class CharacterCreatorPage
 		swatch.Style.Set( "border-radius", "4px" );
 		swatch.Style.Set( "pointer-events", "none" );
 		swatch.Style.Set( "background-color", UiStyle.Css( color ) );
+	}
+
+	/// <summary>A row of square choices wider than the form (eleven hair colours since White was added) narrows its buttons to fit.</summary>
+	static void FitRow( List<Panel> buttons )
+	{
+		var n = buttons.Count;
+		if ( n == 0 )
+			return;
+		var width = (FormWidth - ChoiceGap * (n - 1)) / n;
+		if ( width >= ChoiceSize )
+			return;
+		foreach ( var button in buttons )
+			button.Style.Width = Length.Pixels( width );
 	}
 
 	static Label AddTextChoice( Panel row, List<Panel> into, string text, float width )
