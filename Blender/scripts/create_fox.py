@@ -39,7 +39,7 @@ import blend_beside  # every FBX gets an editable .blend of the same name beside
 import create_deer as cd  # noqa: E402
 from create_deer import (Builder, Poser, euler_q, gait_foot, pulse, smoothstep, section, sym_jitter, mirror_part,  # noqa: E402
 						 value_noise3, tube, X, Y, Z)
-from create_badger import pack_tight  # noqa: E402
+from quad_animal import pack_tight  # noqa: E402
 import quad_animal as qa  # noqa: E402
 
 ROOT = cd.ROOT

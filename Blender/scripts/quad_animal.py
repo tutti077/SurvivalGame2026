@@ -123,3 +123,16 @@ def soft_normals(obj, k=SOFT_SHADE):
 		for vi in p.vertices:
 			out.append((fn * (1.0 - k) + vn[vi] * k).normalized()[:])
 	me.normals_split_custom_set(out)
+
+
+def pack_tight(obj):
+	"""Re-pack the smart-project islands (rotated, concave) so a small texture can hold 256 texels per metre
+	(moved here from create_badger.py on 2026-12-24, when the badger was rewritten)."""
+	bpy.ops.object.select_all(action="DESELECT")
+	obj.select_set(True)
+	bpy.context.view_layer.objects.active = obj
+	bpy.ops.object.mode_set(mode="EDIT")
+	bpy.ops.mesh.select_all(action="SELECT")
+	bpy.ops.uv.select_all(action="SELECT")
+	bpy.ops.uv.pack_islands(rotate=True, margin=0.003, shape_method="CONCAVE")
+	bpy.ops.object.mode_set(mode="OBJECT")

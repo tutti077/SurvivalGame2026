@@ -33,7 +33,7 @@ import blend_beside  # noqa: E402
 import create_deer as cd  # noqa: E402
 from create_deer import (Builder, euler_q, pulse, smoothstep, section, sym_jitter, mirror_part, X, Y, Z,  # noqa: E402
 						 TRUNK, LEG_FR, LEG_FL, LEG_HR, LEG_HL, TAIL, EAR_R, EAR_L, ANTLER, EYE)
-from create_badger import pack_tight  # noqa: E402
+from quad_animal import pack_tight  # noqa: E402
 import quad_animal as qa  # noqa: E402
 
 NAME = "deer_v3"      # v3 = the 2026-12-24 four-sided-face pass (deer_v2 files deleted); the next is deer_v4
