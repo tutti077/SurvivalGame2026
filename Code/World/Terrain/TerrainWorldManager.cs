@@ -14,6 +14,20 @@ public sealed partial class TerrainWorldManager : Component
 	const float ChunkLoadProgressWeight = 0.3f;
 	const float MapLoadProgressWeight = 0.7f;
 
+	/// <summary>
+	/// One chunk's saplings (or pickups) at rest: nothing mid-fade, and the nearest one to the show / hide edge is
+	/// <see cref="Margin"/> metres from it as seen from <see cref="Cam"/>. Until the camera has moved that far nothing in the
+	/// list can change, so the per-item pass is skipped (it was 0.9 ms a frame standing still, up to 4 ms walking, 2026-12-24).
+	/// </summary>
+	struct RangeSettle
+	{
+		public Vector3 Cam;
+		public float Margin;
+		public float Range;
+		public int Count;
+		public bool Settled;
+	}
+
 	sealed class SaplingState
 	{
 		public GameObject Go;
@@ -95,6 +109,7 @@ public sealed partial class TerrainWorldManager : Component
 		public bool GroundOnly;
 		/// <summary>The saplings / pickups' hidden state matches RemoteGround (hidden ones enabled and tagged out of sight, or switched off).</summary>
 		public bool SaplingsLive, PickupsLive;
+		public RangeSettle SaplingsSettle, PickupsSettle;
 	}
 
 	[Property, Group( "World" )] public string WorldName { get; set; } = "TestWorld";
@@ -2403,9 +2418,9 @@ public sealed partial class TerrainWorldManager : Component
 			// pick it) and is tagged out of the host camera instead (TerrainWorldManager.RemoteGround.cs).
 			var keepLive = entry.RemoteGround;
 			if ( entry.Saplings.Count > 0 )
-				entry.SaplingsAllHidden = TickRangeVisibility( entry.Saplings, entry.SaplingsAllHidden, cam, chunkDistSq, saplingRange, chunkSize, step, keepLive, ref entry.SaplingsLive );
+				entry.SaplingsAllHidden = TickRangeVisibility( entry.Saplings, entry.SaplingsAllHidden, cam, chunkDistSq, saplingRange, chunkSize, step, keepLive, ref entry.SaplingsLive, ref entry.SaplingsSettle );
 			if ( entry.Pickups.Count > 0 )
-				entry.PickupsAllHidden = TickRangeVisibility( entry.Pickups, entry.PickupsAllHidden, cam, chunkDistSq, pickupRange, chunkSize, step, keepLive, ref entry.PickupsLive );
+				entry.PickupsAllHidden = TickRangeVisibility( entry.Pickups, entry.PickupsAllHidden, cam, chunkDistSq, pickupRange, chunkSize, step, keepLive, ref entry.PickupsLive, ref entry.PickupsSettle );
 		}
 	}
 
@@ -2414,12 +2429,16 @@ public sealed partial class TerrainWorldManager : Component
 	/// Returns whether all are hidden. Hidden = switched off, or with <paramref name="keepLive"/> (another player's ground)
 	/// enabled and tagged <see cref="GroundOnlyTag"/>; <paramref name="liveApplied"/> records which of the two the hidden ones are.
 	/// </summary>
-	static bool TickRangeVisibility( List<SaplingState> list, bool allHidden, Vector3 cam, float chunkDistSq, float range, float chunkSize, float step, bool keepLive, ref bool liveApplied )
+	static bool TickRangeVisibility( List<SaplingState> list, bool allHidden, Vector3 cam, float chunkDistSq, float range, float chunkSize, float step, bool keepLive, ref bool liveApplied, ref RangeSettle settle )
 	{
 		var chunkReach = range + (chunkSize * 0.75f);
 		var far = chunkDistSq > chunkReach * chunkReach;
 		var applyLive = liveApplied != keepLive;
 		liveApplied = keepLive;
+		if ( !applyLive && settle.Settled && settle.Count == list.Count && settle.Range == range
+		     && (cam - settle.Cam).LengthSquared < settle.Margin * settle.Margin )
+			return allHidden;
+		settle.Settled = false;
 		if ( far && allHidden )
 		{
 			if ( applyLive )
@@ -2432,12 +2451,17 @@ public sealed partial class TerrainWorldManager : Component
 
 		var rangeSq = range * range;
 		var anyShown = false;
+		var fading = false;
+		// the chunk's own far / near edge counts too: crossing it flips every item's target
+		var margin = MathF.Abs( MathF.Sqrt( chunkDistSq ) - chunkReach );
 		foreach ( var item in list )
 		{
 			var go = item.Go;
 			if ( go is null || !go.IsValid() )
 				continue;
-			var target = !far && (item.PosMeters - cam).LengthSquared <= rangeSq ? 1f : 0f;
+			var distSq = (item.PosMeters - cam).LengthSquared;
+			margin = MathF.Min( margin, MathF.Abs( MathF.Sqrt( distSq ) - range ) );
+			var target = !far && distSq <= rangeSq ? 1f : 0f;
 			if ( item.Fade == target )
 			{
 				if ( applyLive && target <= 0f )
@@ -2457,7 +2481,10 @@ public sealed partial class TerrainWorldManager : Component
 			if ( item.Fade <= 0f )
 				HideRangeItem( item, keepLive );
 			anyShown |= item.Fade > 0f;
+			fading |= item.Fade != target;
 		}
+		if ( !fading )
+			settle = new RangeSettle { Cam = cam, Margin = margin, Range = range, Count = list.Count, Settled = true };
 		return !anyShown;
 	}
 
