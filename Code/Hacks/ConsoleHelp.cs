@@ -31,6 +31,7 @@ public static class ConsoleHelp
 		new( "World", "wind_base", "[0-1]", "Host: the steady wind (0 calm, 0.25 default, 1 storm) in a scene WITHOUT a WeatherSystem; with one the weather owns the wind (use weather). No argument prints it.", "wind_base 1" ),
 		new( "World", "wind_toggle", "", "Scene wind on / off live (trees + grass stand still when off).", "wind_toggle" ),
 		new( "World", "groundcover_toggle", "", "Clover ground cover flowers (white clover, speedwell, buttercup, self-heal) on / off live.", "groundcover_toggle" ),
+		new( "World", "net_cull", "[0|1]", "Creature network range cull (host): a scav or animal is sent to a client only while that client's pawn is within its stay range + 50 m (tames always). No arg toggles; 0 = everyone gets every creature, for an A/B.", "net_cull 0" ),
 		new( "World", "grass_toggle", "", "World grass on / off live (applies as chunks refresh) — the quickest fps bisect.", "grass_toggle" ),
 		new( "World", "cycle_toggle", "", "Day / night cycle group on / off (terrainTest ships it ON since 2026-10-21: cycle + sky dome + disks + moon).", "cycle_toggle" ),
 		new( "World", "cycle_day", "", "Jump the cycle to noon.", "cycle_day" ),
