@@ -7,7 +7,8 @@ namespace Survival;
 /// Animal animation presentation, every peer. The host writes the coarse state (<see cref="AnimState"/>,
 /// <see cref="BiteSerial"/>); each machine picks the clip on its <see cref="SkinnedModelRenderer"/> by
 /// sequence name (no anim graph: <c>idle</c> / <c>walk</c> / <c>run</c> / <c>sneak</c> / <c>graze</c> /
-/// <c>alert</c> / <c>bite</c>, authored in <c>create_deer.py</c>, <c>create_fox_anims.py</c>) and matches the playback rate to the measured
+/// <c>alert</c> / <c>bite</c> / <c>hurt</c> / <c>death</c> + the species' long rests (<see cref="RestClip"/>: sit, curl, howl ...),
+/// authored in <c>create_deer.py</c>, <c>create_black_bear.py</c> ...) and matches the playback rate to the measured
 /// ground speed against the clip's authored speed (the json walk / run / sneak m/s), so the feet plant.
 /// A model without those clips (the dev box) just ignores the names. The jay has no skinned model since 2026-12-23: its
 /// rigid parts are posed from <see cref="AnimState"/> by <see cref="AnimalBirdAnimator"/>.
@@ -23,10 +24,22 @@ public sealed partial class AnimalBrain
 	/// <summary>Host → everyone: bumps once per bite windup, so each peer plays the one-shot.</summary>
 	[Sync] public int BiteSerial { get; private set; }
 
+	/// <summary>Host → everyone: bumps once per hit taken, so each peer plays the "hurt" flinch.</summary>
+	[Sync] public int HurtSerial { get; private set; }
+
+	/// <summary>
+	/// Host → everyone: the long rest clip this Idle / Graze stint shows instead (bear sit, lynx / fox curl, wolf howl ...),
+	/// null for the plain clip. Picked by <see cref="HostPickRest"/> from the species' <c>restBehaviors</c> rows.
+	/// </summary>
+	[Sync] public string RestClip { get; private set; }
+
 	SkinnedModelRenderer _animRenderer;
 	bool _animRendererSearched;
 	string _animSequence;
 	int _animBiteSeen;
+	int _animHurtSeen;
+	readonly System.Collections.Generic.HashSet<string> _animMissing = new( StringComparer.Ordinal );
+	bool _animDeathPlayed;
 	byte _animLastState = 255;
 	double _animOneShotUntil;
 	Vector3 _animPrevPos;
@@ -36,6 +49,7 @@ public sealed partial class AnimalBrain
 	const float AnimSpeedSampleSeconds = 0.05f;
 	const float BiteClipSeconds = 0.5f;
 	const float TakeoffClipSeconds = 0.4f;
+	const float HurtClipSeconds = 0.4f;
 
 	/// <summary>Called from OnUpdate on every machine, before the host-only gate.</summary>
 	void TickAnimationPresentation()
@@ -65,8 +79,24 @@ public sealed partial class AnimalBrain
 
 		if ( IsDead() )
 		{
-			PlaySequence( "idle", true, 1f );
+			// The collapse plays once and holds its last frame; a model without it keeps the old standing idle.
+			if ( !_animDeathPlayed )
+			{
+				_animDeathPlayed = true;
+				PlaySequence( "death", false, 1f, "idle" );
+			}
 			return;
+		}
+		_animDeathPlayed = false;
+
+		if ( HurtSerial != _animHurtSeen )
+		{
+			_animHurtSeen = HurtSerial;
+			if ( PlaySequence( "hurt", false, 1f, null ) )
+			{
+				_animOneShotUntil = now + HurtClipSeconds;
+				return;
+			}
 		}
 
 		// One-shots win while they run.
@@ -101,14 +131,18 @@ public sealed partial class AnimalBrain
 			case AnimStateFlyAway:
 				name = "fly";
 				break;
+			case (byte)AnimalAiState.Graze when !string.IsNullOrEmpty( RestClip ) && !moving:
+			case (byte)AnimalAiState.Idle when !string.IsNullOrEmpty( RestClip ) && !moving:
+				PlaySequence( RestClip, true, 1f, AnimState == (byte)AnimalAiState.Graze ? "graze" : "idle" );
+				return;
 			case (byte)AnimalAiState.Graze:
 			case (byte)AnimalAiState.Eating:
 				name = "graze";
 				break;
 			case (byte)AnimalAiState.Alerted:
-				// Only the deer has a frozen head-up clip; the others hold still.
-				name = Species == AnimalSpecies.Whitetail ? "alert" : "idle";
-				break;
+				// Head up, ears pricked; a model without its own alert clip holds the idle.
+				PlaySequence( "alert", true, 1f, "idle" );
+				return;
 			case (byte)AnimalAiState.Tracking:
 				name = moving ? "sneak" : "idle";
 				rate = moving ? _animSpeed / MathF.Max( 1f, _behavior.SneakSpeed ) : 1f;
@@ -139,16 +173,70 @@ public sealed partial class AnimalBrain
 		PlaySequence( name, true, rate );
 	}
 
-	void PlaySequence( string name, bool looping, float rate )
+	/// <summary>
+	/// Plays a clip by name. With a <paramref name="fallback"/> the model is checked for the clip first (a missing name
+	/// gives a zero <c>Sequence.Duration</c>): the fallback plays instead, or nothing changes when it is null.
+	/// Returns false when the clip is missing.
+	/// </summary>
+	bool PlaySequence( string name, bool looping, float rate, string fallback = "" )
 	{
+		if ( fallback != "" && _animMissing.Contains( name ) )
+		{
+			if ( fallback is null )
+				return false;
+			name = fallback;
+			looping = true;
+		}
+
 		if ( !string.Equals( _animSequence, name, StringComparison.Ordinal ) )
 		{
+			var previous = _animSequence;
 			_animRenderer.Sequence.Name = name;
 			_animRenderer.Sequence.Looping = looping;
+			_animRenderer.Sequence.Time = 0f;
 			_animSequence = name;
+			if ( fallback != "" && _animRenderer.Sequence.Duration <= 1e-4f )
+			{
+				_animMissing.Add( name );      // checked once per clip name on this model
+				if ( fallback is null )
+				{
+					_animRenderer.Sequence.Name = previous;
+					_animSequence = previous;
+					return false;
+				}
+
+				_animRenderer.Sequence.Name = fallback;
+				_animRenderer.Sequence.Looping = true;
+				_animSequence = fallback;
+			}
 		}
 
 		_animRenderer.PlaybackRate = Math.Clamp( rate, 0.6f, 1.8f );
+		return true;
+	}
+
+	/// <summary>
+	/// Host, entering Idle or Graze: maybe turn the stint into one of the species' long rests (sit, curl, preen, howl,
+	/// float on its back). The stint is stretched to the rest's length; any state change ends it.
+	/// </summary>
+	void HostPickRest( string during )
+	{
+		var rows = _behavior.RestBehaviors;
+		if ( rows is null || rows.Length == 0 || IsTamed )
+			return;
+		var inWater = Locomotion is not null && Locomotion.IsValid() && Locomotion.IsSwimming;
+		foreach ( var row in rows )
+		{
+			if ( row.During != "any" && !string.Equals( row.During, during, StringComparison.OrdinalIgnoreCase ) )
+				continue;
+			if ( row.Water is bool water && water != inWater )
+				continue;
+			if ( Sandbox.Game.Random.Float( 0f, 1f ) >= row.Chance )
+				continue;
+			RestClip = row.Clip;
+			_stateEndsAt = Time.NowDouble + Sandbox.Game.Random.Float( row.MinSeconds, Math.Max( row.MinSeconds, row.MaxSeconds ) );
+			return;
+		}
 	}
 
 	/// <summary>Host: publish the coarse body state for the presentation on every peer.</summary>

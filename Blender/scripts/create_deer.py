@@ -37,7 +37,7 @@ import blend_beside  # every FBX gets an editable .blend of the same name beside
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
 
-ROOT = r"M:\s&box\Projects\SurvivalGame2026"
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))  # the project root (works on the PC and in the cloud)
 MODEL_DIR = os.path.join(ROOT, "Assets", "models", "entities")
 ANIM_DIR = os.path.join(MODEL_DIR, "animations")
 MAT_DIR = os.path.join(ROOT, "Assets", "materials", "entities")

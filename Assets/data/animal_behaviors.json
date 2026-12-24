@@ -239,6 +239,8 @@
       "grazeMinSeconds": 6,
       "grazeMaxSeconds": 14,
       "grazeChance": 0.65,
+      // Long rests (Mark 2026-12-24): a long graze can turn into sitting back on its rump, chewing and looking about.
+      "restBehaviors": [ { "clip": "sit", "during": "graze", "chance": 0.35, "minSeconds": 12, "maxSeconds": 25 } ],
       "wanderRadiusMeters": 20,
       "sightRangeMeters": 30,
       "sightFovDegrees": 190,

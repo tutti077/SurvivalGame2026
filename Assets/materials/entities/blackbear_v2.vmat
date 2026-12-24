@@ -4,6 +4,6 @@ Layer0
 	shader "shaders/pixel_lit.shader"
 
 	PixelRoughness "0.950"
-	PixelFlatShading "1.000"
-	TextureColor "materials/entities/blackbear_v1.png"
+	PixelFlatShading "0.000"
+	TextureColor "materials/entities/blackbear_v2.png"
 }

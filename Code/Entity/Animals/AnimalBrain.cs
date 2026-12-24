@@ -381,7 +381,10 @@ public sealed partial class AnimalBrain : Component
 	void OnDamaged( Component attacker )
 	{
 		if ( CanRunHostLogic() && !IsDead() )
+		{
 			HostVoice( VoiceHurt );
+			HurtSerial++;              // every peer plays the "hurt" flinch (AnimalBrain.Animation.cs)
+		}
 
 		var source = attacker is { } c && c.GameObject.IsValid() && c.GameObject != GameObject
 			? c.GameObject
@@ -1134,6 +1137,8 @@ public sealed partial class AnimalBrain : Component
 		if ( next != AnimalAiState.Fleeing )
 			_companionFleeing = false;
 		PublishAnimState( (byte)next );
+		if ( !string.IsNullOrEmpty( RestClip ) )
+			RestClip = null;           // a rest belongs to one Idle / Graze stint (HostPickRest)
 		_biteLandsAt = 0d;
 		_stareStartedAt = 0d;
 		_agentIdleSince = 0d;
@@ -1146,12 +1151,14 @@ public sealed partial class AnimalBrain : Component
 				Agent?.Stop();
 				Locomotion?.ClearTravelHint();
 				_stateEndsAt = Time.NowDouble + Sandbox.Game.Random.Float( _behavior.IdleMinSeconds, _behavior.IdleMaxSeconds );
+				HostPickRest( "idle" );
 				break;
 
 			case AnimalAiState.Graze:
 				Agent?.Stop();
 				Locomotion?.ClearTravelHint();
 				_stateEndsAt = Time.NowDouble + Sandbox.Game.Random.Float( _behavior.GrazeMinSeconds, _behavior.GrazeMaxSeconds );
+				HostPickRest( "graze" );
 				break;
 
 			case AnimalAiState.Wander:

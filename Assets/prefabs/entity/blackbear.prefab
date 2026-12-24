@@ -228,7 +228,7 @@
             "MaterialGroup": null,
             "MaterialOverride": null,
             "Materials": null,
-            "Model": "models/entities/blackbear_v1.vmdl",
+            "Model": "models/entities/blackbear_v2.vmdl",
             "Morphs": {},
             "OnComponentDestroy": null,
             "OnComponentDisabled": null,

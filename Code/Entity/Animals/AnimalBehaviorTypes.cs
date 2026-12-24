@@ -208,9 +208,44 @@ public sealed class AnimalBehaviorData
 	/// <summary>What the body drops when it dies: every row rolls min..max of its resource (Mark 2026-11-02).</summary>
 	[JsonPropertyName( "loot" )]
 	public List<AnimalLootRow> Loot { get; set; }
+
+	/// <summary>
+	/// Long natural rests (Mark 2026-12-24: "the bear can sit on its butt sometimes while grazing for an extended period.
+	/// The lynx can curl into a ball like a cat does"): each row may replace an Idle or Graze stint with its own looping clip
+	/// for longer. Presentation only: the host picks a row and syncs its clip name (<see cref="AnimalBrain.RestClip"/>).
+	/// </summary>
+	[JsonPropertyName( "restBehaviors" )]
+	public List<AnimalRestBehaviorData> RestBehaviors { get; set; }
 }
 
 /// <summary>One drop of an animal's <c>loot</c>: <see cref="Min"/>..<see cref="Max"/> (inclusive) of a resource.</summary>
+/// <summary>One long rest a species can fall into (see <see cref="AnimalBehaviorData.RestBehaviors"/>).</summary>
+public sealed class AnimalRestBehaviorData
+{
+	/// <summary>Looping clip on the species' model (sit, curl, preen, howl, float ...).</summary>
+	[JsonPropertyName( "clip" )]
+	public string Clip { get; set; }
+
+	/// <summary>"idle", "graze" or "any": the stint it can replace.</summary>
+	[JsonPropertyName( "during" )]
+	public string During { get; set; } = "any";
+
+	/// <summary>0-1 chance per stint.</summary>
+	[JsonPropertyName( "chance" )]
+	public float Chance { get; set; } = 0.25f;
+
+	/// <summary>How long the rest holds (the stint is stretched to this).</summary>
+	[JsonPropertyName( "minSeconds" )]
+	public float MinSeconds { get; set; } = 10f;
+
+	[JsonPropertyName( "maxSeconds" )]
+	public float MaxSeconds { get; set; } = 20f;
+
+	/// <summary>Only in water (the otter's back float) / only on land; null = anywhere.</summary>
+	[JsonPropertyName( "water" )]
+	public bool? Water { get; set; }
+}
+
 public sealed class AnimalLootRow
 {
 	[JsonPropertyName( "resourceId" )]
@@ -311,6 +346,8 @@ public readonly struct AnimalBehaviorProfile
 	public float GrazeMinSeconds { get; init; }
 	public float GrazeMaxSeconds { get; init; }
 	public float GrazeChance { get; init; }
+	/// <summary>Long natural rests (<see cref="AnimalBehaviorData.RestBehaviors"/>); never null.</summary>
+	public AnimalRestBehaviorData[] RestBehaviors { get; init; }
 	public float WanderRadius { get; init; }
 	public float SightRange { get; init; }
 	public float SightFovDegrees { get; init; }
@@ -395,6 +432,8 @@ public readonly struct AnimalBehaviorProfile
 			GrazeMinSeconds = Math.Max( 0.5f, data.GrazeMinSeconds ),
 			GrazeMaxSeconds = Math.Max( data.GrazeMinSeconds, data.GrazeMaxSeconds ),
 			GrazeChance = Math.Clamp( data.GrazeChance, 0f, 1f ),
+			RestBehaviors = data.RestBehaviors?.FindAll( r => r is not null && !string.IsNullOrWhiteSpace( r.Clip ) ).ToArray()
+				?? Array.Empty<AnimalRestBehaviorData>(),
 			WanderRadius = M( Math.Max( 4f, data.WanderRadiusMeters ) ),
 			SightRange = M( Math.Max( 1f, data.SightRangeMeters ) ),
 			SightFovDegrees = Math.Clamp( data.SightFovDegrees, 1f, 360f ),
