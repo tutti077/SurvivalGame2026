@@ -1,0 +1,9 @@
+// Coyote (Blender/scripts/create_coyote.py): grizzled coat at 256 texels per world metre, point filtered, soft quad normals.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.950"
+	PixelFlatShading "0.000"
+	TextureColor "materials/entities/coyote_v1.png"
+}

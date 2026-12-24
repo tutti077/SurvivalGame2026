@@ -235,6 +235,8 @@ public sealed partial class AnimalBrain
 				continue;
 			RestClip = row.Clip;
 			_stateEndsAt = Time.NowDouble + Sandbox.Game.Random.Float( row.MinSeconds, Math.Max( row.MinSeconds, row.MaxSeconds ) );
+			if ( string.Equals( row.Clip, "howl", StringComparison.OrdinalIgnoreCase ) )
+				HostVoice( VoiceHowl );      // sounds/animals/<species>_howl.sound, timed with the howl clip
 			return;
 		}
 	}

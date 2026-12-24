@@ -97,7 +97,14 @@
       "attackCooldownSeconds": 1.2,
       "attacksBeforeFlee": 2,
       "alertSeconds": 1,
-      "trapSize": "small"
+      "trapSize": "small",
+      // Long rests (2026-12-24, coyote_v1 clips): sits and howls at the sky, sits looking about, curls up, mouses.
+      "restBehaviors": [
+        { "clip": "howl", "during": "idle", "chance": 0.12, "minSeconds": 6, "maxSeconds": 12 },
+        { "clip": "sit", "during": "idle", "chance": 0.3, "minSeconds": 6, "maxSeconds": 12 },
+        { "clip": "curl", "during": "any", "chance": 0.15, "minSeconds": 15, "maxSeconds": 30 },
+        { "clip": "pounce", "during": "graze", "chance": 0.25, "minSeconds": 5.2, "maxSeconds": 7.8 }
+      ]
     },
     "whitetail": {
       "threatResponse": "flee",
@@ -244,7 +251,13 @@
       "fleeHealthFraction": 0.25,
       "reengageRangeMeters": 22,
       "alertSeconds": 0.8,
-      "trapSize": "small"
+      "trapSize": "small",
+      // Long rests (2026-12-24, wolf_v1 clips): sits and howls (sounds/animals/wolf_howl.sound), sits watching, curls up.
+      "restBehaviors": [
+        { "clip": "howl", "during": "idle", "chance": 0.15, "minSeconds": 6, "maxSeconds": 12 },
+        { "clip": "sit", "during": "idle", "chance": 0.3, "minSeconds": 8, "maxSeconds": 16 },
+        { "clip": "curl", "during": "any", "chance": 0.15, "minSeconds": 20, "maxSeconds": 40 }
+      ]
     },
     "blackBear": {
       "threatResponse": "predator",

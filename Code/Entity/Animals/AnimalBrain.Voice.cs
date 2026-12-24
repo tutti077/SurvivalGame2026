@@ -23,6 +23,8 @@ public sealed partial class AnimalBrain
 	const byte VoiceAlarm = 1;
 	const byte VoiceHurt = 2;
 	const byte VoiceDeath = 3;
+	/// <summary>The long howl played when a restBehaviors row starts the "howl" clip (wolf, coyote; 2026-12-24).</summary>
+	const byte VoiceHowl = 4;
 
 	const float VoiceCallPlayerRangeMeters = 60f;
 	const double VoiceAlarmCooldownSeconds = 1.5;
@@ -44,6 +46,7 @@ public sealed partial class AnimalBrain
 		{
 			VoiceCall => "call",
 			VoiceAlarm => "alarm",
+			VoiceHowl => "howl",
 			_ => "hurt",
 		};
 		return $"sounds/animals/{name}_{suffix}.sound";
