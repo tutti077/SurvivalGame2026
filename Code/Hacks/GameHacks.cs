@@ -294,7 +294,7 @@ public static class GameHacks
 
 		var position = pawn.WorldPosition + forward.Normal * TerrainWorldUnits.MetersToEngine( 3f );
 		var facing = Rotation.LookAt( -forward.Normal, Vector3.Up );
-		var bot = EnemySpawnButton.HostSpawn( pawn.Scene, "prefabs/entity/scavT1.prefab", EnemyType.PatrolBot, 1, position, facing );
+		var bot = EnemySpawnButton.HostSpawn( pawn.Scene, "prefabs/entity/patrolBotT1.prefab", EnemyType.PatrolBot, 1, position, facing );
 		Log.Info( bot is not null ? "[Hacks] spawned a patrol bot." : "[Hacks] spawnPatrolBot failed." );
 	}
 
