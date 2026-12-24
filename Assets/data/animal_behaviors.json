@@ -131,12 +131,12 @@
       // even if you stop chasing (Mark 2026-12-17 playtest notes).
       "fleeMinSeconds": 15,
       "fleeMinDistanceMeters": 100,
-      // Long rests (2026-12-24, deer_v3 clips): beds down chewing its cud, scratches behind an ear with a hind hoof,
-      // and now and then stamps a fore hoof with its tail up, the whitetail's "something's out there" warning.
+      // Long rests (2026-12-24, deer_v3 clips): beds down chewing its cud, scratches behind an ear with a hind hoof.
+      // Alerted it stamps a fore hoof with its tail up, the whitetail's "something's out there" warning (alertClip).
+      "alertClip": "stomp",
       "restBehaviors": [
         { "clip": "bed", "during": "any", "chance": 0.2, "minSeconds": 20, "maxSeconds": 40 },
-        { "clip": "scratch", "during": "idle", "chance": 0.2, "minSeconds": 3, "maxSeconds": 6 },
-        { "clip": "stomp", "during": "idle", "chance": 0.12, "minSeconds": 2, "maxSeconds": 4 }
+        { "clip": "scratch", "during": "idle", "chance": 0.2, "minSeconds": 3, "maxSeconds": 6 }
       ],
       "loot": [
         { "resourceId": "resource_hide", "min": 1, "max": 1 },
@@ -529,9 +529,12 @@
       "sneakHearFraction": 0.3,
       "fleeDistanceMeters": 40,
       "calmRangeMeters": 30,
+      "canSwim": true,
+      "swimFloatDepthMeters": 0.14,
+      "swimEnterDepthMeters": 0.3,
       "trapSize": "small",
       // Long rests (2026-12-24, otter_v1 clips): rolls on its back on the bank; floats on its back in the water
-      // (water rows only play once animals can swim, EntityLocomotion.CanSwim is scav-only today).
+      // (canSwim above: in water deeper than 0.3 m it swims with its back at the surface, AnimalBrain.ApplySwimSettings).
       "restBehaviors": [
         { "clip": "float", "during": "any", "chance": 0.5, "minSeconds": 10, "maxSeconds": 25, "water": true },
         { "clip": "roll", "during": "idle", "chance": 0.2, "minSeconds": 4, "maxSeconds": 8, "water": false },

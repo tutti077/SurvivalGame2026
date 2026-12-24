@@ -64,6 +64,30 @@
           "respawn": true,
           "respawnDelaySeconds": 150,
           "near": null
+        },
+        {
+          "entityId": "coyote",
+          "prefab": "prefabs/entity/coyote.prefab",
+          "species": "Coyote",
+          "spacingMeters": 260,
+          "spawnWeight": 0.6,
+          "respawn": true,
+          "respawnDelaySeconds": 300,
+          "near": null
+        },
+        {
+          "entityId": "otter",
+          "prefab": "prefabs/entity/otter.prefab",
+          "species": "Otter",
+          "spacingMeters": 170,
+          "spawnWeight": 0.8,
+          "near": "water",
+          "groupChance": 0.4,
+          "groupMin": 2,
+          "groupMax": 3,
+          "groupRadiusMeters": 6,
+          "respawn": true,
+          "respawnDelaySeconds": 300
         }
       ]
     },
@@ -115,6 +139,38 @@
           "groupRadiusMeters": 8,
           "respawn": true,
           "respawnDelaySeconds": 300,
+          "near": null
+        },
+        {
+          "entityId": "wolf",
+          "prefab": "prefabs/entity/wolf.prefab",
+          "species": "Wolf",
+          "spacingMeters": 420,
+          "spawnWeight": 0.6,
+          "groupChance": 0.6,
+          "groupMin": 2,
+          "groupMax": 3,
+          "groupRadiusMeters": 10,
+          "respawn": true,
+          "respawnDelaySeconds": 420,
+          "near": null
+        }
+      ]
+    },
+    "Mountain": {
+      "entries": [
+        {
+          "entityId": "wolf",
+          "prefab": "prefabs/entity/wolf.prefab",
+          "species": "Wolf",
+          "spacingMeters": 300,
+          "spawnWeight": 0.8,
+          "groupChance": 0.7,
+          "groupMin": 2,
+          "groupMax": 4,
+          "groupRadiusMeters": 12,
+          "respawn": true,
+          "respawnDelaySeconds": 420,
           "near": null
         }
       ]

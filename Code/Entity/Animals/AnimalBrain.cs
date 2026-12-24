@@ -128,6 +128,7 @@ public sealed partial class AnimalBrain : Component
 	{
 		Vitals ??= Components.Get<EntityVitals>();
 		Locomotion ??= Components.Get<EntityLocomotion>();
+		ApplySwimSettings();
 		Agent ??= Components.Get<NavMeshAgent>();
 
 		if ( _homePosition == default )
@@ -153,7 +154,22 @@ public sealed partial class AnimalBrain : Component
 		DestroyTamingPresentation();
 	}
 
-	public void ApplyBehavior( AnimalBehaviorProfile behavior ) => _behavior = behavior;
+	public void ApplyBehavior( AnimalBehaviorProfile behavior )
+	{
+		_behavior = behavior;
+		ApplySwimSettings();
+	}
+
+	/// <summary>Species that swim (otter) float in deep water instead of walking the bed (EntityLocomotion.Swim.cs).</summary>
+	void ApplySwimSettings()
+	{
+		Locomotion ??= Components.Get<EntityLocomotion>();
+		if ( Locomotion is null || !Locomotion.IsValid() || !_behavior.CanSwim )
+			return;
+		Locomotion.CanSwim = true;
+		Locomotion.SwimFloatDepth = _behavior.SwimFloatDepthMeters;
+		Locomotion.SwimEnterDepth = _behavior.SwimEnterDepthMeters;
+	}
 
 	public void SetHomePosition( Vector3 home ) => _homePosition = home;
 
@@ -1224,6 +1240,13 @@ public sealed partial class AnimalBrain : Component
 	/// </summary>
 	void MoveTowardTarget( Vector3 rawTarget, Vector3 navGoal, float speed, float repathInterval, float stopDistance )
 	{
+		// Afloat (swimming species only): the nav agent cannot drive in open water, the swim does (fast when running).
+		if ( Locomotion is { IsSwimming: true } )
+		{
+			Locomotion.SetSwimGoal( rawTarget, speed > (_behavior.WalkSpeed + _behavior.RunSpeed) * 0.5f, stopDistance, dive: false );
+			return;
+		}
+
 		if ( IsAgentDriving() )
 		{
 			// The agent is dead below ~120 — floor it; the visual "slow stalk" comes from

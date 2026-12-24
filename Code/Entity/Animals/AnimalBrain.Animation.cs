@@ -126,6 +126,17 @@ public sealed partial class AnimalBrain
 		var moving = _animSpeed > _behavior.WalkSpeed * 0.25f;
 		string name;
 		var rate = 1f;
+
+		// Afloat (swimming species, the synced swim pose): a water rest such as the otter's float, else the swim stroke.
+		if ( AnimState != AnimStateFlyAway && Locomotion is { SwimPose: true } )
+		{
+			if ( !string.IsNullOrEmpty( RestClip ) && !moving )
+				PlaySequence( RestClip, true, 1f, "swim" );
+			else
+				PlaySequence( "swim", true, moving ? 1f : 0.5f, "walk" );
+			return;
+		}
+
 		switch ( AnimState )
 		{
 			case AnimStateFlyAway:
@@ -140,8 +151,8 @@ public sealed partial class AnimalBrain
 				name = "graze";
 				break;
 			case (byte)AnimalAiState.Alerted:
-				// Head up, ears pricked; a model without its own alert clip holds the idle.
-				PlaySequence( "alert", true, 1f, "idle" );
+				// Head up, ears pricked (the species' alertClip, e.g. the whitetail's stamp); a model without it holds the idle.
+				PlaySequence( _behavior.AlertClip ?? "alert", true, 1f, "idle" );
 				return;
 			case (byte)AnimalAiState.Tracking:
 				name = moving ? "sneak" : "idle";

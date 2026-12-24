@@ -164,6 +164,22 @@ public sealed class AnimalBehaviorData
 	[JsonPropertyName( "flyAwaySeconds" )]
 	public float FlyAwaySeconds { get; set; } = 7f;
 
+	/// <summary>Swims in deep water instead of walking the bed (otter, 2026-12-24): <see cref="EntityLocomotion.CanSwim"/>.</summary>
+	[JsonPropertyName( "canSwim" )]
+	public bool CanSwim { get; set; }
+
+	/// <summary>Swimmers: feet this far under the surface while afloat (metres).</summary>
+	[JsonPropertyName( "swimFloatDepthMeters" )]
+	public float SwimFloatDepthMeters { get; set; } = 0.2f;
+
+	/// <summary>Swimmers: water this deep over the ground lifts the body off its feet (metres).</summary>
+	[JsonPropertyName( "swimEnterDepthMeters" )]
+	public float SwimEnterDepthMeters { get; set; } = 0.35f;
+
+	/// <summary>Clip played while Alerted (default "alert"; the whitetail stamps: "stomp", Mark's pick 2026-12-24).</summary>
+	[JsonPropertyName( "alertClip" )]
+	public string AlertClip { get; set; }
+
 	/// <summary>"flyaway" birds: climb rate while flying off.</summary>
 	[JsonPropertyName( "flyClimbMps" )]
 	public float FlyClimbMps { get; set; } = 3f;
@@ -382,6 +398,12 @@ public readonly struct AnimalBehaviorProfile
 	/// <summary>Units; 0 = no distance floor on a panic run.</summary>
 	public float FleeMinDistance { get; init; }
 	public float FlyAwaySeconds { get; init; }
+	public bool CanSwim { get; init; }
+	/// <summary>Metres (EntityLocomotion takes metres).</summary>
+	public float SwimFloatDepthMeters { get; init; }
+	public float SwimEnterDepthMeters { get; init; }
+	/// <summary>Sequence played while Alerted; never empty.</summary>
+	public string AlertClip { get; init; }
 	/// <summary>Units per second.</summary>
 	public float FlyClimbSpeed { get; init; }
 	/// <summary>Seconds; 0 = the bird only leaves when spooked.</summary>
@@ -463,6 +485,10 @@ public readonly struct AnimalBehaviorProfile
 			FleeMinSeconds = Math.Max( 0f, data.FleeMinSeconds ),
 			FleeMinDistance = data.FleeMinDistanceMeters > 0f ? M( data.FleeMinDistanceMeters ) : 0f,
 			FlyAwaySeconds = Math.Clamp( data.FlyAwaySeconds, 1f, 60f ),
+			CanSwim = data.CanSwim,
+			SwimFloatDepthMeters = Math.Clamp( data.SwimFloatDepthMeters, 0f, 3f ),
+			SwimEnterDepthMeters = Math.Clamp( data.SwimEnterDepthMeters, 0.1f, 3f ),
+			AlertClip = string.IsNullOrWhiteSpace( data.AlertClip ) ? "alert" : data.AlertClip.Trim(),
 			FlyClimbSpeed = M( Math.Max( 0.2f, data.FlyClimbMps ) ),
 			PerchMinSeconds = Math.Max( 0f, data.PerchMinSeconds ),
 			PerchMaxSeconds = Math.Max( Math.Max( 0f, data.PerchMinSeconds ), data.PerchMaxSeconds ),

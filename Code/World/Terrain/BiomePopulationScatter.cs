@@ -67,8 +67,8 @@ public static class BiomePopulationScatter
 	{
 		_ = coord;
 
-		// Anchor rules (near trees etc.) are reserved — free biome spawn for v1.
-		_ = entry.Near;
+		// Anchor rules: "water" moves each cell point onto the nearest bank (otters, 2026-12-24); anything else spawns freely.
+		var nearWater = string.Equals( entry.Near, "water", StringComparison.OrdinalIgnoreCase );
 
 		var spacing = Math.Clamp( entry.SpacingMeters, 16f, 4000f );
 		var weight = Math.Clamp( entry.SpawnWeight, 0f, 1f );
@@ -111,6 +111,17 @@ public static class BiomePopulationScatter
 				if ( roll > weight )
 					continue;
 
+				if ( nearWater )
+				{
+					if ( !TryFindBankNear( settings, backend, wx, wy, out var bx, out var by, out var bankSample ) )
+						continue;
+					if ( bx < chunkMinX || bx >= chunkMinX + chunkSize || by < chunkMinY || by >= chunkMinY + chunkSize )
+						continue;      // the bank belongs to the next chunk's pass; this cell stays empty rather than spawn across
+					wx = bx;
+					wy = by;
+					sample = bankSample;
+				}
+
 				// Herds: the cell may hold a group; member 0 stands on the cell point (and keeps the single-spawn slot key),
 				// the others round it. Every member is its own population slot, so it sleeps, restores and respawns alone.
 				var members = 1;
@@ -151,6 +162,46 @@ public static class BiomePopulationScatter
 
 		return spawned;
 	}
+
+	/// <summary>The nearest point within ~40 m of (x, y) that is dry land right at the water's edge (river, lake or sea
+	/// shore: <see cref="TerrainPreviewSample.Wet01"/> high, not in the channel), for <c>"near": "water"</c> rows.</summary>
+	static bool TryFindBankNear( TerrainPreviewSettings settings, ITerrainPreviewBackend backend, float x, float y,
+		out float bx, out float by, out TerrainPreviewSample bank )
+	{
+		bx = x;
+		by = y;
+		bank = default;
+		var here = backend.Sample( settings, x, y );
+		if ( IsBank( here ) )
+		{
+			bank = here;
+			return true;
+		}
+
+		for ( var r = 4f; r <= 40f; r += 4f )
+		{
+			for ( var k = 0; k < 12; k++ )
+			{
+				var a = (k / 12f + r * 0.013f) * MathF.PI * 2f;
+				var px = x + MathF.Cos( a ) * r;
+				var py = y + MathF.Sin( a ) * r;
+				if ( !IsInsideLandDisk( settings, px, py ) )
+					continue;
+				var s = backend.Sample( settings, px, py );
+				if ( !IsBank( s ) )
+					continue;
+				bx = px;
+				by = py;
+				bank = s;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	static bool IsBank( TerrainPreviewSample s )
+		=> s.IsInsideWorld && s.IsOnLand && !s.RiverWater && s.OceanHeight01 <= 0.5f && s.Wet01 > 0.35f;
 
 	static bool TrySpawnEntity(
 		GameObject chunkRoot,

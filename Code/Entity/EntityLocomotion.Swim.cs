@@ -42,6 +42,13 @@ public sealed partial class EntityLocomotion
 	/// <summary>The brain turns this on for bodies that swim (scavs). Off: water is ignored, the body walks the bed.</summary>
 	public bool CanSwim { get; set; }
 
+	/// <summary>Feet this far under the surface while floating, metres (scavs: head and shoulders out). Animals that swim set
+	/// their own from animal_behaviors.json (otter 2026-12-24: <c>swimFloatDepthMeters</c>, back at the surface).</summary>
+	public float SwimFloatDepth { get; set; } = SwimFloatDepthMeters;
+
+	/// <summary>Water this deep over the ground floats the body, metres (scavs chest-deep; an otter floats far sooner).</summary>
+	public float SwimEnterDepth { get; set; } = SwimEnterDepthMeters;
+
 	/// <summary>Host: in the water (floating, diving, or wading out on the bed) — the nav agent does not drive, <see cref="SetSwimGoal"/> does.</summary>
 	public bool IsSwimming { get; private set; }
 
@@ -57,7 +64,7 @@ public sealed partial class EntityLocomotion
 
 	/// <summary>Swimming with the head under.</summary>
 	public bool IsSubmerged => IsSwimming
-		&& _swimSurfaceZ - GameObject.WorldPosition.z > TerrainWorldUnits.MetersToEngine( SwimFloatDepthMeters + 0.4f );
+		&& _swimSurfaceZ - GameObject.WorldPosition.z > TerrainWorldUnits.MetersToEngine( SwimFloatDepth + 0.4f );
 
 	float _nextWaterProbeAt;
 	float _swimSurfaceZ;
@@ -90,7 +97,7 @@ public sealed partial class EntityLocomotion
 	/// </summary>
 	public bool IsAtSwimHeightOf( Vector3 target, float toleranceUnits )
 	{
-		var floatZ = _swimSurfaceZ - TerrainWorldUnits.MetersToEngine( SwimFloatDepthMeters );
+		var floatZ = _swimSurfaceZ - TerrainWorldUnits.MetersToEngine( SwimFloatDepth );
 		var reachable = Math.Max( Math.Min( target.z, floatZ ), _swimBedZ );
 		return MathF.Abs( GameObject.WorldPosition.z - reachable ) <= toleranceUnits;
 	}
@@ -137,7 +144,7 @@ public sealed partial class EntityLocomotion
 				return;
 			}
 
-			if ( WaterDepthUnits >= TerrainWorldUnits.MetersToEngine( SwimEnterDepthMeters ) && !IsSnared )
+			if ( WaterDepthUnits >= TerrainWorldUnits.MetersToEngine( SwimEnterDepth ) && !IsSnared )
 				BeginSwim( surfaceZ, pos.z );
 			return;
 		}
@@ -248,7 +255,7 @@ public sealed partial class EntityLocomotion
 		var next = pos + _swimVelocity * dt;
 
 		// On top by default; under for a goal below the surface once it is close. Never under the bed.
-		var floatZ = _swimSurfaceZ - TerrainWorldUnits.MetersToEngine( SwimFloatDepthMeters );
+		var floatZ = _swimSurfaceZ - TerrainWorldUnits.MetersToEngine( SwimFloatDepth );
 		var wantZ = floatZ;
 		if ( _hasSwimGoal && _swimDive && flatToGoal <= TerrainWorldUnits.MetersToEngine( SwimDiveStartMeters ) )
 			wantZ = Math.Min( floatZ, _swimGoal.z );
