@@ -49,9 +49,7 @@ public static class TerrainVegetationScatter
 		// renderers and physics bodies at the world origin (a log's dynamic Rigidbody too), then the Prop / Rigidbody
 		// strip, the move into place and the collider switch each redid that work - 150-250 trees a second over forest.
 		var world = chunkRoot.WorldTransform.ToWorld( new Transform( plan.LocalPosition, plan.LocalRotation, plan.LocalScale ) );
-		var instance = CloneScatterSwitchedOff
-			? ClonePrefab( plan.Path, world, chunkRoot, plan.Name )
-			: ClonePrefab( plan.Path );   // the old enabled-at-origin clone, for an A/B in one editor session (veg_clone_off 0)
+		var instance = ClonePrefab( plan.Path, world, chunkRoot, plan.Name );
 		if ( instance is null || !instance.IsValid() )
 			return null;
 
@@ -1999,29 +1997,6 @@ public static class TerrainVegetationScatter
 		lock ( _prefabResolvesLock )
 			_prefabResolves[path] = resolves;
 		return resolves;
-	}
-
-	/// <summary>Dev A/B (veg_clone_off): true = scatter clones start switched off at their spot (2026-12-23), false = the old clone.</summary>
-	public static bool CloneScatterSwitchedOff { get; set; } = true;
-
-	[ConCmd( "veg_clone_off" )]
-	static void VegCloneOffCommand( int on = -1 )
-	{
-		CloneScatterSwitchedOff = on < 0 ? !CloneScatterSwitchedOff : on != 0;
-		Log.Info( $"[Vegetation] scatter clones start {(CloneScatterSwitchedOff ? "switched off at their spot" : "enabled at the origin (old)")}" );
-	}
-
-	static GameObject ClonePrefab( string path )
-	{
-		if ( string.IsNullOrWhiteSpace( path ) )
-			return null;
-
-		var template = GameObject.GetPrefab( path );
-		if ( template is { IsValid: true } )
-			return template.Clone();
-
-		var prefabFile = ResourceLibrary.Get<PrefabFile>( path );
-		return prefabFile is null ? null : SceneUtility.GetPrefabScene( prefabFile )?.Clone();
 	}
 
 	/// <summary>A switched-off clone of <paramref name="path"/> at <paramref name="world"/> under <paramref name="parent"/>.</summary>

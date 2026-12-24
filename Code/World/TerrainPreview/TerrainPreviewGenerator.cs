@@ -135,12 +135,11 @@ public static class TerrainPreviewGenerator
 				metersPerPixel,
 				settings );
 
-			TerrainPreviewBiomeMapRaster.FillBiomeColors(
+			TerrainBiomeMapPreviewRaster.FillBiomeColors(
 				settings,
 				backend,
+				TerrainBiomeMapPreviewOptions.FromSettings( settings ),
 				res,
-				radius,
-				diameter,
 				insideWorld,
 				ocean,
 				colors );
