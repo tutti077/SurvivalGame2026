@@ -9,8 +9,8 @@ for the entity states". The design doc (Types): "Ascended are advanced robotic e
 carrying out specialized tasks to expand, maintain, and protect their civilization"; Patrol is the first Ascendant.
 Until now the patrol bot borrowed the scav's body.
 
-Writes Assets/models/entity/patrol_body/patrol_body_v1.{fbx,blend,png,vmat,vmdl}. The vmdl is the boneback body's
-(player_body_v3's clip list and graph) with the names and folder swapped, like create_player_variants.build_feral.
+Writes Assets/models/entity/patrol_body/patrol_body_v1.{fbx,blend,png,vmat,vmdl}. The vmdl is player_body_v3.vmdl
+with the names and folder swapped, like create_player_variants.build_feral.
 
 Look (my take, no concept art in text): a lean armoured sentry the player's height, off-white shell plates with panel
 lines over gunmetal joints, a helmet with one wide cyan visor slit, a glowing cyan core in the chest, a short antenna,
@@ -34,7 +34,7 @@ NAME = "patrol_body_v1"     # the next iteration is patrol_body_v2 and deletes t
 REL = "models/entity/patrol_body"
 OUT = os.path.join(REPO, "Assets", *REL.split("/"))
 SRC_BLEND = os.path.join(REPO, "Assets", "models", "entity", "boneback_body", "boneback_body_v1.blend")
-SRC_VMDL = os.path.join(REPO, "Assets", "models", "entity", "boneback_body", "boneback_body_v1.vmdl")
+SRC_VMDL = os.path.join(REPO, "Assets", "models", "player", "body", "player_body_v3.vmdl")
 ANIM_DIR = os.path.join(REPO, "Assets", "models", "player", "body", "animations")
 TEXELS_PER_METRE = 256.0
 SHELL, DARK, GLOW, ACCENT = range(4)
@@ -286,9 +286,11 @@ Layer0
 
 
 def write_vmdl():
+	"""player_body_v3.vmdl with the names swapped (the LOD mesh names too, so each LOD imports only its own mesh): the
+	player's clips, graph and skeleton scale."""
 	s = open(SRC_VMDL, encoding="utf-8").read()
-	s = s.replace("models/entity/boneback_body/boneback_body_v1", f"{REL}/{NAME}")
-	s = re.sub(r"\bboneback_body_v1\b", NAME, s)
+	s = s.replace("models/player/body/player_body_v3", f"{REL}/{NAME}")
+	s = re.sub(r"\bplayer_body_v3(?=\b|_lod)", NAME, s)
 	with open(os.path.join(OUT, NAME + ".vmdl"), "w", encoding="utf-8", newline="\n") as f:
 		f.write(s)
 

@@ -138,7 +138,7 @@ def build_feral(key, argv):
 	with open(BODY_VMDL) as f:
 		s = f.read()
 	s = s.replace(f"{old_rel}/{PM.NAME}", f"{SCAV_REL}/{SCAV}")
-	s, n = re.subn(r"\b%s\b" % re.escape(PM.NAME), SCAV, s)
+	s, n = re.subn(r"\b%s(?=\b|_lod)" % re.escape(PM.NAME), SCAV, s)   # also the LOD mesh names, which must match the fbx
 	with open(os.path.join(PM.REPO, "Assets", *SCAV_REL.split("/"), SCAV + ".vmdl"), "w", newline="\n") as f:
 		f.write(s)
 	print(f"[variants] wrote {SCAV}.vmdl")
@@ -171,7 +171,7 @@ def write_female_vmdl():
 		raise RuntimeError(f"{BODY_VMDL} is missing: run create_player_model.py first")
 	with open(BODY_VMDL) as f:
 		s = f.read()
-	s, n = re.subn(r"\b%s\b" % re.escape(PM.NAME), FEMALE, s)
+	s, n = re.subn(r"\b%s(?=\b|_lod)" % re.escape(PM.NAME), FEMALE, s)   # also the LOD mesh names, which must match the fbx
 	if n == 0:
 		raise RuntimeError("player_body_v3.vmdl names nothing to swap")
 	with open(os.path.join(PM.MODEL_DIR, FEMALE + ".vmdl"), "w", newline="\n") as f:
