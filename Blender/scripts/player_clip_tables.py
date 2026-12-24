@@ -1871,6 +1871,44 @@ def emote_dance():
 	return {"body": [(0.0, k(-1, 0)), (0.25, k(0, 1)), (0.5, k(1, 0)), (0.75, k(0, 1)), (1.0, k(-1, 0))]}
 
 
+def feral_call():
+	"""The Howler's call (design doc: when alerted it calls the other ferals within about 100 m; Mark 2026-12-24 asked for
+	every entity state animated): a dip as it fills its chest, both hands cupped round the mouth with the elbows out, the
+	head thrown back for a long howl, then down again. 2 s, played once by EntityCombat.OwnBody.cs."""
+	def cup(y, z, elbow_up):
+		# wrists either side of the mouth, fingers meeting in front of it; the mouth moves back and up as the head goes back
+		hl = open_hand("l", (0.075, y, z), _mirror(_env("CALL_PALM", (0.9, -0.3, 0.2))), (0.9, 0.1, -0.2 + elbow_up), curl=0.35)
+		hr = open_hand("r", (-0.075, y, z), _env("CALL_PALM", (0.9, -0.3, 0.2)), (-0.9, 0.1, -0.2 + elbow_up), curl=0.35)
+		return hl, hr
+	rise = body_key(move=(0, 0.02, -0.06), spine=(14, 0, 0), head=(4, -10, 0),
+					hl=open_hand("l", (0.14, -0.24, 1.30), (-0.6, 0.2, 0.7), (0.8, 0.2, -0.4), curl=0.4),
+					hr=open_hand("r", (-0.14, -0.24, 1.30), (0.6, 0.2, 0.7), (-0.8, 0.2, -0.4), curl=0.4))
+	hl, hr = cup(-0.150, 1.560, 0.0)
+	cupped = body_key(move=(0, 0.01, -0.02), spine=(-4, 0, 0), head=(-10, -10, 0), hl=hl, hr=hr)
+	hl, hr = cup(-0.115, 1.600, 0.15)
+	howl = body_key(move=(0, 0.02, 0.01), hips=(-2, 0, 0), spine=(-8, 0, 0), head=(-22, -10, 0), hl=hl, hr=hr)
+	hl, hr = cup(-0.105, 1.610, 0.2)
+	howl2 = body_key(move=(0, 0.025, 0.015), hips=(-3, 0, 0), spine=(-10, 0, 2), head=(-25, -10, 0), hl=hl, hr=hr)
+	return {"body": [(0.0, body_key()), (0.25, rise), (0.48, cupped), (0.70, howl), (1.15, howl2), (1.55, howl), (1.75, cupped), (2.0, body_key())]}
+
+
+def feral_bash():
+	"""The Rager's shoulder bash at the end of its charge (design doc: "special charge-and-bash causing major stun"): it
+	plants the left foot, drops and drives the left shoulder (the iron pauldron) through the target with the left fist
+	tucked to the chest and the right arm thrown back, then straightens. 0.9 s, the hit at 0.25 s (EntityBrain.Specials.cs)."""
+	fl_drive, fr_drive = ((0.13, -0.32, 0.09), 4, 0), ((-0.14, 0.24, 0.12), -30, 18)
+	tuck = open_hand("l", (0.10, -0.20, 1.22), (-0.7, 0.3, 0.6), (0.9, -0.2, -0.3), curl=1.0)
+	back = open_hand("r", (-0.30, 0.18, 1.00), (0.8, 0.3, 0), (-0.6, 0.6, -0.4), curl=1.0)
+	load = body_key(move=(0, 0.06, -0.08), hips=(6, 20, 0), spine=(10, _envf("BASH_YAW", 30), 0), head=(-6, -20, 0),
+					fl=((0.12, -0.16, 0.09), 4, 0), fr=((-0.14, 0.18, 0.09), -30, 0), hl=tuck, hr=back)
+	drive = body_key(move=(0, -0.22, -0.12), hips=(14, -25, 0), spine=(22, -_envf("BASH_YAW", 30), -6), head=(-20, 20, 0),
+					 fl=fl_drive, fr=fr_drive, hl=tuck, hr=open_hand("r", (-0.32, 0.30, 1.08), (0.8, 0.3, 0), (-0.6, 0.6, -0.4), curl=1.0))
+	follow = body_key(move=(0, -0.26, -0.10), hips=(10, -20, 0), spine=(16, -22, -4), head=(-14, 14, 0),
+					  fl=fl_drive, fr=fr_drive, hl=tuck, hr=back)
+	settle = body_key(move=(0, -0.18, -0.04), hips=(4, -6, 0), spine=(6, -6, 0), head=(-4, 4, 0), fl=fl_drive, fr=((-0.14, 0.18, 0.09), -26, 0))
+	return {"body": [(0.0, body_key()), (0.14, load), (0.25, drive), (0.42, follow), (0.68, settle), (0.9, body_key(fl=fl_drive, fr=((-0.14, 0.18, 0.09), -26, 0)))]}
+
+
 BACK_GRIP = (-0.14, 0.12, 1.66)   # the right hand reaching over the right shoulder to the upper back
 
 
@@ -1981,6 +2019,7 @@ CLIPS = {
 	"drown": (drown, True, 0.2), "feed": (feed, True, 0.25), "drink": (drink, False, 0.2),
 	"emote_wave": (emote_wave, False, 0.12), "emote_point": (emote_point, False, 0.1), "emote_cheer": (emote_cheer, False, 0.1),
 	"emote_thumbs_up": (emote_thumbs_up, False, 0.1), "emote_dance": (emote_dance, True, 0.2),
+	"feral_call": (feral_call, False, 0.15), "feral_bash": (feral_bash, False, 0.06),
 	"acrobatic_shot_air": ((lambda: acrobatic_shot(False)), True, 0.08), "acrobatic_shot_land": ((lambda: acrobatic_shot(True)), False, 0.05),
 	"wingsuit": (wingsuit, True, 0.25),
 	"wingsuit_l": ((lambda: wingsuit((-1, 0))), True, 0.25), "wingsuit_r": ((lambda: wingsuit((1, 0))), True, 0.25),

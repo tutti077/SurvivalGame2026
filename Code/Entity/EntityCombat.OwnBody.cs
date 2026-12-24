@@ -141,7 +141,10 @@ public sealed partial class EntityCombat
 		model.Set( "move_x", Vector3.Dot( flat, facing.Right ) / OwnBodyUnitsPerMeter );
 		model.Set( "move_y", Vector3.Dot( flat, facing.Forward ) / OwnBodyUnitsPerMeter );
 		model.Set( "duck", 0f );
-		model.Set( "body", 0 );
+		// a special move plays its whole-body clip (EntityBrain.Specials.cs); 0 is the normal graph
+		var special = (_ownBodyBrain ??= Components.Get<EntityBrain>())?.SpecialMove ?? EntityBrain.SpecialNone;
+		model.Set( "body", special == EntityBrain.SpecialCall ? OwnBodySpecialClip( "feral_call" )
+			: special == EntityBrain.SpecialBash ? OwnBodySpecialClip( "feral_bash" ) : 0 );
 		model.Set( "upper", 0 );
 
 		// the swing, from what this component presents on the engine body: 0 left, 1 right, 2 overhead
@@ -210,6 +213,14 @@ public sealed partial class EntityCombat
 	}
 
 	float _ownBodyWindShown;
+	EntityBrain _ownBodyBrain;
+	static System.Collections.Generic.Dictionary<string, int> _ownBodySpecialClips;
+
+	static int OwnBodySpecialClip( string name )
+	{
+		_ownBodySpecialClips ??= PlayerModelDemo.ReadIndices( "body" );
+		return _ownBodySpecialClips.TryGetValue( name, out var index ) ? index : 0;
+	}
 
 	/// <summary>After animation: the sword on this body's right grip (the player model's rule: head up the grip bone, the
 	/// edge on the side the clips cut with). False leaves it on the engine body's hand.</summary>

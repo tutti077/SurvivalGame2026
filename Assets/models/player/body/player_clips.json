@@ -394,6 +394,22 @@
 			"index": 10
 		},
 		{
+			"name": "feral_bash",
+			"loop": false,
+			"fade": 0.06,
+			"group": "body",
+			"speed": 0.0,
+			"index": 11
+		},
+		{
+			"name": "feral_call",
+			"loop": false,
+			"fade": 0.15,
+			"group": "body",
+			"speed": 0.0,
+			"index": 12
+		},
+		{
 			"name": "fist_block_l",
 			"loop": true,
 			"fade": 0.15,
@@ -543,7 +559,7 @@
 			"fade": 0.1,
 			"group": "body",
 			"speed": 0.0,
-			"index": 11
+			"index": 13
 		},
 		{
 			"name": "grapple_dangle",
@@ -551,7 +567,7 @@
 			"fade": 0.2,
 			"group": "body",
 			"speed": 0.0,
-			"index": 12
+			"index": 14
 		},
 		{
 			"name": "grapple_dangle_b",
@@ -603,7 +619,7 @@
 			"fade": 0.08,
 			"group": "body",
 			"speed": 0.0,
-			"index": 13
+			"index": 15
 		},
 		{
 			"name": "harvest_mid",
@@ -619,7 +635,7 @@
 			"fade": 0.08,
 			"group": "body",
 			"speed": 0.0,
-			"index": 14
+			"index": 16
 		},
 		{
 			"name": "hold_item",
@@ -642,7 +658,7 @@
 			"fade": 0.06,
 			"group": "body",
 			"speed": 0.0,
-			"index": 15
+			"index": 17
 		},
 		{
 			"name": "land",
@@ -650,7 +666,7 @@
 			"fade": 0.05,
 			"group": "body",
 			"speed": 0.0,
-			"index": 16
+			"index": 18
 		},
 		{
 			"name": "land_hard",
@@ -658,7 +674,7 @@
 			"fade": 0.04,
 			"group": "body",
 			"speed": 0.0,
-			"index": 17
+			"index": 19
 		},
 		{
 			"name": "mantle",
@@ -666,7 +682,7 @@
 			"fade": 0.08,
 			"group": "body",
 			"speed": 0.0,
-			"index": 18
+			"index": 20
 		},
 		{
 			"name": "onehand_block_l",
@@ -818,7 +834,7 @@
 			"fade": 0.08,
 			"group": "body",
 			"speed": 0.0,
-			"index": 19
+			"index": 21
 		},
 		{
 			"name": "run_b",
@@ -854,7 +870,7 @@
 			"fade": 0.25,
 			"group": "body",
 			"speed": 0.0,
-			"index": 20
+			"index": 22
 		},
 		{
 			"name": "spear_block_l",
@@ -1031,7 +1047,7 @@
 			"fade": 0.06,
 			"group": "body",
 			"speed": 0.0,
-			"index": 21
+			"index": 23
 		},
 		{
 			"name": "swim_f",
@@ -1039,7 +1055,7 @@
 			"fade": 0.3,
 			"group": "body",
 			"speed": 0.0,
-			"index": 22
+			"index": 24
 		},
 		{
 			"name": "swim_idle",
@@ -1047,7 +1063,7 @@
 			"fade": 0.3,
 			"group": "body",
 			"speed": 0.0,
-			"index": 23
+			"index": 25
 		},
 		{
 			"name": "twohand_block_l",
@@ -1251,7 +1267,7 @@
 			"fade": 0.25,
 			"group": "body",
 			"speed": 0.0,
-			"index": 24
+			"index": 26
 		},
 		{
 			"name": "wingsuit_b",

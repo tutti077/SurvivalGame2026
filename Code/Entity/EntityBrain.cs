@@ -737,7 +737,10 @@ public sealed partial class EntityBrain : Component
 			return;
 
 		if ( Vitals is not null && Vitals.IsDead )
+		{
+			CancelSpecial();
 			return;
+		}
 
 		TickFeralVoiceIdleCall();
 		TickAwareness();
@@ -753,6 +756,7 @@ public sealed partial class EntityBrain : Component
 		// Stunned, or limp from a big hit (EntityRagdoll): stand there. Nothing below runs — no alert fill, no chase, no attack tick.
 		if ( IsStunned || IsKnockedDown )
 		{
+			CancelSpecial();
 			Agent?.Stop();
 			return;
 		}
@@ -772,6 +776,10 @@ public sealed partial class EntityBrain : Component
 			EnterState( EnemyAiState.Retreating );
 			return;
 		}
+
+		// Feral special moves (Howler call, Rager charge and bash): EntityBrain.Specials.cs.
+		if ( TickSpecials() )
+			return;
 
 		if ( _state == EnemyAiState.Chasing && TryEnterAttackFromChase() )
 			return;
