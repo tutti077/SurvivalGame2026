@@ -329,6 +329,36 @@ public static class GameHacks
 	}
 
 	/// <summary>
+	/// Usage: <c>spawnRager</c> — host drops a Rager (war-painted feral, 115 % size, Boneback stats for now) 3 m in front of your pawn.
+	/// </summary>
+	[ConCmd( "spawnRager" )]
+	public static void ConCmdSpawnRager()
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+		{
+			Log.Warning( "[Hacks] spawnRager: host only." );
+			return;
+		}
+
+		var vitals = FindLocalPawnVitals();
+		if ( vitals is null )
+		{
+			Log.Warning( "[Hacks] spawnRager: no local player pawn." );
+			return;
+		}
+
+		var pawn = vitals.GameObject;
+		var forward = pawn.WorldRotation.Forward.WithZ( 0f );
+		if ( forward.LengthSquared < 1e-6f )
+			forward = Vector3.Forward;
+
+		var position = pawn.WorldPosition + forward.Normal * TerrainWorldUnits.MetersToEngine( 3f );
+		var facing = Rotation.LookAt( -forward.Normal, Vector3.Up );
+		var rager = EnemySpawnButton.HostSpawn( pawn.Scene, "prefabs/entity/ragerT1.prefab", EnemyType.Boneback, 1, position, facing );
+		Log.Info( rager is not null ? "[Hacks] spawned a rager." : "[Hacks] spawnRager failed." );
+	}
+
+	/// <summary>
 	/// Usage: <c>give &lt;resourceId&gt; [amount]</c> — host puts an item straight into your pawn's
 	/// hotbar / inventory (<c>give club_wood</c>, <c>give resource_woodBasic 20</c>). For checking
 	/// imported held models and recipes without walking to a kit chest.
@@ -582,6 +612,7 @@ public static class GameHacks
 		sb.AppendLine( "  status <id> <seconds>  apply a buff / debuff (status clear)" );
 		sb.AppendLine( "  spawnPatrolBot  host: drop a robot patrol unit in front of you" );
 		sb.AppendLine( "  spawnHowler     host: drop a Howler (hooded feral scout) in front of you" );
+		sb.AppendLine( "  spawnRager      host: drop a Rager (war-painted feral brute) in front of you" );
 		sb.AppendLine( "  give <resourceId> [amount]  host: put an item in your hotbar / inventory" );
 		sb.AppendLine( "  equip <resourceId>  host: give one into hotbar slot 1 and hold it" );
 		sb.AppendLine( "  swing [holdSeconds]  click the primary attack; held to the heavy windup (0.9) = heavy, let go sooner = charged light" );

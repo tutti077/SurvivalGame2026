@@ -2,13 +2,15 @@
 player modelv3 ... give it a loincloth to match ... scraggy hair etc."). One skinned model per feral, bone-merged on the
 feral's body the way the leather armor is on the player's.
 
-	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_feral_gear.py -- [scav] [boneback] [howler] [chieftain] [render <dir>]
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_feral_gear.py -- [scav] [boneback] [howler] [rager] [chieftain] [render <dir>]
 
 scav       Assets/models/entity/scav_gear/scav_gear_v1.{fbx,blend,vmdl} + scav_rope / scav_rag / scav_hair .png/.vmat
 boneback   Assets/models/entity/boneback_gear/boneback_gear_v1.*: bone shoulder pads with spikes, ribs across the chest, a
            ribcage and spined backbone on the back, a beast-skull mask, red headband, torn red and brown loincloth, wraps
 howler     Assets/models/entity/howler_gear/howler_gear_v1.*: on the scav body: hide hood with a point and a fur ruff round
            the face, fur-trimmed hide mantle, laced hide vest, hide strips, a calling horn on a cord
+rager      Assets/models/entity/rager_gear/rager_gear_v1.*: on the boneback body: red war paint, mohawk, leather harness,
+           spiked iron pauldron on the left shoulder, studded bracers, wide belt, fur loincloth, bone fetish
 chieftain  Assets/models/entity/chieftain_gear/chieftain_gear_v1.*: bone crest helmet, face paint, beard and braid, fur
            mantle, rusted chest plate with claw marks, one shoulder plate, fang belt, layered scrap skirt, bracers, boots
        Run create_player_variants.py -- <feral> first: the gear is cut from, and fitted to, that feral's body.
@@ -75,6 +77,17 @@ FERALS = {
 			"howler_rope": _mat((140, 112, 72)),
 			"howler_horn": _mat((226, 206, 170), (150, 126, 96)),
 			"howler_paint": _mat((62, 50, 42), (44, 34, 28)),
+		},
+	},
+	"rager": {
+		"body": "boneback_body_v1", "body_rel": "models/entity/boneback_body", "rel": "models/entity/rager_gear", "model": "rager_gear_v1",
+		"materials": {
+			"rager_paint": _mat((168, 36, 30), (110, 22, 18)),
+			"rager_hair": _mat((40, 30, 26)),
+			"rager_leather": _mat((92, 58, 38)),
+			"rager_iron": _mat((96, 92, 88), (58, 54, 50)),
+			"rager_fur": _mat((70, 52, 40)),
+			"rager_bone": _mat((216, 198, 160), (150, 126, 92)),
 		},
 	},
 	"chieftain": {
@@ -144,6 +157,30 @@ def howler_parts():
 		out[f"wrap_{tag}"] = ("howler_wrap", 0.008, LA.is_arm(s, 0.30),
 			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.30, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.97, s, True, None)])
 	out["shins"] = ("howler_wrap", 0.009, ARMS_OFF, [LA.below(0.085), LA.above(0.400)])
+	return out
+
+
+def rager_parts():
+	"""Rager (design doc: about 115 % of the player, fast standard attacks, a charge that ends in a stunning bash): the
+	boneback body (its prefab is scaled 1.15) with red war paint across the eyes and down the arms, a shaved head with a
+	mohawk, a leather harness, one heavy iron pauldron on the left shoulder (the bash shoulder), iron-studded bracers,
+	a wide belt and a fur loincloth."""
+	out = {}
+	face = lambda c: c.z > 1.50 and c.y < -0.035
+	out["paint_eyes"] = ("rager_paint", 0.0016, face, [LA.below(1.624), LA.above(1.664)])
+	out["paint_jaw"] = ("rager_paint", 0.0016, lambda c: face(c) and abs(c.x) < 0.030, [LA.below(1.540), LA.above(1.624)])
+	out["hip_wrap"] = ("rager_leather", 0.008, ARMS_OFF, [LA.below(0.845), LA.above(1.000)])
+	out["belt"] = ("rager_leather", 0.026, ARMS_OFF, [LA.below(0.930), LA.above(1.020)])
+	s = 1.0
+	out["pauldron"] = ("rager_iron", 0.040, None,
+		[(V(0.120 * s, 0, 0), V(-s, 0, 0), None), LA.arm_plane(PM.SHOULDER, PM.ELBOW, 0.45, s, True, None), LA.above(1.50)])
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		out[f"bracer_{tag}"] = ("rager_leather", 0.018, LA.is_arm(s, 0.30),
+			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.35, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.96, s, True, None)])
+		for k, (a, b) in enumerate(((0.40, 0.47), (0.55, 0.62), (0.70, 0.77))):
+			out[f"paint_{tag}{k}"] = ("rager_paint", 0.0016, LA.is_arm(s),
+				[LA.arm_plane(PM.SHOULDER, PM.ELBOW, a, s, False, None), LA.arm_plane(PM.SHOULDER, PM.ELBOW, b, s, True, None)])
+	out["shins"] = ("rager_leather", 0.012, ARMS_OFF, [LA.below(0.085), LA.above(0.420)])
 	return out
 
 
@@ -507,6 +544,59 @@ def howler_extras(bag, rng, tree, mats):
 	return []
 
 
+def rager_extras(bag, rng, tree, mats):
+	iron, leather = "rager_iron", "rager_leather"
+	# the mohawk: a ridge of stiff locks from the brow to the nape, tallest over the crown, swept back
+	hv = bag("rager_hair", "head")
+	for k in range(15):
+		t = k / 14.0
+		y = -0.085 + 0.190 * t
+		for x in (-0.012, 0.012):
+			hit = tree.ray_cast(Vector((x, y, 2.0)), Vector((0, 0, -1)), 1.0)[0]
+			if hit is None or hit.z < 1.62:
+				continue
+			ln = (0.040 + 0.085 * math.sin(math.pi * min(1.0, t * 1.15))) * rng.uniform(0.85, 1.1)
+			spike(hv, hit - Vector((0, 0, 0.006)), Vector((x * 3.0, 0.45 + 0.6 * t, 1.0)), ln, 0.016, 4)
+	# the harness: a strap from the right shoulder to the left hip, a ring where it crosses the belt, on chest and back
+	for th0, th1 in ((180.0 + 26.0, 180.0 - 40.0), (-26.0, 40.0)):
+		for z0, z1, n in ((1.46, 1.25, 5), (1.25, 1.03, 5)):
+			t0 = th0 + (th1 - th0) * (1.46 - z0) / 0.43
+			t1 = th0 + (th1 - th0) * (1.46 - z1) / 0.43
+			surface_bar(bag(leather, torso_bone((z0 + z1) / 2)), tree, z0, z1, t0, t1, 0.016, (0.026, 0.006), (0.026, 0.006), n=n)
+	# studs on the strap and the pauldron's spikes and rim
+	sv = bag(iron, "chest")
+	for k in range(5):
+		z = 1.42 - 0.075 * k
+		th = 180.0 + 26.0 - 66.0 * (1.46 - z) / 0.43
+		hit, d = ray_out(tree, z, th)
+		tube(sv, [hit + d * 0.020, hit + d * 0.034], [0.010, 0.006], 4)
+	pv = bag(iron, "clavicle_l")
+	for k, (x, y, up, ln) in enumerate(((0.165, -0.040, 0.7, 0.070), (0.195, 0.010, 1.0, 0.095), (0.215, 0.060, 1.2, 0.075), (0.235, -0.010, 1.6, 0.065))):
+		hit = tree.ray_cast(Vector((x, y, 1.90)), Vector((0, 0, -1)), 1.0)[0]
+		if hit is None:
+			continue
+		spike(pv, hit + Vector((0, 0, 0.040)), Vector((up * 0.6, y * 3.0, 1.0)), ln, 0.020, 4)
+	# iron studs on both bracers
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		bv = bag(iron, f"forearm_{tag}")
+		e, w = LA.side(PM.ELBOW, s), LA.side(PM.WRIST, s)
+		for t in (0.50, 0.68, 0.86):
+			c = e.lerp(w, t)
+			for off in (Vector((0.0, 0.040, 0.020)), Vector((0.0, -0.010, 0.050))):
+				tube(bv, [c + off * 0.95, c + off * 1.25], [0.009, 0.005], 4)
+	# a bone fetish hanging from the belt and the fur loincloth, front and back, plus iron rings on the belt
+	skirt(bag, rng, tree, "rager_fur", 0.975, 10, (0.20, 0.32), 0.026, arc=(130.0, 230.0))
+	skirt(bag, rng, tree, "rager_fur", 0.975, 8, (0.18, 0.28), 0.026, arc=(-50.0, 50.0))
+	hit, d = ray_out(tree, 0.960, 180.0)
+	tube(bag(iron, "hips"), [hit + d * 0.030, hit + d * 0.046], [(0.040, 0.034), (0.034, 0.028)], 6)
+	bv = bag("rager_bone", "hips")
+	for k in range(4):
+		hit, d = ray_out(tree, 0.950, 140.0 - 8.0 * k)
+		p = hit + d * 0.034
+		tube(bv, [p, p + Vector((0, 0, -0.05)) + d * 0.008, p + Vector((0, 0, -0.095))], [0.012, 0.010, 0.004], 4)
+	return []
+
+
 def chieftain_extras(bag, rng, tree, mats):
 	bone, rust, leather = "chieftain_bone", "chieftain_rust", "chieftain_leather"
 	hair_locks(bag("chieftain_hair", "head"), rng, tree, count=40, lengths=(0.10, 0.20), back_only=True)
@@ -573,7 +663,7 @@ def chieftain_extras(bag, rng, tree, mats):
 
 
 EXTRAS = {"scav": (scav_parts, scav_extras), "boneback": (boneback_parts, boneback_extras), "howler": (howler_parts, howler_extras),
-	"chieftain": (chieftain_parts, chieftain_extras)}
+	"rager": (rager_parts, rager_extras), 	"chieftain": (chieftain_parts, chieftain_extras)}
 
 
 def build(key, argv):

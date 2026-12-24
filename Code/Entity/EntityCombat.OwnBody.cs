@@ -26,6 +26,8 @@ public sealed partial class EntityCombat
 		["Chieftain"] = new( "models/entity/chieftain_body/chieftain_body_v1.vmdl", "models/entity/chieftain_gear/chieftain_gear_v1.vmdl" ),
 		// Howler scout (create_feral_gear.py -- howler): the scav's slim body in a hide hood and mantle with a calling horn
 		["Howler"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/howler_gear/howler_gear_v1.vmdl" ),
+		// Rager (create_feral_gear.py -- rager): the boneback body, war paint, mohawk, spiked pauldron; prefab ragerT1 at 1.15 scale
+		["Rager"] = new( "models/entity/boneback_body/boneback_body_v1.vmdl", "models/entity/rager_gear/rager_gear_v1.vmdl" ),
 		// Ascendant patrol unit (Blender/scripts/create_patrol_bot.py): a rigid robot shell on the player skeleton, no gear
 		["PatrolBot"] = new( "models/entity/patrol_body/patrol_body_v1.vmdl", "" ),
 	};
