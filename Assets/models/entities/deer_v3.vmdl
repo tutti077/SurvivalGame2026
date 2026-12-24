@@ -30,12 +30,12 @@
 						remaps =
 						[
 							{
-								from = "deer_v2.vmat"
-								to = "materials/entities/deer_v2.vmat"
+								from = "deer_v3.vmat"
+								to = "materials/entities/deer_v3.vmat"
 							},
 						]
 						use_global_default = false
-						global_default_material = "materials/entities/deer_v2.vmat"
+						global_default_material = "materials/entities/deer_v3.vmat"
 					},
 				]
 			},
@@ -46,7 +46,7 @@
 					{
 						_class = "RenderMeshFile"
 						name = "deer_lod0"
-						filename = "models/entities/deer_v2.fbx"
+						filename = "models/entities/deer_v3.fbx"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
 						import_scale = 1.0
@@ -63,7 +63,7 @@
 					{
 						_class = "RenderMeshFile"
 						name = "deer_lod1"
-						filename = "models/entities/deer_v2.fbx"
+						filename = "models/entities/deer_v3.fbx"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
 						import_scale = 1.0
@@ -80,7 +80,7 @@
 					{
 						_class = "RenderMeshFile"
 						name = "deer_lod2"
-						filename = "models/entities/deer_v2.fbx"
+						filename = "models/entities/deer_v3.fbx"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
 						import_scale = 1.0
@@ -97,7 +97,7 @@
 					{
 						_class = "RenderMeshFile"
 						name = "deer_lod3"
-						filename = "models/entities/deer_v2.fbx"
+						filename = "models/entities/deer_v3.fbx"
 						import_translation = [ 0.0, 0.0, 0.0 ]
 						import_rotation = [ 0.0, 0.0, 0.0 ]
 						import_scale = 1.0
@@ -159,7 +159,7 @@
 						disable_compression = false
 						disable_interpolation = false
 						enable_scale = false
-						source_filename = "models/entities/animations/deer_v2@idle.fbx"
+						source_filename = "models/entities/animations/deer_v3@idle.fbx"
 						start_frame = -1
 						end_frame = -1
 						framerate = -1.0
@@ -182,7 +182,7 @@
 						disable_compression = false
 						disable_interpolation = false
 						enable_scale = false
-						source_filename = "models/entities/animations/deer_v2@walk.fbx"
+						source_filename = "models/entities/animations/deer_v3@walk.fbx"
 						start_frame = -1
 						end_frame = -1
 						framerate = -1.0
@@ -205,7 +205,7 @@
 						disable_compression = false
 						disable_interpolation = false
 						enable_scale = false
-						source_filename = "models/entities/animations/deer_v2@run.fbx"
+						source_filename = "models/entities/animations/deer_v3@run.fbx"
 						start_frame = -1
 						end_frame = -1
 						framerate = -1.0
@@ -228,7 +228,7 @@
 						disable_compression = false
 						disable_interpolation = false
 						enable_scale = false
-						source_filename = "models/entities/animations/deer_v2@graze.fbx"
+						source_filename = "models/entities/animations/deer_v3@graze.fbx"
 						start_frame = -1
 						end_frame = -1
 						framerate = -1.0
@@ -251,7 +251,122 @@
 						disable_compression = false
 						disable_interpolation = false
 						enable_scale = false
-						source_filename = "models/entities/animations/deer_v2@alert.fbx"
+						source_filename = "models/entities/animations/deer_v3@alert.fbx"
+						start_frame = -1
+						end_frame = -1
+						framerate = -1.0
+						take = 0
+						reverse = false
+					},
+					{
+						_class = "AnimFile"
+						name = "hurt"
+						activity_name = ""
+						activity_weight = 1
+						weight_list_name = ""
+						fade_in_time = 0.05
+						fade_out_time = 0.05
+						looping = false
+						delta = false
+						worldSpace = false
+						hidden = false
+						anim_markup_ordered = false
+						disable_compression = false
+						disable_interpolation = false
+						enable_scale = false
+						source_filename = "models/entities/animations/deer_v3@hurt.fbx"
+						start_frame = -1
+						end_frame = -1
+						framerate = -1.0
+						take = 0
+						reverse = false
+					},
+					{
+						_class = "AnimFile"
+						name = "death"
+						activity_name = ""
+						activity_weight = 1
+						weight_list_name = ""
+						fade_in_time = 0.1
+						fade_out_time = 0.1
+						looping = false
+						delta = false
+						worldSpace = false
+						hidden = false
+						anim_markup_ordered = false
+						disable_compression = false
+						disable_interpolation = false
+						enable_scale = false
+						source_filename = "models/entities/animations/deer_v3@death.fbx"
+						start_frame = -1
+						end_frame = -1
+						framerate = -1.0
+						take = 0
+						reverse = false
+					},
+					{
+						_class = "AnimFile"
+						name = "bed"
+						activity_name = ""
+						activity_weight = 1
+						weight_list_name = ""
+						fade_in_time = 0.6
+						fade_out_time = 0.6
+						looping = true
+						delta = false
+						worldSpace = false
+						hidden = false
+						anim_markup_ordered = false
+						disable_compression = false
+						disable_interpolation = false
+						enable_scale = false
+						source_filename = "models/entities/animations/deer_v3@bed.fbx"
+						start_frame = -1
+						end_frame = -1
+						framerate = -1.0
+						take = 0
+						reverse = false
+					},
+					{
+						_class = "AnimFile"
+						name = "scratch"
+						activity_name = ""
+						activity_weight = 1
+						weight_list_name = ""
+						fade_in_time = 0.3
+						fade_out_time = 0.3
+						looping = true
+						delta = false
+						worldSpace = false
+						hidden = false
+						anim_markup_ordered = false
+						disable_compression = false
+						disable_interpolation = false
+						enable_scale = false
+						source_filename = "models/entities/animations/deer_v3@scratch.fbx"
+						start_frame = -1
+						end_frame = -1
+						framerate = -1.0
+						take = 0
+						reverse = false
+					},
+					{
+						_class = "AnimFile"
+						name = "stomp"
+						activity_name = ""
+						activity_weight = 1
+						weight_list_name = ""
+						fade_in_time = 0.15
+						fade_out_time = 0.15
+						looping = true
+						delta = false
+						worldSpace = false
+						hidden = false
+						anim_markup_ordered = false
+						disable_compression = false
+						disable_interpolation = false
+						enable_scale = false
+						source_filename = "models/entities/animations/deer_v3@stomp.fbx"
 						start_frame = -1
 						end_frame = -1
 						framerate = -1.0

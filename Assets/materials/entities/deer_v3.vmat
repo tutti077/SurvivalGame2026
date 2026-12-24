@@ -1,0 +1,9 @@
+// Whitetail deer (Blender/scripts/create_whitetail.py): coat at 256 texels per metre, point filtered, soft quad normals.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.950"
+	PixelFlatShading "0.000"
+	TextureColor "materials/entities/deer_v3.png"
+}

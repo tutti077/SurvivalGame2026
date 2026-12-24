@@ -224,7 +224,7 @@
             "MaterialGroup": null,
             "MaterialOverride": null,
             "Materials": null,
-            "Model": "models/entities/deer_v2.vmdl",
+            "Model": "models/entities/deer_v3.vmdl",
             "Morphs": {},
             "OnComponentDestroy": null,
             "OnComponentDisabled": null,

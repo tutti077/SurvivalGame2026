@@ -124,6 +124,13 @@
       // even if you stop chasing (Mark 2026-12-17 playtest notes).
       "fleeMinSeconds": 15,
       "fleeMinDistanceMeters": 100,
+      // Long rests (2026-12-24, deer_v3 clips): beds down chewing its cud, scratches behind an ear with a hind hoof,
+      // and now and then stamps a fore hoof with its tail up, the whitetail's "something's out there" warning.
+      "restBehaviors": [
+        { "clip": "bed", "during": "any", "chance": 0.2, "minSeconds": 20, "maxSeconds": 40 },
+        { "clip": "scratch", "during": "idle", "chance": 0.2, "minSeconds": 3, "maxSeconds": 6 },
+        { "clip": "stomp", "during": "idle", "chance": 0.12, "minSeconds": 2, "maxSeconds": 4 }
+      ],
       "loot": [
         { "resourceId": "resource_hide", "min": 1, "max": 1 },
         { "resourceId": "rawmeat_whitetail", "min": 2, "max": 3 }
