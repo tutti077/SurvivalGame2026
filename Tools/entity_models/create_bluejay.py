@@ -533,6 +533,11 @@ FOLD_INNER = _look((0.05, 0.60, -0.80), (0.0, 0.80, 0.60))
 FOLD_OUTER = _look((0.05, 0.80, -0.60), (-0.05, 0.60, 0.80))
 
 
+PREEN_YAW = 150.0        # degrees, head turned back to the left (AnimalBirdAnimator PreenYawDegrees)
+PREEN_PITCH = 18.0       # nose down onto the shoulder
+PREEN_WING_LIFT = 16.0   # left wing lifted off the flank about the body's forward axis
+
+
 def posed(built, pose):
 	out = []
 	M = np.diag([1.0, -1.0, 1.0])
@@ -545,13 +550,16 @@ def posed(built, pose):
 
 	I = np.eye(3)
 	put(built["body"], I, PIVOTS["body"])
-	put(built["head"], I, PIVOTS["head"])
+	# preen (AnimalBirdAnimator.PreenHead / PreenWingLift): head swung back to the left shoulder, the near wing lifted
+	put(built["head"], (_rot((0, 0, 1), PREEN_YAW) @ _rot((0, 1, 0), PREEN_PITCH)) if pose == "preen" else I, PIVOTS["head"])
 	put(built["tail"], I, PIVOTS["tail"])
 	put(built["legs"], _rot((0, 1, 0), 80) if pose == "fly" else I, PIVOTS["legs"])
 	if pose == "fly":
 		ri, ro = _rot((1, 0, 0), 18), _rot((1, 0, 0), 12)
 	else:
 		ri, ro = FOLD_INNER, FOLD_OUTER
+	if pose == "preen":
+		ri, ro = _rot((1, 0, 0), PREEN_WING_LIFT) @ FOLD_INNER, _rot((1, 0, 0), PREEN_WING_LIFT) @ FOLD_OUTER
 	for side, mi, mo in ((1, "wing_inner_l", "wing_outer_l"), (-1, "wing_inner_r", "wing_outer_r")):
 		Ri, Ro = (ri, ro) if side > 0 else (M @ ri @ M, M @ ro @ M)
 		piv = np.array(PIVOTS["wing_inner_l"]) * np.array([1, side, 1])
@@ -567,7 +575,10 @@ def posed(built, pose):
 def preview(built, tex, path):
 	from itemgen import preview as pv
 	shots = []
-	for pose, az, el in (("sit", 90, 8), ("sit", 35, 22), ("sit", -50, 18), ("sit", 180, 40), ("fly", 30, 35), ("fly", 0, 70)):
+	poses = (("sit", 90, 8), ("sit", 35, 22), ("sit", -50, 18), ("sit", 180, 40), ("fly", 30, 35), ("fly", 0, 70))
+	if len(sys.argv) >= 4 and sys.argv[3] == "preen":
+		poses = (("preen", 90, 10), ("preen", 30, 25), ("preen", 140, 30), ("preen", 180, 75), ("sit", 30, 25), ("preen", -40, 20))
+	for pose, az, el in poses:
 		shots.append(pv.render(posed(built, pose), tex, size=360, azimuth=az, elevation=el, bg=(120, 150, 110)))
 	sheet = Image.new("RGB", (360 * 3, 360 * 2 + 0))
 	for i, im in enumerate(shots):

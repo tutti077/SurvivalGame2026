@@ -11,6 +11,9 @@ namespace Survival;
 /// <list type="bullet">
 /// <item>on the ground the wings stay folded on the back; walking is a run of little hops, standing still it looks round
 /// in quick head snaps with a cocked head, hops in place now and then and flicks its tail; grazing it pecks the ground;</item>
+/// <item>standing about it preens now and then (Mark 2026-12-24: "animate the bird to do the thing it does when it picks
+/// its feathers"): the head swings back onto one shoulder, the wing on that side lifts off the flank, the beak works along
+/// the feathers, then the bird fluffs up and shakes itself out;</item>
 /// <item>taking off (<see cref="AnimalBrain.AnimStateFlyAway"/>) it crouches, springs, throws the wings open and beats hard,
 /// then flaps with short glides, legs tucked back, and shrinks away over the last half second before the host removes it.</item>
 /// </list>
@@ -36,6 +39,14 @@ public sealed class AnimalBirdAnimator : Component
 	[Property, Group( "Ground" )] public float HopSeconds { get; set; } = 0.26f;
 	[Property, Group( "Ground" )] public float PeckDegrees { get; set; } = 62f;
 	[Property, Group( "Ground" )] public float HeadTurnDegrees { get; set; } = 75f;
+
+	/// <summary>Seconds between preening bouts while it stands about (random in this range).</summary>
+	[Property, Group( "Preen" )] public Vector2 PreenEverySeconds { get; set; } = new( 8f, 20f );
+	[Property, Group( "Preen" )] public float PreenSeconds { get; set; } = 2.8f;
+	/// <summary>Head turned back to the shoulder; same numbers as PREEN_YAW / PREEN_PITCH / PREEN_WING_LIFT in create_bluejay.py.</summary>
+	[Property, Group( "Preen" )] public float PreenYawDegrees { get; set; } = 150f;
+	[Property, Group( "Preen" )] public float PreenPitchDegrees { get; set; } = 18f;
+	[Property, Group( "Preen" )] public float PreenWingLiftDegrees { get; set; } = 16f;
 
 	[Property, Group( "Flight" )] public float FlapsPerSecond { get; set; } = 6f;
 	[Property, Group( "Flight" )] public float FlapDegrees { get; set; } = 52f;
@@ -82,6 +93,9 @@ public sealed class AnimalBirdAnimator : Component
 	double _hopStartedAt = -10d;
 	double _nextTailFlickAt;
 	double _tailFlickStartedAt = -10d;
+	double _nextPreenAt;
+	double _preenStartedAt = -100d;
+	float _preenSide = 1f;
 
 	protected override void OnStart()
 	{
@@ -96,6 +110,7 @@ public sealed class AnimalBirdAnimator : Component
 		_nextPeckAt = now + Sandbox.Game.Random.Float( 0.3f, 1f );
 		_nextIdleHopAt = now + Sandbox.Game.Random.Float( 2f, 6f );
 		_nextTailFlickAt = now + Sandbox.Game.Random.Float( 1.5f, 5f );
+		_nextPreenAt = now + Sandbox.Game.Random.Float( PreenEverySeconds.x * 0.5f, PreenEverySeconds.y );
 	}
 
 	void CaptureRest()
@@ -147,6 +162,28 @@ public sealed class AnimalBirdAnimator : Component
 
 		var grazing = state is AnimalAiState.Graze or AnimalAiState.Eating;
 		var moving = _speed > 8f;
+
+		// Preening: only while it stands about calmly; anything else (moving, grazing, alarm) breaks it off.
+		var calm = !moving && !grazing && state is AnimalAiState.Idle or AnimalAiState.Wander;
+		if ( calm && now >= _nextPreenAt && now - _preenStartedAt > PreenSeconds )
+		{
+			_preenStartedAt = now;
+			_preenSide = Sandbox.Game.Random.Float( 0f, 1f ) < 0.5f ? 1f : -1f;
+			_nextPreenAt = now + PreenSeconds + Sandbox.Game.Random.Float( PreenEverySeconds.x, PreenEverySeconds.y );
+		}
+
+		var preenT = (float)(now - _preenStartedAt);
+		if ( !calm && preenT < PreenSeconds )
+		{
+			_preenStartedAt = -100d;
+			preenT = 999f;
+		}
+
+		if ( preenT < PreenSeconds )
+		{
+			TickPreen( preenT, dt );
+			return;
+		}
 
 		// Hops: a steady run of them while it moves, one now and then while it stands.
 		if ( moving && now - _hopStartedAt >= HopSeconds )
@@ -208,6 +245,38 @@ public sealed class AnimalBirdAnimator : Component
 		PoseBody( Vector3.Up * hop, Rotation.FromAxis( Vector3.Left, lean ), 1f );
 		PoseLegs();
 		PoseWings( 0f, 0f, 0f );
+	}
+
+	/// <summary>One preening bout, t seconds in: head swings back onto the shoulder, the beak works along the lifted wing
+	/// with quick nibbles, then it fluffs up and shakes itself out and looks forward again.</summary>
+	void TickPreen( float t, float dt )
+	{
+		var len = PreenSeconds;
+		var shakeAt = len - 0.55f;
+		var inT = Math.Clamp( t / 0.25f, 0f, 1f );
+		var outT = Math.Clamp( (t - shakeAt) / 0.2f, 0f, 1f );
+		var at = inT * (1f - outT);                       // 1 while the head is back on the shoulder
+
+		// Work from the shoulder back along the wing, nibbling.
+		var along = Math.Clamp( (t - 0.25f) / MathF.Max( 0.1f, shakeAt - 0.25f ), 0f, 1f );
+		var nibble = MathF.Sin( t * MathF.Tau * 9f ) * 6f + MathF.Sin( t * MathF.Tau * 3.3f ) * 3f;
+		var yaw = (PreenYawDegrees - 10f + 22f * along) * at * _preenSide;
+		var pitch = (PreenPitchDegrees + 8f * along + nibble) * at;
+		var head = Rotation.FromAxis( Vector3.Up, yaw ) * Rotation.FromAxis( Vector3.Left, pitch );
+		if ( Head.IsValid() )
+			Head.LocalRotation = Rotation.Slerp( Head.LocalRotation, head, 1f - MathF.Exp( -dt * 22f ) );
+
+		// The shake: fluffed up a touch, a fast side to side roll, the tail fanning with it.
+		var s = t - shakeAt;
+		var shake = s is > 0.1f and < 0.45f ? MathF.Sin( (s - 0.1f) * MathF.Tau * 9f ) * (1f - (s - 0.1f) / 0.35f) : 0f;
+		var fluff = s > 0f ? MathF.Sin( MathF.Min( 1f, s / 0.5f ) * MathF.PI ) : 0f;
+		if ( Tail.IsValid() )
+			Tail.LocalRotation = Rotation.FromAxis( Vector3.Left, 10f * at + 14f * MathF.Abs( shake ) ) * Rotation.FromAxis( Vector3.Up, 8f * shake );
+
+		PoseBody( Vector3.Zero, Rotation.FromAxis( Vector3.Forward, 12f * shake - 5f * at * _preenSide ), 1f + 0.05f * fluff );
+		PoseLegs();
+		var lift = PreenWingLiftDegrees * at * (1f + 0.15f * MathF.Sin( t * MathF.Tau * 4.5f ));
+		PoseWings( 0f, 0f, 0f, _preenSide > 0f ? lift : 0f, _preenSide < 0f ? lift : 0f );
 	}
 
 	// ------------------------------------------------------------------ flight
@@ -281,15 +350,19 @@ public sealed class AnimalBirdAnimator : Component
 	/// <param name="innerDeg">Arm raised above level (spread pose), degrees.</param>
 	/// <param name="outerDeg">Hand raised above level, degrees.</param>
 	/// <param name="sweepDeg">Hand swept back about the wrist, degrees.</param>
-	void PoseWings( float innerDeg, float outerDeg, float sweepDeg )
+	/// <param name="liftLeftDeg">Folded left wing lifted off the flank about the body's forward axis (preening), degrees.</param>
+	/// <param name="liftRightDeg">The same for the right wing.</param>
+	void PoseWings( float innerDeg, float outerDeg, float sweepDeg, float liftLeftDeg = 0f, float liftRightDeg = 0f )
 	{
 		var spreadInner = Rotation.FromAxis( Vector3.Forward, innerDeg );
 		var spreadOuter = Rotation.FromAxis( Vector3.Forward, outerDeg ) * Rotation.FromAxis( Vector3.Up, sweepDeg );
 		var innerL = Rotation.Slerp( FoldInnerLeft, spreadInner, _spread );
 		var outerL = Rotation.Slerp( FoldOuterLeft, spreadOuter, _spread );
 
-		ApplyWing( WingInnerLeft, WingOuterLeft, innerL, outerL );
-		ApplyWing( WingInnerRight, WingOuterRight, Mirror( innerL ), Mirror( outerL ) );
+		var liftL = Rotation.FromAxis( Vector3.Forward, liftLeftDeg );
+		var liftR = Rotation.FromAxis( Vector3.Forward, liftRightDeg );
+		ApplyWing( WingInnerLeft, WingOuterLeft, liftL * innerL, liftL * outerL );
+		ApplyWing( WingInnerRight, WingOuterRight, Mirror( liftR * innerL ), Mirror( liftR * outerL ) );
 	}
 
 	/// <summary>Both rotations are in the body frame; the outer part is the inner part's child.</summary>
