@@ -24,6 +24,8 @@ public sealed partial class EntityCombat
 		["Scav"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/scav_gear/scav_gear_v1.vmdl" ),
 		["Boneback"] = new( "models/entity/boneback_body/boneback_body_v1.vmdl", "models/entity/boneback_gear/boneback_gear_v1.vmdl" ),
 		["Chieftain"] = new( "models/entity/chieftain_body/chieftain_body_v1.vmdl", "models/entity/chieftain_gear/chieftain_gear_v1.vmdl" ),
+		// Howler scout (create_feral_gear.py -- howler): the scav's slim body in a hide hood and mantle with a calling horn
+		["Howler"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/howler_gear/howler_gear_v1.vmdl" ),
 		// Ascendant patrol unit (Blender/scripts/create_patrol_bot.py): a rigid robot shell on the player skeleton, no gear
 		["PatrolBot"] = new( "models/entity/patrol_body/patrol_body_v1.vmdl", "" ),
 	};

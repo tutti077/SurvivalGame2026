@@ -2,11 +2,13 @@
 player modelv3 ... give it a loincloth to match ... scraggy hair etc."). One skinned model per feral, bone-merged on the
 feral's body the way the leather armor is on the player's.
 
-	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_feral_gear.py -- [scav] [boneback] [chieftain] [render <dir>]
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_feral_gear.py -- [scav] [boneback] [howler] [chieftain] [render <dir>]
 
 scav       Assets/models/entity/scav_gear/scav_gear_v1.{fbx,blend,vmdl} + scav_rope / scav_rag / scav_hair .png/.vmat
 boneback   Assets/models/entity/boneback_gear/boneback_gear_v1.*: bone shoulder pads with spikes, ribs across the chest, a
            ribcage and spined backbone on the back, a beast-skull mask, red headband, torn red and brown loincloth, wraps
+howler     Assets/models/entity/howler_gear/howler_gear_v1.*: on the scav body: hide hood with a point and a fur ruff round
+           the face, fur-trimmed hide mantle, laced hide vest, hide strips, a calling horn on a cord
 chieftain  Assets/models/entity/chieftain_gear/chieftain_gear_v1.*: bone crest helmet, face paint, beard and braid, fur
            mantle, rusted chest plate with claw marks, one shoulder plate, fang belt, layered scrap skirt, bracers, boots
        Run create_player_variants.py -- <feral> first: the gear is cut from, and fitted to, that feral's body.
@@ -63,6 +65,18 @@ FERALS = {
 			"boneback_dark": _mat((34, 26, 22)),
 		},
 	},
+	"howler": {
+		"body": "scav_body_v1", "body_rel": "models/entity/scav_body", "rel": "models/entity/howler_gear", "model": "howler_gear_v1",
+		"materials": {
+			"howler_hide": _mat((156, 132, 100), (100, 80, 58)),
+			"howler_hide_dark": _mat((112, 90, 68)),
+			"howler_fur": _mat((90, 72, 56)),
+			"howler_wrap": _mat((72, 60, 48)),
+			"howler_rope": _mat((140, 112, 72)),
+			"howler_horn": _mat((226, 206, 170), (150, 126, 96)),
+			"howler_paint": _mat((62, 50, 42), (44, 34, 28)),
+		},
+	},
 	"chieftain": {
 		"body": "chieftain_body_v1", "body_rel": "models/entity/chieftain_body", "rel": "models/entity/chieftain_gear", "model": "chieftain_gear_v1",
 		"materials": {
@@ -112,6 +126,24 @@ def boneback_parts():
 		out[f"wrap_{tag}"] = ("boneback_wrap", 0.008, LA.is_arm(s, 0.30),
 			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.22, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.97, s, True, None)])
 	out["shins"] = ("boneback_wrap", 0.008, ARMS_OFF, [LA.below(0.085), LA.above(0.440)])
+	return out
+
+
+def howler_parts():
+	"""Howler (design doc: about 85 % of the player, slimmer, hide clothing and a hood; it calls the other ferals): the scav
+	body (its prefab is scaled like scavT1) in a hide hood that leaves the face open, a fur-trimmed hide mantle, a short hide
+	vest, rope belt, wraps."""
+	out = {}
+	face_hole = lambda c: c.y < -0.030 and abs(c.x) < 0.066 and 1.530 < c.z < 1.700
+	out["hood"] = ("howler_hide", 0.024, lambda c: c.z > 1.470 and not face_hole(c), [])
+	out["mantle"] = ("howler_hide", 0.032, None, [LA.below(1.300), LA.above(1.470), (V(0.262, 0, 0), V(1, 0, 0), None), (V(-0.262, 0, 0), V(-1, 0, 0), None)])
+	out["vest"] = ("howler_hide_dark", 0.013, lambda c: abs(c.x) < 0.22, [LA.below(0.990), LA.above(1.330)])
+	out["hip_wrap"] = ("howler_hide_dark", 0.008, ARMS_OFF, [LA.below(0.845), LA.above(1.000)])
+	out["belt"] = ("howler_rope", 0.020, ARMS_OFF, [LA.below(0.962), LA.above(1.004)])
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		out[f"wrap_{tag}"] = ("howler_wrap", 0.008, LA.is_arm(s, 0.30),
+			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.30, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.97, s, True, None)])
+	out["shins"] = ("howler_wrap", 0.009, ARMS_OFF, [LA.below(0.085), LA.above(0.400)])
 	return out
 
 
@@ -427,6 +459,54 @@ def boneback_extras(bag, rng, tree, mats):
 	return []
 
 
+def howler_extras(bag, rng, tree, mats):
+	hide, fur, horn = "howler_hide", "howler_fur", "howler_horn"
+	# the hood's point, falling back from the crown, and a ruff of fur round the face opening
+	hv = bag(hide, "head")
+	tube(hv, [V(0, 0.080, 1.742), V(0, 0.122, 1.700), V(0, 0.140, 1.645), V(0, 0.140, 1.585)],
+		[(0.040, 0.034), (0.030, 0.026), (0.018, 0.016), (0.004, 0.004)], 6)
+	fv = bag(fur, "head")
+	for k in range(22):
+		a = 2.0 * math.pi * k / 22.0
+		x, z = 0.078 * math.sin(a), 1.615 + 0.100 * math.cos(a)
+		hit = tree.ray_cast(Vector((x, -0.40, z)), Vector((0, 1, 0)), 1.0)[0]
+		if hit is None:
+			continue
+		out = Vector((math.sin(a), 0.0, math.cos(a)))
+		spike(fv, hit + Vector((0, 0.010, 0)) + out * 0.012, out * 1.4 + Vector((0, -0.35, 0)), rng.uniform(0.016, 0.024), 0.016, 4)
+	# fur tufts hanging from the mantle's lower edge
+	mv = bag(fur, "chest")
+	for k in range(28):
+		th = -180.0 + 360.0 * k / 28.0 + rng.uniform(-3, 3)
+		hit, d = ray_out(tree, 1.312, th)
+		if abs(hit.x) > 0.26:
+			continue
+		spike(mv, hit + d * 0.030, d * 0.45 + Vector((0, 0, -1.0)), rng.uniform(0.050, 0.085), 0.020, 3)
+	# lacing down the vest's front
+	lv = bag("howler_rope", "chest")
+	for z in (1.30, 1.24, 1.18):
+		for s in (1.0, -1.0):
+			a, d = ray_out(tree, z, 180.0 - 9.0 * s)
+			b, _ = ray_out(tree, z - 0.045, 180.0 + 9.0 * s)
+			tube(lv, [a + d * 0.016, b + d * 0.016], [0.004, 0.004], 4)
+	# torn hide strips round the hips, longer at the back
+	skirt(bag, rng, tree, "howler_hide_dark", 0.985, 12, (0.18, 0.30), 0.014)
+	skirt(bag, rng, tree, hide, 0.990, 5, (0.26, 0.38), 0.022, arc=(-40.0, 40.0))
+	# the calling horn on a cord at the left hip: a curved, tapering horn with a dark mouthpiece and a rim at the bell
+	hit, d = ray_out(tree, 0.955, 120.0)
+	cv = bag("howler_rope", "hips")
+	p0 = hit + d * 0.022
+	tube(cv, [p0, p0 + Vector((0.010, -0.006, -0.040))], [0.005, 0.005], 4)
+	hb = bag(horn, "hips")
+	top = p0 + Vector((0.012, -0.008, -0.045))
+	pts = [top + Vector((0.000, -0.090, 0.010)), top + Vector((0.010, -0.040, -0.010)), top + Vector((0.026, 0.010, -0.030)),
+		top + Vector((0.034, 0.060, -0.060)), top + Vector((0.030, 0.100, -0.105)), top + Vector((0.018, 0.120, -0.150))]
+	tube(hb, pts, [0.008, 0.014, 0.020, 0.026, 0.032, 0.040], 6)
+	tube(bag("howler_paint", "hips"), [pts[0] + Vector((0, -0.012, 0.002)), pts[0] + Vector((0, 0.004, 0))], [0.0075, 0.0085], 6)
+	tube(bag("howler_wrap", "hips"), [pts[-1] + Vector((0, 0.003, 0.010)), pts[-1] + Vector((0, -0.004, -0.010))], [0.046, 0.046], 6)
+	return []
+
+
 def chieftain_extras(bag, rng, tree, mats):
 	bone, rust, leather = "chieftain_bone", "chieftain_rust", "chieftain_leather"
 	hair_locks(bag("chieftain_hair", "head"), rng, tree, count=40, lengths=(0.10, 0.20), back_only=True)
@@ -492,7 +572,8 @@ def chieftain_extras(bag, rng, tree, mats):
 	return []
 
 
-EXTRAS = {"scav": (scav_parts, scav_extras), "boneback": (boneback_parts, boneback_extras), "chieftain": (chieftain_parts, chieftain_extras)}
+EXTRAS = {"scav": (scav_parts, scav_extras), "boneback": (boneback_parts, boneback_extras), "howler": (howler_parts, howler_extras),
+	"chieftain": (chieftain_parts, chieftain_extras)}
 
 
 def build(key, argv):
