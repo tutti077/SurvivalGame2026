@@ -228,7 +228,7 @@
             "MaterialGroup": null,
             "MaterialOverride": null,
             "Materials": null,
-            "Model": "models/entities/lynx_v1.vmdl",
+            "Model": "models/entities/lynx_v2.vmdl",
             "Morphs": {},
             "OnComponentDestroy": null,
             "OnComponentDisabled": null,

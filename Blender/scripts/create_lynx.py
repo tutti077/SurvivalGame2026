@@ -45,14 +45,15 @@ import blend_beside  # every FBX gets an editable .blend of the same name beside
 import create_deer as cd  # noqa: E402
 from create_deer import (Builder, Poser, euler_q, gait_foot, pulse, smoothstep, section, sym_jitter, mirror_part,  # noqa: E402
 						 value_noise3, tube, X, Y, Z)
-from create_badger import tuft, pack_tight  # noqa: E402
+from create_badger import pack_tight  # noqa: E402
+import quad_animal as qa  # noqa: E402
 
 ROOT = cd.ROOT
 MODEL_DIR = cd.MODEL_DIR
 ANIM_DIR = cd.ANIM_DIR
 MAT_DIR = cd.MAT_DIR
 BLEND = os.path.join(ROOT, "Blender", "blenderprojects", "entities", "lynx.blend")
-NAME = "lynx_v1"     # file version (the next iteration is lynx_v2 and deletes these files)
+NAME = "lynx_v2"     # file version: v2 = the 2026-12-24 bobcat photo pass (v1 files deleted); the next is lynx_v3
 RIG = "lynx"
 FPS = cd.FPS
 SEED = 61
@@ -63,65 +64,70 @@ LEG_PARTS = (LEG_FR, LEG_FL, LEG_HR, LEG_HL)
 LEG_OF_PART = {LEG_FR: "FR", LEG_FL: "FL", LEG_HR: "HR", LEG_HL: "HL"}
 
 # ------------------------------------------------------------------------------------------ proportions
-# Trunk + head loft, rump -> nose: (y, z, tilt deg, half-width, half-height up, half-height down). Compact body, the
-# neck rising to a round head carried above the back, the broad cheek ruff, a short muzzle.
+# v2 (2026-12-24, against photos; Mark's design doc: "should resemble a redwood bobcat", deep yellow eyes, the little
+# tufts off the ears): a compact, muscular cat on medium legs (v1 stood on long thin horse legs), the hind legs longer
+# so the rump sits a little high, a round head with the cheek ruff ("sideburns"), short black ear tufts, a bobbed tail.
+# Four-sided faces only; every LOD is the same loft with fewer rings and corners.
+# Trunk + head loft, rump -> nose: (y, z, tilt deg, half-width, half-height up, half-height down).
 TRUNK_RINGS = [
-	(0.370, 0.505, -16, 0.060, 0.058, 0.062),
-	(0.320, 0.496, -5, 0.106, 0.086, 0.104),
-	(0.220, 0.488, 0, 0.118, 0.092, 0.122),
-	(0.080, 0.478, 0, 0.104, 0.080, 0.112),
-	(-0.060, 0.476, 0, 0.114, 0.088, 0.136),
-	(-0.180, 0.484, 4, 0.120, 0.094, 0.146),
-	(-0.255, 0.502, 12, 0.104, 0.090, 0.124),
-	(-0.310, 0.540, 24, 0.080, 0.076, 0.086),
-	(-0.350, 0.576, 14, 0.086, 0.082, 0.078),
-	(-0.392, 0.592, 4, 0.098, 0.090, 0.074),
-	(-0.432, 0.588, -2, 0.084, 0.074, 0.066),
-	(-0.468, 0.570, -6, 0.050, 0.048, 0.046),
-	(-0.495, 0.560, -8, 0.030, 0.030, 0.030),
+	(0.330, 0.390, -30, 0.050, 0.048, 0.050),
+	(0.300, 0.406, -12, 0.103, 0.078, 0.133),
+	(0.230, 0.402, -3, 0.121, 0.089, 0.154),
+	(0.120, 0.384, 0, 0.110, 0.080, 0.146),
+	(0.000, 0.374, 0, 0.119, 0.085, 0.162),
+	(-0.110, 0.378, 2, 0.125, 0.089, 0.170),
+	(-0.190, 0.392, 8, 0.112, 0.089, 0.156),
+	(-0.250, 0.422, 22, 0.076, 0.072, 0.080),
+	(-0.280, 0.456, 14, 0.085, 0.076, 0.070),
+	(-0.310, 0.477, 4, 0.108, 0.095, 0.077),
+	(-0.352, 0.476, -2, 0.105, 0.086, 0.073),
+	(-0.377, 0.460, -6, 0.069, 0.064, 0.057),
+	(-0.404, 0.450, -8, 0.047, 0.044, 0.042),
+	(-0.422, 0.444, -8, 0.029, 0.029, 0.029),
 ]
-NOSE_TIP = Vector((0.0, -0.512, 0.556))
-RUMP_TIP = Vector((0.0, 0.398, 0.508))
-TRUNK_ANGLES = [90, 60, 30, 0, -30, -60, -90, -120, -150, 180, 150, 120]
+KEY_RINGS_LOW = (0, 1, 2, 4, 5, 7, 9, 10, 11, 13)
+NOSE_TIP = Vector((0.0, -0.436, 0.442))
+RUMP_TIP = Vector((0.0, 0.345, 0.390))
+TRUNK_CORNERS = {0: 14, 1: 12, 2: 10, 3: 8}
+LEG_CORNERS = {0: 8, 1: 8, 2: 6, 3: 6}
 
 # Right legs (x < 0); the left ones are mirrored. (x, y, z, half-width, half-depth front, half-depth back)
 FRONT_LEG = [
-	(-0.068, -0.195, 0.470, 0.058, 0.072, 0.074),
-	(-0.074, -0.200, 0.340, 0.050, 0.054, 0.064),
-	(-0.078, -0.228, 0.210, 0.038, 0.040, 0.040),
-	(-0.080, -0.244, 0.105, 0.034, 0.036, 0.034),
-	(-0.080, -0.240, 0.050, 0.038, 0.042, 0.036),
-	(-0.080, -0.245, 0.018, 0.056, 0.070, 0.046),
-	(-0.080, -0.248, 0.000, 0.054, 0.074, 0.044),
+	(-0.060, -0.150, 0.385, 0.064, 0.080, 0.083),
+	(-0.063, -0.150, 0.280, 0.054, 0.059, 0.071),
+	(-0.065, -0.168, 0.175, 0.040, 0.042, 0.042),
+	(-0.066, -0.178, 0.088, 0.035, 0.038, 0.035),
+	(-0.066, -0.176, 0.039, 0.038, 0.042, 0.038),
+	(-0.066, -0.182, 0.014, 0.052, 0.064, 0.045),
+	(-0.066, -0.184, 0.000, 0.050, 0.066, 0.042),
 ]
 HIND_LEG = [
-	(-0.068, 0.245, 0.470, 0.068, 0.090, 0.092),
-	(-0.074, 0.232, 0.350, 0.058, 0.070, 0.074),
-	(-0.077, 0.285, 0.230, 0.040, 0.042, 0.048),
-	(-0.080, 0.338, 0.135, 0.034, 0.035, 0.040),
-	(-0.080, 0.305, 0.062, 0.034, 0.037, 0.034),
-	(-0.080, 0.272, 0.018, 0.056, 0.070, 0.046),
-	(-0.080, 0.266, 0.000, 0.054, 0.074, 0.044),
+	(-0.058, 0.215, 0.394, 0.076, 0.097, 0.101),
+	(-0.062, 0.200, 0.289, 0.064, 0.076, 0.080),
+	(-0.064, 0.245, 0.188, 0.042, 0.045, 0.052),
+	(-0.066, 0.290, 0.105, 0.035, 0.037, 0.042),
+	(-0.066, 0.262, 0.048, 0.035, 0.039, 0.035),
+	(-0.066, 0.232, 0.014, 0.052, 0.064, 0.045),
+	(-0.066, 0.226, 0.000, 0.050, 0.066, 0.042),
 ]
-LEG_ANGLES = [90, 40, -5, -50, -90, -138, 172, 128]
 
 BONES = {
-	"root": ((0, 0, 0), (0, -0.20, 0), None),
-	"pelvis": ((0, 0.330, 0.490), (0, 0.020, 0.478), "root"),
-	"spine": ((0, 0.020, 0.478), (0, -0.260, 0.500), "pelvis"),
-	"neck": ((0, -0.260, 0.500), (0, -0.355, 0.584), "spine"),
-	"head": ((0, -0.355, 0.584), NOSE_TIP.to_tuple(), "neck"),
-	"ear_L": ((0.058, -0.378, 0.655), (0.078, -0.372, 0.730), "head"),
-	"ear_R": ((-0.058, -0.378, 0.655), (-0.078, -0.372, 0.730), "head"),
-	"tail": ((0, 0.380, 0.520), (0, 0.468, 0.440), "pelvis"),
-	"leg_upper_FR": ((-0.072, -0.205, 0.440), (-0.080, -0.250, 0.110), "spine"),
-	"leg_lower_FR": ((-0.080, -0.250, 0.110), (-0.080, -0.248, 0.0), "leg_upper_FR"),
-	"leg_upper_FL": ((0.072, -0.205, 0.440), (0.080, -0.250, 0.110), "spine"),
-	"leg_lower_FL": ((0.080, -0.250, 0.110), (0.080, -0.248, 0.0), "leg_upper_FL"),
-	"leg_upper_HR": ((-0.072, 0.258, 0.440), (-0.080, 0.335, 0.135), "pelvis"),
-	"leg_lower_HR": ((-0.080, 0.335, 0.135), (-0.080, 0.266, 0.0), "leg_upper_HR"),
-	"leg_upper_HL": ((0.072, 0.258, 0.440), (0.080, 0.335, 0.135), "pelvis"),
-	"leg_lower_HL": ((0.080, 0.335, 0.135), (0.080, 0.266, 0.0), "leg_upper_HL"),
+	"root": ((0, 0, 0.000), (0, -0.20, 0.000), None),
+	"pelvis": ((0, 0.290, 0.395), (0, 0.010, 0.375), "root"),
+	"spine": ((0, 0.010, 0.375), (0, -0.215, 0.400), "pelvis"),
+	"neck": ((0, -0.215, 0.400), (0, -0.292, 0.467), "spine"),
+	"head": ((0, -0.292, 0.467), NOSE_TIP.to_tuple(), "neck"),
+	"ear_L": ((0.056, -0.314, 0.541), (0.075, -0.308, 0.615), "head"),
+	"ear_R": ((-0.056, -0.314, 0.541), (-0.075, -0.308, 0.615), "head"),
+	"tail": ((0, 0.335, 0.410), (0, 0.420, 0.370), "pelvis"),
+	"leg_upper_FR": ((-0.063, -0.155, 0.334), (-0.066, -0.178, 0.088), "spine"),
+	"leg_lower_FR": ((-0.066, -0.178, 0.088), (-0.066, -0.184, 0.000), "leg_upper_FR"),
+	"leg_upper_FL": ((0.063, -0.155, 0.334), (0.066, -0.178, 0.088), "spine"),
+	"leg_lower_FL": ((0.066, -0.178, 0.088), (0.066, -0.184, 0.000), "leg_upper_FL"),
+	"leg_upper_HR": ((-0.062, 0.215, 0.334), (-0.066, 0.290, 0.105), "pelvis"),
+	"leg_lower_HR": ((-0.066, 0.290, 0.105), (-0.066, 0.226, 0.000), "leg_upper_HR"),
+	"leg_upper_HL": ((0.062, 0.215, 0.334), (0.066, 0.290, 0.105), "pelvis"),
+	"leg_lower_HL": ((0.066, 0.290, 0.105), (0.066, 0.226, 0.000), "leg_upper_HL"),
 }
 LEGS = {
 	"FR": ("leg_upper_FR", "leg_lower_FR", 1.0, "spine"),
@@ -129,22 +135,25 @@ LEGS = {
 	"HR": ("leg_upper_HR", "leg_lower_HR", -1.0, "pelvis"),
 	"HL": ("leg_upper_HL", "leg_lower_HL", -1.0, "pelvis"),
 }
-EYE_Y = -0.446       # head section and angle the eyes sit on (body_point)
-EYE_ANGLE = 40.0
-TAIL_TIP = Vector((0.0, 0.472, 0.430))
+EYE_Y = -0.364       # head section and angle the eyes sit on (body_point)
+EYE_ANGLE = 34.0
+TAIL_TIP = Vector((0.0, 0.452, 0.348))
 
 # ------------------------------------------------------------------------------------------ palette (sRGB 0..255)
-# Darker grey-brown than the first pass: in-engine the 150 / 138 / 118 coat read near-white under the sun (2026-11-16)
-C_DARK = (92, 80, 66)
-C_COAT = (114, 99, 80)
-C_LIGHT = (138, 123, 101)
-C_SPOT = (76, 64, 53)
-C_CREAM = (176, 166, 146)
-C_CREAM_SHADE = (150, 140, 122)
-C_BLACK = (30, 27, 25)
-C_NOSE = (118, 82, 72)
-C_EYE = (150, 122, 52)
-C_EAR_BACK = (70, 64, 58)
+# Photos of bobcats: tawny grey-brown with dark spots on the flanks and bars on the legs, white chest, belly, chin and
+# inner legs, dark lines across the cheeks, ear backs black with a pale spot, the bobbed tail black on top of its tip
+# and white under it, deep yellow eyes. Kept mid-dark (the v1 note: 150 / 138 / 118 read near-white in the sun).
+C_DARK = (90, 74, 58)
+C_COAT = (122, 100, 76)
+C_LIGHT = (146, 124, 96)
+C_SPOT = (58, 44, 34)
+C_CREAM = (186, 176, 158)
+C_CREAM_SHADE = (156, 146, 128)
+C_BLACK = (28, 24, 22)
+C_NOSE = (140, 92, 84)
+C_EYE = (196, 158, 40)
+C_PUPIL = (20, 16, 14)
+C_EAR_BACK = (40, 34, 30)
 
 
 # ------------------------------------------------------------------------------------------ geometry
@@ -157,6 +166,7 @@ def trunk_frame(y):
 	for a, b in zip(rings, rings[1:]):
 		if a[0] <= y <= b[0]:
 			t = (y - a[0]) / (b[0] - a[0])
+			t = t * t * (3 - 2 * t)
 			return tuple(a[i] + (b[i] - a[i]) * t for i in (1, 3, 4, 5, 2))
 	r = rings[-1]
 	return r[1], r[3], r[4], r[5], r[2]
@@ -174,17 +184,25 @@ def body_point(y, ang):
 	return p, n
 
 
-def build_trunk(b, rng):
+def build_trunk(b, rng, lod):
+	angles = qa.ring_angles(TRUNK_CORNERS[lod])
+	src = TRUNK_RINGS if lod <= 1 else [TRUNK_RINGS[i] for i in KEY_RINGS_LOW]
 	rings = []
-	for (y, z, tilt, hw, hu, hd) in TRUNK_RINGS:
+	for i, (y, z, tilt, hw, hu, hd) in enumerate(src):
 		t = math.radians(tilt)
 		up = Vector((0, math.sin(t), math.cos(t)))
-		jit = sym_jitter(rng, TRUNK_ANGLES, 0.05)
-		rings.append(section(Vector((0, y, z)), X, up, hw, hu, hd, TRUNK_ANGLES, jit))
-	b.loft(rings, TRUNK, cap0=RUMP_TIP, cap1=NOSE_TIP)
+		jit = sym_jitter(rng, angles, 0.03 if 0 < i < len(src) - 1 else 0.0)
+		rings.append(section(Vector((0, y, z)), X, up, hw, hu, hd, angles, jit))
+	r0 = section(Vector((0, src[0][0] + 0.012, src[0][1] + 0.002)), X, Vector((0, -0.5, 0.87)), src[0][3] * 0.5,
+				 src[0][4] * 0.5, src[0][5] * 0.5, angles, [0.0] * len(angles))
+	r1 = section(NOSE_TIP, X, Vector((0, -0.15, 0.99)), src[-1][3] * 0.8, src[-1][4] * 0.8, src[-1][5] * 0.8,
+				 angles, [0.0] * len(angles))
+	qa.loft_quads(b, [r0] + rings + [r1], TRUNK)
 
 
-def build_leg(b, rng, spec, part):
+def build_leg(b, rng, spec, part, lod):
+	angles = qa.ring_angles(LEG_CORNERS[lod])
+	spec = spec if lod <= 1 else [spec[i] for i in (0, 1, 2, 3, 5, 6)]
 	pts = [Vector(s[:3]) for s in spec]
 	rings = []
 	for i, s in enumerate(spec):
@@ -195,126 +213,140 @@ def build_leg(b, rng, spec, part):
 		fwd = (fwd - d * fwd.dot(d)).normalized()
 		out = Vector((-1, 0, 0))
 		out = (out - d * out.dot(d) - fwd * out.dot(fwd)).normalized()
-		jit = [rng.uniform(-0.06, 0.06) for _ in LEG_ANGLES]
+		jit = [rng.uniform(-0.04, 0.04) for _ in angles] if 0 < i < len(spec) - 1 else [0.0] * len(angles)
 		ring = []
-		for a_deg, j in zip(LEG_ANGLES, jit):
+		for a_deg, j in zip(angles, jit):
 			r = math.radians(a_deg)
 			ca, sa = math.cos(r), math.sin(r)
-			x = s[3] * math.copysign(abs(ca) ** 1.05, ca)
-			v = (s[4] if sa > 0 else s[5]) * math.copysign(abs(sa) ** 1.05, sa)
+			x = s[3] * math.copysign(abs(ca) ** 0.95, ca)
+			v = (s[4] if sa > 0 else s[5]) * math.copysign(abs(sa) ** 0.95, sa)
 			ring.append(pts[i] + out * (x * (1 + j)) + fwd * (v * (1 + j)))
 		rings.append(ring)
-	b.loft(rings, part, cap0=pts[0] + Vector((0, 0, 0.03)), cap1=None)
+	qa.loft_quads(b, rings, part, cap0=False, cap1=True)
 
 
 def build_tail(b, rng):
-	"""Short thick stub, held a little down, rounded black tip."""
-	spine = [Vector((0, 0.378, 0.522)), Vector((0, 0.410, 0.505)), Vector((0, 0.440, 0.478)), Vector((0, 0.462, 0.448))]
-	widths = [0.034, 0.036, 0.032, 0.022]
-	thick = [0.032, 0.034, 0.030, 0.020]
-	angles = [90, 30, -30, -90, -150, 150]
+	"""The bob: a short thick tail held a little down, its tip rounded off."""
+	spine = [Vector((0, 0.330, 0.414)), Vector((0, 0.370, 0.404)), Vector((0, 0.410, 0.382)), Vector((0, 0.440, 0.358))]
+	widths = [0.032, 0.034, 0.030, 0.020]
+	thick = [0.030, 0.032, 0.028, 0.018]
+	angles = qa.ring_angles(6)
 	rings = []
 	for i, p in enumerate(spine):
 		a = spine[max(0, i - 1)]
 		c = spine[min(len(spine) - 1, i + 1)]
 		d = (c - a).normalized()
 		up = (Z - d * Z.dot(d)).normalized()
-		jit = sym_jitter(rng, angles, 0.08)
-		rings.append(section(p, X, up, widths[i], thick[i], thick[i] * 0.9, angles, jit, ex=0.7))
-	b.loft(rings, TAIL, cap0=None, cap1=TAIL_TIP)
+		rings.append(section(p, X, up, widths[i], thick[i], thick[i] * 0.9, angles, [0.0] * 6, ex=0.7))
+	qa.loft_quads(b, rings, TAIL, cap0=False, cap1=True)
 
 
-def build_ear(b, side, part):
-	"""Tall pointed ear: a thick cupped triangle, the black tuft rising off its tip (built separately)."""
+def build_ear(b, side, part, lod):
+	"""Tall pointed cat ear: a cupped shell lofted up the ear bone, wide at the root, coming to a point."""
 	h, t, _ = BONES["ear_L" if side > 0 else "ear_R"]
 	base, tip = Vector(h), Vector(t)
 	ax = (tip - base).normalized()
-	fwd = Vector((0.20 * side, -1.0, 0.0))
+	fwd = Vector((0.25 * side, -1.0, 0.0))
 	fwd = (fwd - ax * fwd.dot(ax)).normalized()
 	wid = ax.cross(fwd).normalized()
 	L = (tip - base).length
-	# outline: base corners, mid flare, tip
-	prof = [(-1.0, 0.0), (-0.85, 0.40), (-0.45, 0.78), (0.0, 1.0), (0.45, 0.78), (0.85, 0.40), (1.0, 0.0)]
-	ring_f, ring_b = [], []
-	for u, v in prof:
-		p = base + wid * (u * 0.034 * (1.0 - 0.15 * v)) + ax * (v * L)
-		ring_f.append(p + fwd * 0.006)
-		ring_b.append(p - fwd * 0.010)
-	cf = base + ax * (L * 0.40) - fwd * 0.002
-	cb = base + ax * (L * 0.40) - fwd * 0.014
-	verts = ring_f + ring_b + [cf, cb]
-	n = len(ring_f)
-	faces = []
-	for i in range(n - 1):
-		faces.append((2 * n, i + 1, i) if side > 0 else (2 * n, i, i + 1))
-		faces.append((2 * n + 1, n + i, n + i + 1) if side > 0 else (2 * n + 1, n + i + 1, n + i))
-		faces.append((i, i + 1, n + i + 1, n + i))
-	faces.append((0, n, 2 * n - 1, n - 1))
-	b.closed(verts, faces, part)
+	rows = [(-0.12, 0.034, 0.016, 0.018, 0.0), (0.30, 0.032, 0.008, 0.014, 0.007), (0.65, 0.020, 0.006, 0.010, 0.004),
+			(1.00, 0.004, 0.003, 0.004, 0.0)]
+	if lod >= 2:
+		rows = [rows[0], rows[2], rows[3]]
+	corners = 8
+	rings = []
+	for hf, hw, df, db, dish in rows:
+		c = base + ax * (L * hf)
+		ring = []
+		for i in range(corners):
+			a = 2 * math.pi * i / corners
+			ca, sa = math.cos(a), math.sin(a)
+			pt = c + wid * (ca * hw) + fwd * (sa * (df if sa > 0 else db))
+			if sa > 0.5:
+				pt -= fwd * dish
+			ring.append(pt)
+		rings.append(ring)
+	vs = [[b.bm.verts.new(p) for p in r] for r in rings]
+	for a, c in zip(vs, vs[1:]):
+		for i in range(corners):
+			quad = (a[i], a[(i + 1) % corners], c[(i + 1) % corners], c[i])
+			f = b.bm.faces.new(quad if side > 0 else quad[::-1])
+			f[b.part] = part
+	top = vs[-1]
+	for quad in ((top[0], top[1], top[2], top[3]), (top[4], top[5], top[6], top[7]), (top[0], top[3], top[4], top[7])):
+		f = b.bm.faces.new(quad if side > 0 else quad[::-1])
+		f[b.part] = part
 
 
 def build_ear_tufts(b, rng):
-	"""The black pencil tufts on the ear tips: thin 4-sided tubes, ~5 cm, leaning a little in and back."""
+	"""Short black tufts off the ear tips (a bobcat's are shorter than a Canada lynx's): four-sided pencils, ~3 cm."""
 	for side in (1, -1):
 		h, t, _ = BONES["ear_L" if side > 0 else "ear_R"]
 		tip = Vector(t)
-		pts = [tip - Vector((0, 0, 0.006)), tip + Vector((-0.004 * side, 0.004, 0.026)), tip + Vector((-0.008 * side, 0.010, 0.050))]
-		tube(b, pts, [0.0055, 0.0040, 0.0018], EARTUFT, k=4, rng=rng)
+		ax = (tip - Vector(h)).normalized()
+		qa.tuft(b, tip - ax * 0.004, ax, ax + Vector((-0.15 * side, 0.15, 0.0)), 0.004, 0.032, EARTUFT, rng=rng, flat=1.0)
 
 
 def build_eyes(b):
-	"""Almond eyes set on the head surface where the brow turns into the muzzle, looking forward (cats do)."""
+	"""Big forward cat eyes (deep yellow, a dark pupil slot), set where the brow turns into the muzzle."""
 	for s in (1, -1):
 		c, n = body_point(EYE_Y, EYE_ANGLE)
 		c.x *= s
 		n.x *= s
-		o = (n * 0.45 + Vector((0, -1, 0)) * 0.55).normalized()
+		o = (n * 0.40 + Vector((0, -1, 0)) * 0.60).normalized()
 		lat = Z.cross(o).normalized()
 		up = o.cross(lat).normalized()
-		r = 0.016
-		c = c + n * 0.002
-		ring = [c + lat * r * 1.25, c + up * r * 0.8, c - lat * r * 1.25, c - up * r * 0.8]
-		apex = c + o * 0.006
-		back = c - o * 0.012
-		faces = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)]
-		b.closed(ring + [apex, back], faces, EYE)
+		r = 0.015
+		c = c + n * 0.001
+		ring0 = [c + lat * r * 1.2, c + up * r * 0.85, c - lat * r * 1.2, c - up * r * 0.85]
+		front = [q + o * 0.005 for q in [c + lat * r * 0.75, c + up * r * 0.55, c - lat * r * 0.75, c - up * r * 0.55]]
+		back = [q - o * 0.010 for q in ring0]
+		qa.loft_quads(b, [back, ring0, front], EYE, cap0=True, cap1=True)
 
 
 def build_ruff(b, rng, lod):
-	"""Facial ruff: tufts from the cheeks and jaw hanging down and back, flared outward."""
-	rows = [(-0.405, 0, 1.0), (-0.395, -25, 1.1), (-0.385, -50, 1.15), (-0.372, -75, 1.0), (-0.360, -100, 0.9)]
-	for i, (y, ang, ln) in enumerate(rows if lod == 0 else rows[::2]):
+	"""Cheek ruff ("sideburns"): clumps from the cheeks and jaw flaring out, down and back."""
+	rows = [(-0.350, 0, 1.0), (-0.340, -25, 1.15), (-0.330, -50, 1.2), (-0.318, -75, 1.0), (-0.308, -100, 0.85)]
+	for y, ang, ln in (rows if lod == 0 else rows[::2]):
 		for s in (1, -1):
 			p, n = body_point(y, ang)
 			p.x *= s
 			n.x *= s
-			lean = Vector((0.75 * s, 0.55, -0.55 - 0.004 * abs(ang)))
-			tuft(b, p, n, lean, 0.026, 0.048 * ln + rng.uniform(-0.004, 0.006), part=RUFF, rng=rng)
+			lean = Vector((0.8 * s, 0.55, -0.50 - 0.004 * abs(ang)))
+			qa.tuft(b, p, n, lean, 0.020, 0.036 * ln + rng.uniform(-0.003, 0.005), RUFF, rng=rng)
 
 
 def build_fur(b, rng, lod):
-	"""Light guard hair over the backs of the haunches; a lynx coat is dense, not shaggy."""
+	"""Short dense coat: only the backs of the haunches and the belly fringe get clumps."""
 	if lod > 1:
 		return
 	for ang in (10, -20):
 		for s in (1, -1):
-			p, n = body_point(0.33, ang)
+			p, n = body_point(0.29, ang)
 			p.x *= s
 			n.x *= s
-			tuft(b, p, n, Vector((0.3 * s, 1.0, -0.7)), 0.026, 0.034, rng=rng)
+			qa.tuft(b, p, n, Vector((0.3 * s, 1.0, -0.7)), 0.020, 0.028, TUFT, rng=rng)
+	for y in (0.10, 0.00, -0.10):
+		for s in (1, -1):
+			p, n = body_point(y, -62)
+			p.x *= s
+			n.x *= s
+			qa.tuft(b, p, n, Vector((0.1 * s, 1.0, -0.8)), 0.022, 0.030, TUFT, rng=rng)
 
 
 def build_mesh(lod, mat):
 	rng = np.random.default_rng(SEED)
 	b = Builder()
-	build_trunk(b, rng)
-	build_leg(b, rng, FRONT_LEG, LEG_FR)
-	build_leg(b, rng, HIND_LEG, LEG_HR)
+	build_trunk(b, rng, lod)
+	build_leg(b, rng, FRONT_LEG, LEG_FR, lod)
+	build_leg(b, rng, HIND_LEG, LEG_HR, lod)
 	mirror_part(b.bm, b.part, LEG_FR, LEG_FL)
 	mirror_part(b.bm, b.part, LEG_HR, LEG_HL)
-	build_tail(b, rng)
-	build_ear(b, 1, EAR_L)
-	build_ear(b, -1, EAR_R)
+	if lod <= 2:
+		build_tail(b, rng)
+	build_ear(b, 1, EAR_L, lod)
+	build_ear(b, -1, EAR_R, lod)
 	if lod <= 2:
 		build_ear_tufts(b, rng)
 	if lod <= 1:
@@ -323,7 +355,6 @@ def build_mesh(lod, mat):
 		build_ruff(b, np.random.default_rng(SEED + 2), lod)
 		build_fur(b, np.random.default_rng(SEED + 1), lod)
 	bmesh.ops.recalc_face_normals(b.bm, faces=b.bm.faces)
-	bmesh.ops.triangulate(b.bm, faces=b.bm.faces)
 	name = f"{RIG}_lod{lod}"
 	me = bpy.data.meshes.new(name)
 	b.bm.to_mesh(me)
@@ -331,29 +362,10 @@ def build_mesh(lod, mat):
 	obj = bpy.data.objects.new(name, me)
 	bpy.context.scene.collection.objects.link(obj)
 	obj.data.materials.append(mat)
-	# Varied face sizes: symmetric edge-collapse decimate on the big organic parts only (tufts, ears stay crisp).
-	ratio = {0: 0.74, 1: 0.42, 2: 0.24, 3: 0.14}[lod]
-	vg = obj.vertex_groups.new(name="decimate")
-	part = me.attributes["part"].data
-	soft = set()
-	for p in me.polygons:
-		if part[p.index].value in (TRUNK,) + LEG_PARTS:
-			soft.update(p.vertices)
-	vg.add(list(soft), 1.0, "REPLACE")
-	mod = obj.modifiers.new("dec", "DECIMATE")
-	mod.decimate_type = "COLLAPSE"
-	mod.ratio = ratio
-	mod.use_symmetry = True
-	mod.symmetry_axis = "X"
-	mod.vertex_group = "decimate"
-	mod.vertex_group_factor = 1.0
-	mod.use_collapse_triangulate = True
-	bpy.context.view_layer.objects.active = obj
-	obj.select_set(True)
-	bpy.ops.object.modifier_apply(modifier="dec")
-	obj.vertex_groups.remove(obj.vertex_groups["decimate"])
 	for p in obj.data.polygons:
 		p.use_smooth = False
+	quads = sum(1 for p in me.polygons if len(p.vertices) == 4)
+	print(f"[{NAME}] lod{lod}: {len(me.polygons)} faces, {quads} four-sided ({100.0 * quads / max(1, len(me.polygons)):0.0f} %)")
 	return obj
 
 
@@ -412,7 +424,8 @@ def spotted(p, amount):
 
 def paint(part, p, n):
 	if part == EYE:
-		return C_EYE
+		c, nn = body_point(EYE_Y, EYE_ANGLE)
+		return C_PUPIL if abs(abs(p.x) - abs(c.x)) < 0.0035 and n.y < -0.5 else C_EYE
 	if part == EARTUFT:
 		return C_BLACK
 	if part in (EAR_L, EAR_R):
@@ -422,14 +435,16 @@ def paint(part, p, n):
 			return C_BLACK                              # the dark tip under the tuft
 		if front:
 			return C_CREAM_SHADE                       # pale inner ear hair
+		if abs(p.z - (h[2] + 0.030)) < 0.012 and n.y > 0.3:
+			return C_CREAM                             # the pale spot on the black ear back
 		return C_EAR_BACK
 	if part == TAIL:
-		if (p - TAIL_TIP).length < 0.040:
-			return C_BLACK
+		if (p - TAIL_TIP).length < 0.050:
+			return C_BLACK if n.z > -0.2 else C_CREAM   # black on top of the tip, white under it
 		return grizzle(p, Vector((0, 1, -0.3)), C_DARK, C_COAT, C_LIGHT)
 	if part == RUFF:
 		# pale ruff with the black bars at its lower edge
-		if p.z < 0.548 and value_noise3(p, 40.0, 9) > 0.55:
+		if p.z < 0.430 and value_noise3(p, 40.0, 9) > 0.72:
 			return C_BLACK
 		return grizzle(p, Vector((0, 0.5, -1)), C_CREAM_SHADE, C_CREAM, C_LIGHT)
 	if part in LEG_PARTS:
@@ -437,20 +452,21 @@ def paint(part, p, n):
 		inner = (p.x * (1 if part in (LEG_FL, LEG_HL) else -1)) < 0.072
 		if p.z < 0.06:
 			return grizzle(p, flow, C_CREAM_SHADE, C_LIGHT, C_CREAM)     # pale furry paws
-		if spotted(p, 0.8) and not inner:
-			return C_SPOT
+		bar = (math.sin(p.z * 95.0 + value_noise3(p, 30.0, 4) * 2.0) > 0.82) and p.z < 0.28
+		if (bar or spotted(p, 0.8)) and not inner:
+			return C_SPOT                               # bars round the legs, spots higher up
 		return grizzle(p, flow, C_DARK, C_COAT, C_LIGHT, bias=0.04 if inner else 0.0)
 	# trunk / tufts / head
-	if (p - NOSE_TIP).length < 0.020:
+	if (p - NOSE_TIP).length < 0.014:
 		return C_NOSE
 	zc, hw, hu, hd, _ = trunk_frame(p.y)
 	v = (p.z - zc) / (hu if p.z > zc else hd)
 	v += (value_noise3(p, 8.0, 1) - 0.5) * 0.14
-	if p.y < -0.345:
+	if p.y < -0.296:
 		# head: cream muzzle, chin and lips, grizzled crown, a dark line from the eye corner back
-		if p.y < -0.462 or v < -0.35:
+		if p.y < -0.405 or v < -0.35:
 			return grizzle(p, Vector((0, 1, 0)), C_CREAM_SHADE, C_CREAM, C_CREAM)
-		if -0.462 < p.y < -0.418 and 0.1 < v < 0.5 and abs(p.x) > 0.035:
+		if -0.358 < p.y < -0.308 and -0.2 < v < 0.25 and abs(p.x) > 0.060 and value_noise3(p, 50.0, 6) > 0.45:
 			return C_DARK
 		return grizzle(p, Vector((0, 1, 0.3)), C_DARK, C_COAT, C_LIGHT, bias=0.04)
 	flow = Vector((0, 1, -0.2 - 0.5 * max(0.0, -v)))
@@ -486,8 +502,8 @@ def vertex_weights(pid, p):
 		return {lo: wl, body: wb, up: 1.0 - wl - wb}
 	# trunk + tufts: blends along the body, rump -> spine -> neck -> head
 	y = p.y
-	head = smoothstep(-0.340, -0.380, y)
-	neck_all = smoothstep(-0.22, -0.30, y)
+	head = smoothstep(-0.278, -0.322, y)
+	neck_all = smoothstep(-0.18, -0.25, y)
 	rest = 1.0 - neck_all
 	wp = rest * smoothstep(-0.02, 0.18, y)
 	return {"pelvis": wp, "spine": rest - wp, "neck": neck_all - head, "head": head}
@@ -697,6 +713,122 @@ def bite_pose(t):
 	}
 
 
+ALERT_LEN = 3.0
+CURL_LEN = 6.0
+GROOM_LEN = 4.0
+HURT_LEN = 0.40
+DEATH_LEN = 1.20
+
+
+def alert_pose(t):
+	"""Alerted: freezes low, head up and locked on, ears swivelled forward, the tail tip twitching."""
+	w = 2 * math.pi * t / ALERT_LEN
+	twitch = math.sin(2 * math.pi * t * 4 / ALERT_LEN)
+	return {
+		"pelvis_loc": Vector((0, 0.0, -0.030)),
+		"rot": {
+			"pelvis": euler_q(pitch=-1.0),
+			"spine": euler_q(pitch=-2.0),
+			"neck": euler_q(pitch=-14.0, yaw=4.0 * math.sin(w)),
+			"head": euler_q(pitch=-4.0, yaw=3.0 * math.sin(w + 0.6)),
+			"tail": euler_q(pitch=-14.0 + 6.0 * twitch, yaw=8.0 * twitch),
+			"ear_L": euler_q(pitch=8.0, yaw=6.0),
+			"ear_R": euler_q(pitch=8.0, yaw=-6.0),
+		},
+	}
+
+
+def curl_pose(t):
+	"""Curled up like a house cat (Mark 2026-12-24): lying down with the body bent round into a ring, legs folded under,
+	chin tucked down onto the fore paws, the tail wrapped round the front; slow breathing and the odd ear flick."""
+	breath = math.sin(2 * math.pi * t * 3 / CURL_LEN)
+	ear = pulse(t, 3.6, 0.3)
+	return {
+		"pelvis_loc": Vector((0.0, -0.02, -0.195 + 0.004 * breath)),
+		"rot": {
+			"pelvis": euler_q(yaw=20.0, roll=22.0),
+			"spine": euler_q(yaw=60.0, pitch=4.0 + 1.2 * breath, roll=6.0),
+			"neck": euler_q(yaw=64.0, pitch=30.0),
+			"head": euler_q(yaw=46.0, pitch=24.0, roll=-22.0),
+			"tail": euler_q(yaw=-135.0, pitch=24.0),
+			"ear_L": euler_q(pitch=-10.0 - 25.0 * ear),
+			"ear_R": euler_q(pitch=-10.0),
+		},
+		# legs folded under the body, in the body bones' own frame (quad_animal.BodyPoser)
+		"feet_local": {
+			"FL": Vector((0.03, -0.11, -0.11)), "FR": Vector((-0.02, -0.12, -0.11)),
+			"HL": Vector((0.06, -0.20, -0.09)), "HR": Vector((-0.03, -0.21, -0.09)),
+		},
+	}
+
+
+def groom_pose(t):
+	"""Grooming: sits up on its haunches, lifts the right fore paw and licks it, then wipes it over the face."""
+	P = Vector(BONES["pelvis"][0])
+	u = (t / GROOM_LEN * 2.0) % 1.0
+	lick = math.sin(2 * math.pi * t * 7 / GROOM_LEN)
+	wipe = smoothstep(0.55, 0.75, u) * (1.0 - smoothstep(0.85, 1.0, u))
+	rf = rest_feet()
+	paw_up = Vector((rf["FR"].x + 0.045, -0.235 - 0.03 * wipe, 0.40 + 0.05 * wipe + 0.008 * lick))
+	return {
+		"pelvis_loc": Vector((0, -0.03, -0.190)),
+		"rot": {
+			"pelvis": euler_q(pitch=-48.0),
+			"spine": euler_q(pitch=12.0),
+			"neck": euler_q(pitch=30.0 - 14.0 * wipe, yaw=-14.0, roll=-8.0 * wipe),
+			"head": euler_q(pitch=30.0 + 5.0 * lick - 18.0 * wipe, yaw=-22.0 + 12.0 * wipe, roll=-10.0),
+			"tail": euler_q(pitch=-30.0, yaw=40.0),
+			"ear_L": euler_q(pitch=-6.0),
+			"ear_R": euler_q(pitch=-12.0),
+		},
+		"feet": {
+			"HL": Vector((rf["HL"].x + 0.01, 0.10, 0.0)), "HR": Vector((rf["HR"].x - 0.01, 0.10, 0.0)),
+			"FR": paw_up,
+		},
+		"feet_local": {"FL": Vector((0.0, -0.02, -0.29))},
+	}
+
+
+def hurt_pose(t):
+	"""Hit flinch: a spit-and-cringe, the body jerking back and low, ears flat, head ducking away."""
+	k = pulse(t, 0.0, HURT_LEN) if t < HURT_LEN else 0.0
+	snap = math.sin(math.pi * min(1.0, t / 0.10)) if t < 0.10 else max(0.0, 1.0 - (t - 0.10) / 0.30)
+	return {
+		"pelvis_loc": Vector((0.0, 0.03 * snap, -0.04 * k)),
+		"rot": {
+			"pelvis": euler_q(pitch=4.0 * snap, roll=5.0 * snap),
+			"spine": euler_q(pitch=-8.0 * snap, roll=-5.0 * snap),
+			"neck": euler_q(pitch=10.0 * snap, yaw=-18.0 * snap),
+			"head": euler_q(pitch=-8.0 * snap, yaw=-12.0 * snap),
+			"tail": euler_q(pitch=-20.0 * k),
+			"ear_L": euler_q(pitch=-45.0 * k),
+			"ear_R": euler_q(pitch=-45.0 * k),
+		},
+	}
+
+
+def death_pose(t):
+	"""Collapse: legs give way, it slumps and rolls onto its side, head dropping last; holds."""
+	u = min(1.0, t / 0.9)
+	buckle = smoothstep(0.0, 0.35, u)
+	roll = smoothstep(0.15, 0.80, u)
+	head = smoothstep(0.50, 1.0, u)
+	q = euler_q(roll=-82.0 * roll)
+	return {
+		"pelvis_loc": Vector((-0.12 * roll, 0.0, -0.08 * buckle - 0.21 * roll)),
+		"rot": {
+			"pelvis": q,
+			"spine": euler_q(pitch=3.0 * buckle),
+			"neck": euler_q(pitch=8.0 * buckle + 16.0 * head, roll=-10.0 * head),
+			"head": euler_q(pitch=10.0 * head, roll=-14.0 * head),
+			"tail": euler_q(pitch=-14.0),
+			"ear_L": euler_q(pitch=-20.0 * head),
+			"ear_R": euler_q(pitch=-20.0 * head),
+		},
+		"feet_local": {k: Vector((0.0, 0.03 if k[0] == "F" else -0.03, -0.35 + 0.06 * buckle)) for k in ("FL", "FR", "HL", "HR")},
+	}
+
+
 CLIPS = [
 	# name, seconds, pose fn, fade, loop, speed
 	("idle", IDLE_LEN, idle_pose, 0.3, True, 0.0),
@@ -705,6 +837,11 @@ CLIPS = [
 	("sneak", SNEAK_FRAMES / FPS, sneak_pose, 0.25, True, SNEAK_SPEED),
 	("graze", GRAZE_LEN, graze_pose, 0.35, True, 0.0),
 	("bite", BITE_LEN, bite_pose, 0.08, False, 0.0),
+	("alert", ALERT_LEN, alert_pose, 0.2, True, 0.0),
+	("curl", CURL_LEN, curl_pose, 0.6, True, 0.0),
+	("groom", GROOM_LEN, groom_pose, 0.4, True, 0.0),
+	("hurt", HURT_LEN, hurt_pose, 0.05, False, 0.0),
+	("death", DEATH_LEN, death_pose, 0.1, False, 0.0),
 ]
 
 VMAT = """// Lynx (Blender/scripts/create_lynx.py): coat strokes + spots at 128 texels per metre, point filtered, faceted.
@@ -713,7 +850,7 @@ Layer0
 	shader "shaders/pixel_lit.shader"
 
 	PixelRoughness "0.950"
-	PixelFlatShading "1.000"
+	PixelFlatShading "0.000"
 	TextureColor "materials/entities/{name}.png"
 }
 """
@@ -740,9 +877,10 @@ def setup_render(meshes, tex_path):
 	sc.render.resolution_x = 900
 	sc.render.resolution_y = 640
 	sc.render.film_transparent = False
+	sc.view_settings.exposure = 0.6
 	world = bpy.data.worlds.new("w")
 	sc.world = world
-	world.color = (0.45, 0.5, 0.42)
+	world.color = (0.66, 0.70, 0.62)
 	cam_data = bpy.data.cameras.new("cam")
 	cam_data.lens = 60
 	cam = bpy.data.objects.new("cam", cam_data)
@@ -760,6 +898,11 @@ def render_previews(rig, meshes, tex_path, out_dir):
 	"""Workbench renders of LOD0 (textured, point sampled, flat) + every clip as a frame folder for assemble_gif.py."""
 	os.makedirs(out_dir, exist_ok=True)
 	sc, cam = setup_render(meshes, tex_path)
+	rig.animation_data.action = None          # the stills show the bind pose, not the last baked clip
+	for pb in rig.pose.bones:
+		pb.rotation_quaternion = Quaternion()
+		pb.location = Vector()
+	bpy.context.view_layer.update()
 	target = Vector((0, -0.06, 0.36))
 	views = {"side": Vector((-2.6, -0.06, 0.50)), "front34": Vector((-1.6, -2.0, 0.80)),
 			 "rear34": Vector((1.6, 2.0, 0.9)), "front": Vector((0.0, -2.6, 0.55)), "top": Vector((0.01, 0.0, 2.8)),
@@ -811,7 +954,7 @@ def main(check_only=False, render_dir=None):
 	rig, meshes, tex = build_scene()
 	for m in meshes:
 		print(f"[{NAME}] {m.name}: {len(m.data.vertices)} verts, {len(m.data.polygons)} tris")
-	poser = Poser(rig, BONES, LEGS)
+	poser = qa.BodyPoser(rig, BONES, LEGS)
 	tex_path = os.path.join(MAT_DIR, NAME + ".png")
 	if not check_only:
 		for d in (MODEL_DIR, ANIM_DIR, MAT_DIR, os.path.dirname(BLEND)):

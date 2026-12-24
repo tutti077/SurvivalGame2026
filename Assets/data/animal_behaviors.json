@@ -173,6 +173,11 @@
       "grazeMinSeconds": 4,
       "grazeMaxSeconds": 8,
       "grazeChance": 0.4,
+      // Long rests (Mark 2026-12-24): curls up like a house cat, or sits up and grooms a paw.
+      "restBehaviors": [
+        { "clip": "curl", "during": "any", "chance": 0.25, "minSeconds": 15, "maxSeconds": 30 },
+        { "clip": "groom", "during": "idle", "chance": 0.35, "minSeconds": 6, "maxSeconds": 10 }
+      ],
       "wanderRadiusMeters": 18,
       "sightRangeMeters": 45,
       "sightFovDegrees": 200,
