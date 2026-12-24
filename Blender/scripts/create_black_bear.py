@@ -47,6 +47,7 @@ import create_deer as cd  # noqa: E402
 from create_deer import (Builder, Poser, euler_q, gait_foot, pulse, smoothstep, section, sym_jitter, mirror_part,  # noqa: E402
 						 value_noise3, tube, X, Y, Z)
 from create_badger import pack_tight  # noqa: E402
+import quad_animal as qa  # noqa: E402
 
 ROOT = cd.ROOT
 MODEL_DIR = cd.MODEL_DIR
@@ -57,7 +58,7 @@ NAME = "blackbear_v2"   # file version: v2 = the 2026-12-24 photo pass (v1 files
 RIG = "blackbear"
 FPS = cd.FPS
 SEED = 53
-TEXELS_PER_METRE = 128.0
+TEXELS_PER_METRE = 256.0   # Mark 2026-12-24 ("our animals should have more texels"): double the old 128
 
 TRUNK, LEG_FR, LEG_FL, LEG_HR, LEG_HL, TAIL, EAR_R, EAR_L, EYE, TUFT, CLAW_FR, CLAW_FL, CLAW_HR, CLAW_HL = range(14)
 LEG_PARTS = (LEG_FR, LEG_FL, LEG_HR, LEG_HL)
@@ -461,8 +462,7 @@ def build_mesh(lod, mat):
 	obj = bpy.data.objects.new(name, me)
 	bpy.context.scene.collection.objects.link(obj)
 	obj.data.materials.append(mat)
-	for p in obj.data.polygons:
-		p.use_smooth = False
+	qa.soft_normals(obj)
 	quads = sum(1 for p in me.polygons if len(p.vertices) == 4)
 	print(f"[{NAME}] lod{lod}: {len(me.polygons)} faces, {quads} four-sided ({100.0 * quads / max(1, len(me.polygons)):0.0f} %)")
 	return obj
@@ -502,7 +502,7 @@ def hair_noise(p, flow, seed):
 	f = flow.normalized()
 	a = f.cross(Z if abs(f.z) < 0.9 else X).normalized()
 	c = f.cross(a).normalized()
-	q = Vector((p.dot(f) * 9.0, p.dot(a) * 60.0, p.dot(c) * 60.0))
+	q = Vector((p.dot(f) * 18.0, p.dot(a) * 120.0, p.dot(c) * 120.0))
 	return 0.8 * value_noise3(q, 1.0, seed) + 0.2 * value_noise3(p, 4.0, seed + 7)
 
 
@@ -1033,7 +1033,7 @@ def main(check_only=False, render_dir=None):
 		for d in (MODEL_DIR, ANIM_DIR, MAT_DIR, os.path.dirname(BLEND)):
 			os.makedirs(d, exist_ok=True)
 		cd.TEX = tex                               # paint_texture rasterises at the module's TEX
-		cd.write_png(tex_path, cd.paint_texture(meshes, paint_fn=paint, grain_sigma=1.5, fill=C_COAT))
+		cd.write_png(tex_path, cd.paint_texture(meshes, paint_fn=paint, grain_sigma=2.0, fill=C_COAT))
 		with open(os.path.join(MAT_DIR, NAME + ".vmat"), "w", newline="\n") as f:
 			f.write(VMAT.replace("{name}", NAME))
 		bpy.ops.object.select_all(action="DESELECT")

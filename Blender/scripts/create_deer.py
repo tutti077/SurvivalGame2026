@@ -597,7 +597,7 @@ def paint(part, p, n):
 
 
 def paint_texture(objs, paint_fn=None, grain_sigma=3.2, fill=C_COAT, per_face=False):
-	"""Rasterise paint_fn(part, point, face normal) into the active UV layout of objs[0] (create_fox_texture.py reuses
+	"""Rasterise paint_fn(part, point, face normal) into the active UV layout of objs[0] (create_black_bear.py, create_lynx.py, create_fox.py reuse
 	this with its own paint function, no grain and no "part" attribute: part is then None). per_face: one colour per
 	face, sampled at its centre, so colour borders follow the facets."""
 	paint_fn = paint_fn or paint

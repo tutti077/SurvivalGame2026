@@ -30,6 +30,12 @@
       "grazeMinSeconds": 4,
       "grazeMaxSeconds": 9,
       "grazeChance": 0.6,
+      // Long rests (Mark 2026-12-24): curls up nose under the brush, sits up like a dog, or does the mousing pounce.
+      "restBehaviors": [
+        { "clip": "curl", "during": "any", "chance": 0.2, "minSeconds": 15, "maxSeconds": 30 },
+        { "clip": "sit", "during": "idle", "chance": 0.35, "minSeconds": 6, "maxSeconds": 12 },
+        { "clip": "pounce", "during": "graze", "chance": 0.3, "minSeconds": 5.2, "maxSeconds": 7.8 }
+      ],
       "wanderRadiusMeters": 15,
       "sightRangeMeters": 40,
       "sightFovDegrees": 200,

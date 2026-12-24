@@ -57,7 +57,7 @@ NAME = "lynx_v2"     # file version: v2 = the 2026-12-24 bobcat photo pass (v1 f
 RIG = "lynx"
 FPS = cd.FPS
 SEED = 61
-TEXELS_PER_METRE = 128.0
+TEXELS_PER_METRE = 256.0   # Mark 2026-12-24 ("our animals should have more texels"): double the old 128
 
 TRUNK, LEG_FR, LEG_FL, LEG_HR, LEG_HL, TAIL, EAR_R, EAR_L, EYE, TUFT, RUFF, EARTUFT = range(12)
 LEG_PARTS = (LEG_FR, LEG_FL, LEG_HR, LEG_HL)
@@ -362,8 +362,7 @@ def build_mesh(lod, mat):
 	obj = bpy.data.objects.new(name, me)
 	bpy.context.scene.collection.objects.link(obj)
 	obj.data.materials.append(mat)
-	for p in obj.data.polygons:
-		p.use_smooth = False
+	qa.soft_normals(obj)
 	quads = sum(1 for p in me.polygons if len(p.vertices) == 4)
 	print(f"[{NAME}] lod{lod}: {len(me.polygons)} faces, {quads} four-sided ({100.0 * quads / max(1, len(me.polygons)):0.0f} %)")
 	return obj
@@ -403,7 +402,7 @@ def hair_noise(p, flow, seed):
 	f = flow.normalized()
 	a = f.cross(Z if abs(f.z) < 0.9 else X).normalized()
 	c = f.cross(a).normalized()
-	q = Vector((p.dot(f) * 10.0, p.dot(a) * 70.0, p.dot(c) * 70.0))
+	q = Vector((p.dot(f) * 20.0, p.dot(a) * 140.0, p.dot(c) * 140.0))
 	return 0.8 * value_noise3(q, 1.0, seed) + 0.2 * value_noise3(p, 5.0, seed + 7)
 
 
@@ -418,8 +417,8 @@ def grizzle(p, flow, dark, base, light, bias=0.0):
 
 def spotted(p, amount):
 	"""Faint lynx spotting: blobs of a coarse noise field above a threshold (amount 0..1 = how much of the coat)."""
-	s = value_noise3(p, 22.0, 11)
-	return s > 1.0 - 0.20 * amount
+	s = value_noise3(p, 34.0, 11)
+	return s > 1.0 - 0.34 * amount
 
 
 def paint(part, p, n):
@@ -474,7 +473,7 @@ def paint(part, p, n):
 		return grizzle(p, flow, C_CREAM_SHADE, C_CREAM, C_CREAM)
 	if v < -0.30:
 		return grizzle(p, flow, C_COAT, C_LIGHT, C_CREAM_SHADE)
-	if spotted(p, 0.55 if v < 0.5 else 0.2):
+	if spotted(p, 0.85 if v < 0.5 else 0.35):
 		return C_SPOT
 	if v > 0.75:
 		return grizzle(p, flow, C_DARK, C_DARK, C_COAT)                  # darker line down the back
@@ -960,7 +959,7 @@ def main(check_only=False, render_dir=None):
 		for d in (MODEL_DIR, ANIM_DIR, MAT_DIR, os.path.dirname(BLEND)):
 			os.makedirs(d, exist_ok=True)
 		cd.TEX = tex                               # paint_texture rasterises at the module's TEX
-		cd.write_png(tex_path, cd.paint_texture(meshes, paint_fn=paint, grain_sigma=1.5, fill=C_COAT))
+		cd.write_png(tex_path, cd.paint_texture(meshes, paint_fn=paint, grain_sigma=2.0, fill=C_COAT))
 		with open(os.path.join(MAT_DIR, NAME + ".vmat"), "w", newline="\n") as f:
 			f.write(VMAT.replace("{name}", NAME))
 		bpy.ops.object.select_all(action="DESELECT")

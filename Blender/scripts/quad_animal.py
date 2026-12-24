@@ -99,3 +99,27 @@ class BodyPoser(cd.Poser):
 		pose["feet"] = feet
 		pose.pop("feet_local", None)
 		return super().apply(pose)
+
+
+SOFT_SHADE = 0.4     # 0 = flat four-sided facets, 1 = fully smooth; Mark 2026-12-24: the bear read "like it's from Minecraft"
+
+
+def soft_normals(obj, k=SOFT_SHADE):
+	"""Each corner's normal is part its four-sided face's (diagonal cross, so a slightly twisted quad stays one facet),
+	part its vertex's: the facets still read, but the body no longer looks built from boxes."""
+	me = obj.data
+	for p in me.polygons:
+		p.use_smooth = True
+	vn = [v.normal.copy() for v in me.vertices]
+	out = []
+	for p in me.polygons:
+		vs = [me.vertices[i].co for i in p.vertices]
+		if len(vs) == 4:
+			fn = (vs[2] - vs[0]).cross(vs[3] - vs[1]).normalized()
+			if fn.dot(p.normal) < 0.0:
+				fn = -fn
+		else:
+			fn = p.normal.copy()
+		for vi in p.vertices:
+			out.append((fn * (1.0 - k) + vn[vi] * k).normalized()[:])
+	me.normals_split_custom_set(out)
