@@ -359,6 +359,46 @@ public static class GameHacks
 	}
 
 	/// <summary>
+	/// Usage: <c>spawnFeral slinger|slasher|spitter|mangler|welder|hauler</c> — host drops one of the 2026-12-24 drafts 3 m in front
+	/// of your pawn. Stats: the scav's (Mangler: the Boneback's; Welder and Hauler: the patrol bot's); the look is the prefab's FeralBody.
+	/// </summary>
+	[ConCmd( "spawnFeral" )]
+	public static void ConCmdSpawnFeral( string which = "slinger" )
+	{
+		if ( Networking.IsActive && !Networking.IsHost )
+		{
+			Log.Warning( "[Hacks] spawnFeral: host only." );
+			return;
+		}
+
+		var key = (which ?? "").Trim().ToLowerInvariant();
+		if ( key is not ("slinger" or "slasher" or "spitter" or "mangler" or "welder" or "hauler") )
+		{
+			Log.Warning( "[Hacks] spawnFeral: slinger, slasher, spitter, mangler, welder or hauler." );
+			return;
+		}
+
+		var vitals = FindLocalPawnVitals();
+		if ( vitals is null )
+		{
+			Log.Warning( "[Hacks] spawnFeral: no local player pawn." );
+			return;
+		}
+
+		var pawn = vitals.GameObject;
+		var forward = pawn.WorldRotation.Forward.WithZ( 0f );
+		if ( forward.LengthSquared < 1e-6f )
+			forward = Vector3.Forward;
+
+		var position = pawn.WorldPosition + forward.Normal * TerrainWorldUnits.MetersToEngine( 3f );
+		var facing = Rotation.LookAt( -forward.Normal, Vector3.Up );
+		var robot = key is "welder" or "hauler";
+		var type = key == "mangler" ? EnemyType.Boneback : robot ? EnemyType.PatrolBot : EnemyType.Scav;
+		var feral = EnemySpawnButton.HostSpawn( pawn.Scene, robot ? $"prefabs/entity/{key}BotT1.prefab" : $"prefabs/entity/{key}T1.prefab", type, 1, position, facing );
+		Log.Info( feral is not null ? $"[Hacks] spawned a {key}." : $"[Hacks] spawnFeral {key} failed." );
+	}
+
+	/// <summary>
 	/// Usage: <c>give &lt;resourceId&gt; [amount]</c> — host puts an item straight into your pawn's
 	/// hotbar / inventory (<c>give club_wood</c>, <c>give resource_woodBasic 20</c>). For checking
 	/// imported held models and recipes without walking to a kit chest.
@@ -613,6 +653,7 @@ public static class GameHacks
 		sb.AppendLine( "  spawnPatrolBot  host: drop a robot patrol unit in front of you" );
 		sb.AppendLine( "  spawnHowler     host: drop a Howler (hooded feral scout) in front of you" );
 		sb.AppendLine( "  spawnRager      host: drop a Rager (war-painted feral brute) in front of you" );
+		sb.AppendLine( "  spawnFeral <n>  host: drop a draft: slinger, slasher, spitter, mangler, welder or hauler" );
 		sb.AppendLine( "  give <resourceId> [amount]  host: put an item in your hotbar / inventory" );
 		sb.AppendLine( "  equip <resourceId>  host: give one into hotbar slot 1 and hold it" );
 		sb.AppendLine( "  swing [holdSeconds]  click the primary attack; held to the heavy windup (0.9) = heavy, let go sooner = charged light" );

@@ -1,0 +1,9 @@
+// Ascendant Patrol unit (Blender/scripts/create_patrol_bot.py): shell, joints and visor glow, 256 texels per metre, point filtered.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.700"
+	PixelFlatShading "0.000"
+	TextureColor "models/entity/welder_body/welder_body_v1.png"
+}

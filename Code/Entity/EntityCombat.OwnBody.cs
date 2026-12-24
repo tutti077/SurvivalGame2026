@@ -28,8 +28,16 @@ public sealed partial class EntityCombat
 		["Howler"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/howler_gear/howler_gear_v1.vmdl" ),
 		// Rager (create_feral_gear.py -- rager): the boneback body, war paint, mohawk, spiked pauldron; prefab ragerT1 at 1.15 scale
 		["Rager"] = new( "models/entity/boneback_body/boneback_body_v1.vmdl", "models/entity/rager_gear/rager_gear_v1.vmdl" ),
+		// Drafts from their names (2026-12-24, create_feral_gear.py), prefabs slingerT1 / slasherT1 / spitterT1 / manglerT1, console spawnFeral <name>
+		["Slinger"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/slinger_gear/slinger_gear_v1.vmdl" ),
+		["Slasher"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/slasher_gear/slasher_gear_v1.vmdl" ),
+		["Spitter"] = new( "models/entity/scav_body/scav_body_v1.vmdl", "models/entity/spitter_gear/spitter_gear_v1.vmdl" ),
+		["Mangler"] = new( "models/entity/chieftain_body/chieftain_body_v1.vmdl", "models/entity/mangler_gear/mangler_gear_v1.vmdl" ),
 		// Ascendant patrol unit (Blender/scripts/create_patrol_bot.py): a rigid robot shell on the player skeleton, no gear
 		["PatrolBot"] = new( "models/entity/patrol_body/patrol_body_v1.vmdl", "" ),
+		// Ascendant drafts from their names (create_welder_bot.py, create_hauler_bot.py); prefabs welderBotT1 / haulerBotT1 (PatrolBot stats)
+		["Welder"] = new( "models/entity/welder_body/welder_body_v1.vmdl", "" ),
+		["Hauler"] = new( "models/entity/hauler_body/hauler_body_v1.vmdl", "" ),
 	};
 
 	/// <summary>This prefab's body, by its row name in <see cref="FeralBodies"/> ("Chieftain"). Empty: the pawn's

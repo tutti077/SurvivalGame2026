@@ -2,7 +2,7 @@
 player modelv3 ... give it a loincloth to match ... scraggy hair etc."). One skinned model per feral, bone-merged on the
 feral's body the way the leather armor is on the player's.
 
-	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_feral_gear.py -- [scav] [boneback] [howler] [rager] [chieftain] [render <dir>]
+	"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python Blender/scripts/create_feral_gear.py -- [scav] [boneback] [howler] [rager] [slinger] [slasher] [mangler] [spitter] [chieftain] [render <dir>]
 
 scav       Assets/models/entity/scav_gear/scav_gear_v1.{fbx,blend,vmdl} + scav_rope / scav_rag / scav_hair .png/.vmat
 boneback   Assets/models/entity/boneback_gear/boneback_gear_v1.*: bone shoulder pads with spikes, ribs across the chest, a
@@ -11,6 +11,7 @@ howler     Assets/models/entity/howler_gear/howler_gear_v1.*: on the scav body: 
            the face, fur-trimmed hide mantle, laced hide vest, hide strips, a calling horn on a cord
 rager      Assets/models/entity/rager_gear/rager_gear_v1.*: on the boneback body: red war paint, mohawk, leather harness,
            spiked iron pauldron on the left shoulder, studded bracers, wide belt, fur loincloth, bone fetish
+slinger / slasher / mangler / spitter  drafts from the names (2026-12-24), see each *_parts docstring
 chieftain  Assets/models/entity/chieftain_gear/chieftain_gear_v1.*: bone crest helmet, face paint, beard and braid, fur
            mantle, rusted chest plate with claw marks, one shoulder plate, fang belt, layered scrap skirt, bracers, boots
        Run create_player_variants.py -- <feral> first: the gear is cut from, and fitted to, that feral's body.
@@ -88,6 +89,48 @@ FERALS = {
 			"rager_iron": _mat((96, 92, 88), (58, 54, 50)),
 			"rager_fur": _mat((70, 52, 40)),
 			"rager_bone": _mat((216, 198, 160), (150, 126, 92)),
+		},
+	},
+	"slinger": {
+		"body": "scav_body_v1", "body_rel": "models/entity/scav_body", "rel": "models/entity/slinger_gear", "model": "slinger_gear_v1",
+		"materials": {
+			"slinger_hide": _mat((132, 118, 86)),
+			"slinger_cloth": _mat((88, 96, 66)),
+			"slinger_cord": _mat((150, 124, 80)),
+			"slinger_stone": _mat((128, 126, 120), (84, 82, 78)),
+			"slinger_hair": _mat((54, 40, 30)),
+			"slinger_feather": _mat((204, 196, 178), (60, 52, 46)),
+		},
+	},
+	"slasher": {
+		"body": "scav_body_v1", "body_rel": "models/entity/scav_body", "rel": "models/entity/slasher_gear", "model": "slasher_gear_v1",
+		"materials": {
+			"slasher_cloth": _mat((58, 50, 46)),
+			"slasher_red": _mat((140, 36, 30)),
+			"slasher_blade": _mat((150, 92, 58), (88, 50, 30)),
+			"slasher_strap": _mat((84, 62, 44)),
+			"slasher_paint": _mat((226, 218, 200), (180, 170, 150)),
+			"slasher_hair": _mat((34, 28, 24)),
+		},
+	},
+	"mangler": {
+		"body": "chieftain_body_v1", "body_rel": "models/entity/chieftain_body", "rel": "models/entity/mangler_gear", "model": "mangler_gear_v1",
+		"materials": {
+			"mangler_iron": _mat((88, 84, 80), (52, 48, 44)),
+			"mangler_rust": _mat((122, 66, 40), (70, 36, 22)),
+			"mangler_leather": _mat((76, 50, 34)),
+			"mangler_apron": _mat((104, 84, 64), (70, 40, 30)),
+			"mangler_dark": _mat((30, 26, 24)),
+		},
+	},
+	"spitter": {
+		"body": "scav_body_v1", "body_rel": "models/entity/scav_body", "rel": "models/entity/spitter_gear", "model": "spitter_gear_v1",
+		"materials": {
+			"spitter_rag": _mat((94, 90, 70)),
+			"spitter_wrap": _mat((70, 66, 52)),
+			"spitter_sac": _mat((118, 176, 62), (70, 120, 36)),
+			"spitter_stain": _mat((74, 112, 42)),
+			"spitter_bone": _mat((206, 196, 160), (140, 124, 94)),
 		},
 	},
 	"chieftain": {
@@ -181,6 +224,74 @@ def rager_parts():
 			out[f"paint_{tag}{k}"] = ("rager_paint", 0.0016, LA.is_arm(s),
 				[LA.arm_plane(PM.SHOULDER, PM.ELBOW, a, s, False, None), LA.arm_plane(PM.SHOULDER, PM.ELBOW, b, s, True, None)])
 	out["shins"] = ("rager_leather", 0.012, ARMS_OFF, [LA.below(0.085), LA.above(0.420)])
+	return out
+
+
+def slinger_parts():
+	"""Slinger (draft from the name, 2026-12-24): a light ranged feral that keeps its distance and slings stones. Scav body,
+	olive cloth hood-cap with feathers, hide wraps, a bandolier, a pouch of stones and the sling coiled on the right hand."""
+	out = {}
+	brow, n = cap_cut()
+	out["cap"] = ("slinger_cloth", 0.014, lambda c: c.z > 1.50, [(brow + n * 0.010, -n, None)])
+	out["vest"] = ("slinger_hide", 0.011, lambda c: abs(c.x) < 0.22, [LA.below(1.02), LA.above(1.36)])
+	out["hip_wrap"] = ("slinger_cloth", 0.008, ARMS_OFF, [LA.below(0.845), LA.above(1.000)])
+	out["belt"] = ("slinger_cord", 0.018, ARMS_OFF, [LA.below(0.968), LA.above(1.006)])
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		out[f"wrap_{tag}"] = ("slinger_hide", 0.008, LA.is_arm(s, 0.30),
+			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.45, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.97, s, True, None)])
+	out["shins"] = ("slinger_hide", 0.009, ARMS_OFF, [LA.below(0.085), LA.above(0.330)])
+	return out
+
+
+def slasher_parts():
+	"""Slasher (draft from the name): a fast feral with blades strapped along both forearms, quick light combos. Scav body,
+	bare chest with pale slash paint, a dark cloth mask over the lower face, red rags tied round the arms, wraps."""
+	out = {}
+	face_low = lambda c: c.z > 1.50 and c.y < -0.020
+	out["mask"] = ("slasher_cloth", 0.008, face_low, [LA.below(1.520), LA.above(1.628)])
+	brow, n = cap_cut()
+	out["hair_cap"] = ("slasher_hair", 0.010, lambda c: c.z > 1.50, [(brow, -n, None)])
+	out["hip_wrap"] = ("slasher_cloth", 0.008, ARMS_OFF, [LA.below(0.845), LA.above(1.000)])
+	out["belt"] = ("slasher_strap", 0.016, ARMS_OFF, [LA.below(0.970), LA.above(1.006)])
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		out[f"bracer_{tag}"] = ("slasher_strap", 0.014, LA.is_arm(s, 0.30),
+			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.20, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.96, s, True, None)])
+		out[f"rag_{tag}"] = ("slasher_red", 0.010, LA.is_arm(s),
+			[LA.arm_plane(PM.SHOULDER, PM.ELBOW, 0.55, s, False, None), LA.arm_plane(PM.SHOULDER, PM.ELBOW, 0.66, s, True, None)])
+	out["shins"] = ("slasher_cloth", 0.009, ARMS_OFF, [LA.below(0.085), LA.above(0.420)])
+	return out
+
+
+def mangler_parts():
+	"""Mangler (draft from the name): the heavy brute that grabs and crushes - the chieftain's big body scaled 1.25, an iron
+	cage over the head, a blood-stained leather apron, chains wrapped round the forearms, rusted iron knuckles."""
+	out = {}
+	out["hood"] = ("mangler_leather", 0.012, lambda c: c.z > 1.50 and not (c.y < -0.03 and abs(c.x) < 0.07 and 1.53 < c.z < 1.70), [])
+	out["apron"] = ("mangler_apron", 0.016, lambda c: abs(c.x) < 0.20 and c.y < 0.02, [LA.below(0.620), LA.above(1.420)])
+	out["straps"] = ("mangler_leather", 0.012, lambda c: abs(c.x) < 0.25, [LA.below(1.380), LA.above(1.430)])
+	out["belt"] = ("mangler_leather", 0.024, ARMS_OFF, [LA.below(0.940), LA.above(1.010)])
+	out["hip_wrap"] = ("mangler_leather", 0.008, ARMS_OFF, [LA.below(0.845), LA.above(1.000)])
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		out[f"knuckles_{tag}"] = ("mangler_rust", 0.016, LA.is_arm(s, 0.45),
+			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.90, s, False, None)])
+	out["boots"] = ("mangler_leather", 0.014, ARMS_OFF, [LA.above(0.380)])
+	return out
+
+
+def spitter_parts():
+	"""Spitter (draft from the name): a sickly hunched feral that spits acid from range. Scav body in grimy rags with a
+	bone jaw guard, green acid stains round the mouth and down the chest, glowing green sacs swollen on the throat and back."""
+	out = {}
+	face = lambda c: c.z > 1.50 and c.y < -0.035
+	out["stain_mouth"] = ("spitter_stain", 0.0016, lambda c: face(c) and abs(c.x) < 0.045, [LA.below(1.530), LA.above(1.590)])
+	out["stain_chest"] = ("spitter_stain", 0.0016, lambda c: abs(c.x) < 0.05 and c.y < 0.0, [LA.below(1.230), LA.above(1.440)])
+	out["shawl"] = ("spitter_rag", 0.016, lambda c: abs(c.x) < 0.25 and (c.y > -0.02 or c.z > 1.44), [LA.below(1.240), LA.above(1.490)])
+	out["hip_wrap"] = ("spitter_rag", 0.008, ARMS_OFF, [LA.below(0.845), LA.above(1.000)])
+	out["belt"] = ("spitter_wrap", 0.016, ARMS_OFF, [LA.below(0.968), LA.above(1.004)])
+	for s, tag in ((1.0, "l"), (-1.0, "r")):
+		out[f"wrap_{tag}"] = ("spitter_wrap", 0.008, LA.is_arm(s, 0.30),
+			[LA.arm_plane(PM.ELBOW, PM.WRIST, 0.10, s, False, None), LA.arm_plane(PM.ELBOW, PM.WRIST, 0.97, s, True, None)])
+	out["shins"] = ("spitter_wrap", 0.009, ARMS_OFF, [LA.below(0.085), LA.above(0.460)])
 	return out
 
 
@@ -597,6 +708,114 @@ def rager_extras(bag, rng, tree, mats):
 	return []
 
 
+def blob(vf, c, r, stretch=Vector((0, 0, 1)), sides=6):
+	"""A rounded lump: a short tube pinched at both ends."""
+	d = stretch.normalized()
+	tube(vf, [c - d * r * 0.95, c - d * r * 0.55, c, c + d * r * 0.55, c + d * r * 0.95], [r * 0.25, r * 0.85, r, r * 0.85, r * 0.25], sides)
+
+
+def slinger_extras(bag, rng, tree, mats):
+	hair_locks(bag("slinger_hair", "head"), rng, tree, count=26, lengths=(0.08, 0.16), back_only=True)
+	fv = bag("slinger_feather", "head")
+	for k, (x, ln) in enumerate(((0.070, 0.15), (0.082, 0.12), (0.060, 0.11))):
+		hit = tree.ray_cast(Vector((x, 0.03 + 0.02 * k, 2.0)), Vector((0, 0, -1)), 1.0)[0]
+		if hit is not None:
+			tube(fv, [hit + Vector((0, 0, 0.010)), hit + Vector((0.020, 0.06, 0.08)) * (ln / 0.12), hit + Vector((0.030, 0.10, 0.12)) * (ln / 0.12)],
+				[(0.006, 0.018), (0.004, 0.020), (0.002, 0.004)], 4)
+	for th0, th1 in ((180.0 - 30.0, 180.0 + 40.0), (30.0, -40.0)):           # bandolier, right shoulder to left hip
+		surface_bar(bag("slinger_cord", "chest"), tree, 1.44, 1.06, th0, th1, 0.018, (0.020, 0.006), (0.020, 0.006), n=7)
+	hit, d = ray_out(tree, 0.94, -110.0)                                   # stone pouch on the right hip, stones on top
+	pv = bag("slinger_hide", "hips")
+	c = hit + d * 0.048 + Vector((0, 0, -0.04))
+	blob(pv, c, 0.050, Vector((0, 0, 1)))
+	sv = bag("slinger_stone", "hips")
+	for k in range(4):
+		blob(sv, c + Vector((rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02), 0.045 + 0.01 * (k % 2))), 0.016)
+	hv = bag("slinger_cord", "hand_r")                                    # the sling: two cords from the fist and a cradle
+	w = LA.side(PM.WRIST, -1.0)
+	tube(hv, [w + Vector((-0.02, -0.06, -0.03)), w + Vector((-0.03, -0.05, -0.20)), w + Vector((-0.02, -0.03, -0.34))], [0.004, 0.004, 0.004], 4)
+	blob(bag("slinger_hide", "hand_r"), w + Vector((-0.02, -0.03, -0.37)), 0.022, Vector((0, 1, 0)))
+	skirt(bag, rng, tree, "slinger_cloth", 0.985, 10, (0.16, 0.26), 0.014)
+	return []
+
+
+def slasher_extras(bag, rng, tree, mats):
+	hair_locks(bag("slasher_hair", "head"), rng, tree, count=30, lengths=(0.10, 0.20))
+	for s, tag in ((1.0, "l"), (-1.0, "r")):                              # a long blade on top of each forearm, out past the fist
+		bv = bag("slasher_blade", f"forearm_{tag}")
+		e, w = LA.side(PM.ELBOW, s), LA.side(PM.WRIST, s)
+		d = (w - e).normalized()
+		up = Vector((0, 0, 1)) - d * d.z
+		up.normalize()
+		root = e.lerp(w, 0.25) + up * 0.040
+		tip = w + d * 0.30 + up * 0.035
+		tube(bv, [root, root.lerp(tip, 0.5) + up * 0.012, tip], [(0.006, 0.026), (0.005, 0.030), (0.002, 0.004)], 4)
+		sv = bag("slasher_strap", f"forearm_{tag}")
+		for t in (0.40, 0.75):
+			c = e.lerp(w, t)
+			tube(sv, [c - d * 0.012, c + d * 0.012], [0.050, 0.050], 6)
+	pv = bag("slasher_paint", "chest")                                    # three pale slashes across the chest
+	for k in range(3):
+		th = 180.0 - 30.0 + 22.0 * k
+		surface_bar(pv, tree, 1.40 - 0.03 * k, 1.20 - 0.03 * k, th, th + 26.0, 0.006, (0.012, 0.003), (0.004, 0.003), n=5)
+	skirt(bag, rng, tree, "slasher_cloth", 0.985, 10, (0.20, 0.32), 0.014)
+	skirt(bag, rng, tree, "slasher_red", 0.988, 2, (0.30, 0.40), 0.022, arc=(165.0, 195.0))
+	return []
+
+
+def mangler_extras(bag, rng, tree, mats):
+	iv = bag("mangler_iron", "head")                                      # the cage: bars over the crown and down the face
+	for x in (-0.06, -0.02, 0.02, 0.06):
+		pts = []
+		for k in range(7):
+			a = math.radians(-20.0 + 170.0 * k / 6.0)                        # brow to the back of the head over the top
+			d = Vector((0.0, -math.cos(a), math.sin(a)))
+			hit = tree.ray_cast(HEAD_C + Vector((x, 0, 0.02)) + d * 0.5, -d, 0.6)[0]
+			if hit is not None:
+				pts.append(hit + d * 0.030)
+		if len(pts) >= 3:
+			tube(iv, pts, [0.007] * len(pts), 4)
+	tube(iv, [V(0.10, -0.05, 1.700), V(0.0, -0.13, 1.705), V(-0.10, -0.05, 1.700)], [0.008, 0.008, 0.008], 4)
+	tube(iv, [V(0.09, -0.05, 1.560), V(0.0, -0.13, 1.565), V(-0.09, -0.05, 1.560)], [0.008, 0.008, 0.008], 4)
+	for s, tag in ((1.0, "l"), (-1.0, "r")):                              # chain coiled round each forearm
+		cv = bag("mangler_iron", f"forearm_{tag}")
+		e, w = LA.side(PM.ELBOW, s), LA.side(PM.WRIST, s)
+		d = (w - e).normalized()
+		u = Vector((0, 0, 1)) - d * d.z
+		u.normalize()
+		v = d.cross(u)
+		for k in range(14):
+			t = 0.25 + 0.55 * k / 13.0
+			a = k * 1.9
+			c = e.lerp(w, t) + (u * math.cos(a) + v * math.sin(a)) * 0.052
+			tube(cv, [c - d * 0.010, c + d * 0.010], [(0.010, 0.006), (0.010, 0.006)], 4)
+	hit, d = ray_out(tree, 0.96, 110.0)                                   # a meat hook on the belt
+	hv = bag("mangler_rust", "hips")
+	p = hit + d * 0.034
+	tube(hv, [p, p + Vector((0, 0, -0.08)), p + Vector((0, -0.02, -0.14)) + d * 0.02, p + Vector((0, -0.05, -0.12)) + d * 0.04, p + Vector((0, -0.06, -0.08)) + d * 0.03],
+		[0.010, 0.010, 0.009, 0.007, 0.002], 4)
+	return []
+
+
+def spitter_extras(bag, rng, tree, mats):
+	sv = bag("spitter_sac", "neck")                                       # swollen sacs on the throat
+	for x, z, r in ((0.030, 1.505, 0.028), (-0.034, 1.495, 0.024), (0.0, 1.475, 0.022)):
+		hit = tree.ray_cast(Vector((x, -0.5, z)), Vector((0, 1, 0)), 1.0)[0]
+		if hit is not None:
+			blob(sv, hit + Vector((0, -r * 0.4, 0)), r, Vector((0, 0, 1)))
+	bk = bag("spitter_sac", "chest")                                      # and a cluster on the upper back
+	for k in range(6):
+		th = rng.uniform(-35.0, 35.0)
+		z = rng.uniform(1.30, 1.44)
+		hit, d = ray_out(tree, z, th)
+		blob(bk, hit + d * 0.012, rng.uniform(0.026, 0.044), d)
+	jv = bag("spitter_bone", "head")                                      # a bone jaw guard
+	tube(jv, [V(0.068, -0.040, 1.560), V(0.040, -0.098, 1.536), V(0.0, -0.112, 1.530), V(-0.040, -0.098, 1.536), V(-0.068, -0.040, 1.560)],
+		[0.010, 0.012, 0.013, 0.012, 0.010], 4)
+	skirt(bag, rng, tree, "spitter_rag", 0.985, 12, (0.18, 0.34), 0.014)
+	return []
+
+
 def chieftain_extras(bag, rng, tree, mats):
 	bone, rust, leather = "chieftain_bone", "chieftain_rust", "chieftain_leather"
 	hair_locks(bag("chieftain_hair", "head"), rng, tree, count=40, lengths=(0.10, 0.20), back_only=True)
@@ -663,7 +882,8 @@ def chieftain_extras(bag, rng, tree, mats):
 
 
 EXTRAS = {"scav": (scav_parts, scav_extras), "boneback": (boneback_parts, boneback_extras), "howler": (howler_parts, howler_extras),
-	"rager": (rager_parts, rager_extras), 	"chieftain": (chieftain_parts, chieftain_extras)}
+	"rager": (rager_parts, rager_extras), "slinger": (slinger_parts, slinger_extras), "slasher": (slasher_parts, slasher_extras),
+	"mangler": (mangler_parts, mangler_extras), "spitter": (spitter_parts, spitter_extras), 	"chieftain": (chieftain_parts, chieftain_extras)}
 
 
 def build(key, argv):

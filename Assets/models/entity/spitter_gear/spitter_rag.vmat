@@ -1,0 +1,10 @@
+// Leather armor on the project's own player body (Blender/scripts/create_leather_armor.py): 256 px, tiles every 0.5 m.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.850"
+	PixelFlatShading "0.000"
+	PixelTexelLighting "0.000"
+	TextureColor "models/entity/spitter_gear/spitter_rag.png"
+}

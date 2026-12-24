@@ -40,6 +40,8 @@ TEXELS_PER_METRE = 256.0
 SHELL, DARK, GLOW, ACCENT = range(4)
 CORNERS = {0: 8, 1: 6, 2: 4, 3: 4}   # corners per ring; LOD3 also drops fingers, antenna and the abdomen bands
 
+EXTRAS = []                     # callables (mesh, lod, corners) a variant appends
+ANTENNA = True                  # a variant can drop the patrol unit's antenna
 C_SHELL = (214, 218, 222)
 C_SHELL_SHADE = (176, 182, 190)
 C_LINE = (96, 102, 112)
@@ -161,7 +163,7 @@ def build(lod):
 			ring_box(V(0, 0.004, 1.815), Z, Y, 0.052, 0.060, 0.060, n)], SHELL, "head")
 	m.loft([ring_box(V(0, -0.102, 1.676), Y, Z, 0.086, 0.019, 0.019, n, 0.6), ring_box(V(0, -0.120, 1.676), Y, Z, 0.080, 0.015, 0.015, n, 0.6)],
 		   GLOW, "head")
-	if lod <= 2:
+	if lod <= 2 and ANTENNA:
 		limb(m, V(-0.090, 0.020, 1.760), V(-0.104, 0.050, 1.900), [0.010, 0.008, 0.004], DARK, "head", 4)
 		ball(m, V(-0.104, 0.050, 1.905), 0.011, ACCENT, "head", 4)
 	for s, t in ((1, "l"), (-1, "r")):
@@ -200,6 +202,8 @@ def build(lod):
 		box(m, V(0.133 * s, -0.128, 0.026), (0.048, 0.026, 0.026), DARK, f"toe_{t}")
 		if lod <= 1:
 			box(m, V(0.110 * s, -0.064, 0.500), (0.040, 0.020, 0.040), ACCENT, f"shin_{t}", ax=Y, up=Z)     # knee caps
+	for extra in EXTRAS:          # robot variants (create_welder_bot.py, create_hauler_bot.py) add their own parts here
+		extra(m, lod, n)
 	bmesh.ops.recalc_face_normals(m.bm, faces=m.bm.faces)
 	return m
 

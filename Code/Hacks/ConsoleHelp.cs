@@ -104,6 +104,7 @@ public static class ConsoleHelp
 		new( "Hacks", "spawnPatrolBot", "", "Host drops a patrol bot 3 m in front of your pawn (Medusa Eye / Hackd testing).", "spawnPatrolBot" ),
 		new( "Hacks", "spawnHowler", "", "Host drops a Howler (hooded feral scout) 3 m in front of your pawn.", "spawnHowler" ),
 		new( "Hacks", "spawnRager", "", "Host drops a Rager (war-painted feral brute, 115 % size) 3 m in front of your pawn.", "spawnRager" ),
+		new( "Hacks", "spawnFeral", "<slinger|slasher|spitter|mangler|welder|hauler>", "Host drops one of the draft ferals or robots 3 m in front of your pawn.", "spawnFeral slinger" ),
 		new( "Hacks", "bee_swarm", "", "Host lets a bee swarm loose 8 m in front of your pawn (what a destroyed wild hive releases): it flies at the nearest player, stings whoever is inside it (stung: 3 HP/s for 5 s) and disperses once its player is 15 m away.", "bee_swarm" ),
 		new( "Hacks", "hive_honey", "[n]", "Host sets the honey in the nearest built hive box (no argument fills it to 10).", "hive_honey 4" ),
 		new( "Hacks", "station_finish", "", "Host finishes every item in progress on the nearest built drying rack or roasting spit (hide -> leather, raw meat -> roasted).", "station_finish" ),
