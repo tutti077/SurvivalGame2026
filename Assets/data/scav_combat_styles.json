@@ -47,13 +47,30 @@
   // Ferals only (Kind Feral: scavs, Boneback, Howler; Mark 2026-12-22: "they should just back in and out while they
   // attack ... The ferals should sometimes run away, like when they get pretty hurt. Run to the left/right, then come
   // back so they arrive at a different side of the player"). Defaults, the same on every level, for Mark to tune:
-  //   feralOutStepMeters      between its swings it steps straight back along the line to you until it stands this far
-  //                           past your reach, then comes straight in with the next charge (never circles round you)
+  //   feralOutStepMeters      between its swings it never stands further than this past your reach: you back off, it
+  //                           follows to there and charges its next swing in from there; it gives ground only when you
+  //                           come inside its own strike ring (0.6 and a step out after every swing until 2026-12-24)
   //   feralBreakOffHealthFraction  "pretty hurt": at or under this share of its health a hit may make it break off
+  //                           (main loop only: never in the opening or at low health)
   //   feralBreakOffChance     rolled on each hit you land while it is that hurt
   //   feralBreakOffCooldownSeconds  no second break-off this soon after one
   //   feralBreakOffDashMeters the break-off: a run this far off to its left or right (slanted a little away from you)
   //   feralBreakOffArcMin/MaxDegrees  then it comes back in this many degrees round you from where it left, and fights on
+  // Feral fight phases (Mark 2026-12-24: "after every hit they back up really far etc and it becomes me like chasing them,
+  // they should be chasing me ... responsive to what the player is actually doing ... fightStart is when the feral hasnt
+  // been hit and hasnt hit any player. MidCombat ... our main combat loop. They should queue an attack and start walking
+  // to the player so it lands as they get within range. LowHealth they should just kinda get as close as they can to the
+  // player and swing as fast as possible"; EntityCombat.FightPhase.cs). Defaults, the same on every level, for Mark to tune.
+  // FightStart: nobody has landed a hit yet - its first charge goes straight out, no breathers. MidCombat: close between
+  // swings, following you, short breathers, a break-off only here. LowHealth: no breathers, no break-off, no dodging out,
+  // inside its own reach. Every swing keeps the weapon class's windup, so it is always blockable.
+  //   feralLowHealthFraction  at or under this share of its health it is in LowHealth (0 = never)
+  //   feralOpeningSwingsMax   FightStart also ends after this many swings it throws with no hit landed either way
+  //   feralPunishChance       you swing and miss it (your release ends without touching it, it is within its charge
+  //                           range): it swings into your recovery feralPunishMin/MaxSeconds later (ends a breather)
+  //   feralPressSeconds       you stand in its reach this long without swinging: it stops waiting and swings (0 = never)
+  //   feralLowHealthPauseScale  LowHealth: think and takeover pauses x this
+  //   feralLowHealthSecondHitChance / feralLowHealthThirdHitChance  LowHealth: chain chances (the higher of these and the level's)
   // Feral swing magnet (Mark 2026-12-22: "Can we somehow magnetize the feral attacks to the player? They miss every now and
   // then when a real player would hit ... like make them lunge forward just a tad"; EntityCombat.Lunge.cs). Defaults, the
   // same on every level, for Mark to tune. Not a guaranteed hit: guards, chambers, timing and dodging out still decide.
@@ -86,6 +103,8 @@
   // then breaks 0.4-2.9 s (mean 1.4) before the next windup; after 9 of 14 strikes it hopped 2-3 m back or sideways in about
   // 0.3 s and held hunched at 2-3 m, shuffling a little; after the other 5 it stayed within about 1 m; no guard pose seen.
   // So: a breather after every attack sequence, hop chance 0.65, 2.5 m at 7 m/s, 0.6-2.2 s, no guard, a 0.3 m/s shuffle.
+  // 2026-12-24 (Mark: they back up really far and he ends up chasing them): hop chance 0.4, 0.8 m, crowded 0.5 s, and
+  // breathers only in the main loop (MidCombat); the break-off 0.2 chance, 3.5 m.
   // A hurt feral's break-off ends a breather; a hit it takes does not (the defensive wait runs alongside it).
   "levels": [
     {
@@ -118,27 +137,36 @@
       "takeoverPauseMaxSeconds": 1.5,
       "afterBlockSwingMinSeconds": 0.63,
       "afterBlockSwingMaxSeconds": 1.13,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     },
     {
       "name": "Novice",
@@ -170,27 +198,36 @@
       "takeoverPauseMaxSeconds": 1.38,
       "afterBlockSwingMinSeconds": 0.56,
       "afterBlockSwingMaxSeconds": 1.06,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     },
     {
       "name": "Easy",
@@ -222,27 +259,36 @@
       "takeoverPauseMaxSeconds": 1.25,
       "afterBlockSwingMinSeconds": 0.5,
       "afterBlockSwingMaxSeconds": 1,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     },
     {
       "name": "Medium",
@@ -274,27 +320,36 @@
       "takeoverPauseMaxSeconds": 1.13,
       "afterBlockSwingMinSeconds": 0.44,
       "afterBlockSwingMaxSeconds": 0.88,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     },
     {
       "name": "Hard",
@@ -326,27 +381,36 @@
       "takeoverPauseMaxSeconds": 1,
       "afterBlockSwingMinSeconds": 0.38,
       "afterBlockSwingMaxSeconds": 0.75,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     },
     {
       "name": "Expert",
@@ -378,27 +442,36 @@
       "takeoverPauseMaxSeconds": 0.88,
       "afterBlockSwingMinSeconds": 0.31,
       "afterBlockSwingMaxSeconds": 0.63,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     },
     {
       "name": "God",
@@ -430,27 +503,36 @@
       "takeoverPauseMaxSeconds": 0.75,
       "afterBlockSwingMinSeconds": 0.25,
       "afterBlockSwingMaxSeconds": 0.5,
-      "feralOutStepMeters": 0.6,
+      "feralOutStepMeters": 0.25,
       "feralBreakOffHealthFraction": 0.5,
-      "feralBreakOffChance": 0.35,
+      "feralBreakOffChance": 0.2,
       "feralBreakOffCooldownSeconds": 8,
-      "feralBreakOffDashMeters": 5,
+      "feralBreakOffDashMeters": 3.5,
       "feralBreakOffArcMinDegrees": 60,
       "feralBreakOffArcMaxDegrees": 120,
+      "feralLowHealthFraction": 0.3,
+      "feralOpeningSwingsMax": 2,
+      "feralPunishChance": 0.75,
+      "feralPunishMinSeconds": 0.05,
+      "feralPunishMaxSeconds": 0.2,
+      "feralPressSeconds": 0.35,
+      "feralLowHealthPauseScale": 0.35,
+      "feralLowHealthSecondHitChance": 0.5,
+      "feralLowHealthThirdHitChance": 0.25,
       "lungeExtraMeters": 0.6,
       "lungeMaxMeters": 0.5,
       "lungeConeDegrees": 35,
       "lungeTurnDegreesPerSecond": 120,
       "breatherAfterSwingsMin": 1,
       "breatherAfterSwingsMax": 1,
-      "breatherBackOffMeters": 2.5,
-      "breatherHopChance": 0.65,
+      "breatherBackOffMeters": 0.8,
+      "breatherHopChance": 0.4,
       "breatherBackOffMetersPerSecond": 7,
       "breatherSecondsMin": 0.6,
       "breatherSecondsMax": 2.2,
       "breatherGuardChance": 0,
       "breatherStrafeMetersPerSecond": 0.3,
-      "breatherCrowdedSeconds": 1
+      "breatherCrowdedSeconds": 0.5
     }
   ]
 }

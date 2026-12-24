@@ -10,6 +10,8 @@ namespace Survival;
 /// numbers per difficulty level in <c>scav_combat_styles.json</c> (<see cref="ScavCombatStyle.BreatherAfterSwingsMin"/>
 /// and the rest).
 /// <list type="bullet">
+/// <item>Only in <see cref="FeralFightPhase.MidCombat"/> (Mark 2026-12-24): no breathers in the fight's opening or at low
+/// health (<c>EntityCombat.FightPhase.cs</c>).</item>
 /// <item>Every swing it throws (each release: landed, blocked or missed) counts. Once the count reaches a whole number
 /// rolled between <see cref="ScavCombatStyle.BreatherAfterSwingsMin"/> and <see cref="ScavCombatStyle.BreatherAfterSwingsMax"/>,
 /// the attack sequence's end (<see cref="TickSequenceEnd"/>, a chain or a feint follow-up is never cut) starts a breather
@@ -20,7 +22,7 @@ namespace Survival;
 /// <see cref="ScavCombatStyle.BreatherGuardChance"/> it also holds its guard up throughout (the normal guard output, on
 /// the side it last guarded).</item>
 /// <item>It ends when its time runs out, when the opponent stands in its reach for
-/// <see cref="ScavCombatStyle.BreatherCrowdedSeconds"/>, when it blocks a light (the block hands it the initiative, as it
+/// <see cref="ScavCombatStyle.BreatherCrowdedSeconds"/>, when the opponent whiffs a swing near it (the punish), when it blocks a light (the block hands it the initiative, as it
 /// ends the defensive wait) and on any state change of the brain (<see cref="ResetCycle"/>: a break-off, a chase, ...).
 /// A hit it takes does not end it; the defensive wait after the hit runs alongside and may hold its openers longer.</item>
 /// </list>
@@ -81,6 +83,14 @@ public sealed partial class EntityCombat
 	{
 		if ( !ChargesAttacks || _foe is null )
 			return false;
+
+		// Only the main loop takes breathers (Mark 2026-12-24): the opening comes straight at you and a feral at low health
+		// swings as fast as it can (EntityCombat.FightPhase.cs).
+		if ( FightPhase != FeralFightPhase.MidCombat )
+		{
+			_breatherSwings = 0;
+			return false;
+		}
 
 		var st = Style;
 		if ( !BreathersOn( st ) )

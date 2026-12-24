@@ -11,10 +11,11 @@ namespace Survival;
 /// <c>chaseCommitLosSeconds</c> after — it saw which way they went), then the last place it saw them led by how they were
 /// moving, then searches around there; <c>chaseLostLosSeconds</c> unseen ends the hunt. Close in, attackers take bearings on
 /// a ring around the player and at most two hold attack tokens (<see cref="EntityAttackSlots"/>); a feral never circles
-/// there, it goes straight in for its swing and straight back out between them (<see cref="TickFeralAttackMovement"/>,
-/// Mark 2026-12-22). Retreating at low HP, committed until it got away or is cornered; for a feral, Retreating is
-/// instead a break-off when it is pretty hurt: off to its left or right and back in from another side
-/// (<see cref="TryBeginBreakOff"/>). Breaching (see <c>EntityBrain.Breach.cs</c>) when build pieces are what keeps
+/// there, it moves only on its line to the player, keeps close between swings, follows a player who backs off and
+/// charges its next swing on the way in (<see cref="TickFeralAttackMovement"/>, Mark 2026-12-22 / 2026-12-24), by its
+/// fight phase (<see cref="EntityCombat.FightPhase"/>). Retreating at low HP, committed until it got away or is
+/// cornered; for a feral, Retreating is instead a break-off in the main loop when it is pretty hurt: off to its left or
+/// right and back in from another side (<see cref="TryBeginBreakOff"/>). Breaching (see <c>EntityBrain.Breach.cs</c>) when build pieces are what keeps
 /// the player out of reach. Raiding (see <c>EntityBrain.Raid.cs</c>) for entities spawned by a base raid.
 /// (Scav AI cleanup, Mark 2026-11-04: "The player tracking and entity states need work I think. Seems very artificial".)
 /// </summary>
@@ -158,6 +159,11 @@ public sealed partial class EntityBrain : Component
 	const float FeralLineRunMeters = 0.5f;
 	/// <summary>Feral in-and-out: within this of the out-of-reach distance (units) it stands still, facing in.</summary>
 	const float FeralLineToleranceUnits = 8f;
+	/// <summary>Feral hold band (<see cref="FeralHoldOnLine"/>), FightStart / MidCombat: it gives ground only when the target
+	/// comes inside this share of its strike ring.</summary>
+	const float FeralGiveGroundFraction = 0.75f;
+	/// <summary>Feral hold band, LowHealth: it stays between this share of its strike ring and the strike ring itself.</summary>
+	const float FeralLowHealthNearFraction = 0.5f;
 	/// <summary>Feral in-and-out: the line goal's re-issue interval (seconds).</summary>
 	const float FeralLineRepathSeconds = 0.15f;
 	/// <summary>Feral lunge (<see cref="FeralLunge"/>): its goal is re-issued this often - the whole lunge lasts about 0.3 s.</summary>
@@ -610,6 +616,8 @@ public sealed partial class EntityBrain : Component
 			return;
 
 		var player = attacker.GameObject;
+		// A feral counts the fight's hits for its fight phase (EntityCombat.FightPhase.cs).
+		EntityCombat?.HostNoteHitTaken();
 		_target = player;
 		RememberLastKnown( player.WorldPosition );
 		RememberStimulus( player.WorldPosition, player );
@@ -628,6 +636,11 @@ public sealed partial class EntityBrain : Component
 
 		// A feral that is pretty hurt sometimes breaks off: off to its left or right and back in from another side.
 		if ( TryBeginBreakOff( player ) )
+			return;
+
+		// A feral already fighting this player fights on (Mark 2026-12-24: "after every hit they back up really far ... they
+		// should be chasing me"): no hand-back to Chasing, which reset its combat cycle and ended its breather.
+		if ( _state == EnemyAiState.Attacking && EntityCombat is { ChargesAttacks: true } )
 			return;
 
 		EnterState( EnemyAiState.Chasing, player );
@@ -1737,7 +1750,7 @@ public sealed partial class EntityBrain : Component
 		var charges = EntityCombat.ChargesAttacks;
 
 		// Released swing: feet planted, yaw locked by the combat cycle. In the recovery the body re-aims, so it is
-		// already weaving again on the strike ring (a chained swing still starts in reach). A feral steps straight out.
+		// already weaving again on the strike ring (a chained swing still starts in reach). A feral holds its band.
 		if ( EntityCombat.IsSwingInFlight )
 		{
 			if ( charges )
@@ -1830,15 +1843,24 @@ public sealed partial class EntityBrain : Component
 	}
 
 	/// <summary>
-	/// Attacking, a feral (Mark 2026-12-22: "They shouldn't be like rotating around the player, they should just back in
-	/// and out while they attack so players can kinda miss their own attacks while the feral lands theres"): it only ever
-	/// moves along the line between it and the target. Its swing winding up: it holds out of reach until the run in takes
-	/// as long as the rest of the windup, then runs straight in (<see cref="FeralArriveSlackSeconds"/> early), so it
-	/// arrives as the blade comes round. The release: still in. The recovery: straight back out to
-	/// <see cref="EntityCombat.OutOfReachUnits"/> at the backstep pace (unless a chained swing follows, which needs it in
-	/// reach). Between swings (the think pause, or waiting for an attack token): out there, facing in, until the next
-	/// charge. A player's swing aimed at it while it backs out whiffs; its own lands as it comes in. The pace of its swings
-	/// is the combat's (charge, think pause x0.3), so it attacks as often as before.
+	/// Attacking, a feral: it only ever moves along the line between it and the target (Mark 2026-12-22: "They shouldn't
+	/// be like rotating around the player"), and it keeps on you instead of backing off (Mark 2026-12-24: "after every hit
+	/// they back up really far etc and it becomes me like chasing them, they should be chasing me").
+	/// <list type="bullet">
+	/// <item>Between swings (the think pause), in the recovery and while its charge winds up but is not yet due: it holds a
+	/// band (<see cref="FeralHoldOnLine"/>). It follows a target that backs off to the band's far edge and gives ground only
+	/// to the near edge when the target comes inside it. FightStart and MidCombat: the far edge is just past the target's
+	/// reach (<see cref="EntityCombat.OutOfReachUnits"/>), the near edge <see cref="FeralGiveGroundFraction"/> of its strike
+	/// ring. LowHealth: inside its own reach, from <see cref="FeralLowHealthNearFraction"/> of the strike ring to the strike
+	/// ring itself.</item>
+	/// <item>Its swing winding up: once the run in takes as long as the rest of the windup it runs straight in to its
+	/// strike ring (<see cref="FeralArriveSlackSeconds"/> early), so the queued attack lands as it gets in range (Mark:
+	/// "They should queue an attack and start walking to the player so it lands as they get within range"). The release:
+	/// still in. A chained swing planned: it stays in through the recovery.</item>
+	/// <item>Waiting for an attack token (a packmate swings): out on its line past the target's reach, so a pack takes turns.</item>
+	/// </list>
+	/// The pace of its swings is the combat's (charge, think pause x0.3, the phase's own scale and the whiff punish /
+	/// press in EntityCombat.FightPhase.cs).
 	/// </summary>
 	void TickFeralAttackMovement( float dist, bool waiting = false )
 	{
@@ -1849,11 +1871,8 @@ public sealed partial class EntityBrain : Component
 			return;
 
 		var strike = SwingReachUnits() * StrikeRingFraction;
-		var outRing = EntityCombat.OutOfReachUnits;
-		if ( waiting )
-			outRing = Math.Max( outRing, SwingReachUnits() * WaitRingFraction );
 		var run = Math.Max( 160f, ChaseMoveSpeed );
-		var backstep = TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond );
+		var step = TerrainWorldUnits.MetersToEngine( BackstepSpeedMetersPerSecond );
 
 		var strikeRing = false;
 		if ( EntityCombat.IsWindingUp )
@@ -1872,9 +1891,46 @@ public sealed partial class EntityBrain : Component
 		}
 
 		if ( strikeRing )
+		{
 			FeralStepOnLine( dist, strike, run, closeOnly: true );
+			return;
+		}
+
+		if ( waiting )
+		{
+			FeralStepOnLine( dist, Math.Max( EntityCombat.OutOfReachUnits, SwingReachUnits() * WaitRingFraction ), step,
+				closeOnly: false );
+			return;
+		}
+
+		if ( EntityCombat.FightPhase == FeralFightPhase.LowHealth )
+			FeralHoldOnLine( dist, strike * FeralLowHealthNearFraction, strike, step );
 		else
-			FeralStepOnLine( dist, outRing, backstep, closeOnly: false );
+			FeralHoldOnLine( dist, strike * FeralGiveGroundFraction, Math.Max( strike, EntityCombat.OutOfReachUnits ), step );
+	}
+
+	/// <summary>
+	/// A feral holds a band on its line to the target (rings in units, centre to centre before the body radius): further
+	/// out than <paramref name="farUnits"/> it comes in to it, closer than <paramref name="nearUnits"/> it steps back to it,
+	/// in between it stands, facing in (the combat turns the body). <paramref name="speedUnits"/> is its pace within the
+	/// band; from further away it runs.
+	/// </summary>
+	void FeralHoldOnLine( float dist, float nearUnits, float farUnits, float speedUnits )
+	{
+		if ( dist > farUnits + TargetBodyRadiusUnits + FeralLineToleranceUnits )
+		{
+			FeralStepOnLine( dist, farUnits, speedUnits, closeOnly: true );
+			return;
+		}
+
+		if ( dist < nearUnits + TargetBodyRadiusUnits - FeralLineToleranceUnits )
+		{
+			FeralStepOnLine( dist, nearUnits, speedUnits, closeOnly: false );
+			return;
+		}
+
+		if ( Agent is { IsNavigating: true } )
+			Agent.Stop();
 	}
 
 	/// <summary>
@@ -2179,6 +2235,10 @@ public sealed partial class EntityBrain : Component
 
 		var now = Time.NowDouble;
 		if ( now < _breakOffAllowedAt )
+			return false;
+
+		// Only in the main loop (Mark 2026-12-24): at low health it presses in and swings instead (EntityCombat.FightPhase.cs).
+		if ( combat.FightPhase != FeralFightPhase.MidCombat )
 			return false;
 
 		var st = combat.CurrentStyle;

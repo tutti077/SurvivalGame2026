@@ -44,17 +44,41 @@ public sealed class ScavCombatStyle
 	// when they get pretty hurt. Run to the left/right, then come back so they arrive at a different side of the player."
 	// The values below are defaults for Mark to tune (the same on every level for now).
 
-	/// <summary>Between its swings a feral steps straight back along the line to the target until it stands this far (m)
-	/// past the opponent's reach, then comes straight in again with its next charge. Default 0.6.</summary>
-	public float FeralOutStepMeters { get; set; } = 0.6f;
-	/// <summary>"Pretty hurt": at or under this share of its max health a hit it takes may make it break off. Default 0.5.</summary>
+	/// <summary>Between its swings a feral never stands further from the target than this far (m) past the opponent's
+	/// reach: you back off, it follows to there and charges its next swing in from there (in the fight's opening and the
+	/// main loop; at low health it stays inside its own reach). It only gives ground when you come inside its own strike
+	/// ring. Default 0.25 (0.6 before 2026-12-24, when it also stepped out to there after every swing).</summary>
+	public float FeralOutStepMeters { get; set; } = 0.25f;
+
+	// ---- ferals only: fight phases (EntityCombat.FightPhase.cs, Mark 2026-12-24: "fightStart ... MidCombat ... LowHealth").
+	/// <summary>At or under this share of its max health a feral is in LowHealth: no breathers, no break-off, no dodging
+	/// out, inside its own reach, swinging as fast as it can. 0 = never. Default 0.3.</summary>
+	public float FeralLowHealthFraction { get; set; } = 0.3f;
+	/// <summary>FightStart ends after this many swings it throws even when none landed either way. Default 2.</summary>
+	public float FeralOpeningSwingsMax { get; set; } = 2f;
+	/// <summary>Chance that an opponent swing which ends its release without landing on it (a whiff) is punished with an
+	/// opener into its recovery. 0 = never. Default 0.75.</summary>
+	public float FeralPunishChance { get; set; } = 0.75f;
+	/// <summary>That punish opener goes out this long (seconds, random between min and max) after the whiff. Defaults 0.05 / 0.2.</summary>
+	public float FeralPunishMinSeconds { get; set; } = 0.05f;
+	public float FeralPunishMaxSeconds { get; set; } = 0.2f;
+	/// <summary>The opponent stands in its reach this long (seconds) without swinging: its think pause is cut and it swings.
+	/// 0 = never. Default 0.35.</summary>
+	public float FeralPressSeconds { get; set; } = 0.35f;
+	/// <summary>LowHealth: its think and takeover pauses are this share of the main loop's. Default 0.35.</summary>
+	public float FeralLowHealthPauseScale { get; set; } = 0.35f;
+	/// <summary>LowHealth: chance of chaining a 2nd / 3rd swing (the higher of this and the level's own). Defaults 0.5 / 0.25.</summary>
+	public float FeralLowHealthSecondHitChance { get; set; } = 0.5f;
+	public float FeralLowHealthThirdHitChance { get; set; } = 0.25f;
+	/// <summary>"Pretty hurt": at or under this share of its max health a hit it takes may make it break off (only in the
+	/// main loop, above <see cref="FeralLowHealthFraction"/>). Default 0.5.</summary>
 	public float FeralBreakOffHealthFraction { get; set; } = 0.5f;
-	/// <summary>Chance, rolled on each player hit it takes while that hurt, that it breaks off. Default 0.35.</summary>
-	public float FeralBreakOffChance { get; set; } = 0.35f;
+	/// <summary>Chance, rolled on each player hit it takes while that hurt, that it breaks off. Default 0.2.</summary>
+	public float FeralBreakOffChance { get; set; } = 0.2f;
 	/// <summary>After a break-off it does not break off again for this long (seconds). Default 8.</summary>
 	public float FeralBreakOffCooldownSeconds { get; set; } = 8f;
-	/// <summary>The break-off run: this far (m) off to its left or right, slanted a little away from the target. Default 5.</summary>
-	public float FeralBreakOffDashMeters { get; set; } = 5f;
+	/// <summary>The break-off run: this far (m) off to its left or right, slanted a little away from the target. Default 3.5.</summary>
+	public float FeralBreakOffDashMeters { get; set; } = 3.5f;
 	/// <summary>It comes back in at this many degrees round the target from where it broke off (random between min and
 	/// max, the same way round it ran). Defaults 60 / 120.</summary>
 	public float FeralBreakOffArcMinDegrees { get; set; } = 60f;

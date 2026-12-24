@@ -112,7 +112,10 @@ public partial class PlayerCombat : Component
 	bool _entityCombatLooked;
 
 	/// <summary>The weapon profile an entity's <see cref="EntityCombat"/> holds (looked up once); empty on a player pawn.</summary>
-	string EntityWeaponProfileId()
+	string EntityWeaponProfileId() => OwnEntityCombat()?.WeaponProfileId ?? string.Empty;
+
+	/// <summary>The <see cref="EntityCombat"/> driving this fighter (looked up once); null on a player pawn.</summary>
+	EntityCombat OwnEntityCombat()
 	{
 		if ( !_entityCombatLooked )
 		{
@@ -120,7 +123,7 @@ public partial class PlayerCombat : Component
 			_entityCombat = Components.Get<EntityCombat>();
 		}
 
-		return _entityCombat.IsValid() ? _entityCombat.WeaponProfileId ?? string.Empty : string.Empty;
+		return _entityCombat.IsValid() ? _entityCombat : null;
 	}
 
 	string _resolvedTimingsEquippedId;

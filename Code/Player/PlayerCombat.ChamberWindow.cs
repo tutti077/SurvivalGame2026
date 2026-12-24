@@ -44,14 +44,7 @@ public partial class PlayerCombat
 	public const float ChamberCounterReactSeconds = 0.3f;
 
 	/// <summary>A scav's pawn (it chambers on its own timed rule, EntityCombat.TryChamber).</summary>
-	internal bool IsEntityFighter
-	{
-		get
-		{
-			EntityWeaponProfileId();
-			return _entityCombat.IsValid();
-		}
-	}
+	internal bool IsEntityFighter => OwnEntityCombat() is not null;
 
 	/// <summary>
 	/// Host: this pawn's swing in flight is a tapped windup started within <see cref="ChamberWindowHostSeconds"/> before

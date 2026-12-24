@@ -33,7 +33,10 @@ namespace Survival;
 	/// <see cref="HasChainPlanned"/> and <see cref="OutOfReachUnits"/>; a player just past its reach pulls its swing in
 	/// (turn assist and a short lunge, <see cref="TryGetLungeGoal"/>, Mark 2026-12-22). Every few swings it takes a
 	/// breather like a Last Oasis Rupu: no attacks for a moment, backed off and sidestepping, maybe behind its guard
-	/// (<see cref="IsTakingBreather"/>, <c>EntityCombat.Breather.cs</c>, Mark 2026-12-22).</item>
+	/// (<see cref="IsTakingBreather"/>, <c>EntityCombat.Breather.cs</c>, Mark 2026-12-22). How close it keeps, how fast it
+	/// swings and whether it takes breathers follow its fight phase: the opening, the main loop or low health; in every
+	/// phase it punishes a whiffed swing and swings at a player who stands in its reach (<see cref="FightPhase"/>,
+	/// <c>EntityCombat.FightPhase.cs</c>, Mark 2026-12-24).</item>
 	/// </list>
 	/// Backsteps are carried out by the brain (<see cref="IsBackingOff"/>, <see cref="BackstepDistanceUnits"/>). Yaw locks
 	/// from the click through the release; the body turns toward the target between swings and in the recovery. Against a
@@ -208,7 +211,7 @@ public sealed partial class EntityCombat : Component
 	{
 		var st = Style;
 		var pause = RandRange( st.TakeoverPauseMinSeconds, Math.Max( st.TakeoverPauseMinSeconds, st.TakeoverPauseMaxSeconds ) );
-		return ChargesAttacks ? pause * FeralPauseScale : pause;
+		return ChargesAttacks ? pause * FeralPauseScale * FightPhasePauseScale() : pause;
 	}
 
 	/// <summary>
@@ -450,6 +453,9 @@ public sealed partial class EntityCombat : Component
 			SendGuard( false );
 		_nextOffenseAt = Math.Max( _nextOffenseAt, _stunnedUntil + RandRange( 0.06f, 0.31f ) );
 		var defensive = Style.DefensiveSeconds * (ChargesAttacks ? FeralPauseScale : 1f);
+		// A feral at low health never turns defensive: it swings on (EntityCombat.FightPhase.cs).
+		if ( ChargesAttacks && FightPhase == FeralFightPhase.LowHealth )
+			defensive = 0f;
 		if ( defensive > 0f )
 			_defensiveUntil = Math.Max( _defensiveUntil, _stunnedUntil + defensive );
 		Duel( $"stunned {seconds:0.00}s{(defensive > 0f ? $", defensive {defensive:0.0}s" : "")}" );
@@ -506,6 +512,8 @@ public sealed partial class EntityCombat : Component
 		}
 
 		RefreshFoe();
+		if ( _foe is not null )
+			TrackFight( now );   // a feral's fight phase: a new opponent starts a fresh fight (EntityCombat.FightPhase.cs)
 		if ( now < _stunnedUntil )
 		{
 			if ( _guardSent )
@@ -516,6 +524,7 @@ public sealed partial class EntityCombat : Component
 		if ( _foe is not null )
 			TickDefense( now, ownActive );
 
+		TickFightPhase( now, ownActive );   // a feral punishes a whiff and presses a player standing in its reach
 		TickBreather( now );   // a feral's breather: crowded check, end, held guard (EntityCombat.Breather.cs)
 		TickOffense( now, ownActive, in own );
 		TickGuardOutput( now );
@@ -539,6 +548,7 @@ public sealed partial class EntityCombat : Component
 		{
 			StrikeSerial++;
 			CountBreatherSwing();   // a feral's swings toward its next breather (EntityCombat.Breather.cs)
+			CountFightSwing();      // and toward the end of its fight's opening (EntityCombat.FightPhase.cs)
 		}
 
 		if ( SwordCocked != cocked )
@@ -574,7 +584,7 @@ public sealed partial class EntityCombat : Component
 			var gap = _foe is not null ? RandRange( st.ThinkMinSeconds, st.ThinkMaxSeconds ) : st.BreachSwingGapSeconds * RandRange( 0.6f, 1.4f );
 			var feral = _foe is not null && ChargesAttacks;
 			if ( feral )
-				gap *= FeralPauseScale;
+				gap *= FeralPauseScale * FightPhasePauseScale();   // low health: as fast as it can (EntityCombat.FightPhase.cs)
 			_nextOffenseAt = Math.Max( _nextOffenseAt, now + gap );
 			// Every sequence ends with a short step back out of reach (Mark 2026-12-01: "back up a little bit after every
 			// time they attack"); the brain circles out there until the think pause lets it back in. Not a feral: no spacing
@@ -653,7 +663,7 @@ public sealed partial class EntityCombat : Component
 					_response = ThreatResponse.Block;
 					_wrongSide = Roll( st.WrongGuardChance );
 				}
-				else if ( !ownActive && Roll( st.BackstepChance ) )
+				else if ( !ownActive && !(ChargesAttacks && FightPhase == FeralFightPhase.LowHealth) && Roll( st.BackstepChance ) )
 				{
 					// Stepping back needs no read of the side: a quicker reaction than the guard's.
 					_response = ThreatResponse.Backstep;
@@ -989,7 +999,7 @@ public sealed partial class EntityCombat : Component
 		_sequenceActive = true;
 		_planSeq = _ownSeq;
 		_chainPressedAfterStep = 0;
-		_comboPlanned = !fights || heavy ? 1 : 1 + (Roll( Style.SecondHitChance ) ? 1 + (Roll( Style.ThirdHitChance ) ? 1 : 0) : 0);
+		_comboPlanned = !fights || heavy ? 1 : 1 + (Roll( SecondHitChanceNow() ) ? 1 + (Roll( ThirdHitChanceNow() ) ? 1 : 0) : 0);
 		_heavyPlanned = heavy && !planFeint;
 		var t = Combat.GetMeleeWeaponTimings();
 		// A staggered swing's heavy windup is longer (PlayerCombat.Stagger.cs): hold for the one the host gave it.

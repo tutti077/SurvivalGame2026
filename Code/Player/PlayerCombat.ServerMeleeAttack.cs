@@ -228,6 +228,9 @@ public partial class PlayerCombat
 		if ( !vitals.GameObject.IsValid() )
 			return;
 
+		// A feral counts the hits it lands on players for its fight phase (EntityCombat.FightPhase.cs).
+		OwnEntityCombat()?.HostNoteHitLanded();
+
 		// Resolve the victim's animation, not its combat — being hit is not equipment-dependent and
 		// PlayerAnimation owns the reaction window.
 		var victimAnimation = vitals.Components.Get<PlayerAnimation>()
