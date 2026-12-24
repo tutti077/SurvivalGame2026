@@ -129,6 +129,7 @@ public sealed partial class PlayerAnimation : Component
 	byte _deferredSwingAnimType;
 	float _deferredSwingAnimWindupRemaining;
 	bool _deferSwingAnimBroadcast;
+	internal static bool s_anyDeferredSwingAnim;
 
 	/// <summary>Sandbox time until the strike clip (cocked → strike → rest) is finished.</summary>
 	double _meleeAttackAnimBusyUntilSandbox;
@@ -586,12 +587,14 @@ public sealed partial class PlayerAnimation : Component
 	/// </summary>
 	public static void FlushDeferredSwingAnimBroadcasts( Scene scene )
 	{
-		if ( !Networking.IsHost || scene is null || !scene.IsValid() )
+		// Nothing deferred (most frames): no walk over every PlayerAnimation in the scene.
+		if ( !s_anyDeferredSwingAnim || !Networking.IsHost || scene is null || !scene.IsValid() )
 			return;
 
 		var authority = CombatAuthority.Instance;
 		if ( authority is null || !authority.GameObject.IsValid() )
 			return;
+		s_anyDeferredSwingAnim = false;
 
 		foreach ( var anim in scene.GetAllComponents<PlayerAnimation>() )
 		{

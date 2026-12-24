@@ -145,6 +145,8 @@ public sealed class FireFlames : Component
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
+		_culled = false;
+		_nextCullCheck = 0;
 		if ( Application.IsHeadless )
 			return;
 
@@ -278,6 +280,11 @@ public sealed class FireFlames : Component
 		return v - MathF.Floor( v );
 	}
 
+	/// <summary>Past this from the camera the flame sprites hold still (not animated).</summary>
+	[Property] public float CullMeters { get; set; } = 120f;
+	double _nextCullCheck;
+	bool _culled;
+
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
@@ -285,6 +292,18 @@ public sealed class FireFlames : Component
 			return;
 
 		_age += Time.Delta;
+
+		// Far fires (camp fires, scav torches, never culled before 2026-12-24): no per-frame sprite work past CullMeters, checked 4 times a second.
+		if ( Time.NowDouble >= _nextCullCheck )
+		{
+			_nextCullCheck = Time.NowDouble + 0.25;
+			var camera = Scene?.Camera;
+			var cull = TerrainWorldUnits.MetersToEngine( CullMeters );
+			// Only the animation stops: the sprites stay as they are (switching the root off would end its particles).
+			_culled = camera is { IsValid: true } && (camera.WorldPosition - OriginWorld).LengthSquared > cull * cull;
+		}
+		if ( _culled )
+			return;
 		if ( BurnSeconds > 0f )
 			_strength = Math.Clamp( 1f - ((_age - BurnSeconds) / 1.5f), 0f, 1f );
 		if ( _strength <= 0f )

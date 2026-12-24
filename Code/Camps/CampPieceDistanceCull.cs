@@ -40,10 +40,17 @@ public sealed class CampPieceDistanceCull : GameObjectSystem
 	const int PlansPerTick = 4;
 	const double CheckSeconds = 0.5;
 
+	/// <summary>Camp lights cast shadows only within this of the camera.</summary>
+	const float LightShadowMeters = 35f;
+	static float ShadowSq => TerrainWorldUnits.MetersToEngine( LightShadowMeters ) * TerrainWorldUnits.MetersToEngine( LightShadowMeters );
+
 	sealed class PieceDraw
 	{
 		public ModelRenderer[] Renderers;
 		public Light[] Lights;
+		/// <summary>The prefab's Shadows per light: only those cast shadows, and only within <see cref="LightShadowMeters"/>.</summary>
+		public bool[] LightShadows;
+		public bool ShadowsNear;
 		public bool Hidden;
 		public GameObject Twin;
 	}
@@ -154,10 +161,25 @@ public sealed class CampPieceDistanceCull : GameObjectSystem
 					Renderers = piece.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).Where( r => r.Enabled && r.Model is not null ).ToArray(),
 					Lights = piece.Components.GetAll<Light>( FindMode.EverythingInSelfAndDescendants ).ToArray(),
 				};
+				draw.LightShadows = draw.Lights.Select( l => l is { IsValid: true } && l.Shadows ).ToArray();
+				draw.ShadowsNear = true;
 				_pieces[piece] = draw;
 			}
 
 			var distSq = (piece.WorldPosition - cam).LengthSquared;
+
+			// A camp fire is a shadow-casting point light (6 shadow views); every camp passed kept one (2026-12-24 perf
+			// pass). Shadows only near the camera; the light itself goes with the pieces below.
+			var shadowsNear = distSq <= ShadowSq;
+			if ( shadowsNear != draw.ShadowsNear )
+			{
+				draw.ShadowsNear = shadowsNear;
+				for ( var i = 0; i < draw.Lights.Length; i++ )
+				{
+					if ( draw.Lights[i] is { IsValid: true } light && draw.LightShadows[i] )
+						light.Shadows = shadowsNear;
+				}
+			}
 			var hidden = draw.Hidden ? distSq > detailShowSq : distSq > detailSq;
 			if ( hidden != draw.Hidden )
 			{
