@@ -1,0 +1,9 @@
+// River otter (Blender/scripts/create_otter.py): sleek coat strokes at 256 texels per metre, point filtered, soft quad normals.
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.950"
+	PixelFlatShading "0.000"
+	TextureColor "materials/entities/otter_v1.png"
+}

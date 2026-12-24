@@ -529,7 +529,14 @@
       "sneakHearFraction": 0.3,
       "fleeDistanceMeters": 40,
       "calmRangeMeters": 30,
-      "trapSize": "small"
+      "trapSize": "small",
+      // Long rests (2026-12-24, otter_v1 clips): rolls on its back on the bank; floats on its back in the water
+      // (water rows only play once animals can swim, EntityLocomotion.CanSwim is scav-only today).
+      "restBehaviors": [
+        { "clip": "float", "during": "any", "chance": 0.5, "minSeconds": 10, "maxSeconds": 25, "water": true },
+        { "clip": "roll", "during": "idle", "chance": 0.2, "minSeconds": 4, "maxSeconds": 8, "water": false },
+        { "clip": "alert", "during": "idle", "chance": 0.2, "minSeconds": 3, "maxSeconds": 6, "water": false }
+      ]
     },
     "stingray": {
       "threatResponse": "flee",
