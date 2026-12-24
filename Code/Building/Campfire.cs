@@ -244,8 +244,16 @@ public sealed class Campfire : Component, IWorldSaveState
 		ApplyLitVisual();
 	}
 
+	/// <summary>The IsLit the light and tint were last set for (null = never): only a change touches them, so the camp
+	/// distance cull (CampPieceDistanceCull) can switch a far camp's light off without this turning it on next frame.</summary>
+	bool? _appliedLit;
+
 	void ApplyLitVisual()
 	{
+		if ( _appliedLit == IsLit )
+			return;
+		_appliedLit = IsLit;
+
 		if ( FireLight is not null && FireLight.IsValid() && FireLight.Enabled != IsLit )
 			FireLight.Enabled = IsLit;
 

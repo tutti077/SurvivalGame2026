@@ -86,6 +86,7 @@ public sealed partial class EntityCombat
 		_torchLight = lamp.Components.Create<PointLight>();
 		_torchLight.LightColor = ScavTorchLightColor;
 		_torchLight.Radius = TerrainWorldUnits.MetersToEngine( MathF.Max( 0.5f, TorchLightRadiusMeters ) );
+		_torchLight.Shadows = false;   // one per torch scav, out to 350 m: a shadowed point light each was 6 shadow views (2026-12-24)
 
 		var flicker = lamp.Components.Create<FireLightFlicker>();
 		flicker.Flicker01 = 0.35f;

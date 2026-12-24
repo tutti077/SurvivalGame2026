@@ -310,6 +310,7 @@ public partial class PlayerCombat
 			// Peers replay the swing on the host's windup (a chained / riposte windup differs from the class one).
 			_deferredSwingVisualIntent = intent with { HostWindupSeconds = _serverMeleeAttack.WindupRemainingSeconds, IsRiposte = isRiposte, IsCounter = isCounter };
 			_deferSwingVisualBroadcast = true;
+			s_anyDeferredSwingVisual = true;
 		}
 	}
 
@@ -331,10 +332,14 @@ public partial class PlayerCombat
 	/// Host: flush deferred path-overlay broadcasts after the Rpc.Host call stack unwinds.
 	/// Uses a static Broadcast so delivery isn't tied to the attacker object's ownership.
 	/// </summary>
+	static bool s_anyDeferredSwingVisual;
+
 	public static void FlushDeferredSwingVisualBroadcasts( Scene scene )
 	{
-		if ( !Networking.IsHost || scene is null || !scene.IsValid() )
+		// Nothing deferred (most frames): no walk over every PlayerCombat in the scene (every scav carries one).
+		if ( !s_anyDeferredSwingVisual || !Networking.IsHost || scene is null || !scene.IsValid() )
 			return;
+		s_anyDeferredSwingVisual = false;
 
 		foreach ( var pc in scene.GetAllComponents<PlayerCombat>() )
 		{

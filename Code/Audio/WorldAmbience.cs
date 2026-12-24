@@ -38,6 +38,8 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 	float _leavesVolume;
 	float _treeFactor;
 	TimeSince _sinceTreeCount = 999f;
+	TimeSince _sinceWaterProbe = 999f;
+	bool _underWater;
 	TimeSince _sinceStartTry = 999f;
 	readonly HashSet<GameObject> _treeRoots = new();
 
@@ -72,7 +74,13 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 
 		var cam = Scene.Camera.WorldPosition;
 		var strength = wind.WindEnabled ? wind.Strength01 : 0f;
-		var muffle = WaterProbe.IsPointUnderWater( Scene, cam ) ? 0.15f : 1f;
+		// The probe can fall through to a physics sphere query: 5 times a second is plenty for a volume fade.
+		if ( _sinceWaterProbe > 0.2f )
+		{
+			_sinceWaterProbe = 0f;
+			_underWater = WaterProbe.IsPointUnderWater( Scene, cam );
+		}
+		var muffle = _underWater ? 0.15f : 1f;
 
 		if ( _sinceTreeCount > 1f )
 		{

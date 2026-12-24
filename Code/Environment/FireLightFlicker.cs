@@ -64,7 +64,8 @@ public sealed class FireLightFlicker : Component
 
 	protected override void OnUpdate()
 	{
-		if ( !_captured || _light is null || !_light.IsValid() )
+		// A light the camp cull switched off: nothing to flicker (it only wrote colour and radius into a dark light).
+		if ( !_captured || _light is null || !_light.IsValid() || !_light.Enabled )
 			return;
 
 		var wind = WindSystem.Current;

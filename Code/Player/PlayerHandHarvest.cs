@@ -173,12 +173,13 @@ public sealed class PlayerHandHarvest : Component
 			if ( candidate is null || !candidate.IsAvailable )
 				continue;
 
-			if ( !candidate.CanPickupInto( inventory ) )
-				continue;
-
+			// Distance first: the fit check walks the bag and hotbar, and every drop in the world paid it every frame.
 			var pos = candidate.GameObject.WorldPosition;
 			var dist = Vector3.DistanceBetween( aim, pos );
 			if ( dist > attractRadius )
+				continue;
+
+			if ( !candidate.CanPickupInto( inventory ) )
 				continue;
 
 			if ( dist <= contactRadius )

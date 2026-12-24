@@ -414,6 +414,7 @@ public sealed partial class PlayerAnimation
 		_deferredSwingAnimType = attackType;
 		_deferredSwingAnimWindupRemaining = windupRemainingSeconds;
 		_deferSwingAnimBroadcast = true;
+		s_anyDeferredSwingAnim = true;
 	}
 
 	void ScheduleMeleeStrike( byte attackType, float windupRemainingSeconds, string source )
