@@ -2549,9 +2549,9 @@ public sealed partial class TerrainWorldManager : Component
 		}
 	}
 
-	/// <summary>A planned clone that leaves with the large trees (dropped from the queue when they hand back to the far ring): the trees and their beehives. Props (rocks, sticks, forage), saplings and the landmarks (spires, boulders) stay until the chunk unloads.</summary>
+	/// <summary>A planned clone that leaves with the large trees (dropped from the queue when they hand back to the far ring): the trees only. What hangs on or lies round them (beehive, nest, sticks, stones), props, saplings and the landmarks (spires, boulders) are planted once and stay until the chunk unloads.</summary>
 	static bool IsLeavingTreePlan( in TerrainVegetationScatter.SpawnPlan p )
-		=> p.Kind is "tree" or "beehive";
+		=> p.Kind is "tree";
 
 	/// <summary>
 	/// Saplings are planted by distance, not mesh detail: on a chunk whose centre is within Sapling Visible Range + ¾ chunk

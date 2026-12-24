@@ -400,7 +400,8 @@ public static class TerrainVegetationScatter
 				seed,
 				profiles,
 				options,
-				trunks ?? [] );
+				trunks ?? [],
+				treeExtras: landmarks );
 
 		if ( (!props && !landmarks) || options.PropClusters is null )
 			return;
@@ -480,8 +481,13 @@ public static class TerrainVegetationScatter
 		int seed,
 		List<ResolvedProfile> profiles,
 		Options options,
-		List<Vector2> trunks )
+		List<Vector2> trunks,
+		bool treeExtras )
 	{
+		// treeExtras: what lies or hangs round a tree (fallen sticks, loose stones, beehive, nest) is planted once per chunk
+		// load and stays, like the landmarks. The trees themselves go to the far ring and are planted again each time the
+		// camera comes back; planting the extras with them stacked a new copy on the old ones (15 laps = 15 stones in one spot).
+
 		// Same cell grids at every LOD — density does not change when a chunk refines.
 
 		var patchWave = Math.Max( 32f, options.PatchWavelengthMeters );
@@ -542,6 +548,9 @@ public static class TerrainVegetationScatter
 
 					spawned++;
 					trunks.Add( new Vector2( wx, wy ) );
+
+					if ( !treeExtras )
+						continue;
 
 					if ( profile.BiomeId == TerrainPreviewBiomeId.CloverHills
 					     && options.NearLargeTreeSticksEnabled )
