@@ -600,7 +600,9 @@ public sealed class ContainerInventory : Component
 		ContentsChanged?.Invoke();
 	}
 
-	void PushContentsToPeers()
+	void PushContentsToPeers() => SendContents( bumpVersion: true );
+
+	void SendContents( bool bumpVersion )
 	{
 		if ( !HasHostAuthority || GameObject.Network is not { Active: true } )
 			return;
@@ -620,7 +622,8 @@ public sealed class ContainerInventory : Component
 			tiers[i] = _slots[i].Tier;
 		}
 
-		ContentsVersion++;
+		if ( bumpVersion )
+			ContentsVersion++;
 		RpcBroadcastContents( ids, counts, wears, crafters, tiers, DisplayName ?? string.Empty, TakeOnly, SlotCount, Columns, ContentsVersion );
 	}
 
@@ -687,7 +690,17 @@ public sealed class ContainerInventory : Component
 		if ( !Networking.IsHost )
 			return;
 
-		PushContentsToPeers();
+		// Only the asker gets the contents, at the current version (2026-12-24 network pass): every client's OnStart asked,
+		// and each answer was a full broadcast to all players plus a version bump, so K chests x 8 players on a join.
+		var caller = Rpc.Caller;
+		if ( caller is null )
+		{
+			PushContentsToPeers();
+			return;
+		}
+
+		using ( Rpc.FilterInclude( caller ) )
+			SendContents( bumpVersion: false );
 	}
 
 	// ── Client intent: slots acted on with the calling player's host cursor (PlayerInventory.HostCursor.cs) ──

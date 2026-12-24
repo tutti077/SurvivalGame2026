@@ -520,10 +520,13 @@ public partial class PlayerCombat
 	{
 		var activeChanged = active != _lastBroadcastBlockActive;
 		var dirChanged = direction != _lastBroadcastBlockDirection;
-		var yawChanged = !_lastBroadcastBlockYawValid || MathF.Abs( basisYaw - _lastBroadcastBlockBasisYaw ) >= 0.35f;
+		// The guard picture other players see: a turn alone refreshes it at most 15 times a second, by 2 degrees or more.
+		var yawChanged = !_lastBroadcastBlockYawValid
+		                 || (MathF.Abs( basisYaw - _lastBroadcastBlockBasisYaw ) >= 2f && Time.NowDouble - _lastBroadcastBlockYawAt >= 1.0 / 15.0);
 
 		if ( !activeChanged && !dirChanged && !( active && yawChanged ) )
 			return;
+		_lastBroadcastBlockYawAt = Time.NowDouble;
 
 		_lastBroadcastBlockActive = active;
 		_lastBroadcastBlockDirection = direction;
@@ -617,12 +620,20 @@ public partial class PlayerCombat
 		};
 	}
 
+	double _lastSentBlockYawAt, _lastBroadcastBlockYawAt;
+
 	void MaybeSendMeleeBlockStateRpc( bool active, byte direction )
 	{
 		var basisYaw = GetBlockCombatBasisYaw();
 		if ( active == _lastSentBlockActive && direction == _lastSentBlockDirection
 		     && _lastSentBlockYawValid && MathF.Abs( basisYaw - _lastSentBlockBasisYaw ) < 0.4f )
 			return;
+		// A turn alone (same guard, same side) goes at most 30 times a second: it was a reliable RPC almost every frame
+		// while guarding and turning (2026-12-24 network pass). A raise, a drop or a side change still goes at once.
+		if ( active == _lastSentBlockActive && direction == _lastSentBlockDirection && _lastSentBlockYawValid
+		     && Time.NowDouble - _lastSentBlockYawAt < 1.0 / 30.0 )
+			return;
+		_lastSentBlockYawAt = Time.NowDouble;
 
 		_lastSentBlockActive = active;
 		_lastSentBlockDirection = direction;

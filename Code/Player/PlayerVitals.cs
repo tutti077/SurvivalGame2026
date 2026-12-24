@@ -157,6 +157,7 @@ public sealed partial class PlayerVitals : Component
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		HostFlushPendingVitalsSync();
 		if ( _pendingAuthorityRegistration )
 		{
 			if ( GameObject.Network is { Active: true } && !Networking.IsHost )
@@ -630,7 +631,53 @@ public sealed partial class PlayerVitals : Component
 		ApplyLocalSnapshot( snap, allowDeathRespawn: false );
 		if ( GameObject.Network is { Active: true } net1 && Networking.IsHost && net1.Owner is { } own
 		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && CurrentHealth > 0.001f )
-			RpcVitalsSync( CurrentHealth, CurrentHealthMax, CurrentStamina, CurrentStaminaMax );
+			HostSendVitalsToOwner( force: false );
+	}
+
+	/// <summary>Regen sends to the owner at most this often; damage, drains, a full bar and a new cap go at once.</summary>
+	const double RegenSyncSeconds = 0.05;
+
+	float _sentHealth = float.NaN, _sentHealthMax, _sentStamina, _sentStaminaMax;
+	double _sentVitalsAt;
+	bool _vitalsSyncPending;
+
+	/// <summary>
+	/// Host -> owner pools (2026-12-24 network pass): VitalsAuthority applies regen every host frame, and each one was a
+	/// reliable RpcVitalsSync to that player (60-144 a second while a bar refills). A rise is now sent at most 20 times a
+	/// second (the last one flushed from OnUpdate); a fall, a cap change or a full / empty bar is sent straight away.
+	/// </summary>
+	void HostSendVitalsToOwner( bool force )
+	{
+		var urgent = force || float.IsNaN( _sentHealth )
+		             || CurrentHealth < _sentHealth - 1e-3f || CurrentStamina < _sentStamina - 1e-3f
+		             || MathF.Abs( CurrentHealthMax - _sentHealthMax ) > 1e-3f || MathF.Abs( CurrentStaminaMax - _sentStaminaMax ) > 1e-3f
+		             || (CurrentStamina >= CurrentStaminaMax - 1e-3f && _sentStamina < _sentStaminaMax - 1e-3f)
+		             || (CurrentHealth >= CurrentHealthMax - 1e-3f && _sentHealth < _sentHealthMax - 1e-3f);
+		if ( !urgent && Time.NowDouble - _sentVitalsAt < RegenSyncSeconds )
+		{
+			_vitalsSyncPending = true;
+			return;
+		}
+
+		_vitalsSyncPending = false;
+		_sentVitalsAt = Time.NowDouble;
+		_sentHealth = CurrentHealth;
+		_sentHealthMax = CurrentHealthMax;
+		_sentStamina = CurrentStamina;
+		_sentStaminaMax = CurrentStaminaMax;
+		RpcVitalsSync( CurrentHealth, CurrentHealthMax, CurrentStamina, CurrentStaminaMax );
+	}
+
+	/// <summary>Host, OnUpdate: a regen value held back by <see cref="HostSendVitalsToOwner"/> goes once its gap is up.</summary>
+	void HostFlushPendingVitalsSync()
+	{
+		if ( !_vitalsSyncPending || Time.NowDouble - _sentVitalsAt < RegenSyncSeconds )
+			return;
+		if ( GameObject.Network is { Active: true } net && Networking.IsHost && net.Owner is { } own
+		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && CurrentHealth > 0.001f )
+			HostSendVitalsToOwner( force: true );
+		else
+			_vitalsSyncPending = false;
 	}
 
 	/// <summary>
