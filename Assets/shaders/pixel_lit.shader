@@ -676,6 +676,35 @@ float3 g_vPixelTint < Attribute( "PixelTint" ); Default3( 1.0, 1.0, 1.0 ); >;
 // any other model; the ring's own fog, smoke screen and light that used to live here are gone.
 float g_flRingDraw < Attribute( "RingDraw" ); Default( 0.0 ); >;
 
+// ---- Look v2 (Mark 2026-12-26: "his shaders are 10000x better than ours ... make sure it looks good") ----
+// Set scene-wide by EnvironmentDayNightCycle.Look.cs every frame; LookV2 0 (the default, and console look_v2 0) is the
+// look as it was. Hemisphere sky light: the engine's ambient is ONE flat colour (no probes in our scenes), so every face
+// in shade got the same blue fill whichever way it faced and shade read as flat navy. With LookV2 the fill keeps the
+// engine's brightness (scaled by its own ambient, so its units never change) but is shaped by the normal: sky colour
+// from above, the horizon's from the side, the sunlit ground's bounce from below.
+float g_flLookV2 < Attribute( "LookV2" ); Default( 0.0 ); >;
+float3 g_vLookAmbientSky < Attribute( "LookAmbientSky" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vLookAmbientHorizon < Attribute( "LookAmbientHorizon" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vLookAmbientGround < Attribute( "LookAmbientGround" ); Default3( 0.0, 0.0, 0.0 ); >;
+// The flat colour the engine was handed this frame (SceneWorld.AmbientLightColor): the yardstick for the scale above.
+float3 g_vLookAmbientFlat < Attribute( "LookAmbientFlat" ); Default3( 0.0, 0.0, 0.0 ); >;
+// Scales the sun shining THROUGH a cut-out card (leaves, needles, ground plants) when the sun is behind it: a backlit
+// leaf glows yellow-green instead of going dark. Cut-out materials only (S_ALPHA_TEST); 0 = off. Not on the far cards
+// or the ring (they were matched to each other without it).
+float PixelTranslucency < Default( 0.6 ); Range( 0.0, 1.0 ); UiGroup( "Lighting,20/50" ); >;
+
+// Look v2 sky light for normal N, in the units of the engine's flat ambient vEngine (same function in grass_blade.shader).
+float3 LookHemiAmbient( float3 N, float3 vEngine )
+{
+	float t = N.z;
+	float3 c = t >= 0.0
+		? lerp( g_vLookAmbientHorizon, g_vLookAmbientSky, saturate( t ) )
+		: lerp( g_vLookAmbientHorizon, g_vLookAmbientGround, saturate( -t ) );
+	const float3 vLuma = float3( 0.2126, 0.7152, 0.0722 );
+	float flFlat = max( dot( g_vLookAmbientFlat, vLuma ), 1e-5 );
+	return c * ( dot( vEngine, vLuma ) / flFlat );
+}
+
 float PixelRoughness < Default( 0.9 ); Range( 0.0, 1.0 ); UiGroup( "Material,10/30" ); >;
 // 0 = no specular at all: no highlight from any light and no reflected sky / probe (the surface is pure diffuse —
 // the terrain, Mark 2026-10-20: "remove the light bouncing off the terrain material 100%"). 1 = as before.
@@ -875,6 +904,7 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 
 	float3 vDirectDiffuse = 0.0;
 	float3 vDirectSpecular = 0.0;
+	float3 vTransmit = 0.0;   // Look v2: sun through a backlit cut-out card
 
 	// Underground (Mark 2026-12-02: "it should be dark underground because the ground is covering the sun"): the share of
 	// the sky that reaches dug ground down the hole it is in (VoxelSkyLight, baked per vertex; 1 on everything else). It
@@ -908,6 +938,17 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 		vDirectDiffuse += g_DirectionalLightColor.rgb * f;
 		float3 H = normalize( L + V );
 		vDirectSpecular += g_DirectionalLightColor.rgb * ( pow( saturate( dot( N, H ) ), flGloss ) * flSpecWeight * f );
+
+		#if ( S_ALPHA_TEST )
+			// Look v2: the card's lit side faces away from the camera (N is turned to the camera on a two-sided card), so
+			// some of the sun comes through, most when looking toward the sun. Shadowed like the sun itself.
+			if ( g_flLookV2 > 0.5 && PixelFarCard < 0.5 && g_flRingDraw < 0.5 )
+			{
+				float flBack = saturate( -dot( N, L ) );
+				float flScatter = pow( saturate( dot( -V, L ) ), 4.0 );
+				vTransmit += g_DirectionalLightColor.rgb * ( saturate( PixelTranslucency ) * flBack * ( 0.35 + 0.65 * flScatter ) * flVis * flSkyLight * ( 1.0 - flSubmerged ) );
+			}
+		#endif
 	}
 
 	// Local lights from the cluster list (plus baked ones when a probe / lightmap is bound).
@@ -954,6 +995,9 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 		vDiffuseAO = float3( 1.0, 1.0, 1.0 );
 		vSpecularAO = float3( 1.0, 1.0, 1.0 );
 	}
+	// Look v2: the flat fill shaped by the normal (sky above, horizon at the side, ground bounce below)
+	if ( g_flLookV2 > 0.5 )
+		lt.vIndirectDiffuse.rgb = LookHemiAmbient( N, lt.vIndirectDiffuse.rgb );
 	// Underground: the sky fill and its reflections reach dug ground by the same share (flSkyLight above)
 	lt.vIndirectDiffuse.rgb *= vDiffuseAO * flSkyLight;
 	lt.vIndirectSpecular.rgb *= vSpecularAO * saturate( PixelReflection ) * flSkyLight;
@@ -961,6 +1005,8 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 
 	float3 vColor = ( vDirectDiffuse + lt.vIndirectDiffuse.rgb ) * ci.vDiffuseColor.rgb
 	              + vDirectSpecular + lt.vIndirectSpecular.rgb + ci.vEmissive.rgb;
+	// Light through a leaf comes out deeper and more saturated than the light on it: albedo once more, doubled
+	vColor += vTransmit * ci.vDiffuseColor.rgb * saturate( ci.vDiffuseColor.rgb * 2.0 );
 
 	float4 vOut = DoAtmospherics( m.WorldPosition, m.ScreenPosition.xy, float4( vColor, 1.0 ) );
 	return vOut;

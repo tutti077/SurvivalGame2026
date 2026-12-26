@@ -15,7 +15,7 @@ namespace Survival;
 /// </para>
 /// </summary>
 [Title( "Environment Day Night Cycle" )]
-public sealed class EnvironmentDayNightCycle : Component
+public sealed partial class EnvironmentDayNightCycle : Component
 {
 	public enum CyclePhase : byte
 	{
@@ -569,6 +569,7 @@ public sealed class EnvironmentDayNightCycle : Component
 		UpdateCelestial( MoonLight, MoonDisk, moonElev01, isSun: false, dayWeight, 1f );
 		KeepLitLightPrimary( Vector3.Dot( sunDir.Normal, Vector3.Up ) > 0.02f ? SunLight : MoonLight );
 		UpdateSky( look, sunDir, StarVisibility( dayWeight ), dayWeight );
+		ApplyLook( look );
 	}
 
 	void LoadDayNumberFromWorldSave()

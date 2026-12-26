@@ -278,6 +278,25 @@ RenderState( CullMode, NONE );
 // The blade's texture: a tint over Base -> Tip, x2 (linear 0.5 = unchanged). Nearest texel, like every other surface.
 CreateInputTexture2D( TextureDetail, Srgb, 8, "", "_color", "Grass,10/5", Default3( 0.735, 0.735, 0.735 ) );
 Texture2D g_tDetail < Channel( RGB, Box( TextureDetail ), Srgb ); OutputFormat( RGBA8888 ); SrgbRead( true ); >;
+
+// Look v2 sky light (EnvironmentDayNightCycle.Look.cs; same attributes and function as pixel_lit.shader, so a clump still
+// matches the ground under it). LookV2 0 = the flat engine ambient as before.
+float g_flLookV2 < Attribute( "LookV2" ); Default( 0.0 ); >;
+float3 g_vLookAmbientSky < Attribute( "LookAmbientSky" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vLookAmbientHorizon < Attribute( "LookAmbientHorizon" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vLookAmbientGround < Attribute( "LookAmbientGround" ); Default3( 0.0, 0.0, 0.0 ); >;
+float3 g_vLookAmbientFlat < Attribute( "LookAmbientFlat" ); Default3( 0.0, 0.0, 0.0 ); >;
+
+float3 LookHemiAmbient( float3 N, float3 vEngine )
+{
+	float t = N.z;
+	float3 c = t >= 0.0
+		? lerp( g_vLookAmbientHorizon, g_vLookAmbientSky, saturate( t ) )
+		: lerp( g_vLookAmbientHorizon, g_vLookAmbientGround, saturate( -t ) );
+	const float3 vLuma = float3( 0.2126, 0.7152, 0.0722 );
+	float flFlat = max( dot( g_vLookAmbientFlat, vLuma ), 1e-5 );
+	return c * ( dot( vEngine, vLuma ) / flFlat );
+}
 SamplerState g_sDetailSampler < Filter( POINT ); AddressU( WRAP ); AddressV( WRAP ); >;
 float DetailStrength < Default( 1.0 ); Range( 0.0, 1.0 ); UiGroup( "Grass,10/6" ); >;
 
@@ -359,6 +378,8 @@ float LightSteps < Default( 6.0 ); Range( 0.0, 16.0 ); UiGroup( "Lighting,20/10"
 	CombinerInput ci = ShadingModelStandard::MaterialToCombinerInput( m );
 	LightingTerms_t lt = InitLightingTerms();
 	CalculateIndirectLighting( lt, ci );
+	if ( g_flLookV2 > 0.5 )
+		lt.vIndirectDiffuse.rgb = LookHemiAmbient( N, lt.vIndirectDiffuse.rgb );
 	float3 vDiffuseAO = CalculateDiffuseAmbientOcclusion( ci, lt );
 	lt.vIndirectDiffuse.rgb *= vDiffuseAO;
 	vDirectDiffuse *= lerp( float3( 1.0, 1.0, 1.0 ), vDiffuseAO, ci.flAmbientOcclusionDirectDiffuse );
