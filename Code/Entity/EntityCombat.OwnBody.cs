@@ -99,6 +99,8 @@ public sealed partial class EntityCombat
 			CreateOwnBody();
 		if ( !limp && _ownLimpState != OwnLimpNone )
 			EndOwnBodyLimp();
+		if ( limp )
+			ReleaseOwnBodyHitStop();   // a body that goes limp mid hit stop never runs DriveOwnBody again to put its rate back
 		if ( limp && show && !PoseOwnBodyFromRagdoll( _ownBodyRagdoll.Physics ) )
 			show = false;
 		if ( show != _ownBodyShown )
@@ -458,12 +460,18 @@ public sealed partial class EntityCombat
 			return;
 		}
 
+		ReleaseOwnBodyHitStop();
+	}
+
+	/// <summary>Give the body back the playback rate the hit stop took (only if nothing else changed it since).</summary>
+	void ReleaseOwnBodyHitStop()
+	{
 		if ( !_ownBodyHitStopSet )
 			return;
 
 		_ownBodyHitStopSet = false;
-		if ( model.PlaybackRate <= 1e-3f )
-			model.PlaybackRate = _ownBodyRateBeforeHitStop;
+		if ( _ownBody is not null && _ownBody.IsValid() && _ownBody.PlaybackRate <= 1e-3f )
+			_ownBody.PlaybackRate = _ownBodyRateBeforeHitStop;
 	}
 	EntityBrain _ownBodyBrain;
 	static System.Collections.Generic.Dictionary<string, int> _ownBodySpecialClips;

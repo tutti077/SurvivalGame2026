@@ -5,15 +5,6 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Dev hacks, driven from the console and Settings → Dev tools. The flags are <b>host-wide</b> (Mark 2026-12-04: "If I enable
-/// something I want the clients to see it as well. Goes for all settings"): only the host (or offline) changes them, and they
-/// reach every client in the <see cref="DevToolsSettings"/> host snapshot. Systems that need host validation still mirror a
-/// flag onto the pawn (e.g. <see cref="PlayerCrafting.AllCraftingHack"/>); with the flags host-wide the mirror equals the host's.
-/// <para>
-/// Console: <c>allCrafting true</c> / <c>allCrafting false</c>, <c>freeAugments true|false</c>, <c>devSupply true|false</c> — <c>hacks</c> lists every flag.
-/// </para>
-/// </summary>
-/// <summary>
 /// The combat feel parts (Mark 2026-12-27: combat "fills a void" next to a friend's faster game, but it should stay slow;
 /// "can you add all of these?"), each behind its own switch so he can feel what each one adds. <see cref="Master"/> turns
 /// them all off at once. Host-wide like every dev flag: the host's bits apply on every peer.
@@ -41,6 +32,15 @@ public enum CombatFeelPart
 	All = Master | HitStop | FeralTell | HitFx | CameraKick | SwingWeight | SwingTail | BlockBounce,
 }
 
+/// <summary>
+/// Dev hacks, driven from the console and Settings → Dev tools. The flags are <b>host-wide</b> (Mark 2026-12-04: "If I enable
+/// something I want the clients to see it as well. Goes for all settings"): only the host (or offline) changes them, and they
+/// reach every client in the <see cref="DevToolsSettings"/> host snapshot. Systems that need host validation still mirror a
+/// flag onto the pawn (e.g. <see cref="PlayerCrafting.AllCraftingHack"/>); with the flags host-wide the mirror equals the host's.
+/// <para>
+/// Console: <c>allCrafting true</c> / <c>allCrafting false</c>, <c>freeAugments true|false</c>, <c>devSupply true|false</c> — <c>hacks</c> lists every flag.
+/// </para>
+/// </summary>
 public static class GameHacks
 {
 	/// <summary>
