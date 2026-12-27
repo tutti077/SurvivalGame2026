@@ -66,20 +66,28 @@ public partial class PlayerCombat
 	void ServerBroadcastSwingSound()
 	{
 		TestSwingSoundCount++;
+		var heavy = _serverMeleeAttack is { IsHeavy: true };
 		if ( GameObject.Network is { Active: true } )
-			RpcPlaySwingSound();
+			RpcPlaySwingSound( heavy );
 		else
-			PlaySwingSoundLocal();
+			PlaySwingSoundLocal( heavy );
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	void RpcPlaySwingSound() => PlaySwingSoundLocal();
+	void RpcPlaySwingSound( bool heavy ) => PlaySwingSoundLocal( heavy );
 
-	void PlaySwingSoundLocal()
+	/// <summary>The swoosh; a heavy's is deeper and louder with the swing weight part on (PlayerCombat.CombatFeel.cs).</summary>
+	void PlaySwingSoundLocal( bool heavy )
 	{
 		if ( Application.IsHeadless || ResourceLibrary.Get<SoundEvent>( SwingSoundPath ) is not { } evt )
 			return;
-		Sound.Play( evt, WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 1.2f ) );
+		var handle = Sound.Play( evt, WorldPosition + Vector3.Up * TerrainWorldUnits.MetersToEngine( 1.2f ) );
+		var (pitch, volume) = SwingSoundFor( heavy );
+		if ( handle is not null && (pitch != 1f || volume != 1f) )
+		{
+			handle.Pitch = pitch;
+			handle.Volume = volume;
+		}
 	}
 
 	/// <summary>Host, tests only: how many swings this component has sounded.</summary>

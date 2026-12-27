@@ -75,6 +75,13 @@ public sealed partial class PlayerAnimation
 	float _ownPickPlayhead;
 	bool _ownPickLatched;
 	const float OwnStrikeOutSeconds = 0.28f;
+	/// <summary>A blocked swing's bounce on this body (<see cref="CombatBounce"/>): when it started (NaN: none) and the strike
+	/// playhead (seconds since the release, class pace) at the contact.</summary>
+	double _ownBounceAt = double.NaN;
+	float _ownBounceFrom;
+	/// <summary>The hit stop set this body's playback rate to 0 (<see cref="CombatHitStop"/>), and what it was before.</summary>
+	bool _ownHitStopSet;
+	float _ownRateBeforeHitStop = 1f;
 	/// <summary>The strike layer's weight while its clip only waits for the release (see where it is set).</summary>
 	const float OwnStrikeWarmWeight = 0.001f;
 	bool? _ownIsFeral;
@@ -399,6 +406,7 @@ public sealed partial class PlayerAnimation
 		// parameters again from the newer state; nothing that runs on time advances twice.
 		var frameDelta = Time.NowDouble == _ownDrivenAt ? 0f : Time.Delta;
 		_ownDrivenAt = Time.NowDouble;
+		TickOwnHitStop( model, frameDelta );
 
 		// ---- movement: metres per second in the body's own frame
 		// in a seat the pawn is carried: the vehicle's speed must not play a walk cycle (a standing seat shows the idle)
@@ -628,10 +636,18 @@ public sealed partial class PlayerAnimation
 		// 0.2 s strike mixes the cocked arm with the arm already halfway through the cut - the blade tumbled for three
 		// frames and trailed the host's sweep by up to 44 u (blade_test, 2026-12-03). Out: eased.
 		_ownStrike = attack != 0 ? 1f : MathX.Approach( _ownStrike, 0f, frameDelta / OwnStrikeOutSeconds );
+		// A blocked swing's bounce (CombatBounce) keeps the strike fully shown while it kicks back; a new strike ends it.
+		if ( attack != 0 )
+			_ownBounceAt = double.NaN;
+		else if ( CombatBounce.IsRunning( _ownBounceAt, Time.NowDouble ) && !_swordCocked && !IsHitReactionActive )
+			_ownStrike = 1f;   // a new wind-up or a stun takes over at once; the strike then fades on the rebound frame
 		if ( attack != 0 )
 			_ownAttackShown = attack;
 		else if ( _ownStrike <= 0f )
+		{
 			_ownAttackShown = 0;
+			_ownBounceAt = double.NaN;
+		}
 
 		// The strike clip's playhead (the graph's `swing`): the clip does not play by itself, it is set from the clock the
 		// host's hit path runs on, so the blade drawn is where the hit is (blade_test). Latched when a strike starts; it
@@ -661,9 +677,12 @@ public sealed partial class PlayerAnimation
 			_ownSwingAttack = 0;
 		}
 
+		var strikeSince = (float)(now - _ownSwingStartAt) / _ownSwingTempo;
+		if ( !double.IsNaN( _ownBounceAt ) )
+			strikeSince = CombatBounce.Playhead( _ownBounceAt, now, _ownBounceFrom );
 		if ( _ownAttackShown != 0 && weapon != 6
 		     && PlayerStrikeBlade.TryPlayhead( _ownSwingSet, _ownSwingHeavy, _ownSwingType,
-			     (float)(now - _ownSwingStartAt) / _ownSwingTempo, _ownSwingRelease, out var playhead ) )
+			     strikeSince, _ownSwingRelease, out var playhead ) )
 			model.Set( "swing", playhead );
 		// a pickaxe strike runs on the pickaxe's own clock, not the melee swing's: its playhead, held while the layer eases out
 		if ( pickShown )
@@ -840,5 +859,50 @@ public sealed partial class PlayerAnimation
 			_ownHeldLocalRotation = _ownHeld.LocalRotation;
 			_ownHeldLocalPosition = _ownHeld.LocalPosition;
 		}
+	}
+
+	/// <summary>
+	/// Every peer, the cut on contact of a blocked / chambered swing (<see cref="CutMeleeStrikeOnContact"/>): the drawn blade
+	/// bounces back off the guard from where it is now (<see cref="CombatBounce"/>, Mark 2026-12-27). A punch or a strike the
+	/// model is not showing has nothing to bounce.
+	/// </summary>
+	void BeginOwnStrikeBounce()
+	{
+		if ( !GameHacks.CombatFeelOn( CombatFeelPart.BlockBounce ) || _ownAttackShown == 0 || _ownSwingPunch )
+			return;
+
+		_ownBounceAt = Time.NowDouble;
+		_ownBounceFrom = Math.Max( 0f, (float)(Time.NowDouble - _ownSwingStartAt) / Math.Max( 1f, _ownSwingTempo ) );
+	}
+
+	/// <summary>
+	/// The hit stop (<see cref="CombatHitStop"/>, Mark 2026-12-27): while this pawn is frozen the model's animation rate is 0
+	/// and the strike's clock (and a bounce's) is pushed on by the frame, so the blade holds where it struck; the rate this
+	/// set is put back after (unless something else changed it meanwhile).
+	/// </summary>
+	void TickOwnHitStop( SkinnedModelRenderer model, float frameDelta )
+	{
+		var frozen = GameHacks.CombatFeelOn( CombatFeelPart.HitStop ) && CombatHitStop.IsFrozen( GameObject );
+		if ( frozen )
+		{
+			if ( !_ownHitStopSet )
+			{
+				_ownHitStopSet = true;
+				_ownRateBeforeHitStop = model.PlaybackRate > 1e-3f ? model.PlaybackRate : 1f;
+				model.PlaybackRate = 0f;
+			}
+
+			_ownSwingStartAt += frameDelta;
+			if ( !double.IsNaN( _ownBounceAt ) )
+				_ownBounceAt += frameDelta;
+			return;
+		}
+
+		if ( !_ownHitStopSet )
+			return;
+
+		_ownHitStopSet = false;
+		if ( model.PlaybackRate <= 1e-3f )
+			model.PlaybackRate = _ownRateBeforeHitStop;
 	}
 }

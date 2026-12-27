@@ -495,6 +495,9 @@ public sealed partial class PlayerAnimation
 			// The slash ribbon's replay on this machine starts with the strike it shows.
 			ResolveCombat()?.OnSwingStrikeShown( _swordAttackType );
 			OnSwordStrikeShown( now );
+			// The driver's own view sways with the swing (combat feel, PlayerMovement.CombatKick.cs; only that machine's camera).
+			Components.Get<PlayerMovement>()?.AddSwingSway( _swordAttackType,
+				ResolveCombat() is { IsValid: true } swayCombat && swayCombat.MeleePathIsHeavy );
 			_strikeTempo = Math.Clamp( ResolveCombat()?.ShownSwingTempo ?? 1f, 1f, 4f );
 			if ( _strikeTempo > 1.001f )
 			{
@@ -758,6 +761,7 @@ public sealed partial class PlayerAnimation
 		if ( !_swordCocked && !_swordStrikeScheduled && !_swordStrikeStarted )
 			return;
 
+		BeginOwnStrikeBounce();   // the drawn blade bounces back off the guard (CombatBounce)
 		EndMeleeSwing( "blocked on contact" );
 		_swordCutUntilSandbox = Time.NowDouble + StrikeCutHoldSeconds;
 	}

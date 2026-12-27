@@ -442,6 +442,7 @@ public sealed partial class EntityCombat : Component
 	{
 		var now = Time.NowDouble;
 		_stunnedUntil = Math.Max( _stunnedUntil, now + seconds );
+		_tellUntil = double.NaN;
 		Combat?.ApplyAttackLock( seconds );
 		_wantGuard = false;
 		_guardPulse = false;
@@ -1240,6 +1241,10 @@ public sealed partial class EntityCombat : Component
 		if ( _chargeWindupSeconds <= 0f )
 			_chargeWindupSeconds = Math.Max( 0.05f, own.WindupSeconds );
 
+		// Planted in its tell (EntityCombat.FeralTell.cs): it lets go when the tell is over.
+		if ( TickFeralTell( now, elapsed, in own ) )
+			return;
+
 		var minHold = _heavyPlanned ? _heavyReleaseAfter : 0.0;
 		if ( elapsed < minHold || _attackTarget is not { IsValid: true } )
 			return;
@@ -1248,7 +1253,7 @@ public sealed partial class EntityCombat : Component
 		var inSight = _brain is null || _brain.HasStrikeLos( _attackTarget );
 		if ( inSight && PredictedFlatGap( ChargeContactLead( now, in own ) ) <= StrikeReachUnits() )
 		{
-			LetGoOfCharge( own.Sequence, elapsed, "in reach" );
+			LetGoAfterTell( now, elapsed, in own, "in reach" );
 			return;
 		}
 
@@ -1262,7 +1267,7 @@ public sealed partial class EntityCombat : Component
 			return;
 		}
 
-		LetGoOfCharge( own.Sequence, elapsed, "held out - lets go anyway" );
+		LetGoAfterTell( now, elapsed, in own, "held out - lets go anyway" );
 	}
 
 	void LetGoOfCharge( ushort seq, double elapsed, string why )
@@ -1656,6 +1661,7 @@ public sealed partial class EntityCombat : Component
 	public void CutStrikeOnContactLocal()
 	{
 		var now = Time.NowDouble;
+		BeginOwnBodyBounce( now );   // the drawn blade bounces back off the guard (CombatBounce)
 		_strikeCutAt = now;
 		_strikeCutUntil = now + 0.2;
 		_strikeEndsAt = Math.Min( _strikeEndsAt, now );

@@ -1120,6 +1120,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 		// Last, on top of whichever camera path ran: an arriving stasis pod's rumble and impact (PlayerMovement.PodShake.cs).
 		ApplyPodShake( camera );
+		// The combat feel's camera kick and swing sway (PlayerMovement.CombatKick.cs).
+		ApplyCombatKick( camera );
 	}
 
 	void SetupPawnCamera( CameraComponent camera )

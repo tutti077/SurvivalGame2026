@@ -61,6 +61,8 @@ public static class DevToolsSettings
 		public bool MapPois { get; set; }
 		public bool MapLevite { get; set; }
 		public float TimeScale { get; set; } = 1f;
+		/// <summary><see cref="GameHacks.CombatFeelBits"/>: the combat feel switches (<see cref="CombatFeelPart"/>).</summary>
+		public int CombatFeel { get; set; } = (int)CombatFeelPart.All;
 	}
 
 	/// <summary>Client: the host's snapshot, once its answer arrived (null until then, and always null on the host / offline).</summary>
@@ -177,6 +179,7 @@ public static class DevToolsSettings
 			MapPois = _cached.MapPois,
 			MapLevite = _cached.MapLevite,
 			TimeScale = SlowMotionScale,
+			CombatFeel = GameHacks.LocalCombatFeel,
 		};
 	}
 

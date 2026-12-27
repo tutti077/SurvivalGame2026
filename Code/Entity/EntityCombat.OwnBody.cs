@@ -308,6 +308,7 @@ public sealed partial class EntityCombat
 	{
 		var model = _ownBody;
 		var delta = Time.Delta;
+		TickOwnBodyHitStop( model, delta );
 		if ( delta > 1e-5f )
 		{
 			var measured = (WorldPosition - _ownBodyLastPos) / delta;
@@ -344,6 +345,10 @@ public sealed partial class EntityCombat
 			pose = 3 + side;
 			upcoming = 1 + side;
 		}
+		else if ( now < _hitFlinchUntil )
+		{
+			pose = 2;   // the flinch of a landed hit (combat feel, ShowHitFlinch): the player model's stunned pose
+		}
 		else if ( guard )
 		{
 			pose = 6 + Math.Clamp( _appliedGuardDir, 0, 2 );
@@ -361,6 +366,11 @@ public sealed partial class EntityCombat
 		model.Set( "loose", _ownBodyLoose );
 
 		_ownBodyStrike = attack != 0 ? 1f : MathX.Approach( _ownBodyStrike, 0f, delta / OwnBodyStrikeOutSeconds );
+		// A blocked swing's bounce (CombatBounce) keeps the strike fully shown while it kicks back; a new strike ends it.
+		if ( attack != 0 )
+			_ownBodyBounceAt = double.NaN;
+		else if ( CombatBounce.IsRunning( _ownBodyBounceAt, now ) && !cocked && now >= _hitFlinchUntil )
+			_ownBodyStrike = 1f;
 		if ( attack != 0 && attack != _ownBodyAttackShown )
 		{
 			_ownBodyStrikeStartAt = _strikeEndsAt - StrikeClipSeconds;
@@ -371,11 +381,17 @@ public sealed partial class EntityCombat
 		if ( attack != 0 )
 			_ownBodyAttackShown = attack;
 		else if ( _ownBodyStrike <= 0f )
+		{
 			_ownBodyAttackShown = 0;
+			_ownBodyBounceAt = double.NaN;
+		}
 
+		var strikeSince = double.IsNaN( _ownBodyBounceAt )
+			? (float)(now - _ownBodyStrikeStartAt)
+			: CombatBounce.Playhead( _ownBodyBounceAt, now, _ownBodyBounceFrom );
 		if ( _ownBodyAttackShown != 0
 		     && PlayerStrikeBlade.TryPlayhead( _ownBodySet, false, _ownBodyStrikeType,
-			     (float)(now - _ownBodyStrikeStartAt), _ownBodyRelease, out var playhead ) )
+			     strikeSince, _ownBodyRelease, out var playhead ) )
 			model.Set( "swing", playhead );
 
 		model.Set( "weapon", _ownBodySet );
@@ -393,6 +409,62 @@ public sealed partial class EntityCombat
 	}
 
 	float _ownBodyWindShown;
+	/// <summary>A blocked swing's bounce on this body (<see cref="CombatBounce"/>): when it started (NaN: none) and the strike
+	/// playhead at the contact.</summary>
+	double _ownBodyBounceAt = double.NaN;
+	float _ownBodyBounceFrom;
+	/// <summary>The flinch of a landed hit shows the stunned pose until then (combat feel, <see cref="ShowHitFlinch"/>).</summary>
+	double _hitFlinchUntil;
+	/// <summary>The hit stop set this body's playback rate to 0 (<see cref="CombatHitStop"/>), and what it was before.</summary>
+	bool _ownBodyHitStopSet;
+	float _ownBodyRateBeforeHitStop = 1f;
+
+	/// <summary>Every peer, a landed hit on this feral (combat feel, Mark 2026-12-27): it flinches into the stunned pose for
+	/// <paramref name="seconds"/> (its swing was already cut on the host). Its own body only; the engine body far off does not.</summary>
+	internal void ShowHitFlinch( float seconds )
+	{
+		_hitFlinchUntil = Math.Max( _hitFlinchUntil, Time.NowDouble + Math.Max( 0f, seconds ) );
+	}
+
+	/// <summary>Every peer, the cut on contact of this feral's blocked swing: its drawn blade bounces back off the guard
+	/// from where it is now (<see cref="CombatBounce"/>, Mark 2026-12-27).</summary>
+	void BeginOwnBodyBounce( double now )
+	{
+		if ( !GameHacks.CombatFeelOn( CombatFeelPart.BlockBounce ) || !OwnBodyShown || _ownBodyAttackShown == 0 )
+			return;
+
+		_ownBodyBounceAt = now;
+		_ownBodyBounceFrom = Math.Max( 0f, (float)(now - _ownBodyStrikeStartAt) );
+	}
+
+	/// <summary>The hit stop (<see cref="CombatHitStop"/>): rate 0 and the strike clock pushed on while frozen, rate back after.</summary>
+	void TickOwnBodyHitStop( SkinnedModelRenderer model, float delta )
+	{
+		var frozen = GameHacks.CombatFeelOn( CombatFeelPart.HitStop ) && CombatHitStop.IsFrozen( GameObject );
+		if ( frozen )
+		{
+			if ( !_ownBodyHitStopSet )
+			{
+				_ownBodyHitStopSet = true;
+				_ownBodyRateBeforeHitStop = model.PlaybackRate > 1e-3f ? model.PlaybackRate : 1f;
+				model.PlaybackRate = 0f;
+			}
+
+			_ownBodyStrikeStartAt += delta;
+			if ( !double.IsNaN( _ownBodyBounceAt ) )
+				_ownBodyBounceAt += delta;
+			if ( _hitFlinchUntil > Time.NowDouble )
+				_hitFlinchUntil += delta;
+			return;
+		}
+
+		if ( !_ownBodyHitStopSet )
+			return;
+
+		_ownBodyHitStopSet = false;
+		if ( model.PlaybackRate <= 1e-3f )
+			model.PlaybackRate = _ownBodyRateBeforeHitStop;
+	}
 	EntityBrain _ownBodyBrain;
 	static System.Collections.Generic.Dictionary<string, int> _ownBodySpecialClips;
 

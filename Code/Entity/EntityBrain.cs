@@ -1872,6 +1872,14 @@ public sealed partial class EntityBrain : Component
 	/// </summary>
 	void TickFeralAttackMovement( float dist, bool waiting = false )
 	{
+		// Its tell (combat feel, EntityCombat.FeralTell.cs): feet planted, cocked, before it lets the charge go.
+		if ( EntityCombat.IsHoldingTell )
+		{
+			if ( Agent is { IsNavigating: true } )
+				Agent.Stop();
+			return;
+		}
+
 		// The swing magnet (Mark 2026-12-22: "make them lunge forward just a tad"): from just before its release to the
 		// release end a player just past its reach, in front, pulls it straight in (EntityCombat.Lunge.cs).
 		if ( EntityCombat.TryGetLungeGoal( out var lungeGoal, out var lungeSpeed, out var lungeFresh )

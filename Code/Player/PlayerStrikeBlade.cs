@@ -277,8 +277,42 @@ public static class PlayerStrikeBlade
 		}
 
 		var rate = releaseSeconds > 1e-4f ? Math.Max( 1f, clip.Seconds / releaseSeconds ) : 1f;
-		playhead01 = Math.Clamp( Math.Max( 0f, sinceRelease ) * rate / Math.Max( 1e-4f, clip.Length ), 0f, 1f );
+		var clipSeconds = Math.Max( 0f, sinceRelease ) * rate;
+		if ( GameHacks.CombatFeelOn( CombatFeelPart.SwingTail ) )
+			clipSeconds = TailWarp( clipSeconds, clip.Seconds, clip.Length );
+		playhead01 = Math.Clamp( clipSeconds / Math.Max( 1e-4f, clip.Length ), 0f, 1f );
 		return true;
+	}
+
+	/// <summary>The slowed end of the swing path lasts this much clip time after the sweep (at most to the follow-through hold).</summary>
+	const float TailWindowClipSeconds = 0.3f;
+
+	/// <summary>How much the blade slows at the slowest point of the tail: 0.7 = it moves at 0.3 of the clip's pace there.</summary>
+	const float TailSlowdown = 0.7f;
+
+	/// <summary>Share of the clip where its follow-through hold is reached (create_sword_anims.py FOLLOW_HOLD 0.47 of 0.64); the tail never runs past it.</summary>
+	const float TailHoldShare = 0.72f;
+
+	/// <summary>
+	/// The slow tail of a swing (Mark 2026-12-27: "make the tail end of the attacks slower. It should feel like you've somewhat
+	/// over extended", then "the tail end of the animation ... where the sword is nearing the end of its swing path but not
+	/// during the recovery animation"). Up to the end of the damage sweep (<paramref name="sweepEnd"/>) the clip time is left
+	/// exactly as it is, so the drawn blade still IS the hit path (blade_test). From there the clip's remaining travel into the
+	/// follow-through is shown slower: its pace drops smoothly to 1 - <see cref="TailSlowdown"/> a quarter of the way into the
+	/// window and comes back up, and the second half of the window (the blade already settling into the held follow-through,
+	/// barely moving) runs as much faster, so the clip is back on its own clock when the window ends: the follow-through,
+	/// settle and recovery keep their timing. Pace = 1 - k sin(2 pi tau / T): continuous with the sweep at both ends, never
+	/// below 0.3, never backwards. Presentation only - nothing here is read by the host's hit path
+	/// (<see cref="TryReleaseProgress"/> keeps the plain clock).
+	/// </summary>
+	internal static float TailWarp( float clipSeconds, float sweepEnd, float clipLength )
+	{
+		var window = Math.Min( TailWindowClipSeconds, clipLength * TailHoldShare - sweepEnd );
+		var tau = clipSeconds - sweepEnd;
+		if ( window < 0.05f || tau <= 0f || tau >= window )
+			return clipSeconds;
+
+		return clipSeconds - TailSlowdown * window / (2f * MathF.PI) * (1f - MathF.Cos( 2f * MathF.PI * tau / window ));
 	}
 
 	/// <summary>Fist and blade direction (pawn-local) at damage-arc progress 0..1; false when this pawn has no table for the attack.</summary>

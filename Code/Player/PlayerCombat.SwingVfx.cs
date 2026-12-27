@@ -246,7 +246,10 @@ public partial class PlayerCombat
 		if ( !ShowHeavyReadyFlash )
 			return;
 
-		ResolveSwingVfx()?.StartFlash( HeavyReadyFlashSeconds, Time.Now );
+		if ( ResolveSwingVfx() is not { } vfx )
+			return;
+		vfx.FlashColor = Color.White;   // a feral's tell glint shares the glint, in its own colour (PlayerCombat.CombatFeel.cs)
+		vfx.StartFlash( HeavyReadyFlashSeconds, Time.Now );
 	}
 
 	/// <summary>Every rendered frame (<see cref="PlayerAnimation"/>, after the weapon is placed): the glint rides the held weapon.</summary>

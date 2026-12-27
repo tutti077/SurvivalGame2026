@@ -13,6 +13,34 @@ namespace Survival;
 /// Console: <c>allCrafting true</c> / <c>allCrafting false</c>, <c>freeAugments true|false</c>, <c>devSupply true|false</c> — <c>hacks</c> lists every flag.
 /// </para>
 /// </summary>
+/// <summary>
+/// The combat feel parts (Mark 2026-12-27: combat "fills a void" next to a friend's faster game, but it should stay slow;
+/// "can you add all of these?"), each behind its own switch so he can feel what each one adds. <see cref="Master"/> turns
+/// them all off at once. Host-wide like every dev flag: the host's bits apply on every peer.
+/// </summary>
+[Flags]
+public enum CombatFeelPart
+{
+	None = 0,
+	/// <summary>All of them (with every part's own bit).</summary>
+	Master = 1,
+	/// <summary>Attacker and victim freeze for a few frames on a clean hit (CombatHitStop).</summary>
+	HitStop = 2,
+	/// <summary>A feral plants its feet and glints before it lets a charged swing go (EntityCombat.FeralTell.cs).</summary>
+	FeralTell = 4,
+	/// <summary>Blood / sparks where the blade landed, a deeper impact layer under the hit sound, a feral flinch.</summary>
+	HitFx = 8,
+	/// <summary>A short camera kick for the one who lands a hit and a bigger one for the one who takes it.</summary>
+	CameraKick = 16,
+	/// <summary>The attacker's camera sways along the swing and a heavy's swoosh is deeper and louder.</summary>
+	SwingWeight = 32,
+	/// <summary>The strike's blade slows as it nears the end of its path, after the damage sweep (PlayerStrikeBlade.TailWarp).</summary>
+	SwingTail = 64,
+	/// <summary>A blocked or chambered swing bounces back off the guard on the drawn body (CombatBounce).</summary>
+	BlockBounce = 128,
+	All = Master | HitStop | FeralTell | HitFx | CameraKick | SwingWeight | SwingTail | BlockBounce,
+}
+
 public static class GameHacks
 {
 	/// <summary>
@@ -95,6 +123,85 @@ public static class GameHacks
 		Log.Info( $"[Hacks] {command} = {(value ? "true" : "false")} (everyone)" );
 		return true;
 	}
+
+	// ---- combat feel (Mark 2026-12-27) -------------------------------------------------------------------------
+
+	static int _combatFeel = (int)CombatFeelPart.All;
+
+	/// <summary>This machine's own combat feel bits (what the host sends).</summary>
+	internal static int LocalCombatFeel => _combatFeel;
+
+	/// <summary>The combat feel bits in force: the host's on a client, this machine's own on the host / offline.</summary>
+	public static int CombatFeelBits => DevToolsSettings.Remote?.CombatFeel ?? _combatFeel;
+
+	/// <summary>True while the master switch and <paramref name="part"/>'s own switch are both on.</summary>
+	public static bool CombatFeelOn( CombatFeelPart part )
+	{
+		var bits = CombatFeelBits;
+		return (bits & (int)CombatFeelPart.Master) != 0 && (bits & (int)part) == (int)part;
+	}
+
+	/// <summary>Host / offline: set or toggle (<paramref name="on"/> &lt; 0) one combat feel switch, then print them all.</summary>
+	static void SetCombatFeel( CombatFeelPart part, int on, string command )
+	{
+		if ( !DevToolsSettings.CanChangeHostSettings )
+		{
+			Log.Warning( $"[Hacks] {command}: host only (the host's value applies to everyone)." );
+			return;
+		}
+
+		var isOn = (_combatFeel & (int)part) != 0;
+		var want = on < 0 ? !isOn : on != 0;
+		if ( want != isOn )
+		{
+			_combatFeel = want ? _combatFeel | (int)part : _combatFeel & ~(int)part;
+			_version++;
+			DevToolsSettings.NotifyHostChanged();
+		}
+
+		Log.Info( $"[Hacks] {command} = {(want ? "on" : "off")} (everyone). {CombatFeelSummary()}" );
+	}
+
+	static string CombatFeelSummary()
+	{
+		var bits = CombatFeelBits;
+		string Part( string name, CombatFeelPart p ) => $"{name} {((bits & (int)p) != 0 ? "on" : "off")}";
+		return $"combat feel: {Part( "master", CombatFeelPart.Master )}, {Part( "hitstop", CombatFeelPart.HitStop )}, "
+		       + $"{Part( "tell", CombatFeelPart.FeralTell )}, {Part( "hitfx", CombatFeelPart.HitFx )}, {Part( "kick", CombatFeelPart.CameraKick )}, "
+		       + $"{Part( "swingweight", CombatFeelPart.SwingWeight )}, {Part( "tail", CombatFeelPart.SwingTail )}, {Part( "bounce", CombatFeelPart.BlockBounce )}";
+	}
+
+	/// <summary>Usage: <c>combat_feel [0|1]</c> - every combat feel part at once (each keeps its own switch underneath).</summary>
+	[ConCmd( "combat_feel" )]
+	public static void ConCmdCombatFeel( int on = -1 ) => SetCombatFeel( CombatFeelPart.Master, on, "combat_feel" );
+
+	/// <summary>Usage: <c>combat_hitstop [0|1]</c> - attacker and victim freeze a few frames on a clean hit.</summary>
+	[ConCmd( "combat_hitstop" )]
+	public static void ConCmdCombatHitStop( int on = -1 ) => SetCombatFeel( CombatFeelPart.HitStop, on, "combat_hitstop" );
+
+	/// <summary>Usage: <c>combat_tell [0|1]</c> - ferals plant and glint before they let a charged swing go.</summary>
+	[ConCmd( "combat_tell" )]
+	public static void ConCmdCombatTell( int on = -1 ) => SetCombatFeel( CombatFeelPart.FeralTell, on, "combat_tell" );
+
+	/// <summary>Usage: <c>combat_hitfx [0|1]</c> - blood / sparks, the deeper impact sound layer and the feral flinch.</summary>
+	[ConCmd( "combat_hitfx" )]
+	public static void ConCmdCombatHitFx( int on = -1 ) => SetCombatFeel( CombatFeelPart.HitFx, on, "combat_hitfx" );
+
+	/// <summary>Usage: <c>combat_kick [0|1]</c> - the camera kick on landing and on taking a hit.</summary>
+	[ConCmd( "combat_kick" )]
+	public static void ConCmdCombatKick( int on = -1 ) => SetCombatFeel( CombatFeelPart.CameraKick, on, "combat_kick" );
+
+	/// <summary>Usage: <c>combat_swingweight [0|1]</c> - the camera sway along your own swing and the heavy's deeper swoosh.</summary>
+	[ConCmd( "combat_swingweight" )]
+	public static void ConCmdCombatSwingWeight( int on = -1 ) => SetCombatFeel( CombatFeelPart.SwingWeight, on, "combat_swingweight" );
+
+	/// <summary>Usage: <c>combat_tail [0|1]</c> - the blade slows near the end of its swing path.</summary>
+	[ConCmd( "combat_tail" )]
+	public static void ConCmdCombatTail( int on = -1 ) => SetCombatFeel( CombatFeelPart.SwingTail, on, "combat_tail" );
+
+	/// <summary>Usage: <c>combat_bounce [0|1]</c> - a blocked swing bounces back off the guard.</summary>
+	[ConCmd( "combat_bounce" )]
+	public static void ConCmdCombatBounce( int on = -1 ) => SetCombatFeel( CombatFeelPart.BlockBounce, on, "combat_bounce" );
 
 	/// <summary>Usage: <c>pod_arrivals 1</c> / <c>pod_arrivals 0</c>. No argument prints the state.</summary>
 	[ConCmd( "pod_arrivals" )]
@@ -648,6 +755,7 @@ public static class GameHacks
 		sb.Append( "  freeAugments " ).AppendLine( FreeAugments ? "true" : "false" );
 		sb.Append( "  thermalView  " ).AppendLine( ThermalView ? "true" : "false" );
 		sb.Append( "  devSupply    " ).AppendLine( DevSupply ? "true" : "false" );
+		sb.Append( "  " ).AppendLine( CombatFeelSummary() );
 		sb.AppendLine( "  devSupplyOpen  open / close the dev supply (key X; needs devSupply true)" );
 		sb.AppendLine( "  status <id> <seconds>  apply a buff / debuff (status clear)" );
 		sb.AppendLine( "  spawnPatrolBot  host: drop a robot patrol unit in front of you" );

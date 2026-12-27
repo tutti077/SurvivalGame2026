@@ -1767,6 +1767,11 @@ public partial class PlayerCombat
 			// A riposte that lands shows green sparks where it struck (a blocked one goes green in ServerApplyBlockOutcome).
 			if ( !_visualOnly && hit.WasRiposte && !hit.WasBlocked && !hit.WasChambered )
 				_pc.ServerBroadcastRiposteHitSparks( hit.HitPosition );
+
+			// The combat feel of a clean hit on every peer: hit stop, blood / sparks, the deeper sound, the camera kicks
+			// (PlayerCombat.CombatFeel.cs). Presentation only.
+			if ( !_visualOnly && !hit.WasBlocked && !hit.WasChambered )
+				_pc.ServerBroadcastCombatImpact( hit.TargetId, hit.HitPosition, _isHeavy, hit.WasRiposte );
 		}
 
 		/// <summary>A player pawn (scavs and animals have their own vitals, not <see cref="PlayerVitals"/>).</summary>
