@@ -301,7 +301,6 @@
         "__guid": "3a57fd68-4264-4571-9510-e28b6963c861",
         "__enabled": true,
         "Flags": 0,
-        "CorpseSeconds": 5,
         "DownSeconds": 3,
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,

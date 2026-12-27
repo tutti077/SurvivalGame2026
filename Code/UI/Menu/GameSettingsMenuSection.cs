@@ -96,6 +96,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _infiniteHealthLabel;
 	Label _slowMotionLabel;
 	Label _resyncLabel;
+	Label _clearBodiesLabel;
 	/// <summary>The root page's Save button: "Save", then what the last click did until the menu opens again.</summary>
 	Label _saveLabel;
 	Label _scavDifficultyLabel;
@@ -435,6 +436,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 
 			AddDevToolHint( column, "Out of sync after a code change: the host sends everything to everyone again." ).Style.Set( "margin-top", "14px" );
 			_resyncLabel = AddDevToolButton( column, "dev_resync", out _ );
+
+			// Killed bodies lie a minute (CorpseSystem, Mark 2026-12-27); this removes them all now. Anyone asks, the host does it.
+			AddDevToolHint( column, $"Killed enemies and animals lie {CorpseSystem.BodySeconds:0} s (at most {CorpseSystem.MaxBodies}). Remove them all now:" ).Style.Set( "margin-top", "14px" );
+			_clearBodiesLabel = AddDevToolButton( column, "dev_clear_bodies", out _ );
 			RefreshDevToolLabels();
 		}
 		else if ( string.Equals( pageId, "dev_items", StringComparison.OrdinalIgnoreCase ) )
@@ -1079,6 +1084,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			: $"Slow motion: OFF{suffix}" );
 		SetLabel( _characterCreatorLabel, $"Character creator on first join: {OnOff( DevToolsSettings.CharacterCreatorOnJoin )}{suffix}" );
 		SetLabel( _resyncLabel, "Resync players" );
+		SetLabel( _clearBodiesLabel, "Clear dead bodies" );
 		SetLabel( _damageVolumesLabel, $"Weapon damage volumes: {OnOff( DevToolsSettings.ShowDamageVolumes )}{suffix}" );
 		SetLabel( _blockVolumesLabel, $"Block volumes: {OnOff( DevToolsSettings.ShowBlockVolumes )}{suffix}" );
 		SetLabel( _hitboxesLabel, $"Player hitboxes: {OnOff( DevToolsSettings.ShowHitboxes )}{suffix}" );
@@ -1376,6 +1382,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_resync":
 				DevToolsSettings.RequestResync();
+				break;
+			case "dev_clear_bodies":
+				CorpseSystem.RequestClearAll();
 				break;
 			case "dev_wingsuit_lower":
 				DevToolsSettings.HostSetWingsuitLevel( Math.Min( DevToolsSettings.WingsuitLevel - 1, PlayerMovement.WingsuitMenuLevelCount ) );

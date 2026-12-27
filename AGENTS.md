@@ -411,10 +411,30 @@ them), special attacks" — and the special's weapon keeps pushing the limp body
 - **Knock-down** (`EntityRagdoll.HostKnockDown`, host): root colliders, `EntityLocomotion` and the `NavMeshAgent` off, the brain
   stands down (`EntityBrain.IsKnockedDown`, also blocks dormancy / despawn-to-memory), combat staggered; `CopyBonesFrom` the
   animated pose, enable `ModelPhysics`, add the hit's velocity to the bones (full at the contact, 60 % a body away);
-  proxies turn their copy on through `RpcSetDown` (the engine streams body transforms). The root follows the pelvis over the
+  proxies turn their copy on from the synced `ShownDown` (the engine streams body transforms; synced so a client that streams a
+  corpse in later, or joins late, still sees it lying), and switch off their own copy of the standing colliders. The root follows the pelvis over the
   ground at 10 Hz (health bar, nav anchor). After `DownSeconds` (3) an alive entity snaps back to its animated pose there and
-  the AI resumes (no get-up clip). At most 8 limp bodies at once.
-- **Death while down**: `EntityBrain.OnDeath` asks `HostHoldCorpse` — the limp corpse stays `CorpseSeconds` (5), then destroys.
+  the AI resumes (no get-up clip). At most 8 living limp bodies at once (corpses do not count).
+- **Death, by anything** (Mark 2026-12-27: "Instead of making the opponent disappear when you kill them can you apply ragdoll?
+  Let bodies disappear after 60s"): `EntityBrain.OnDeath` calls `EntityRagdoll.HostBecomeCorpse` - a standing body drops limp
+  with the killing blow's push (away from `EntityVitals.HostKilledFrom`, 2.5 m/s + 0.06 per point of the blow's damage, at most
+  6, with a third of it upward, at chest height); a body already down (a vehicle, a tree) or armed for the Downward Strike's
+  blade keeps that motion. Its root follows the pelvis for 4 s, then stops. Every ragdolling prefab (all 13 ferals and robots,
+  the boss) does this; one without `EntityRagdoll` still vanishes. **Animals** (`AnimalBrain.HostBecomeCorpse`; no physics
+  shapes, so no ragdoll): agent, locomotion, rigidbody motion and solid colliders off, the root drops to the ground under it,
+  the `death` clip plays once and holds (every peer, from the synced health); a model with no `death` clip (jay, giant spider)
+  is rolled onto its side, and the jay's rigid parts hold their pose. Loot is unchanged (ferals' scrap / bone at the killing
+  blow, animals' `loot` rows at death).
+  - **Corpses** (`Code/Entity/CorpseSystem.cs`, a `GameObjectSystem`, host): each body is destroyed `BodySeconds` (60) after the
+    kill; past `MaxBodies` (12) the oldest goes first. `bodies_clear` / Settings > Dev tools > *Clear dead bodies* (anyone asks,
+    the host does it) removes them all; `bodies` counts them.
+  - **Feral / robot own bodies while limp** (`EntityCombat.OwnBody.cs`): the ragdoll moves the hidden engine human (citizen
+    skeleton). At the first limp frame every bone of the own body (player skeleton) is pinned to the nearest engine ragdoll
+    bone (`OwnLimpAnchors`: hips -> pelvis, spine_01/02/chest -> spine_0/1/2, upperarm -> arm_upper, shin -> leg_lower ...) as
+    the two animated poses stood, and each frame placed where that bone's ragdoll body has gone. No pins (no matching bones):
+    the engine human shows instead, as before.
+  - **Health is synced** (`EntityVitals.CurrentHealth` / `CurrentHealthMax`, `SyncFlags.FromHost`): a client's copy never ran
+    `ResetToFull`, so it sat at 0 and read every creature as dead.
 - **Heavy impact** (`EntityRagdoll.HostHeavyImpact`): knock-down, then the damage through the `DamageReceiver`; one per victim per
   second. Moving rigidbodies pass straight through a standing entity (its capsule sits on a kinematic body and makes no
   contact), so hitters use `EntityRagdoll.SweepCreatures` (box overlap + one of the hitter's colliders within reach), only

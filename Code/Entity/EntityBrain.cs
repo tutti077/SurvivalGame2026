@@ -3449,9 +3449,11 @@ public sealed partial class EntityBrain : Component
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
+		Components.Get<PlayerCombat>()?.HostCancelSwingForDeath();
 		Components.Get<BiomePopulationSlot>()?.HandleOwnerDied();
-		// Killed by a big hit: the limp corpse stays a few seconds and destroys itself (EntityRagdoll).
-		if ( Components.Get<EntityRagdoll>() is { } ragdoll && ragdoll.HostHoldCorpse() )
+		// The body drops limp where it was killed and lies there; CorpseSystem removes it later (Mark 2026-12-27). Only an
+		// entity with no ragdoll on its prefab still vanishes at once.
+		if ( Components.Get<EntityRagdoll>() is { } ragdoll && ragdoll.HostBecomeCorpse() )
 			return;
 		GameObject.Destroy();
 	}

@@ -13,10 +13,14 @@ namespace Survival;
 /// <list type="bullet">
 /// <item>Knock-down (host): the root colliders, locomotion and nav agent switch off, the brain stands down
 /// (<see cref="IsDown"/>), the body's bones go to <see cref="ModelPhysics"/> with the hit's velocity, and every peer turns its
-/// copy on (<see cref="RpcSetDown"/>; the engine streams the body transforms). The root follows the pelvis over the ground so
+/// copy on (<see cref="ShownDown"/>, synced; the engine streams the body transforms). The root follows the pelvis over the ground so
 /// the health bar and nav stay with the body.</item>
 /// <item>Getting up: after <see cref="DownSeconds"/> an alive entity snaps back to its animated pose where the pelvis lies
-/// and the AI resumes. Dead: the limp corpse stays <see cref="CorpseSeconds"/>, then the brain's destroy runs.</item>
+/// and the AI resumes.</item>
+/// <item>Death, by anything (Mark 2026-12-27: "Instead of making the opponent disappear when you kill them can you apply
+/// ragdoll?"): <see cref="HostBecomeCorpse"/> drops the body limp with the killing blow's push and hands it to
+/// <see cref="CorpseSystem"/>, which removes it after <see cref="CorpseSystem.BodySeconds"/> (or sooner past its cap, or
+/// on <c>bodies_clear</c>). A body already limp from a big hit just stays down.</item>
 /// <item>Weapon push (the Downward Strike, the surviving overhead special): <see cref="RagdollWeaponPush"/> decides when the
 /// body goes limp - the moment the striker's blade path reaches it - and keeps pushing the bones near the blade.</item>
 /// </list>
@@ -29,10 +33,19 @@ public sealed class EntityRagdoll : Component
 
 	[Property, Title( "Down (s)" ), Range( 0.5f, 10f )] public float DownSeconds { get; set; } = 3f;
 
-	[Property, Title( "Corpse stays (s)" ), Range( 0f, 30f )] public float CorpseSeconds { get; set; } = 5f;
-
-	/// <summary>Never more than this many limp AI bodies at once (perf target 5 ms): past it a big hit only hurts.</summary>
+	/// <summary>Never more than this many LIVING limp AI bodies at once (perf target 5 ms): past it a big hit only hurts.
+	/// Corpses do not count here; <see cref="CorpseSystem.MaxBodies"/> caps those.</summary>
 	const int MaxConcurrent = 8;
+	/// <summary>A corpse's root stops following its pelvis this long after death: by then the body has settled, and the
+	/// follow trace is the only per-body cost left (the bones sleep).</summary>
+	const float CorpseFollowSeconds = 4f;
+	/// <summary>The killing blow's push on the body (pawn m/s): this much at the least, more for a harder blow.</summary>
+	const float DeathPushMinMetersPerSecond = 2.5f;
+	const float DeathPushMaxMetersPerSecond = 6f;
+	/// <summary>Each point of the killing blow's damage adds this much push (m/s).</summary>
+	const float DeathPushPerDamage = 0.06f;
+	/// <summary>Part of the push that lifts the body, so it folds back off its feet instead of sliding.</summary>
+	const float DeathPushLift = 0.35f;
 	/// <summary>One victim takes one heavy impact per this long (a vehicle grinding over a body reports every contact).</summary>
 	public const double ImpactCooldownSeconds = 1.0;
 	const float RootFollowIntervalSeconds = 0.1f;
@@ -42,11 +55,17 @@ public sealed class EntityRagdoll : Component
 	/// <summary>Host: limp right now (the brain stands down while this is true).</summary>
 	public bool IsDown { get; private set; }
 
+	/// <summary>
+	/// Host → every peer: the body lies limp. A synced state rather than a one-off message, because a corpse now stays a
+	/// minute: a client that comes into range after the death (creatures are only sent within range,
+	/// <see cref="EntityNetworkVisibility"/>) or joins late still has to see it lying down.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public bool ShownDown { get; private set; }
+
 	/// <summary>Host: limp, or armed to go limp when a special's blade reaches it.</summary>
 	public bool IsDownOrPending => IsDown || _push.IsArmed;
 
 	double _downUntil;
-	double _destroyAt = double.PositiveInfinity;
 	double _lastImpactAt = double.NegativeInfinity;
 	double _nextRootFollowAt;
 	readonly List<Collider> _disabledColliders = new();
@@ -245,14 +264,51 @@ public sealed class EntityRagdoll : Component
 		return true;
 	}
 
-	/// <summary>Host, from the brain's death: true when this body keeps its limp corpse and destroys itself later.</summary>
-	public bool HostHoldCorpse()
-	{
-		if ( !IsHostAuthority || !IsDownOrPending )
-			return false;
+	/// <summary>Host: this body is dead and lies where it fell (<see cref="HostBecomeCorpse"/>).</summary>
+	public bool IsCorpse { get; private set; }
 
-		_destroyAt = Time.NowDouble + Math.Max( 0f, CorpseSeconds ) + (IsDown ? 0f : _push.TotalSeconds);
+	double _corpseSince;
+
+	/// <summary>
+	/// Host, from the brain's death: the body drops limp with the killing blow's push (from <see cref="EntityVitals.HostKilledFrom"/>,
+	/// harder for a bigger blow) and <see cref="CorpseSystem"/> removes it later. A body already limp from a big hit, or armed
+	/// for a special's blade, keeps that motion. False when this entity cannot ragdoll (the brain then destroys it).
+	/// </summary>
+	public bool HostBecomeCorpse()
+	{
+		if ( !IsHostAuthority || Physics is null || !Physics.IsValid() )
+			return false;
+		if ( IsCorpse )
+			return true;
+
+		IsCorpse = true;
+		_corpseSince = Time.NowDouble;
+		if ( !IsDownOrPending )
+		{
+			HostDeathPush( out var velocity, out var point );
+			HostKnockDown( velocity, point );
+		}
+
+		// A corpse takes no place among the living knock-downs.
+		_active.Remove( this );
+		CorpseSystem.HostAdd( GameObject );
 		return true;
+	}
+
+	/// <summary>Host: the killing blow's push - away from where it came from, a little up, at chest height.</summary>
+	void HostDeathPush( out Vector3 velocity, out Vector3 point )
+	{
+		var vitals = Components.Get<EntityVitals>();
+		var feet = WorldPosition;
+		var from = vitals is not null ? vitals.HostKilledFrom : feet;
+		var away = (feet - from).WithZ( 0f );
+		// No direction to go by (a status tick, a fall): fall back from the way the body faces.
+		var dir = away.LengthSquared > 1f ? away.Normal : -WorldRotation.Forward.WithZ( 0f ).Normal;
+		var damage = vitals?.HostKillingDamage ?? 0f;
+		var speed = Math.Clamp( DeathPushMinMetersPerSecond + damage * DeathPushPerDamage, DeathPushMinMetersPerSecond, DeathPushMaxMetersPerSecond );
+		var upm = TerrainWorldUnits.MetersToEngine( 1f );
+		velocity = (dir + Vector3.Up * DeathPushLift).Normal * (speed * upm);
+		point = feet + Vector3.Up * TerrainWorldUnits.MetersToEngine( 1.2f );
 	}
 
 	/// <summary>Host: go limp now with <paramref name="velocity"/> (engine units) on the bones, strongest near <paramref name="point"/>.</summary>
@@ -269,22 +325,17 @@ public sealed class EntityRagdoll : Component
 			return;
 		}
 
-		if ( _active.Count >= MaxConcurrent )
+		// The cap is for the living: a corpse always gets its fall (CorpseSystem caps the dead).
+		if ( !IsCorpse && _active.Count >= MaxConcurrent )
 			return;
 
 		IsDown = true;
-		_active.Add( this );
+		if ( !IsCorpse )
+			_active.Add( this );
 		Components_StopAi( this, DownSeconds );
 
 		// The standing body's own colliders would fight the bones; the bones carry the hits while it is down.
-		_disabledColliders.Clear();
-		foreach ( var col in Components.GetAll<Collider>( FindMode.EnabledInSelfAndDescendants ) )
-		{
-			if ( col.GameObject.Flags.Contains( GameObjectFlags.PhysicsBone ) )
-				continue;
-			col.Enabled = false;
-			_disabledColliders.Add( col );
-		}
+		DisableStandingColliders();
 
 		var locomotion = Components.Get<EntityLocomotion>();
 		_locomotionWasEnabled = locomotion is { Enabled: true };
@@ -302,7 +353,7 @@ public sealed class EntityRagdoll : Component
 		RagdollWeaponPush.BeginPhysics( Physics );
 		RagdollWeaponPush.AddImpactVelocity( Physics, velocity, point );
 		_nextRootFollowAt = now;
-		RpcSetDown( true );
+		ShownDown = true;
 	}
 
 	static void Components_StopAi( EntityRagdoll ragdoll, float seconds )
@@ -312,19 +363,23 @@ public sealed class EntityRagdoll : Component
 		combat?.HostOnStunned( seconds );
 	}
 
-	/// <summary>Every peer: a proxy turns its copy of the ragdoll on / off (the host already did its own).</summary>
-	[Rpc.Broadcast]
-	void RpcSetDown( bool down )
+	/// <summary>Every proxy: its copy of the ragdoll follows <see cref="ShownDown"/> (the host already did its own; the engine
+	/// streams the bones).</summary>
+	protected override void OnUpdate()
 	{
-		if ( !IsProxy || Physics is null || !Physics.IsValid() )
+		if ( !IsProxy || Physics is null || !Physics.IsValid() || Physics.Enabled == ShownDown )
 			return;
-		if ( down )
+		if ( ShownDown )
 		{
 			Physics.IgnoreRoot = true;
 			Physics.Enabled = true;
+			DisableStandingColliders();
 		}
 		else
+		{
 			RagdollWeaponPush.EndPhysics( Physics );
+			RestoreStandingColliders();
+		}
 	}
 
 	protected override void OnFixedUpdate()
@@ -340,16 +395,10 @@ public sealed class EntityRagdoll : Component
 				return IsDown;
 			} );
 
-		if ( now >= _destroyAt )
-		{
-			_destroyAt = double.PositiveInfinity;
-			_push.Clear();
-			HostEnd();
-			GameObject.Destroy();
-			return;
-		}
-
 		if ( !IsDown )
+			return;
+
+		if ( IsCorpse && now - _corpseSince > CorpseFollowSeconds )
 			return;
 
 		if ( now >= _nextRootFollowAt )
@@ -415,13 +464,32 @@ public sealed class EntityRagdoll : Component
 		IsDown = false;
 		_active.Remove( this );
 		RagdollWeaponPush.EndPhysics( Physics );
+		RestoreStandingColliders();
+		ShownDown = false;
+	}
+
+	/// <summary>Every peer: the standing capsule goes while the body lies down (on a client it would stand invisible over a
+	/// corpse for the player to bump into).</summary>
+	void DisableStandingColliders()
+	{
+		_disabledColliders.Clear();
+		foreach ( var col in Components.GetAll<Collider>( FindMode.EnabledInSelfAndDescendants ) )
+		{
+			if ( col.GameObject.Flags.Contains( GameObjectFlags.PhysicsBone ) )
+				continue;
+			col.Enabled = false;
+			_disabledColliders.Add( col );
+		}
+	}
+
+	void RestoreStandingColliders()
+	{
 		foreach ( var col in _disabledColliders )
 		{
 			if ( col is not null && col.IsValid() )
 				col.Enabled = true;
 		}
 		_disabledColliders.Clear();
-		RpcSetDown( false );
 	}
 
 	protected override void OnDestroy()

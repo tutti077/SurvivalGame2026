@@ -128,6 +128,9 @@ public sealed class AnimalBirdAnimator : Component
 		var dt = Math.Clamp( Time.Delta, 0f, 0.1f );
 		if ( dt <= 0f || Brain is null || !Brain.IsValid() || !_rested )
 			return;
+		// Dead (the body now lies a minute, CorpseSystem): the parts hold the pose they died in.
+		if ( Brain.Vitals is { IsDead: true } )
+			return;
 
 		// Ground speed of the whole bird (the host moves the root; peers see the synced transform).
 		var planar = (WorldPosition - _prevPos).WithZ( 0f ).Length / dt;

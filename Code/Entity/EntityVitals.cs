@@ -111,8 +111,19 @@ public sealed class EntityVitals : Component
 			_staminaExhausted = false;
 	}
 
-	public float CurrentHealth { get; private set; }
-	public float CurrentHealthMax { get; private set; }
+	/// <summary>
+	/// Synced from the host (2026-12-27): a client's copy never ran <see cref="ResetToFull"/>, so it sat at 0 and every
+	/// creature read as dead there - its nameplate hidden, an animal in its death pose. Killed bodies now stay in the world
+	/// (<see cref="CorpseSystem"/>), so every peer has to know which ones are dead.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public float CurrentHealth { get; private set; }
+	[Sync( SyncFlags.FromHost )] public float CurrentHealthMax { get; private set; }
+
+	/// <summary>Host: where the killing blow came from (the attacker's position at that moment), for the body's push.</summary>
+	public Vector3 HostKilledFrom { get; private set; }
+
+	/// <summary>Host: how much the killing blow dealt (after armor).</summary>
+	public float HostKillingDamage { get; private set; }
 
 	public float HealthFraction =>
 		CurrentHealthMax <= 1e-4f ? 0f : Math.Clamp( CurrentHealth / CurrentHealthMax, 0f, 1f );
@@ -209,6 +220,10 @@ public sealed class EntityVitals : Component
 
 		if ( IsDead )
 		{
+			HostKilledFrom = attacker is not null && attacker.IsValid() && attacker.GameObject.IsValid()
+				? attacker.GameObject.WorldPosition
+				: WorldPosition;
+			HostKillingDamage = afterArmor;
 			// Quest credit goes to the pawn that landed the killing blow (before OnDied destroys us).
 			PlaytestLog.HostEntityKilled( this, attacker );
 			PlayerQuests.HostReportKill( this, attacker );

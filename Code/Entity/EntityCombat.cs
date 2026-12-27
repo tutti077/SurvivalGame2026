@@ -474,6 +474,10 @@ public sealed partial class EntityCombat : Component
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
 			return;
 
+		// Dead: the body lies a minute now (CorpseSystem); nothing turns it or swings with it.
+		if ( (_vitals ??= Components.Get<EntityVitals>()) is { IsDead: true } )
+			return;
+
 		Combat ??= Components.Get<PlayerCombat>();
 		if ( Combat is null || !Combat.Enabled )
 			return;

@@ -615,6 +615,18 @@ public partial class PlayerCombat
 	/// <paramref name="lightProtectionSeconds"/> (the striking weapon's class row, small weapons only): a light stun does
 	/// nothing when this pawn took a light stun less than that long ago - PlayerCombat.DirectionTiming.cs.
 	/// </summary>
+	/// <summary>
+	/// Host, at a creature's death (its body now lies a minute instead of vanishing, Mark 2026-12-27): a swing still in
+	/// flight is cut, so a dead body never lands the blow it was winding up.
+	/// </summary>
+	internal void HostCancelSwingForDeath()
+	{
+		if ( !TryGetHostSwing( out _ ) )
+			return;
+		ServerCancelMeleeAttack();
+		HostBroadcastSwingCancelled();
+	}
+
 	internal bool HostTryStun( float seconds, bool hard, float lightProtectionSeconds = 0f )
 	{
 		// A landed hit breaks a raised guard (another side, the back arc): it needs a fresh press.

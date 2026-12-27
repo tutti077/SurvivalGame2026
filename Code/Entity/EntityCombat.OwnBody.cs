@@ -12,8 +12,14 @@ namespace Survival;
 /// and the animation LOD are untouched. This body is a child of it, on the player model's graph, whose parameters are set
 /// here each frame from the swing this component already presents (the same values <c>PlayerAnimation.DriveOwnModel</c>
 /// sets for a player). Which body: <see cref="FeralBody"/> on the prefab, or else the pawn's <see cref="EnemyType"/>. A
-/// type with no row, or whose model is missing, keeps the engine human; so does a body lying limp
-/// (<see cref="EntityRagdoll"/> moves the engine body's bones, not this one's) or playing the far clip.
+/// type with no row, or whose model is missing, keeps the engine human; so does a body playing the far clip.
+/// <para>
+/// Lying limp (<see cref="EntityRagdoll"/>: a big hit, or dead - a killed body now stays a minute, Mark 2026-12-27) the
+/// ragdoll moves the engine body's bones, not this one's, and the two skeletons have different bones. So at the first limp
+/// frame every bone of this body is pinned to the nearest engine ragdoll bone (<see cref="OwnLimpAnchors"/>) as the two
+/// stood then, and each frame after it is placed where that ragdoll bone has gone: the scav falls as a scav, not as the
+/// engine human. A body that cannot be pinned (no matching ragdoll bones) shows the engine human as before.
+/// </para>
 /// </summary>
 public sealed partial class EntityCombat
 {
@@ -88,9 +94,13 @@ public sealed partial class EntityCombat
 
 		var limp = (_ownBodyRagdoll ??= Components.Get<EntityRagdoll>()) is { IsValid: true, Physics: { IsValid: true, Enabled: true } };
 		var far = (_ownBodyLocomotion ??= Components.Get<EntityLocomotion>()) is { IsValid: true, AnimLodActive: true };
-		var show = _ownBodyHas && !limp && !far;
+		var show = _ownBodyHas && !far;
 		if ( show && !_ownBodyObject.IsValid() )
 			CreateOwnBody();
+		if ( !limp && _ownLimpState != OwnLimpNone )
+			EndOwnBodyLimp();
+		if ( limp && show && !PoseOwnBodyFromRagdoll( _ownBodyRagdoll.Physics ) )
+			show = false;
 		if ( show != _ownBodyShown )
 		{
 			_ownBodyShown = show;
@@ -103,8 +113,170 @@ public sealed partial class EntityCombat
 			}
 		}
 
-		if ( show )
+		if ( show && !limp )
 			DriveOwnBody( now );
+	}
+
+	// ---- limp: this body follows the engine ragdoll ----
+
+	/// <summary>This body's bones that follow an engine ragdoll bone, each with the engine bones to try in order (the
+	/// citizen skeleton's names); every other bone follows the nearest of these above it.</summary>
+	static readonly Dictionary<string, string[]> OwnLimpAnchors = new( StringComparer.OrdinalIgnoreCase )
+	{
+		["hips"] = new[] { "pelvis" },
+		["spine_01"] = new[] { "spine_0", "pelvis" },
+		["spine_02"] = new[] { "spine_1", "spine_0", "pelvis" },
+		["chest"] = new[] { "spine_2", "spine_1", "spine_0" },
+		["neck"] = new[] { "neck_0", "head", "spine_2" },
+		["head"] = new[] { "head", "neck_0" },
+		["clavicle_l"] = new[] { "clavicle_L", "spine_2" },
+		["clavicle_r"] = new[] { "clavicle_R", "spine_2" },
+		["upperarm_l"] = new[] { "arm_upper_L" },
+		["upperarm_r"] = new[] { "arm_upper_R" },
+		["forearm_l"] = new[] { "arm_lower_L" },
+		["forearm_r"] = new[] { "arm_lower_R" },
+		["hand_l"] = new[] { "hand_L", "arm_lower_L" },
+		["hand_r"] = new[] { "hand_R", "arm_lower_R" },
+		["thigh_l"] = new[] { "leg_upper_L" },
+		["thigh_r"] = new[] { "leg_upper_R" },
+		["shin_l"] = new[] { "leg_lower_L" },
+		["shin_r"] = new[] { "leg_lower_R" },
+		["foot_l"] = new[] { "ankle_L", "leg_lower_L" },
+		["foot_r"] = new[] { "ankle_R", "leg_lower_R" },
+	};
+
+	const int OwnLimpNone = 0;
+	const int OwnLimpPinned = 1;
+	const int OwnLimpFailed = 2;
+
+	/// <summary>One pinned bone: its place in its anchor's frame (position and rotation, no scale: the ragdoll's bone objects
+	/// may not carry the root's scale), and its world scale as it stood.</summary>
+	readonly record struct OwnLimpPin( BoneCollection.Bone Bone, GameObject Anchor, Vector3 LocalPosition, Rotation LocalRotation, Vector3 Scale );
+
+	readonly List<OwnLimpPin> _ownLimpPins = new();
+	int _ownLimpState;
+	int _ownLimpWaitFrames;
+	/// <summary>A client's copy of the ragdoll may make its bodies a frame or two after it is switched on: wait this many
+	/// frames for them before giving up on pinning.</summary>
+	const int OwnLimpMaxWaitFrames = 30;
+
+	/// <summary>
+	/// Every peer, each limp frame: place this body's bones on the ragdoll. The first frame pins them (both bodies' animated
+	/// poses, which still stand together); false when they cannot be pinned, so the engine human shows instead.
+	/// </summary>
+	bool PoseOwnBodyFromRagdoll( ModelPhysics physics )
+	{
+		if ( _ownLimpState == OwnLimpFailed )
+			return false;
+		if ( _ownBody is null || !_ownBody.IsValid() || physics is null || !physics.IsValid() )
+			return false;
+
+		if ( _ownLimpState == OwnLimpNone )
+		{
+			if ( !HasRagdollBodies( physics ) && ++_ownLimpWaitFrames < OwnLimpMaxWaitFrames )
+				return false;
+			_ownLimpState = PinOwnBodyToRagdoll( physics ) ? OwnLimpPinned : OwnLimpFailed;
+			if ( _ownLimpState == OwnLimpFailed )
+			{
+				Log.Info( $"[Ragdoll] {GameObject.Name}: own body could not follow the ragdoll, showing the engine body" );
+				return false;
+			}
+		}
+
+		var world = _ownBody.WorldTransform;
+		foreach ( var pin in _ownLimpPins )
+		{
+			if ( pin.Anchor is null || !pin.Anchor.IsValid() )
+				continue;
+			var anchorRotation = pin.Anchor.WorldRotation;
+			var placed = new Transform( pin.Anchor.WorldPosition + anchorRotation * pin.LocalPosition, anchorRotation * pin.LocalRotation, pin.Scale );
+			_ownBody.SetBoneTransform( pin.Bone, world.ToLocal( placed ) );
+		}
+
+		return true;
+	}
+
+	static bool HasRagdollBodies( ModelPhysics physics )
+	{
+		foreach ( var body in physics.Bodies )
+		{
+			if ( body.Component is not null && body.Component.IsValid() )
+				return true;
+		}
+
+		return false;
+	}
+
+	bool PinOwnBodyToRagdoll( ModelPhysics physics )
+	{
+		_ownLimpPins.Clear();
+		var engine = _body;
+		if ( engine is null || !engine.IsValid() || _ownBody.Model is null || engine.Model is null )
+			return false;
+
+		// The ragdoll's bodies sit on GameObjects named after their bones.
+		var bodies = new Dictionary<string, GameObject>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var body in physics.Bodies )
+		{
+			var rb = body.Component;
+			if ( rb is not null && rb.IsValid() && rb.GameObject.IsValid() )
+				bodies.TryAdd( rb.GameObject.Name, rb.GameObject );
+		}
+
+		if ( bodies.Count == 0 )
+			return false;
+
+		var engineBones = engine.Model.Bones;
+		foreach ( var bone in _ownBody.Model.Bones.AllBones )
+		{
+			// The nearest anchored bone at or above this one, and its engine ragdoll bone.
+			GameObject anchor = null;
+			BoneCollection.Bone engineBone = null;
+			for ( var up = bone; up is not null && anchor is null; up = up.Parent )
+			{
+				if ( !OwnLimpAnchors.TryGetValue( up.Name, out var candidates ) )
+					continue;
+				foreach ( var name in candidates )
+				{
+					if ( !bodies.TryGetValue( name, out var go ) || engineBones.GetBone( name ) is not { } eb )
+						continue;
+					anchor = go;
+					engineBone = eb;
+					break;
+				}
+			}
+
+			if ( anchor is null )
+				continue;
+			if ( !TryGetLimpPose( engine, engineBone, out var enginePose ) || !TryGetLimpPose( _ownBody, bone, out var ownPose ) )
+				continue;
+			var inverse = enginePose.Rotation.Inverse;
+			_ownLimpPins.Add( new OwnLimpPin( bone, anchor, inverse * (ownPose.Position - enginePose.Position),
+				inverse * ownPose.Rotation, ownPose.Scale ) );
+		}
+
+		return _ownLimpPins.Count > 0;
+	}
+
+	/// <summary>A bone's animated pose in world space as the body stands now (the getter's pose belongs to the scene model's
+	/// last update; rebased the way <c>PlayerAnimation.WingsuitMembrane</c> does).</summary>
+	static bool TryGetLimpPose( SkinnedModelRenderer renderer, BoneCollection.Bone bone, out Transform pose )
+	{
+		if ( !renderer.TryGetBoneTransformAnimation( bone, out pose ) )
+			return false;
+		if ( renderer.SceneModel is { } sceneModel )
+			pose = renderer.WorldTransform.ToWorld( sceneModel.Transform.ToLocal( pose ) );
+		return true;
+	}
+
+	/// <summary>Standing again: this body's own animation takes its bones back.</summary>
+	void EndOwnBodyLimp()
+	{
+		_ownLimpState = OwnLimpNone;
+		_ownLimpWaitFrames = 0;
+		_ownLimpPins.Clear();
+		if ( _ownBody is not null && _ownBody.IsValid() )
+			_ownBody.SceneModel?.ClearBoneOverrides();
 	}
 
 	void CreateOwnBody()

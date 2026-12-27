@@ -1494,18 +1494,77 @@ public sealed partial class AnimalBrain : Component
 	{
 		_threat = null;
 		Agent?.Stop();
-		Enabled = false;
 
-		if ( GameObject.IsProxy )
+		if ( GameObject.IsProxy || (GameObject.Network is { Active: true } && !Networking.IsHost) )
+		{
+			Enabled = false;
 			return;
-
-		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
-			return;
+		}
 
 		HostVoice( VoiceDeath );
 		HostDropLoot();
 		Components.Get<BiomePopulationSlot>()?.HandleOwnerDied();
-		GameObject.Destroy();
+		HostBecomeCorpse();
+	}
+
+	/// <summary>
+	/// Host, at death (Mark 2026-12-27: killed things lie there instead of vanishing): the body stops where it fell and plays
+	/// its <c>death</c> clip, held on the last frame (<see cref="TickAnimationPresentation"/>, every peer, from the synced
+	/// health); a species with no such clip (the jay, the giant spider) tips onto its side. <see cref="CorpseSystem"/>
+	/// removes it after a minute. The brain stays enabled so the clip keeps presenting; its host logic stops at
+	/// <see cref="IsDead"/>. Animals have no ragdoll (their models carry no physics shapes).
+	/// </summary>
+	void HostBecomeCorpse()
+	{
+		if ( Agent is not null && Agent.IsValid() )
+		{
+			Agent.Stop();
+			Agent.Enabled = false;
+		}
+
+		Locomotion ??= Components.Get<EntityLocomotion>();
+		if ( Locomotion is not null && Locomotion.IsValid() )
+		{
+			Locomotion.DetachAgent();
+			Locomotion.Enabled = false;
+		}
+
+		var body = Components.Get<Rigidbody>();
+		if ( body is not null && body.IsValid() )
+			body.MotionEnabled = false;
+
+		// Nothing stands in the way of a corpse: players walk over it, arrows and swings pass through.
+		foreach ( var col in Components.GetAll<Collider>( FindMode.EnabledInSelfAndDescendants ) )
+		{
+			if ( !col.IsTrigger )
+				col.Enabled = false;
+		}
+
+		// Killed in the air or afloat: the body drops to the ground (or the bed) under it.
+		var from = WorldPosition + Vector3.Up * 20f;
+		var tr = Scene.Trace.Ray( from, from + Vector3.Down * TerrainWorldUnits.MetersToEngine( 60f ) )
+			.IgnoreGameObjectHierarchy( GameObject )
+			.WithoutTags( "player", "enemy", "trigger" )
+			.Run();
+		if ( tr.Hit )
+			WorldPosition = tr.HitPosition;
+
+		if ( !HasDeathClip() )
+			WorldRotation = WorldRotation * Rotation.FromRoll( 90f );
+
+		CorpseSystem.HostAdd( GameObject );
+	}
+
+	/// <summary>Host: starts the <c>death</c> clip now (the presentation would next frame) and says whether the model has one
+	/// (the same missing-clip test <see cref="PlaySequence"/> runs).</summary>
+	bool HasDeathClip()
+	{
+		if ( !_animRendererSearched || _animRenderer is null || !_animRenderer.IsValid() )
+			return false;
+
+		_animDeathPlayed = true;
+		PlaySequence( "death", false, 1f, "idle" );
+		return !_animMissing.Contains( "death" );
 	}
 
 	/// <summary>Host, once at death: each <c>loot</c> row of the species' json rolls its count and drops as a world pickup round the body.</summary>
