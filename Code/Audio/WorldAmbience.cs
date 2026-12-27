@@ -5,36 +5,30 @@ using Sandbox;
 namespace Survival;
 
 /// <summary>
-/// Placeholder outdoor ambience (Mark 2026-12-17, Playtest notes "sounds"): a wind loop whose volume follows
-/// <see cref="WindSystem.Strength01"/> (gusts included), and a leaves-rustling loop that follows the wind times how many
-/// trees (<see cref="ChopableTree"/>) stand within 15 m of the camera. Both are 2D looping sounds (a <c>.sound</c> event
-/// each, the wav compiled with its loop flag) on the default (sound effects) mixer, so the Settings sound effects slider
-/// scales them. They are NOT <c>MusicPlayer</c> streams: two of those made ~12 MB of garbage a second and cost ~1.2 ms a
+/// Placeholder outdoor ambience (Mark 2026-12-17, Playtest notes "sounds"): a leaves-rustling loop that follows the wind
+/// (<see cref="WindSystem.Strength01"/>, gusts included) times how many trees (<see cref="ChopableTree"/>) stand within
+/// 15 m of the camera. The constant wind loop was removed at Mark's ask (2026-12-27). A 2D looping sound (a <c>.sound</c>
+/// event, the wav compiled with its loop flag) on the default (sound effects) mixer, so the Settings sound effects slider
+/// scales it. It is NOT <c>MusicPlayer</c> streams: two of those made ~12 MB of garbage a second and cost ~1.2 ms a
 /// frame at 170 fps (terrainTest, 2026-12-23); a sound handle costs nothing measurable. Client-local; only runs in scenes with a
 /// <see cref="WindSystem"/> (the game world), muffled under water. The loops are
 /// <c>Assets/sounds/ambient/*_loop.wav</c>, synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>.
 /// </summary>
 public sealed class WorldAmbienceSystem : GameObjectSystem
 {
-	const string WindPath = "sounds/ambient/wind_loop.sound";
 	const string LeavesPath = "sounds/ambient/leaves_loop.sound";
-
-	/// <summary>Loudest the wind loop gets (at wind strength 1).</summary>
-	public static float WindMaxVolume { get; set; } = 0.45f;
 
 	/// <summary>Loudest the leaves loop gets (strong wind, deep in a wood).</summary>
 	public static float LeavesMaxVolume { get; set; } = 0.5f;
 
-	/// <summary>Off = both loops silent (console <c>ambience_toggle</c>).</summary>
+	/// <summary>Off = the loop is silent (console <c>ambience_toggle</c>).</summary>
 	public static bool Enabled { get; set; } = true;
 
 	const float TreeRadiusMeters = 15f;
 	const int TreesForFullRustle = 10;
 	const float FadePerSecond = 0.6f;
 
-	SoundHandle _wind;
 	SoundHandle _leaves;
-	float _windVolume;
 	float _leavesVolume;
 	float _treeFactor;
 	TimeSince _sinceTreeCount = 999f;
@@ -54,7 +48,7 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 		var system = scene?.GetSystem<WorldAmbienceSystem>();
 		if ( system is null )
 			return "no WorldAmbienceSystem";
-		return $"wind {(system._wind is null ? "off" : $"{system._windVolume:0.00}")}, leaves {(system._leaves is null ? "off" : $"{system._leavesVolume:0.00}")}, trees {system._treeFactor:0.00}";
+		return $"leaves {(system._leaves is null ? "off" : $"{system._leavesVolume:0.00}")}, trees {system._treeFactor:0.00}";
 	}
 
 	void Tick()
@@ -88,29 +82,20 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 			_treeFactor = Math.Clamp( CountTreesNear( cam ) / (float)TreesForFullRustle, 0f, 1f );
 		}
 
-		var windTarget = WindMaxVolume * (0.25f + 0.75f * strength) * muffle;
 		var leavesTarget = LeavesMaxVolume * _treeFactor * (0.2f + 0.8f * strength) * muffle;
 
 		var step = FadePerSecond * Time.Delta;
-		_windVolume = Approach( _windVolume, windTarget, step );
 		_leavesVolume = Approach( _leavesVolume, leavesTarget, step );
 
 		// A loop that is not playing (not started yet, or its file ended: one compiled without the loop flag) starts
 		// again; a missing event is tried again every few seconds, not every frame.
-		var windDown = !IsPlaying( _wind );
-		var leavesDown = !IsPlaying( _leaves );
-		if ( (windDown || leavesDown) && (_eventsFound || _sinceStartTry > 5f) )
+		if ( !IsPlaying( _leaves ) && (_eventsFound || _sinceStartTry > 5f) )
 		{
 			_sinceStartTry = 0f;
-			if ( windDown )
-				_wind = StartLoop( WindPath );
-			if ( leavesDown )
-				_leaves = StartLoop( LeavesPath );
-			_eventsFound = _wind is not null && _leaves is not null;
+			_leaves = StartLoop( LeavesPath );
+			_eventsFound = _leaves is not null;
 		}
 
-		if ( IsPlaying( _wind ) )
-			_wind.Volume = _windVolume;
 		if ( IsPlaying( _leaves ) )
 			_leaves.Volume = _leavesVolume;
 	}
@@ -152,13 +137,9 @@ public sealed class WorldAmbienceSystem : GameObjectSystem
 
 	void Stop()
 	{
-		if ( IsPlaying( _wind ) )
-			_wind.Stop( 0f );
-		_wind = null;
 		if ( IsPlaying( _leaves ) )
 			_leaves.Stop( 0f );
 		_leaves = null;
-		_windVolume = 0f;
 		_leavesVolume = 0f;
 	}
 

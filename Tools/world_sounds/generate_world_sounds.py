@@ -1,10 +1,10 @@
-"""Placeholder world sounds (Mark 2026-12-17, Playtest notes "sounds"): footsteps, the wind and leaves loops, and a
+"""Placeholder world sounds (Mark 2026-12-17, Playtest notes "sounds"): footsteps, the leaves loop (the wind loop was removed 2026-12-27), and a
 voice set for every animal species. Synthesised with numpy only, like Tools/grapple_sounds, so
 they can be swapped for recorded sounds later without touching code (the .sound events keep their names).
 
 Writes 22050 Hz mono 16-bit WAVs and .sound events:
   Assets/sounds/footsteps/footstep_{dirt,stone,water}.sound   (4 takes each; wood is Mark's recording, Tools/sound_import)
-  Assets/sounds/ambient/wind_loop.wav, leaves_loop.wav              (seamless loops, played by WorldAmbienceSystem)
+  Assets/sounds/ambient/leaves_loop.wav                             (seamless loop, played by WorldAmbienceSystem)
   Assets/sounds/animals/<species>_{call,alarm,hurt}.sound           (2 takes each; stingray and largemouth are silent)
 
 Run from the repo root:  python3 Tools/world_sounds/generate_world_sounds.py
@@ -226,16 +226,6 @@ def periodic_lfo(rng, n, harmonics, floor):
         out += rng.uniform(0.3, 1.0) / k * np.sin(2 * np.pi * k * t + rng.uniform(0, 2 * np.pi))
     out = (out - out.min()) / (out.max() - out.min() + 1e-9)
     return floor + (1 - floor) * out
-
-
-def wind_loop(rng, dur=12.0):
-    n = secs(dur)
-    rumble = norm(periodic_noise(rng, n, band(40, 260)))
-    whoosh = norm(periodic_noise(rng, n, band(250, 1400)))
-    whistle = norm(periodic_noise(rng, n, formants([(700, 60, 1.0), (1150, 80, 0.6)], base=0.0)))
-    gust = periodic_lfo(rng, n, 4, 0.35)
-    gust2 = periodic_lfo(rng, n, 7, 0.2)
-    return 0.8 * rumble * (0.6 + 0.4 * gust) + 0.55 * whoosh * gust + 0.15 * whistle * gust2 * gust
 
 
 def leaves_loop(rng, dur=10.0):
@@ -489,10 +479,9 @@ def main():
             names.append(f"sounds/footsteps/{name}.vsnd")
         write_event(os.path.join(out, f"footstep_{surface}.sound"), names, db, volume=0.3, pitch=(0.92, 1.08))
 
-    # ambient loops (played straight from the .wav by WorldAmbienceSystem, so no .sound event)
+    # ambient loop (played straight from the .wav by WorldAmbienceSystem, so no .sound event)
     out = os.path.join(ROOT, "ambient")
     os.makedirs(out, exist_ok=True)
-    write_wav(os.path.join(out, "wind_loop.wav"), wind_loop(rng), peak=0.7)
     write_wav(os.path.join(out, "leaves_loop.wav"), leaves_loop(rng), peak=0.6)
 
     # animals
