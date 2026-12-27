@@ -117,6 +117,14 @@ public sealed partial class PlayerVitals
 		if ( frac <= 0f )
 			return;
 
+		// Dev tools "Fall damage: OFF" / console fall_damage 0 (Mark 2026-12-27), the host's own switch.
+		if ( DevToolsSettings.NoFallDamage )
+		{
+			if ( LogFallDamage )
+				Log.Info( $"[FallDamage] {GameObject.Name}: {impactSpeedMeters:0.0} m/s into the ground, no damage (dev: fall damage off)" );
+			return;
+		}
+
 		var damage = frac * Math.Max( 1f, CurrentHealthMax );
 
 		// Impact Heels (Feet / Heel passive, Mark 2026-12-23: "50% less damage taken from falls"): the host's own copy of the

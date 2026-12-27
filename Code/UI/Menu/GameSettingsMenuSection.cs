@@ -92,6 +92,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _playtestLabel;
 	Label _dayLockLabel;
 	Label _carryWeightLabel;
+	Label _fallDamageLabel;
 	Label _slowMotionLabel;
 	Label _resyncLabel;
 	/// <summary>The root page's Save button: "Save", then what the last click did until the menu opens again.</summary>
@@ -425,6 +426,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_staminaLabel = AddDevToolButton( column, "dev_stamina", out _staminaButton );
 			_dayLockLabel = AddDevToolButton( column, "dev_day_lock", out _dayLockButton );
 			_carryWeightLabel = AddDevToolButton( column, "dev_carry_weight", out _ );
+			_fallDamageLabel = AddDevToolButton( column, "dev_fall_damage", out _ );
 			_slowMotionLabel = AddDevToolButton( column, "dev_slow_motion", out _ );
 			_characterCreatorLabel = AddDevToolButton( column, "dev_character_creator", out _ );
 			_scavDifficultyLabel = AddDevStepperRow( column, "dev_scav_easier", "dev_scav_harder", out _scavEasierLabel, out _scavHarderLabel );
@@ -1062,6 +1064,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{byPlaytest}{suffix}" );
 		SetLabel( _dayLockLabel, $"Lock daytime: {OnOff( DevToolsSettings.DayLocked )}{suffix}" );
 		SetLabel( _carryWeightLabel, $"Carry weight limit ({PlayerMovement.DefaultMaxCarryWeight:0}): {OnOff( DevToolsSettings.CarryWeightLimit )}{byPlaytest}{suffix}" );
+		SetLabel( _fallDamageLabel, $"Fall damage: {OnOff( !DevToolsSettings.NoFallDamage )}{suffix}" );
 		SetLabel( _slowMotionLabel, DevToolsSettings.SlowMotion
 			? $"Slow motion: ON ({DevToolsSettings.SlowMotionScale:0.##}x){suffix}"
 			: $"Slow motion: OFF{suffix}" );
@@ -1086,7 +1089,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_slowMotionLabel.Style.FontColor = tint;
 		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
 			_characterCreatorLabel.Style.FontColor = tint;
-		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
+		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _fallDamageLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
 			_legacyWeaponsLabel, _wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel,
 			_mapFeralsLabel, _mapAnimalsLabel, _mapCampsLabel, _mapPoisLabel, _mapLeviteLabel } )
 		{
@@ -1312,6 +1315,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_carry_weight":
 				DevToolsSettings.HostSetCarryWeightLimit( !DevToolsSettings.SavedCarryWeightLimit );
+				RefreshDevToolLabels();
+				break;
+			case "dev_fall_damage":
+				DevToolsSettings.HostSetNoFallDamage( !DevToolsSettings.NoFallDamage );
 				RefreshDevToolLabels();
 				break;
 			case "dev_character_creator":

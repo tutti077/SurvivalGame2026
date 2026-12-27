@@ -51,6 +51,7 @@ public static class DevToolsSettings
 		public bool PodArrivals { get; set; }
 		public bool SwingPathWatch { get; set; }
 		public bool CarryWeightLimit { get; set; }
+		public bool NoFallDamage { get; set; }
 		public bool PlaytestMode { get; set; }
 		public bool LegacyWeapons { get; set; }
 		public bool MapFerals { get; set; }
@@ -165,6 +166,7 @@ public static class DevToolsSettings
 			PodArrivals = GameHacks.LocalPodArrivals,
 			SwingPathWatch = GameHacks.LocalSwingPathWatch,
 			CarryWeightLimit = _cached.CarryWeightLimit,
+			NoFallDamage = _cached.NoFallDamage,
 			PlaytestMode = _cached.PlaytestMode,
 			LegacyWeapons = _cached.LegacyWeapons,
 			MapFerals = _cached.MapFerals,
@@ -274,6 +276,13 @@ public static class DevToolsSettings
 	public static bool CarryWeightLimit => PlaytestMode || SavedCarryWeightLimit;
 
 	/// <summary>
+	/// No fall damage (Mark 2026-12-27: "Can you add a disable fall damage button to dev console?"): on, a landing hurts nobody
+	/// (<see cref="PlayerVitals"/>'s host fall impact returns before any damage). Off by default. Playtest mode leaves it alone.
+	/// Host-wide like every dev setting, and saved.
+	/// </summary>
+	public static bool NoFallDamage => Remote?.NoFallDamage ?? Saved.NoFallDamage;
+
+	/// <summary>
 	/// Legacy weapons (Mark 2026-12-23, of the weapons he took off his Items sheet but left in the game - the Flint Spear and
 	/// the Scrap Knuckles: "Can you actually add a 'enable legacy weapons' button in dev tools that lets us toggle those crafting
 	/// recipes on/off. I want them disabled by default but I might want to test with them later on"). Off (the default), every
@@ -331,6 +340,8 @@ public static class DevToolsSettings
 	public static bool HostSetDayLocked( bool value ) => HostChange( s => Swap( ref s.DayLocked, value ) );
 
 	public static bool HostSetCarryWeightLimit( bool value ) => HostChange( s => Swap( ref s.CarryWeightLimit, value ) );
+
+	public static bool HostSetNoFallDamage( bool value ) => HostChange( s => Swap( ref s.NoFallDamage, value ) );
 
 	public static bool HostSetCharacterCreatorOnJoin( bool value ) => HostChange( s => Swap( ref s.CharacterCreatorOnJoin, value ) );
 
@@ -639,6 +650,16 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] carry weight limit (everyone): {(CarryWeightLimit ? "on" : "off - weight is a readout only")}" );
 	}
 
+	/// <summary><c>fall_damage [1|0]</c>: 0 turns fall damage off for everyone, 1 back on; nothing flips it.</summary>
+	[ConCmd( "fall_damage" )]
+	public static void ConCmdFallDamage( string value = null )
+	{
+		var noFall = string.IsNullOrWhiteSpace( value ) ? !NoFallDamage : !IsOn( value );
+		if ( !HostSetNoFallDamage( noFall ) )
+			WarnHostOnly( "fall_damage" );
+		Log.Info( $"[DevTools] fall damage (everyone): {(NoFallDamage ? "off - landings hurt nobody" : "on")}" );
+	}
+
 	/// <summary><c>playtest_mode [on|off]</c>: stamina drain, map discovery, learnt recipes only, real build costs and the carry weight limit, in one switch.</summary>
 	[ConCmd( "playtest_mode" )]
 	public static void ConCmdPlaytestMode( string value = null )
@@ -712,6 +733,8 @@ public static class DevToolsSettings
 		public bool ShowAllRecipes;
 		/// <summary>Over the max carry weight a pawn is overweight (slowed, no loot magnet). Off by default (Mark 2026-12-15).</summary>
 		public bool CarryWeightLimit;
+		/// <summary>No fall damage for anyone. Off by default (Mark 2026-12-27).</summary>
+		public bool NoFallDamage;
 		/// <summary>Playtest mode: stamina, map discovery, learnt recipes, real build costs (Mark 2026-12-17). Off by default.</summary>
 		public bool PlaytestMode;
 		/// <summary>Legacy weapon recipes (<c>"legacy": true</c>) are listed and craftable. Off by default (Mark 2026-12-23).</summary>
