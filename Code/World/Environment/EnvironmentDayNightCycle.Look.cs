@@ -83,11 +83,30 @@ public sealed partial class EnvironmentDayNightCycle
 		return new Color( c.r * height, c.g * height, c.b * height, 1f );
 	}
 
+	// Write-on-change state (2026-12-27 perf pass: hosting got laggy from 0.8.3942). ApplyLook runs every frame; it set four
+	// scene colours the grass and pixel_lit shaders read every frame (the engine's grass pays per batch for any changing value
+	// it reads, KNOWLEDGE [performance][grass]), and re-set every camera's Tonemapping mode / exposure and Sharpen each frame.
+	// The colours now move in steps of LookAttrStep (they drift with the day cycle, so the steps cannot be seen); the cameras
+	// are walked a few times a second and a property is written only when it differs.
+	const float LookAttrStep = 0.004f;
+	const double LookCameraSeconds = 0.5;
+	bool? _lookAppliedOn;
+	Vector3 _lookSky, _lookHorizon, _lookGround, _lookFlat;
+	double _nextLookCameraPass;
+
+	static bool Moved( Vector3 a, Vector3 b ) => MathF.Abs( a.x - b.x ) > LookAttrStep || MathF.Abs( a.y - b.y ) > LookAttrStep || MathF.Abs( a.z - b.z ) > LookAttrStep;
+
 	void ApplyLook( in SkyLook look )
 	{
 		var on = LookV2;
 		var attrs = Scene.RenderAttributes;
-		attrs.Set( "LookV2", on ? 1f : 0f );
+		var toggled = _lookAppliedOn != on;
+		if ( toggled )
+		{
+			attrs.Set( "LookV2", on ? 1f : 0f );
+			_lookAppliedOn = on;
+			_nextLookCameraPass = 0;
+		}
 
 		if ( on && Scene.SceneWorld is { } world && world.IsValid() )
 		{
@@ -109,12 +128,35 @@ public sealed partial class EnvironmentDayNightCycle
 				(onGround.r * LookBounce + fill.r * 0.5f) * albedo.r,
 				(onGround.g * LookBounce + fill.g * 0.5f) * albedo.g,
 				(onGround.b * LookBounce + fill.b * 0.5f) * albedo.b, 1f );
-			attrs.Set( "LookAmbientSky", Rgb( sky ) );
-			attrs.Set( "LookAmbientHorizon", Rgb( horizon ) );
-			attrs.Set( "LookAmbientGround", Rgb( ground ) );
-			attrs.Set( "LookAmbientFlat", Rgb( fill ) );
+			var skyV = Rgb( sky );
+			var horizonV = Rgb( horizon );
+			var groundV = Rgb( ground );
+			var flatV = Rgb( fill );
+			if ( toggled || Moved( skyV, _lookSky ) || Moved( horizonV, _lookHorizon ) || Moved( groundV, _lookGround ) || Moved( flatV, _lookFlat ) )
+			{
+				_lookSky = skyV;
+				_lookHorizon = horizonV;
+				_lookGround = groundV;
+				_lookFlat = flatV;
+				attrs.Set( "LookAmbientSky", skyV );
+				attrs.Set( "LookAmbientHorizon", horizonV );
+				attrs.Set( "LookAmbientGround", groundV );
+				attrs.Set( "LookAmbientFlat", flatV );
+			}
 		}
 
+		if ( Time.NowDouble >= _nextLookCameraPass )
+		{
+			_nextLookCameraPass = Time.NowDouble + LookCameraSeconds;
+			ApplyLookToCameras( on );
+		}
+
+		LookContact( SunLight, on );
+		LookContact( MoonLight, on );
+	}
+
+	void ApplyLookToCameras( bool on )
+	{
 		foreach ( var cam in Scene.GetAllComponents<CameraComponent>() )
 		{
 			if ( cam is null || !cam.IsValid() )
@@ -124,8 +166,12 @@ public sealed partial class EnvironmentDayNightCycle
 			{
 				if ( !_lookAuthoredTonemap.TryGetValue( tonemap, out var authored ) )
 					_lookAuthoredTonemap[tonemap] = authored = (tonemap.Mode, tonemap.ExposureCompensation);
-				tonemap.Mode = on ? Tonemapping.TonemappingMode.AgX : authored.Mode;
-				tonemap.ExposureCompensation = on ? authored.Compensation + LookExposureOffset : authored.Compensation;
+				var mode = on ? Tonemapping.TonemappingMode.AgX : authored.Mode;
+				if ( tonemap.Mode != mode )
+					tonemap.Mode = mode;
+				var compensation = on ? authored.Compensation + LookExposureOffset : authored.Compensation;
+				if ( MathF.Abs( tonemap.ExposureCompensation - compensation ) > 1e-4f )
+					tonemap.ExposureCompensation = compensation;
 			}
 
 			var sharpen = cam.GetComponent<Sharpen>( true );
@@ -136,13 +182,13 @@ public sealed partial class EnvironmentDayNightCycle
 			}
 			if ( sharpen is not null && sharpen.IsValid() && sharpen.Flags.HasFlag( ComponentFlags.NotSaved ) )
 			{
-				sharpen.Scale = LookSharpen;
-				sharpen.Enabled = on && LookSharpen > 0f;
+				if ( MathF.Abs( sharpen.Scale - LookSharpen ) > 1e-5f )
+					sharpen.Scale = LookSharpen;
+				var want = on && LookSharpen > 0f;
+				if ( sharpen.Enabled != want )
+					sharpen.Enabled = want;
 			}
 		}
-
-		LookContact( SunLight, on );
-		LookContact( MoonLight, on );
 	}
 
 	void LookContact( DirectionalLight light, bool on )
