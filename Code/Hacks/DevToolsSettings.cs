@@ -52,6 +52,7 @@ public static class DevToolsSettings
 		public bool SwingPathWatch { get; set; }
 		public bool CarryWeightLimit { get; set; }
 		public bool NoFallDamage { get; set; }
+		public bool InfiniteHealth { get; set; }
 		public bool PlaytestMode { get; set; }
 		public bool LegacyWeapons { get; set; }
 		public bool MapFerals { get; set; }
@@ -167,6 +168,7 @@ public static class DevToolsSettings
 			SwingPathWatch = GameHacks.LocalSwingPathWatch,
 			CarryWeightLimit = _cached.CarryWeightLimit,
 			NoFallDamage = _cached.NoFallDamage,
+			InfiniteHealth = _cached.InfiniteHealth,
 			PlaytestMode = _cached.PlaytestMode,
 			LegacyWeapons = _cached.LegacyWeapons,
 			MapFerals = _cached.MapFerals,
@@ -283,6 +285,13 @@ public static class DevToolsSettings
 	public static bool NoFallDamage => Remote?.NoFallDamage ?? Saved.NoFallDamage;
 
 	/// <summary>
+	/// Infinite health (Mark 2026-12-27: "an infinite health setting next to stamina one"): on, no player loses health from
+	/// anything, as if every pawn had godmode (<see cref="PlayerVitals.NoHealthLoss"/>, read by the host's damage paths).
+	/// Heals still land. Off by default; playtest mode leaves it alone. Host-wide like every dev setting, and saved.
+	/// </summary>
+	public static bool InfiniteHealth => Remote?.InfiniteHealth ?? Saved.InfiniteHealth;
+
+	/// <summary>
 	/// Legacy weapons (Mark 2026-12-23, of the weapons he took off his Items sheet but left in the game - the Flint Spear and
 	/// the Scrap Knuckles: "Can you actually add a 'enable legacy weapons' button in dev tools that lets us toggle those crafting
 	/// recipes on/off. I want them disabled by default but I might want to test with them later on"). Off (the default), every
@@ -342,6 +351,8 @@ public static class DevToolsSettings
 	public static bool HostSetCarryWeightLimit( bool value ) => HostChange( s => Swap( ref s.CarryWeightLimit, value ) );
 
 	public static bool HostSetNoFallDamage( bool value ) => HostChange( s => Swap( ref s.NoFallDamage, value ) );
+
+	public static bool HostSetInfiniteHealth( bool value ) => HostChange( s => Swap( ref s.InfiniteHealth, value ) );
 
 	public static bool HostSetCharacterCreatorOnJoin( bool value ) => HostChange( s => Swap( ref s.CharacterCreatorOnJoin, value ) );
 
@@ -621,6 +632,16 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] infinite stamina (everyone): {(InfiniteStamina ? "on" : "off")}" );
 	}
 
+	/// <summary><c>health_infinite [1|0]</c>: 1 = no player loses health, 0 = health back to normal; nothing flips it.</summary>
+	[ConCmd( "health_infinite" )]
+	public static void ConCmdInfiniteHealth( string value = null )
+	{
+		var on = string.IsNullOrWhiteSpace( value ) ? !InfiniteHealth : IsOn( value );
+		if ( !HostSetInfiniteHealth( on ) )
+			WarnHostOnly( "health_infinite" );
+		Log.Info( $"[DevTools] infinite health (everyone): {(InfiniteHealth ? "on - nobody loses health" : "off")}" );
+	}
+
 	[ConCmd( "slowmo" )]
 	public static void ConCmdSlowMotion( string value = null )
 	{
@@ -735,6 +756,8 @@ public static class DevToolsSettings
 		public bool CarryWeightLimit;
 		/// <summary>No fall damage for anyone. Off by default (Mark 2026-12-27).</summary>
 		public bool NoFallDamage;
+		/// <summary>No player loses health (every pawn as if in godmode). Off by default (Mark 2026-12-27).</summary>
+		public bool InfiniteHealth;
 		/// <summary>Playtest mode: stamina, map discovery, learnt recipes, real build costs (Mark 2026-12-17). Off by default.</summary>
 		public bool PlaytestMode;
 		/// <summary>Legacy weapon recipes (<c>"legacy": true</c>) are listed and craftable. Off by default (Mark 2026-12-23).</summary>

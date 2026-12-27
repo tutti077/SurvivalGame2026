@@ -328,9 +328,9 @@ public sealed class VitalsAuthority : Component
 			_players[id] = r;
 		}
 
-		// Dev godmode (god / player_god): no health loss from any source (hits, falls, hazards,
+		// Dev godmode (god / player_god) or Dev tools infinite health: no health loss from any source (hits, falls, hazards,
 		// status ticks); heals and stamina go through as usual.
-		if ( healthDelta < 0f && vitals.DevGodMode )
+		if ( healthDelta < 0f && vitals.NoHealthLoss )
 			healthDelta = 0f;
 
 		var healthBefore = r.Health;

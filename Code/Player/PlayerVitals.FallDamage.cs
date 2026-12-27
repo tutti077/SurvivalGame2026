@@ -145,7 +145,7 @@ public sealed partial class PlayerVitals
 			return;
 		}
 
-		if ( DevGodMode )
+		if ( NoHealthLoss )
 			return;
 		ApplyLocalSnapshot( new VitalsSnapshot( Math.Max( 0f, CurrentHealth - damage ), CurrentHealthMax, CurrentStamina, CurrentStaminaMax ) );
 	}

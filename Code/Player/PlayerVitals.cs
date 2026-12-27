@@ -472,6 +472,12 @@ public sealed partial class PlayerVitals : Component
 	[Sync( SyncFlags.FromHost )]
 	public bool DevGodMode { get; private set; }
 
+	/// <summary>
+	/// Nothing lowers this pawn's health: its own godmode, or the host-wide Dev tools "Infinite health"
+	/// (<see cref="DevToolsSettings.InfiniteHealth"/>). The host's damage paths read this, not <see cref="DevGodMode"/>.
+	/// </summary>
+	public bool NoHealthLoss => DevGodMode || DevToolsSettings.InfiniteHealth;
+
 	public void HostSetDevGodMode( bool on )
 	{
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost )
@@ -496,7 +502,7 @@ public sealed partial class PlayerVitals : Component
 			Log.Info( $"[Armor] {GameObject.Name}: {incoming:0.#} incoming → {afterArmor:0.#} through {armor:0.#} armor" );
 
 		// An event made this pawn untouchable (the hub's arena cameraman).
-		if ( EventInvulnerable || DevGodMode )
+		if ( EventInvulnerable || NoHealthLoss )
 			return 0f;
 
 		// Armor Plating augment: a chance to shrug off the whole hit, then its cooldown.
