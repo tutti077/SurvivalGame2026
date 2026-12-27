@@ -327,6 +327,20 @@ public static class QuestTracker
 		return true;
 	}
 
+	/// <summary>
+	/// Dev tools "Complete quest" / console <c>quests_complete</c> with no id (Mark 2026-12-27: "Can you add an auto complete
+	/// quest button?"): completes the quest shown at the top of the screen (<see cref="TrackedQuestId"/>), objectives filled and
+	/// rewards paid as usual. Returns it, or null when nothing is tracked.
+	/// </summary>
+	public static QuestDefinition CompleteTracked()
+	{
+		var id = TrackedQuestId;
+		if ( string.IsNullOrWhiteSpace( id ) || !Runtime.TryGetValue( id, out var rt ) )
+			return null;
+
+		return ForceComplete( id ) ? rt.Definition : null;
+	}
+
 	static void RaiseCompleted( List<QuestDefinition> completed )
 	{
 		if ( completed is null )
@@ -666,10 +680,19 @@ public static class QuestTracker
 			: $"[Quests] '{questId}' is no live quest." );
 	}
 
-	/// <summary>Usage: <c>quests_complete even_the_odds</c> — completes it and pays its rewards (testing the chain).</summary>
+	/// <summary>Usage: <c>quests_complete even_the_odds</c> — completes it and pays its rewards (testing the chain). No id: the tracked quest.</summary>
 	[ConCmd( "quests_complete" )]
-	public static void ConCmdComplete( string questId )
+	public static void ConCmdComplete( string questId = null )
 	{
+		if ( string.IsNullOrWhiteSpace( questId ) )
+		{
+			var done = CompleteTracked();
+			Log.Info( done is not null
+				? $"[Quests] Completed the tracked quest '{done.Id}' ({done.DisplayName}) by hand."
+				: "[Quests] No quest is tracked: track one on the Quests page, or name it (quests_complete <questId>)." );
+			return;
+		}
+
 		Log.Info( ForceComplete( questId )
 			? $"[Quests] Completed '{questId}' by hand."
 			: $"[Quests] '{questId}' is no live quest, or already complete." );

@@ -551,6 +551,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	string _devPlayerStatus = "";
 	Label _devPlayerNameLabel;
 	Label _unstuckLabel;
+	Label _completeQuestLabel;
 	Label _devPlayerPrevLabel;
 	Label _devPlayerNextLabel;
 	Label _devPlayerBringLabel;
@@ -566,6 +567,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		// Anyone, host or client: your own pawn to spawn, once per world load (row 226, PlayerMovement.FallRescue.cs).
 		// No hint of its own (the column is full): the label says it.
 		_unstuckLabel = AddDevToolButton( column, "dev_unstuck", out _ );
+		// Complete quest (Mark 2026-12-27): your own tracked quest, rewards paid as usual (QuestTracker.CompleteTracked).
+		_completeQuestLabel = AddDevToolButton( column, "dev_complete_quest", out _ );
 
 		AddDevToolHint( column, "Players (host only): pick one, then move or respawn them." ).Style.Set( "margin-top", "14px" );
 
@@ -1054,6 +1057,9 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			? $"Unstuck: {(string.IsNullOrEmpty( unstuckStatus ) ? "used in this world" : unstuckStatus)}"
 			: string.IsNullOrEmpty( unstuckStatus ) ? "Unstuck: back to spawn (once per world)" : $"Unstuck: {unstuckStatus}" );
 		TintDevLabel( _unstuckLabel, !PlayerMovement.LocalUnstuckUsed );
+		var trackedQuest = QuestCatalog.Get( QuestTracker.TrackedQuestId );
+		SetLabel( _completeQuestLabel, trackedQuest is not null ? $"Complete quest: {trackedQuest.DisplayName}" : "Complete quest: none tracked" );
+		TintDevLabel( _completeQuestLabel, trackedQuest is not null );
 		var wingsuit = DevToolsSettings.WingsuitLevel;
 		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
 		var playtest = DevToolsSettings.PlaytestMode;
@@ -1295,6 +1301,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_unstuck":
 				DevPlayerControls.RequestLocalUnstuck();
+				RefreshDevToolLabels();
+				break;
+			case "dev_complete_quest":
+				QuestTracker.CompleteTracked();
 				RefreshDevToolLabels();
 				break;
 			case "dev_playtest":
