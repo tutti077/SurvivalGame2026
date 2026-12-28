@@ -53,6 +53,8 @@ public partial class PlayerCombat
 		PlaytestLog.HostBlocked( this, attacker, in outcome );
 		// No instant escape out of a fight: a block locks the grapple for a moment (PlayerMovement.GrapplePlayer.cs).
 		Components.Get<PlayerMovement>()?.HostApplyCombatGrappleLockout( "blocked" );
+		// Kinetic Blast augment: every blow this guard stopped banks a charge (PlayerAugments.CyberAttacks.cs).
+		Components.Get<PlayerAugments>()?.HostNoteBlockedHit();
 
 		if ( outcome.WasChambered )
 			return;

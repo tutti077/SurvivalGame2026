@@ -258,6 +258,10 @@ public sealed partial class PlayerAugments
 		{
 			TickLaserEyesHost();
 			TickChargeHost();
+			TickProjectilesHost();
+			TickGravityWellsHost();
+			TickStormsHost();
+			TickRocketRackHost();
 			TickStrataHost();
 			PushWornGear();
 		}
@@ -504,13 +508,18 @@ public sealed partial class PlayerAugments
 
 		if ( NeedsHostEffect( def.ResolvedAbility ) )
 		{
-			// The host takes the strata as it runs the effect (HostApplyEffect).
+			// The host takes the strata as it runs the effect (HostApplyEffect). The crosshair goes with the press: aimed
+			// abilities (launchers, Gravity Well, cones) fire where the owner looked (PlayerAugments.Abilities.cs).
+			ResolveOwnerAim( out var aimOrigin, out var aimDir );
 			if ( HasHostAuthority )
+			{
+				HostSetAim( aimOrigin, aimDir );
 				HostApplyEffect( def );
+			}
 			else
 			{
 				OwnerPredictStrataSpend( cost );
-				RpcHostActivate( def.Id );
+				RpcHostActivate( def.Id, aimOrigin, aimDir );
 			}
 		}
 		else
@@ -531,7 +540,11 @@ public sealed partial class PlayerAugments
 
 	static bool NeedsHostEffect( AugmentAbility ability ) =>
 		ability is AugmentAbility.SonicBurst or AugmentAbility.WarCry or AugmentAbility.DownwardStrike or AugmentAbility.WristBlade
-			or AugmentAbility.ShoulderCharge;
+			or AugmentAbility.ShoulderCharge
+			or AugmentAbility.GravityWell or AugmentAbility.LightningStorm or AugmentAbility.ArcSweep or AugmentAbility.JawBurst
+			or AugmentAbility.BowSweep or AugmentAbility.KineticBlast
+			or AugmentAbility.PalmBlaster or AugmentAbility.VenomDart or AugmentAbility.SpikeLauncher or AugmentAbility.Flechette
+			or AugmentAbility.KneeMissiles or AugmentAbility.ShoulderRockets;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -554,6 +567,9 @@ public sealed partial class PlayerAugments
 			case AugmentAbility.ShoulderCharge:
 				// Owner runs the charge; the host knocks over what it reaches (PlayerMovement.Charge.cs / PlayerAugments.Charge.cs).
 				return movement is not null && movement.TryAugmentCharge( def );
+			case AugmentAbility.KineticBlast:
+				// Blocked hits charge it (PlayerAugments.CyberAttacks.cs); an uncharged press costs nothing.
+				return OwnerKineticBlastReady( def );
 			default:
 				return true;
 		}
@@ -562,13 +578,16 @@ public sealed partial class PlayerAugments
 	// ── Host effects + passive cooldowns ────────────────────────────────────────────────────
 
 	[Rpc.Host]
-	void RpcHostActivate( string augmentId )
+	void RpcHostActivate( string augmentId, Vector3 aimOrigin, Vector3 aimDir )
 	{
 		if ( !Networking.IsHost || !GameObject.IsValid() || !IsCallerOwner() )
 			return;
 
-		if ( AugmentCatalog.TryGet( augmentId, out var def ) )
-			HostApplyEffect( def );
+		if ( !AugmentCatalog.TryGet( augmentId, out var def ) )
+			return;
+
+		HostSetAim( aimOrigin, aimDir );
+		HostApplyEffect( def );
 	}
 
 	void HostApplyEffect( AugmentDefinition def )
@@ -579,6 +598,10 @@ public sealed partial class PlayerAugments
 		// The host keeps its own clock — a modified client cannot spam past the cooldown.
 		var now = Time.NowDouble;
 		if ( _hostCooldownUntil.TryGetValue( def.Id, out var until ) && now < until )
+			return;
+
+		// Kinetic Blast fires only once blocked hits have charged it; an early press spends nothing.
+		if ( def.ResolvedAbility == AugmentAbility.KineticBlast && KineticCharges < KineticChargesNeeded( def ) )
 			return;
 
 		// The host's charge pays for it, or nothing happens (PlayerAugments.Strata.cs).
@@ -630,6 +653,44 @@ public sealed partial class PlayerAugments
 
 			case AugmentAbility.ShoulderCharge:
 				HostBeginCharge( def );
+				break;
+
+			// AugmentsList combat augments (PlayerAugments.CyberAttacks.cs / .Launchers.cs).
+			case AugmentAbility.GravityWell:
+				HostBeginGravityWell( def );
+				break;
+			case AugmentAbility.LightningStorm:
+				HostBeginLightningStorm( def );
+				break;
+			case AugmentAbility.ArcSweep:
+				HostArcSweep( def );
+				break;
+			case AugmentAbility.JawBurst:
+				HostJawBurst( def );
+				break;
+			case AugmentAbility.BowSweep:
+				HostBowSweep( def );
+				break;
+			case AugmentAbility.KineticBlast:
+				HostKineticBlast( def );
+				break;
+			case AugmentAbility.PalmBlaster:
+				HostPalmBlaster( def );
+				break;
+			case AugmentAbility.VenomDart:
+				HostVenomDart( def );
+				break;
+			case AugmentAbility.SpikeLauncher:
+				HostSpikeLauncher( def );
+				break;
+			case AugmentAbility.Flechette:
+				HostFlechette( def );
+				break;
+			case AugmentAbility.KneeMissiles:
+				HostKneeMissiles( def );
+				break;
+			case AugmentAbility.ShoulderRockets:
+				HostShoulderRockets( def );
 				break;
 		}
 	}

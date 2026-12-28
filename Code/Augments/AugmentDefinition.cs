@@ -80,6 +80,34 @@ public enum AugmentAbility
 	ShoulderCharge = 23,
 	/// <summary>Passive (Arm / Upper): the bow's full draw time × EffectScale (Mark 2026-12-23: "make bow draw 10% faster").</summary>
 	QuickDraw = 24,
+
+	// ── AugmentsList combat augments (Mark 2026-12-28: "creating all the augments on my augment page ... the attack methods
+	// etc."). Host effects in PlayerAugments.Abilities.cs (shared toolkit), .CyberAttacks.cs and .Launchers.cs. ──
+
+	/// <summary>Trigger (Hand / Fingers): a black hole at the crosshair for EffectSeconds pulls, stuns and hurts everything within EffectRadiusMeters.</summary>
+	GravityWell = 25,
+	/// <summary>Trigger (Torso / Chest): Count lightning strikes land at random within EffectRadiusMeters of you over EffectSeconds.</summary>
+	LightningStorm = 26,
+	/// <summary>Trigger (Arm / Forearms): a curved flat blast in front, RangeMeters deep, damaging and stunning for EffectSeconds.</summary>
+	ArcSweep = 27,
+	/// <summary>Trigger (Head / Jaw): a cone of breath RangeMeters long, Damage plus the StatusEffect (fire by default).</summary>
+	JawBurst = 28,
+	/// <summary>Trigger (Torso / Abs): knocks every small / medium creature within RangeMeters in front onto its back.</summary>
+	BowSweep = 29,
+	/// <summary>Trigger (Arm / Upper): Count blocked hits charge it; then a wide stun of EffectRadiusMeters for EffectSeconds.</summary>
+	KineticBlast = 30,
+	/// <summary>Trigger (Hand / Front): a fast palm shot, small splash.</summary>
+	PalmBlaster = 31,
+	/// <summary>Trigger (Hand / Back): a dart that poisons (StatusEffect) for EffectSeconds.</summary>
+	VenomDart = 32,
+	/// <summary>Trigger (Arm / Forearms): one heavy spike that knocks the target back and stuns it for EffectSeconds.</summary>
+	SpikeLauncher = 33,
+	/// <summary>Trigger (Hand / Front): a fan of Count small darts.</summary>
+	Flechette = 34,
+	/// <summary>Trigger (Leg / Kneecaps): two heat-seeking missiles at the nearest enemy you face.</summary>
+	KneeMissiles = 35,
+	/// <summary>Trigger (Arm / Shoulders): a rack of Count rockets at the crosshair.</summary>
+	ShoulderRockets = 36,
 }
 
 /// <summary>
@@ -245,6 +273,26 @@ public sealed class AugmentDefinition
 	/// <summary>Generic effect chance 0..1 (armor plating).</summary>
 	[JsonPropertyName( "effectChance" )]
 	public float EffectChance { get; set; } = 1f;
+
+	/// <summary>Damage one hit of the ability deals (projectile, strike, pulse total...). 0 = the ability's own default.</summary>
+	[JsonPropertyName( "damage" )]
+	public float Damage { get; set; }
+
+	/// <summary>Status effect id the ability puts on what it hits (<c>onFire</c>, <c>poisoned</c>...), for EffectSeconds.</summary>
+	[JsonPropertyName( "statusEffect" )]
+	public string StatusEffect { get; set; } = string.Empty;
+
+	/// <summary>How many: projectiles in a fan or rack, lightning strikes, blocked hits to charge... 0 = the ability's default.</summary>
+	[JsonPropertyName( "count" )]
+	public int Count { get; set; }
+
+	/// <summary>Reach in designer meters (a cone's length, a sweep's depth, how far the crosshair point may be).</summary>
+	[JsonPropertyName( "rangeMeters" )]
+	public float RangeMeters { get; set; }
+
+	/// <summary>Projectile speed in designer meters per second.</summary>
+	[JsonPropertyName( "speedMeters" )]
+	public float SpeedMeters { get; set; }
 
 	/// <summary>False = crafts and installs, but has no gameplay effect yet (shown in its info block).</summary>
 	[JsonPropertyName( "implemented" )]

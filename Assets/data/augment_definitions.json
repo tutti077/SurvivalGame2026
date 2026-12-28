@@ -301,7 +301,7 @@
       "id": "augment_jaw_burst",
       "displayName": "Jaw Burst",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Jaw upgrade that detonates an area burst of damage around you.",
+      "description": "The jaw splits and breathes a 5 m cone of fire: everything caught in it takes damage and burns.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -315,10 +315,16 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "JawBurst",
+      "rangeMeters": 5,
+      "damage": 20,
+      "statusEffect": "onFire",
+      "effectSeconds": 5,
+      "strataCost": 50
     },
     {
       "id": "augment_air_reserve",
@@ -518,7 +524,7 @@
       "id": "augment_gravity_well",
       "displayName": "Gravity Well",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "A miniature black hole that pulls enemies and loose objects in, dealing damage and stun.",
+      "description": "A pinch of the fingers opens a tiny black hole where you aim: for 3 s it drags everything within 6 m in, holds it there and grinds it down.",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -532,16 +538,22 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "GravityWell",
+      "effectSeconds": 3,
+      "effectRadiusMeters": 6,
+      "rangeMeters": 20,
+      "damage": 40,
+      "strataCost": 70
     },
     {
       "id": "augment_lightning_storm",
       "displayName": "Lightning Storm",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "A small lightning storm strikes at random around you — large radius, very random.",
+      "description": "The chest coil calls a storm around you: 16 bolts fall at random within 12 m over 6 s, each hurting and stunning whatever stands under it.",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -555,10 +567,16 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "LightningStorm",
+      "effectSeconds": 6,
+      "effectRadiusMeters": 12,
+      "count": 16,
+      "damage": 25,
+      "strataCost": 30
     },
     {
       "id": "augment_medusa_eye",
@@ -613,7 +631,7 @@
       "id": "augment_kinetic_blast",
       "displayName": "Kinetic Blast",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Charges on blocked hits; once ready, trigger a wide area stun.",
+      "description": "Elbow capacitors soak up the blows you block. After 3 blocked hits, release them as a 5 m shockwave that stuns everything around you for 2.5 s.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -627,10 +645,15 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "KineticBlast",
+      "count": 3,
+      "effectRadiusMeters": 5,
+      "effectSeconds": 2.5,
+      "strataCost": 0
     },
     {
       "id": "augment_hackd",
@@ -757,13 +780,13 @@
       "id": "augment_bow_sweep",
       "displayName": "Bow Sweep",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Knocks small and medium enemies down for a second once they get too close.",
+      "description": "A spring-loaded sweep from the hips: anything medium sized or smaller within 3 m in front is knocked onto its back for 2 s.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
-        "ArmForearms"
+        "TorsoAbs"
       ],
-      "activation": "passive",
+      "activation": "trigger",
       "maxStack": 1,
       "ingredients": [
         {
@@ -771,14 +794,20 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "mode": "oneshot",
+      "ability": "BowSweep",
+      "cooldownSeconds": 10,
+      "rangeMeters": 3,
+      "effectSeconds": 2,
+      "strataCost": 15
     },
     {
       "id": "augment_knee_missiles",
       "displayName": "Knee Missiles",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Fires a pair of heat-seeking missiles from your kneecaps.",
+      "description": "Two heat-seeking missiles kick out of the kneecaps and chase the nearest enemy you face.",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -792,10 +821,16 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "KneeMissiles",
+      "count": 2,
+      "speedMeters": 25,
+      "damage": 20,
+      "effectRadiusMeters": 1.5,
+      "strataCost": 20
     },
     {
       "id": "augment_armor_plating",
@@ -900,7 +935,7 @@
       "id": "augment_venom_dart",
       "displayName": "Venom Dart",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Fires a small poison dart from a hand cannon.",
+      "description": "A hand cannon on the back of the hand fires a small dart that poisons what it hits for 6 s.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
@@ -914,10 +949,16 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "VenomDart",
+      "speedMeters": 45,
+      "damage": 7,
+      "statusEffect": "poisoned",
+      "effectSeconds": 6,
+      "strataCost": 25
     },
     {
       "id": "augment_wrist_blade",
@@ -969,7 +1010,7 @@
       "id": "augment_palm_blaster",
       "displayName": "Palm Blaster",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Fires a small blast from the palm of your hand.",
+      "description": "A blaster in the palm: a fast bolt that bursts on impact.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
@@ -983,10 +1024,15 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "PalmBlaster",
+      "speedMeters": 60,
+      "damage": 20,
+      "effectRadiusMeters": 1,
+      "strataCost": 20
     },
     {
       "id": "augment_healing_touch",
@@ -1082,7 +1128,7 @@
       "id": "augment_shoulder_rockets",
       "displayName": "Shoulder Rockets",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Opens a rack of shoulder-mounted missiles.",
+      "description": "A rack opens on the shoulders and fires 6 rockets one after another at the crosshair, each bursting on impact.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
@@ -1096,10 +1142,16 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "ShoulderRockets",
+      "count": 6,
+      "speedMeters": 35,
+      "damage": 12,
+      "effectRadiusMeters": 2,
+      "strataCost": 25
     },
     {
       "id": "augment_revival_dart",
@@ -1212,6 +1264,90 @@
       "ability": "HeatBreaker",
       "implemented": true,
       "hidden": true
+    },
+    {
+      "id": "augment_arc_sweep",
+      "displayName": "Arc Sweep",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "The forearm emitter throws a curved flat blast 8 m out in front: everything it catches is hurt and stunned for 1.5 s.",
+      "school": "Cyber",
+      "category": "Combat",
+      "slots": [
+        "ArmForearms"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "ArcSweep",
+      "cooldownSeconds": 10,
+      "rangeMeters": 8,
+      "damage": 30,
+      "effectSeconds": 1.5,
+      "strataCost": 35
+    },
+    {
+      "id": "augment_spike_launcher",
+      "displayName": "Spike Launcher",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "One heavy spike from the forearm: it knocks what it hits back and stuns it for 1 s.",
+      "school": "Ranged",
+      "category": "Combat",
+      "slots": [
+        "ArmForearms"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "SpikeLauncher",
+      "cooldownSeconds": 10,
+      "speedMeters": 70,
+      "damage": 45,
+      "effectSeconds": 1,
+      "strataCost": 40
+    },
+    {
+      "id": "augment_flechette",
+      "displayName": "Flechette",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "The palm fans out 7 small darts in an arc toward the crosshair.",
+      "school": "Ranged",
+      "category": "Combat",
+      "slots": [
+        "HandFront"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Flechette",
+      "cooldownSeconds": 10,
+      "count": 7,
+      "speedMeters": 55,
+      "damage": 8,
+      "strataCost": 25
     }
   ]
 }

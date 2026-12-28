@@ -47,6 +47,7 @@ public static class DevToolsSettings
 		public bool AllCrafting { get; set; }
 		public bool FreeAugments { get; set; }
 		public bool ThermalView { get; set; }
+		public bool AllAugments { get; set; }
 		public bool DevSupply { get; set; }
 		public bool PodArrivals { get; set; }
 		public bool SwingPathWatch { get; set; }
@@ -165,6 +166,7 @@ public static class DevToolsSettings
 			AllCrafting = GameHacks.LocalAllCrafting,
 			FreeAugments = GameHacks.LocalFreeAugments,
 			ThermalView = GameHacks.LocalThermalView,
+			AllAugments = GameHacks.LocalAllAugments,
 			DevSupply = GameHacks.LocalDevSupply,
 			PodArrivals = GameHacks.LocalPodArrivals,
 			SwingPathWatch = GameHacks.LocalSwingPathWatch,

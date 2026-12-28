@@ -139,9 +139,10 @@ public static class AugmentCatalog
 	/// <summary>
 	/// An augment switched off in the JSON (<see cref="AugmentDefinition.Hidden"/>): the station and the Augments page never
 	/// list it, the unlock popup stays quiet and the host refuses to craft it. One already in a bank or socket keeps working.
-	/// Mark 2026-12-23 (AugmentProg): "hide all the others, only these 6 for now". Unknown ids are not hidden.
+	/// Mark 2026-12-23 (AugmentProg): "hide all the others, only these 6 for now". Unknown ids are not hidden. The
+	/// <c>augments_all 1</c> dev hack (<see cref="GameHacks.AllAugments"/>) hides none, for trying the rest.
 	/// </summary>
-	public static bool IsHidden( string id ) => TryGet( id, out var def ) && def.Hidden;
+	public static bool IsHidden( string id ) => !GameHacks.AllAugments && TryGet( id, out var def ) && def.Hidden;
 
 	public static string GetIconPath( string id ) =>
 		TryGet( id, out var def ) && !string.IsNullOrWhiteSpace( def.Icon ) ? def.Icon : null;

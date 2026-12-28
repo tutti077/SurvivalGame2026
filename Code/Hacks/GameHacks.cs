@@ -75,6 +75,17 @@ public static class GameHacks
 	internal static bool LocalThermalView => _thermalView;
 
 	/// <summary>
+	/// Lists, announces and lets the station craft every augment the JSON keeps hidden (<c>augments_all 1</c>). Mark
+	/// 2026-12-23 hid all but the six early augments; this lets the rest be tried without unhiding them. Off by default.
+	/// </summary>
+	public static bool AllAugments => DevToolsSettings.Remote?.AllAugments ?? _allAugments;
+
+	static bool _allAugments;
+
+	/// <summary>This machine's own value (the live one on the host / offline; what the host sends).</summary>
+	internal static bool LocalAllAugments => _allAugments;
+
+	/// <summary>
 	/// Unlocks the dev supply: a take-only grid with a full stack of every resource and crafting
 	/// ingredient that refills after every take (<c>devSupply true</c>, then key X or <c>devSupplyOpen</c>).
 	/// Off by default.
@@ -260,6 +271,26 @@ public static class GameHacks
 		}
 
 		HostSet( ref _thermalView, value, "thermalView" );
+	}
+
+	/// <summary>Usage: <c>augments_all 1</c> / <c>augments_all 0</c>. No argument prints the current state.</summary>
+	[ConCmd( "augments_all" )]
+	public static void ConCmdAllAugments( string enabled )
+	{
+		if ( string.IsNullOrWhiteSpace( enabled ) )
+		{
+			Log.Info( $"[Hacks] augments_all is {(AllAugments ? "1" : "0")} (usage: augments_all 1|0)" );
+			return;
+		}
+
+		if ( !TryParseBool( enabled, out var value ) )
+		{
+			Log.Warning( $"[Hacks] augments_all: '{enabled}' is not 1/0." );
+			return;
+		}
+
+		HostSet( ref _allAugments, value, "augments_all" );
+		RecipeKnowledge.Invalidate();
 	}
 
 	/// <summary>Usage: <c>devSupply true</c> / <c>devSupply false</c>. No argument prints the current state.</summary>
@@ -754,6 +785,7 @@ public static class GameHacks
 		sb.Append( "  allCrafting  " ).AppendLine( AllCrafting ? "true" : "false" );
 		sb.Append( "  freeAugments " ).AppendLine( FreeAugments ? "true" : "false" );
 		sb.Append( "  thermalView  " ).AppendLine( ThermalView ? "true" : "false" );
+		sb.Append( "  augments_all " ).AppendLine( AllAugments ? "1" : "0" );
 		sb.Append( "  devSupply    " ).AppendLine( DevSupply ? "true" : "false" );
 		sb.Append( "  " ).AppendLine( CombatFeelSummary() );
 		sb.AppendLine( "  devSupplyOpen  open / close the dev supply (key X; needs devSupply true)" );

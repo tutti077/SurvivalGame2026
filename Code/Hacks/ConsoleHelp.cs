@@ -128,6 +128,7 @@ public static class ConsoleHelp
 		new( "Hacks", "thermalView", "true|false", "Host only, applies to everyone: force the Thermal Eye post-process on / off.", "thermalView true" ),
 		new( "Hacks", "strata_fill", "[amount]", "Host: your strata charge to full, or to this much (needs a Strata Battery installed). Augments spend it: triggers 70, utility switch-ons 25, silly 5; it recharges 2/s.", "strata_fill" ),
 		new( "Hacks", "strata_battery", "[0|1]", "Host: install (full charge) or take out your Strata Battery without the item; no argument flips it. Without it no augment can be paid for, activated or work, and the strata bar is hidden.", "strata_battery 1" ),
+		new( "Hacks", "augments_all", "[0|1]", "Host only, applies to everyone: the augment station lists and crafts every augment the data keeps hidden (all but the six early ones), so the rest can be tried. Pair it with recipes_show_all 1, freeAugments true and strata_battery 1. No argument prints it.", "augments_all 1" ),
 		new( "Hacks", "freeAugments", "true|false", "Host only, applies to everyone: enhance / Augment cost nothing. No argument prints the state.", "freeAugments true" ),
 		new( "Hacks", "devSupply", "true|false", "Host only, applies to everyone: unlock the dev supply: a full, never-emptying stack of every resource and crafting ingredient. No argument prints the state.", "devSupply true" ),
 		new( "Hacks", "devSupplyOpen", "", "Open / close the dev supply next to your bag (the Dev supply control does the same; it has no key by default). Needs devSupply true.", "devSupplyOpen" ),
