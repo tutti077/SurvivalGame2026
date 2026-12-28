@@ -29,7 +29,9 @@ public enum CombatFeelPart
 	SwingTail = 64,
 	/// <summary>A blocked or chambered swing bounces back off the guard on the drawn body (CombatBounce).</summary>
 	BlockBounce = 128,
-	All = Master | HitStop | FeralTell | HitFx | CameraKick | SwingWeight | SwingTail | BlockBounce,
+	/// <summary>A player's light windup draws 80 % of the way back in the first 20 % of its time, then creeps the rest (PlayerAnimation.OwnWindShare).</summary>
+	WindupTell = 256,
+	All = Master | HitStop | FeralTell | HitFx | CameraKick | SwingWeight | SwingTail | BlockBounce | WindupTell,
 }
 
 /// <summary>
@@ -179,7 +181,7 @@ public static class GameHacks
 		string Part( string name, CombatFeelPart p ) => $"{name} {((bits & (int)p) != 0 ? "on" : "off")}";
 		return $"combat feel: {Part( "master", CombatFeelPart.Master )}, {Part( "hitstop", CombatFeelPart.HitStop )}, "
 		       + $"{Part( "tell", CombatFeelPart.FeralTell )}, {Part( "hitfx", CombatFeelPart.HitFx )}, {Part( "kick", CombatFeelPart.CameraKick )}, "
-		       + $"{Part( "swingweight", CombatFeelPart.SwingWeight )}, {Part( "tail", CombatFeelPart.SwingTail )}, {Part( "bounce", CombatFeelPart.BlockBounce )}";
+		       + $"{Part( "swingweight", CombatFeelPart.SwingWeight )}, {Part( "tail", CombatFeelPart.SwingTail )}, {Part( "bounce", CombatFeelPart.BlockBounce )}, {Part( "windup", CombatFeelPart.WindupTell )}";
 	}
 
 	/// <summary>Usage: <c>combat_feel [0|1]</c> - every combat feel part at once (each keeps its own switch underneath).</summary>
@@ -213,6 +215,10 @@ public static class GameHacks
 	/// <summary>Usage: <c>combat_bounce [0|1]</c> - a blocked swing bounces back off the guard.</summary>
 	[ConCmd( "combat_bounce" )]
 	public static void ConCmdCombatBounce( int on = -1 ) => SetCombatFeel( CombatFeelPart.BlockBounce, on, "combat_bounce" );
+
+	/// <summary>Usage: <c>combat_windup [0|1]</c> - a player's light windup draws most of the way back at once, then holds a slow tell.</summary>
+	[ConCmd( "combat_windup" )]
+	public static void ConCmdCombatWindup( int on = -1 ) => SetCombatFeel( CombatFeelPart.WindupTell, on, "combat_windup" );
 
 	/// <summary>Usage: <c>pod_arrivals 1</c> / <c>pod_arrivals 0</c>. No argument prints the state.</summary>
 	[ConCmd( "pod_arrivals" )]

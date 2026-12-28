@@ -146,7 +146,8 @@ public sealed partial class PlayerAnimation
 		float share;
 		if ( elapsed <= light )
 		{
-			share = from + (OwnWindLight - from) * (elapsed / light);
+			var t = elapsed / light;
+			share = from + (OwnWindLight - from) * (GameHacks.CombatFeelOn( CombatFeelPart.WindupTell ) ? WindupTellShape( t ) : t);
 		}
 		else
 		{
@@ -157,6 +158,37 @@ public sealed partial class PlayerAnimation
 		_ownWind = Math.Max( _ownWind, share );
 		return _ownWind;
 	}
+
+	/// <summary>The windup tell: this share of the light draw is done ...</summary>
+	const float WindupTellDrawShare = 0.8f;
+	/// <summary>... in this share of the light windup; the rest creeps back until the light strikes.</summary>
+	const float WindupTellTimeShare = 0.2f;
+
+	/// <summary>
+	/// The windup tell (Mark 2026-12-28: "players who queue up a light attack do 80% of the attacks windup in the first 20% of
+	/// the animation so the last 20% of the windup takes way longer and we telegraph more clearly what attack is coming"):
+	/// share of the light draw <paramref name="t"/> (0..1) of the way through the light windup. A cubic from 0 to
+	/// <see cref="WindupTellDrawShare"/> over the first <see cref="WindupTellTimeShare"/> (out of the carry at twice its own
+	/// average pace, arriving at the creep's pace, monotone), then one even creep to the cocked frame exactly when the light
+	/// strikes - so it never sits still (Mark 2026-12-03) and the windup's length, the strike and the host's timings do not
+	/// move. A light held past it goes on to the heavy's frame as before. Players' drawn model only; the engine human under it
+	/// and the ferals keep their draw.
+	/// </summary>
+	internal static float WindupTellShape( float t )
+	{
+		t = Math.Clamp( t, 0f, 1f );
+		if ( t >= WindupTellTimeShare )
+			return WindupTellDrawShare + (1f - WindupTellDrawShare) * (t - WindupTellTimeShare) / (1f - WindupTellTimeShare);
+
+		// Hermite from (0, 0) to (1, draw share) in the segment's own time: start slope 2x the average, end slope the creep's.
+		var u = t / WindupTellTimeShare;
+		var m0 = 2f * WindupTellDrawShare;
+		var m1 = (1f - WindupTellDrawShare) / (1f - WindupTellTimeShare) * WindupTellTimeShare;
+		var u2 = u * u;
+		var u3 = u2 * u;
+		return (u3 - 2f * u2 + u) * m0 + (-2f * u3 + 3f * u2) * WindupTellDrawShare + (u3 - u2) * m1;
+	}
+
 	int _ownBowShots = -1;
 	TimeSince _ownSinceBowShot = 10f;
 
