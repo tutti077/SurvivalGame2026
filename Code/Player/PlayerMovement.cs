@@ -850,9 +850,14 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( WantsSprintStaminaSpend() )
 			return false;
 
-		// Sneaky Feet augment: sneaking is free.
-		if ( ResolveAugments()?.IsAbilityOn( AugmentAbility.SneakyFeet ) == true )
-			return false;
+		// Sneaky Feet augment: sneaking costs no stamina while the battery pays 1 strata a second (sheet 2026-12-28);
+		// with an empty battery sneaking costs stamina again.
+		if ( ResolveAugments() is { } augments && augments.IsAbilityOn( AugmentAbility.SneakyFeet )
+		     && augments.TryGetActiveDefinition( AugmentAbility.SneakyFeet, out var feet ) )
+		{
+			if ( !HasMovementSprintIntent() || augments.OwnerDrainWhile( feet, Time.Delta ) )
+				return false;
+		}
 
 		return HasMovementSprintIntent();
 	}

@@ -58,6 +58,14 @@ public sealed partial class PlayerAugments
 			return;
 		}
 
+		// The stare costs the battery (sheet: 3 a second); an empty battery cannot hold one.
+		if ( !OwnerDrainWhile( def, MedusaPollSeconds ) )
+		{
+			_medusaReadout = "Medusa Eye: no strata";
+			ResetMedusaStare();
+			return;
+		}
+
 		if ( _medusaStareTarget != target )
 		{
 			_medusaStareTarget = target;

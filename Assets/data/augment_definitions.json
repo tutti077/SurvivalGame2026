@@ -279,7 +279,8 @@
       ],
       "ability": "SneakyFeet",
       "implemented": true,
-      "hidden": true
+      "hidden": true,
+      "strataPerSecond": 1
     },
     {
       "id": "augment_trajectory_guide",
@@ -531,7 +532,8 @@
       "effectSeconds": 3,
       "effectScale": 2,
       "effectRadiusMeters": 30,
-      "hidden": true
+      "hidden": true,
+      "strataPerSecond": 5
     },
     {
       "id": "augment_gravity_well",
@@ -615,7 +617,8 @@
       "effectSeconds": 5,
       "effectScale": 5,
       "effectRadiusMeters": 25,
-      "hidden": true
+      "hidden": true,
+      "strataPerSecond": 3
     },
     {
       "id": "augment_ram_skull",

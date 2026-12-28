@@ -42,7 +42,8 @@ public sealed partial class PlayerAugments
 		if ( _laserUntil <= 0 )
 			return;
 
-		if ( Time.NowDouble >= _laserUntil || !TryGetActiveDefinition( AugmentAbility.LaserEyes, out var def ) )
+		if ( Time.NowDouble >= _laserUntil || !TryGetActiveDefinition( AugmentAbility.LaserEyes, out var def )
+		     || !OwnerDrainWhile( def, Time.Delta ) )
 		{
 			_laserUntil = 0;
 			LaserActive = false;

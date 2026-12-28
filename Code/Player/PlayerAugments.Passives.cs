@@ -9,6 +9,8 @@ namespace Survival;
 /// <list type="bullet">
 /// <item><b>Swim Fins</b> (Feet / Toes, sheet strata 5): StrataPerSecond while swimming with the fins working
 /// (<see cref="OwnerDrainWhile"/>); with an empty battery the fins stop helping.</item>
+/// <item><b>Sneaky Feet</b> (1 a second while sneaking), <b>Medusa Eye</b> (3 a second while staring) and <b>Lazer
+/// Eyes</b> (5 a second while the beam is on) pay their sheet strata the same way.</item>
 /// <item><b>Perch Grip</b> (Feet / Toes, sheet strata 20): StrataPerUse each latch (<see cref="OwnerTryPayPerUse"/>).</item>
 /// <item><b>Power Draw</b> (Arm / Forearm, sheet "heavier hits, 15s", strata 30): a trigger; for EffectSeconds every bow
 /// shot hits EffectScale × as hard (<see cref="HostBowDamageScale"/>).</item>
@@ -26,6 +28,8 @@ public sealed partial class PlayerAugments
 	float _hostPowerDrawScale = 1f;
 
 	readonly System.Collections.Generic.Dictionary<AugmentAbility, float> _ownerDrainOwed = new();
+	// Callers may ask several times a frame (stamina reads): only the first call of a frame pays.
+	readonly System.Collections.Generic.Dictionary<AugmentAbility, (double At, bool Paid)> _ownerDrainFrame = new();
 	double _ownerDrainSendAt;
 
 	// ── paying for passives ────────────────────────────────────────────────────────────────
@@ -73,11 +77,23 @@ public sealed partial class PlayerAugments
 			return false;
 		if ( def.StrataPerSecond <= 0f )
 			return true;
+
+		var ability = def.ResolvedAbility;
+		var now = Time.NowDouble;
+		if ( _ownerDrainFrame.TryGetValue( ability, out var last ) && last.At == now )
+			return last.Paid;
+
+		var paid = OwnerDrainNow( def, ability, dt );
+		_ownerDrainFrame[ability] = (now, paid);
+		return paid;
+	}
+
+	bool OwnerDrainNow( AugmentDefinition def, AugmentAbility ability, float dt )
+	{
 		if ( StrataCharge <= 0.05f )
 			return false;
 
 		var amount = def.StrataPerSecond * Math.Max( 0f, dt );
-		var ability = def.ResolvedAbility;
 		_ownerDrainOwed.TryGetValue( ability, out var owed );
 		_ownerDrainOwed[ability] = owed + amount;
 		OwnerPredictStrataSpend( amount );
