@@ -138,6 +138,24 @@ public enum AugmentAbility
 	Recall = 50,
 	/// <summary>Wheel toggle (Head / Eye): name, kind and health of what is under the crosshair; StrataPerSecond while on.</summary>
 	Holodex = 51,
+	/// <summary>Trigger (Arm / Shoulders): a ram at SpeedMeters for up to EffectSeconds, steering dulled; the first body met takes Damage and a stun.</summary>
+	RamSkull = 52,
+	/// <summary>Trigger (Arm / Forearms): a high leap with an uppercut that knocks what is in front upward.</summary>
+	UpwardSlash = 53,
+	/// <summary>Trigger (Torso / Back): thrust up and forward, striking everything passed on the way.</summary>
+	Jetblade = 54,
+	/// <summary>Trigger (Leg / Quads), sprinting only: a flying kick RangeMeters along the aim; a miss knocks you down.</summary>
+	FlyingSquirrel = 55,
+	/// <summary>Trigger (Hand / Front): reel in the creature or player under the crosshair, then hit it for Damage.</summary>
+	ReelStrike = 56,
+	/// <summary>Trigger (Arm / Upper): grab a small / medium creature in front for EffectSeconds; a click throws it along the aim.</summary>
+	ChokeHold = 57,
+	/// <summary>Trigger (Feet / Ankle): after a short wind-up, a fast straight bola that snares for EffectSeconds.</summary>
+	Leglock = 58,
+	/// <summary>Trigger (Arm / Shoulders): the first press shows the mortar's arc and blast zone, a click fires it.</summary>
+	ArmCannon = 59,
+	/// <summary>Passive (Leg / Kneecaps): a landing faster than SpeedMeters sends out a shockwave of EffectRadiusMeters; StrataPerUse each.</summary>
+	ImpactLanding = 60,
 }
 
 /// <summary>

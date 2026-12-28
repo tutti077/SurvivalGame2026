@@ -272,6 +272,9 @@ public sealed partial class PlayerAugments
 			TickCoverFireHost();
 			TickSlipStreamHost();
 			TickRecallHost();
+			TickDelayedHost();
+			TickMoveWatchHost();
+			TickChokeHost();
 			TickStrataHost();
 			PushWornGear();
 		}
@@ -292,6 +295,7 @@ public sealed partial class PlayerAugments
 		TickBatteries( dt );
 		TickStrataDrainsOwner( dt );
 		TickHolodexOwner();
+		TickArmCannonAimOwner();
 		TickDeadshot();
 		TickLaserEyesOwner();
 		TickMedusaEye();
@@ -560,7 +564,9 @@ public sealed partial class PlayerAugments
 			or AugmentAbility.FlashBurst or AugmentAbility.SmokeVent or AugmentAbility.Cloak or AugmentAbility.Hackd
 			or AugmentAbility.NullGaze
 			or AugmentAbility.HealingTouch or AugmentAbility.RepairDrone or AugmentAbility.ArcShield or AugmentAbility.Bastion
-			or AugmentAbility.StrataGenerator or AugmentAbility.CoverFire or AugmentAbility.SlipStream or AugmentAbility.Recall;
+			or AugmentAbility.StrataGenerator or AugmentAbility.CoverFire or AugmentAbility.SlipStream or AugmentAbility.Recall
+			or AugmentAbility.RamSkull or AugmentAbility.UpwardSlash or AugmentAbility.Jetblade or AugmentAbility.FlyingSquirrel
+			or AugmentAbility.ReelStrike or AugmentAbility.ChokeHold or AugmentAbility.Leglock or AugmentAbility.ArmCannon;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -588,8 +594,27 @@ public sealed partial class PlayerAugments
 				return OwnerKineticBlastReady( def );
 			case AugmentAbility.Hackd:
 			case AugmentAbility.NullGaze:
+			case AugmentAbility.ReelStrike:
 				// Nothing under the crosshair to aim it at: no cooldown, no strata (PlayerAugments.Stealth.cs).
 				return OwnerHasGazeTarget( def );
+			case AugmentAbility.RamSkull:
+			case AugmentAbility.UpwardSlash:
+			case AugmentAbility.Jetblade:
+			case AugmentAbility.FlyingSquirrel:
+				// Owner runs the move; the host hits what it reaches (PlayerMovement.AugmentMoves.cs / PlayerAugments.MeleeMoves.cs).
+				return movement is not null && movement.TryAugmentMove( def );
+			case AugmentAbility.ArmCannon:
+				// First press aims (free), the click or a second press fires.
+				return OwnerArmCannonPress();
+			case AugmentAbility.ChokeHold:
+				// A second press while holding throws, like the click.
+				if ( ChokeHolding )
+				{
+					OwnerChokeThrow();
+					return false;
+				}
+
+				return OwnerHasChokeTarget();
 			default:
 				return true;
 		}
@@ -758,6 +783,26 @@ public sealed partial class PlayerAugments
 				break;
 			case AugmentAbility.Recall:
 				HostRecall();
+				break;
+
+			// Melee moves and grabs (PlayerAugments.MeleeMoves.cs).
+			case AugmentAbility.RamSkull:
+			case AugmentAbility.UpwardSlash:
+			case AugmentAbility.Jetblade:
+			case AugmentAbility.FlyingSquirrel:
+				HostBeginMoveWatch( def );
+				break;
+			case AugmentAbility.ReelStrike:
+				HostReelStrike( def );
+				break;
+			case AugmentAbility.ChokeHold:
+				HostChokeHold( def );
+				break;
+			case AugmentAbility.Leglock:
+				HostLeglock( def );
+				break;
+			case AugmentAbility.ArmCannon:
+				HostArmCannon( def );
 				break;
 		}
 	}

@@ -310,17 +310,27 @@ public sealed partial class PlayerAugments
 	static bool IsNullGazeTarget( GameObject root ) =>
 		IsMachineOrAscendedEnemy( root ) || root.Components.Get<PlayerAugments>() is not null;
 
-	/// <summary>Owner: refuse a Hackd / Null Gaze press with nothing to aim it at (no cooldown, no strata).</summary>
+	static bool IsLivingCreatureOrPlayer( GameObject root ) =>
+		root.Components.Get<EntityVitals>() is not null || root.Components.Get<PlayerVitals>() is not null;
+
+	/// <summary>Owner: refuse a Hackd / Null Gaze / Reel-Strike press with nothing to aim it at (no cooldown, no strata).</summary>
 	bool OwnerHasGazeTarget( AugmentDefinition def )
 	{
 		ResolveOwnerAim( out var origin, out var dir );
-		var filter = def.ResolvedAbility == AugmentAbility.Hackd ? (Func<GameObject, bool>)IsMachineOrAscendedEnemy : IsNullGazeTarget;
+		Func<GameObject, bool> filter = IsLivingCreatureOrPlayer;
+		if ( def.ResolvedAbility == AugmentAbility.Hackd )
+			filter = IsMachineOrAscendedEnemy;
+		else if ( def.ResolvedAbility == AugmentAbility.NullGaze )
+			filter = IsNullGazeTarget;
 		if ( FindGazeTarget( origin, dir, filter ) is not null )
 			return true;
 
-		ShowAugmentNotice( def.ResolvedAbility == AugmentAbility.Hackd
-			? "Look at a robot or an augmented feral to hack it"
-			: "Look at a robot, an augmented feral or a player" );
+		ShowAugmentNotice( def.ResolvedAbility switch
+		{
+			AugmentAbility.Hackd => "Look at a robot or an augmented feral to hack it",
+			AugmentAbility.NullGaze => "Look at a robot, an augmented feral or a player",
+			_ => "Look at something to reel in",
+		} );
 		return false;
 	}
 

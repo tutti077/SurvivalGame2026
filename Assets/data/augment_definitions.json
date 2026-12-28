@@ -610,7 +610,7 @@
       "id": "augment_ram_skull",
       "displayName": "Ram Skull",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Charge enemies for big damage and a stun.",
+      "description": "Drop your head and ram: you run for up to 5 s, steering only a little, until you hit someone (40 damage and a 2 s stun, small foes knocked flat) or a wall.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -624,10 +624,15 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "RamSkull",
+      "effectSeconds": 5,
+      "speedMeters": 9,
+      "damage": 40,
+      "strataCost": 30
     },
     {
       "id": "augment_kinetic_blast",
@@ -742,7 +747,7 @@
       "id": "augment_upward_slash",
       "displayName": "Upward Slash",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Leap higher than a normal jump into an upward attack — reach flying enemies.",
+      "description": "Spring far higher than a jump and uppercut whatever is in front of you, throwing it up into the air (30 damage). Reaches flying enemies.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -756,10 +761,14 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "UpwardSlash",
+      "speedMeters": 8.5,
+      "damage": 30,
+      "strataCost": 40
     },
     {
       "id": "augment_arc_shield",
@@ -1081,7 +1090,7 @@
       "id": "augment_impact_landing",
       "displayName": "Impact Landing",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Land on your knees to send a shockwave out from the landing point.",
+      "description": "Land hard on your knees and the ground cracks: a landing faster than 9 m/s throws a 3 m shockwave (20 damage, small foes knocked down). 35 strata a landing.",
       "school": "Melee",
       "category": "Combat",
       "slots": [
@@ -1095,8 +1104,16 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "mode": "oneshot",
+      "ability": "ImpactLanding",
+      "cooldownSeconds": 2,
+      "speedMeters": 9,
+      "effectRadiusMeters": 3,
+      "damage": 20,
+      "effectSeconds": 1,
+      "strataPerUse": 35
     },
     {
       "id": "augment_grapple_drive",
@@ -1614,6 +1631,170 @@
       "cooldownSeconds": 1,
       "strataCost": 0,
       "strataPerSecond": 1
+    },
+    {
+      "id": "augment_jetblade",
+      "displayName": "Jetblade",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Back thrusters fire you up and forward; everything you pass on the way takes 35 and is thrown aside.",
+      "school": "Melee",
+      "category": "Combat",
+      "slots": [
+        "TorsoBack"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Jetblade",
+      "cooldownSeconds": 10,
+      "speedMeters": 14,
+      "effectSeconds": 0.7,
+      "damage": 35,
+      "strataCost": 35
+    },
+    {
+      "id": "augment_flying_squirrel",
+      "displayName": "Flying Squirrel",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Only at a run: a flying sidekick up to 10 m toward where you look, knocking the first thing you hit flat (30). Miss, and you land on your back.",
+      "school": "Melee",
+      "category": "Combat",
+      "slots": [
+        "LegQuads"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "FlyingSquirrel",
+      "cooldownSeconds": 10,
+      "speedMeters": 16,
+      "rangeMeters": 10,
+      "damage": 30,
+      "strataCost": 25
+    },
+    {
+      "id": "augment_reel_strike",
+      "displayName": "Reel-Strike",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "A line from the palm snatches the creature or player you aim at (up to 15 m), yanks it to you and hits it for 25.",
+      "school": "Melee",
+      "category": "Combat",
+      "slots": [
+        "HandFront"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "ReelStrike",
+      "cooldownSeconds": 10,
+      "rangeMeters": 15,
+      "damage": 25,
+      "strataCost": 45
+    },
+    {
+      "id": "augment_choke_hold",
+      "displayName": "Choke Hold",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Grab a medium or small creature in front of you by the throat and hold it for up to 3 s; left click (or press again) to throw it where you aim. Whatever it hits goes down too.",
+      "school": "Melee",
+      "category": "Combat",
+      "slots": [
+        "ArmUpper"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "ChokeHold",
+      "cooldownSeconds": 10,
+      "effectSeconds": 3,
+      "strataCost": 50
+    },
+    {
+      "id": "augment_leglock",
+      "displayName": "Leglock",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Wind up a kick and launch a bola straight out: slow to start, fast to fly, it snares what it wraps for 3 s.",
+      "school": "Ranged",
+      "category": "Combat",
+      "slots": [
+        "FeetAnkle"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Leglock",
+      "cooldownSeconds": 10,
+      "speedMeters": 50,
+      "effectSeconds": 3,
+      "strataCost": 35
+    },
+    {
+      "id": "augment_arm_cannon",
+      "displayName": "Arm Cannon",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Press to raise a mortar arm: the arc and the 3 m blast zone show where it will land. Left click fires it (35 damage in the zone).",
+      "school": "Ranged",
+      "category": "Combat",
+      "slots": [
+        "ArmShoulders"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "ArmCannon",
+      "cooldownSeconds": 10,
+      "rangeMeters": 35,
+      "effectRadiusMeters": 3,
+      "damage": 35,
+      "strataCost": 25
     }
   ]
 }

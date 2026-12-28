@@ -933,6 +933,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickChargeMotion();   // Charge! run, and the miss root (PlayerMovement.Charge.cs)
 		TickDownwardStrike();
 		TickAcrobaticShot();
+		TickAugmentMoves();   // Ram Skull, Upward Slash, Jetblade, Flying Squirrel, and the aim-mode clicks (PlayerMovement.AugmentMoves.cs)
 
 		// Before PlayerController.Jump: strip downhill -Z so SubtractDirection doesn't
 		// convert slope-aligned speed into a horizontal launch (roof walk-off boost).

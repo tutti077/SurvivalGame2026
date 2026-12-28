@@ -89,6 +89,10 @@ public sealed partial class PlayerMovement
 			glide = angle <= _vitals.FallGlideLandingMaxAngle;
 		}
 
+		// Impact Landing augment: a hard landing sends out a shockwave, hurt or not (PlayerAugments.MeleeMoves.cs).
+		if ( !glide && Time.Now - _lastFallImpactTime >= FallImpactMergeSeconds )
+			ResolveAugments()?.OwnerNoteLanding( intoMeters );
+
 		var frac = _vitals.FallDamageFraction( intoMeters, glide );
 		var merging = Time.Now - _lastFallImpactTime < FallImpactMergeSeconds;
 		if ( merging && frac <= _lastFallImpactFraction )
