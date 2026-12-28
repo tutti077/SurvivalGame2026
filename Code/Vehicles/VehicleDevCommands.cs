@@ -380,7 +380,8 @@ public static partial class VehicleDevCommands
 
 		var storage = vehicle.Components.Get<ContainerInventory>( FindMode.EverythingInSelfAndDescendants );
 		foreach ( var upgrade in ShipUpgradeCatalog.All )
-			Log.Info( $"[Vehicle]   {( vehicle.OwnsShipUpgrade( upgrade.Id ) ? "[x]" : "[ ]" )} {upgrade.Id} - {upgrade.DisplayName}" );
+			if ( vehicle.ShipUpgradeFits( upgrade ) )
+				Log.Info( $"[Vehicle]   {( vehicle.OwnsShipUpgrade( upgrade.Id ) ? "[x]" : "[ ]" )} {upgrade.Id} - {upgrade.DisplayName}" );
 		Log.Info( $"[Vehicle] {vehicle.DisplayName}: hold {storage?.SlotCount ?? 0} slots, top speed {vehicle.MaxSpeedMetersPerSecond * 2.23694f:0.#} mph, hover {vehicle.HoverMinHeightMeters:0.##} m, crank {vehicle.HoverSpinUpSeconds:0.##} s." );
 	}
 
@@ -491,6 +492,10 @@ public static partial class VehicleDevCommands
 
 	[ConCmd( "vehicle_spawn" )]
 	public static void ConCmdSpawn( string pieceId = "vehicle_dune_buggy", float metersAhead = 5f ) => Spawn( pieceId, metersAhead, blueprint: false );
+
+	/// <summary>Usage: <c>spawn_barge [metersAhead] [blueprint 0|1]</c> — a finished Barge (or its blueprint) far enough ahead that its 25 m hull clears the pawn.</summary>
+	[ConCmd( "spawn_barge" )]
+	public static void ConCmdSpawnBarge( float metersAhead = 18f, int blueprint = 0 ) => Spawn( "vehicle_barge", metersAhead, blueprint: blueprint != 0 );
 
 	static void Spawn( string pieceId, float metersAhead, bool blueprint )
 	{

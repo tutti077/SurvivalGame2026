@@ -1,0 +1,10 @@
+// barge_deck_aft_v1 - Tools/item_models/barge_models.py
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+
+	PixelRoughness "0.850"
+	PixelSpecular "1.000"
+	PixelFlatShading "0.000"
+	TextureColor "models/vehicles/barge/barge_deck_aft_v1.png"
+}

@@ -55,8 +55,11 @@ public sealed partial class Vehicle : IWorldSaveState
 	[Property, Group( "Hover Engine" ), Title( "Crank Start" ), Description( "The engine is off until somebody cranks it to speed (hold E on the crank), runs on its own after that with no fuel, and stops through the brake lever (or the idle timer). Off = always running (the hover platform)." )]
 	public bool HoverCrankStart { get; set; }
 
-	[Property, Group( "Hover Engine" ), Title( "Idle Seconds" ), Description( "How long the engine keeps running with nobody at the tiller before it pulls its own brake." )]
+	[Property, Group( "Hover Engine" ), Title( "Idle Seconds" ), Description( "How long the engine keeps running with nobody at the tiller before it pulls its own brake. 0 = never: it hovers where it was left until somebody pulls the brake (the Barge, a home in the air)." )]
 	public float HoverEngineIdleSeconds { get; set; } = 60f;
+
+	[Property, Group( "Hover Engine" ), Title( "Cruise Height (m)" ), Description( "0 = the hull flies at Min Height and Space / Ctrl do nothing (the Skiff). Above 0: once the engine catches the hull rises to this height, and the driver holds Space / Ctrl to climb or sink between Min Height and Max Height (the Barge, Mark 2026-12-28: \"allow us to go up/down in our hover altitude by holding space or ctl\")." )]
+	public float HoverCrankCruiseHeightMeters { get; set; }
 
 	[Property, Group( "Hover Engine" ), Title( "Crank To Speed (seconds)" ), Description( "Seconds of holding E on the crank that bring the rotor from rest to critical speed; there it sustains itself and the crank disengages." )]
 	public float HoverSpinUpSeconds { get; set; } = 3f;
@@ -364,10 +367,10 @@ public sealed partial class Vehicle : IWorldSaveState
 			{
 				_hostEngineIdleSeconds = 0f;
 			}
-			else
+			else if ( HoverEngineIdleSeconds > 0f )
 			{
 				_hostEngineIdleSeconds += dt;
-				if ( _hostEngineIdleSeconds >= Math.Max( 0f, HoverEngineIdleSeconds ) )
+				if ( _hostEngineIdleSeconds >= HoverEngineIdleSeconds )
 					HostEngageBrake();
 			}
 		}
@@ -400,18 +403,76 @@ public sealed partial class Vehicle : IWorldSaveState
 	/// <summary>Host / debug: who holds which handle, "" when nobody.</summary>
 	string DebugHandleHolder => _hostHandleHolder is { IsValid: true } holder ? $" {_hostHandleKind.ToString().ToLowerInvariant()}={holder.Name}" : string.Empty;
 
+	/// <summary>Simulating machine: the height a crank hull with a cruise height aims for while it runs (Space / Ctrl move it); NaN until the engine catches.</summary>
+	float _crankClimbTargetMeters = float.NaN;
+
+	/// <summary>Simulating machine: the height the hull was at when the brake went on; the lift fades from there with the rotor speed.</summary>
+	float _crankBrakeFromMeters = float.NaN;
+
+	/// <summary>When this machine last ran <see cref="TickCrankHoverTarget"/>: after a gap another machine simulated (a driver came and
+	/// went), so the heights above are stale and are taken again from the synced target.</summary>
+	double _crankLastTickAt;
+
 	/// <summary>
-	/// Simulating machine: where a crank-started hull aims. Engine on = up to the hover height; otherwise the height
-	/// follows the rotor speed down (the brake fades the lift), and a hull on the ground stays there while it is cranked.
-	/// Returns false when it sits on the ground and nothing should push it.
+	/// Simulating machine: where a crank-started hull aims. Engine on = up to the hover height (the cruise height, where the
+	/// driver's Space / Ctrl then move it, on a hull with <see cref="HoverCrankCruiseHeightMeters"/>); otherwise the height
+	/// follows the rotor speed down from where the brake caught it (the brake fades the lift), and a hull on the ground stays
+	/// there while it is cranked. Returns false when it sits on the ground and nothing should push it.
 	/// </summary>
-	bool TickCrankHoverTarget( float dt )
+	bool TickCrankHoverTarget( float vertical, float dt )
 	{
-		var cruise = Math.Max( 0.1f, HoverMinHeightMeters );
+		var min = Math.Max( 0.1f, HoverMinHeightMeters );
+		var max = Math.Max( min, HoverMaxHeightMeters );
+		var climbs = HoverCrankCruiseHeightMeters > 0f && max > min;
+		var rise = Math.Max( 0f, HoverRiseRateMetersPerSecond ) * dt;
+		if ( Time.NowDouble - _crankLastTickAt > 0.5 )
+		{
+			_crankClimbTargetMeters = float.NaN;
+			_crankBrakeFromMeters = float.NaN;
+		}
+		_crankLastTickAt = Time.NowDouble;
 		if ( HoverEngineOn )
-			HoverTargetHeightMeters = Math.Min( cruise, HoverTargetHeightMeters + Math.Max( 0f, HoverRiseRateMetersPerSecond ) * dt );
-		else if ( HoverTargetHeightMeters > 0f )
-			HoverTargetHeightMeters = Math.Max( 0f, Math.Min( HoverTargetHeightMeters, cruise * Math.Clamp( HoverRotorSpin01, 0f, 1f ) ) );
+		{
+			_crankBrakeFromMeters = float.NaN;
+			if ( !climbs )
+			{
+				HoverTargetHeightMeters = Math.Min( min, HoverTargetHeightMeters + rise );
+				return HoverTargetHeightMeters > 0.02f;
+			}
+
+			// First step after the engine caught: aim for the cruise height, or keep the height a running hull was saved at.
+			if ( float.IsNaN( _crankClimbTargetMeters ) )
+				_crankClimbTargetMeters = HoverTargetHeightMeters >= min ? HoverTargetHeightMeters : Math.Clamp( HoverCrankCruiseHeightMeters, min, max );
+
+			if ( MathF.Abs( vertical ) > 0.01f )
+			{
+				// Holding Space / Ctrl: the target moves at the climb rate (from where the hull is aiming now, so a press during
+				// the first rise takes over at once) and stays where it is let go.
+				var from = Math.Max( HoverTargetHeightMeters, Math.Min( _crankClimbTargetMeters, min ) );
+				_crankClimbTargetMeters = Math.Clamp( from + vertical * Math.Max( 0f, HoverClimbRateMetersPerSecond ) * dt, min, max );
+				HoverTargetHeightMeters = _crankClimbTargetMeters;
+			}
+			else if ( HoverTargetHeightMeters < _crankClimbTargetMeters )
+				HoverTargetHeightMeters = Math.Min( _crankClimbTargetMeters, HoverTargetHeightMeters + rise );
+			else if ( HoverTargetHeightMeters > _crankClimbTargetMeters )
+				HoverTargetHeightMeters = Math.Max( _crankClimbTargetMeters, HoverTargetHeightMeters - rise );
+
+			return HoverTargetHeightMeters > 0.02f;
+		}
+
+		_crankClimbTargetMeters = float.NaN;
+		if ( HoverTargetHeightMeters > 0f )
+		{
+			// The lift fades with the rotor: from the height the hull had when the brake went on (a Barge at 40 m comes down
+			// over the whole spin-down, not in one drop to the Skiff's 3 m).
+			// (Seeded so that x the rotor speed it is the height now, also when this machine takes over halfway down.)
+			if ( float.IsNaN( _crankBrakeFromMeters ) )
+				_crankBrakeFromMeters = HoverTargetHeightMeters / Math.Max( 0.05f, Math.Clamp( HoverRotorSpin01, 0f, 1f ) );
+			var fromHeight = climbs ? _crankBrakeFromMeters : min;
+			HoverTargetHeightMeters = Math.Max( 0f, Math.Min( HoverTargetHeightMeters, fromHeight * Math.Clamp( HoverRotorSpin01, 0f, 1f ) ) );
+		}
+		else
+			_crankBrakeFromMeters = float.NaN;
 
 		return HoverTargetHeightMeters > 0.02f;
 	}

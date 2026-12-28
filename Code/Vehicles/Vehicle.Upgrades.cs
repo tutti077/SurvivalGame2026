@@ -39,9 +39,16 @@ public sealed partial class Vehicle
 	/// <summary>The storage menu shows the Upgrades tab for this vehicle.</summary>
 	public bool HasShipUpgrades => HasHullNet && !IsPreviewGhost;
 
+	/// <summary>Which rows of ship_upgrades.json this ship sells and applies (their "ships" list): "skiff", "barge" (2026-12-28).</summary>
+	[Property, Group( "Vehicle" ), Title( "Ship Upgrade Set" )]
+	public string ShipUpgradeSet { get; set; } = ShipUpgradeCatalog.DefaultShip;
+
+	/// <summary>Is this upgrade one of this ship's (<see cref="ShipUpgradeSet"/>)?</summary>
+	public bool ShipUpgradeFits( ShipUpgradeDefinition upgrade ) => upgrade is not null && upgrade.AppliesTo( ShipUpgradeSet );
+
 	bool _upgradeBaseTaken;
 	float _baseMaxSpeed, _baseTurnTopSpeed, _baseAcceleration;
-	float _baseHoverMin, _baseHoverMax, _baseSpinUpSeconds, _baseCrankDegrees;
+	float _baseHoverMin, _baseHoverMax, _baseHoverCruise, _baseSpinUpSeconds, _baseCrankDegrees;
 	int _baseHoldSlots, _baseHoldColumns;
 	int _appliedUpgradeRevision = -1;
 	string _appliedUpgrades;
@@ -140,7 +147,7 @@ public sealed partial class Vehicle
 	{
 		if ( !HasHostAuthority || !HasShipUpgrades || IsBroken || IsUnderConstruction )
 			return false;
-		if ( !ShipUpgradeCatalog.TryGet( upgradeId, out var upgrade ) || OwnsShipUpgrade( upgrade.Id ) )
+		if ( !ShipUpgradeCatalog.TryGet( upgradeId, out var upgrade ) || OwnsShipUpgrade( upgrade.Id ) || !ShipUpgradeFits( upgrade ) )
 			return false;
 		if ( !string.IsNullOrWhiteSpace( upgrade.Requires ) && !OwnsShipUpgrade( upgrade.Requires ) )
 			return false;
@@ -217,6 +224,7 @@ public sealed partial class Vehicle
 		_baseAcceleration = AccelerationMetersPerSecond2;
 		_baseHoverMin = HoverMinHeightMeters;
 		_baseHoverMax = HoverMaxHeightMeters;
+		_baseHoverCruise = HoverCrankCruiseHeightMeters;
 		_baseSpinUpSeconds = HoverSpinUpSeconds;
 		_baseCrankDegrees = HoverCrankDegreesPerSecond;
 		var hold = HoldStorage;
@@ -243,7 +251,7 @@ public sealed partial class Vehicle
 		var owned = new List<ShipUpgradeDefinition>();
 		foreach ( var id in OwnedShipUpgradeIds() )
 		{
-			if ( !ShipUpgradeCatalog.TryGet( id, out var upgrade ) )
+			if ( !ShipUpgradeCatalog.TryGet( id, out var upgrade ) || !ShipUpgradeFits( upgrade ) )
 				continue;
 
 			owned.Add( upgrade );
@@ -263,6 +271,7 @@ public sealed partial class Vehicle
 		AccelerationMetersPerSecond2 = _baseAcceleration * speed;
 		HoverMinHeightMeters = _baseHoverMin * hover;
 		HoverMaxHeightMeters = _baseHoverMax * hover;
+		HoverCrankCruiseHeightMeters = _baseHoverCruise * hover;
 		HoverSpinUpSeconds = _baseSpinUpSeconds / crank;
 		HoverCrankDegreesPerSecond = _baseCrankDegrees * crank;
 

@@ -27,6 +27,43 @@ public sealed class VehiclePartData
 	public List<BuildPieceCost> Costs { get; set; } = new();
 }
 
+/// <summary>
+/// What may be built on a vehicle's deck (<c>"deckBuildRules"</c> on a <see cref="Vehicle.BuildableDeck"/> vehicle's row; the
+/// Barge, Mark 2026-12-28: "players should be able to build on this boat. They cannot build furnaces, refiners that kinda
+/// stuff, just things to store and craft basic, not refine or smelt etc. so theres a reason to go home every now and then").
+/// A piece is allowed when its id is in <see cref="AllowIds"/> or its tab is in <see cref="AllowTabs"/>, and its id is not in
+/// <see cref="BlockIds"/>; vehicles never. A deck vehicle whose row has no rules takes anything (the hover platform).
+/// </summary>
+public sealed class DeckBuildRules
+{
+	public List<string> AllowTabs { get; set; } = new();
+	public List<string> AllowIds { get; set; } = new();
+	public List<string> BlockIds { get; set; } = new();
+	/// <summary>The notice a refused piece shows the builder.</summary>
+	public string BlockedNotice { get; set; } = string.Empty;
+
+	public bool Allows( BuildPieceData piece )
+	{
+		if ( piece is null || piece.Vehicle )
+			return false;
+		if ( Contains( BlockIds, piece.Id ) )
+			return false;
+		return Contains( AllowIds, piece.Id ) || Contains( AllowTabs, piece.Tab );
+	}
+
+	static bool Contains( List<string> list, string value )
+	{
+		if ( list is null || string.IsNullOrWhiteSpace( value ) )
+			return false;
+		foreach ( var entry in list )
+		{
+			if ( string.Equals( entry?.Trim(), value, System.StringComparison.OrdinalIgnoreCase ) )
+				return true;
+		}
+		return false;
+	}
+}
+
 public sealed class BuildPieceData
 {
 	public string Id { get; set; } = string.Empty;
@@ -52,6 +89,8 @@ public sealed class BuildPieceData
 	/// none is one part: the whole prefab, paid for with <see cref="Costs"/>.
 	/// </summary>
 	public List<VehiclePartData> VehicleParts { get; set; } = new();
+	/// <summary>On a vehicle with a buildable deck: which pieces may stand on it (<c>"deckBuildRules"</c>). Null = any.</summary>
+	public DeckBuildRules DeckBuildRules { get; set; }
 	/// <summary>
 	/// Build menu tab (<c>"tab"</c>): <c>building</c> (walls, floors, roofs, stairs, beams, doors), <c>crafting</c>
 	/// (stations, machines, the beehive), <c>furniture</c> (chest, bed, campfire, traps, circuit parts) or

@@ -201,7 +201,9 @@
         "anvil", "cultivator_iron", "crafted_ingotIron", "crafted_ingotArcsteel", "crafted_chains", "crafted_nails", "crafted_springs", "crafted_gears", "crafted_pipes",
         "axe_reforged", "pickaxe_reforged", "sword_reforged", "mace_reforged", "dagger_reforged", "spear_reforged", "bow_quickdraw",
         // sword_iron is the Redwood Iron Sword now ("redwood_gear"); club_iron and cultivator_iron are disabled (Mark 2026-12-23 Items tab).
-        "axe_iron", "pickaxe_iron", "club_iron", "fist_iron", "bow_iron", "spear_iron"
+        "axe_iron", "pickaxe_iron", "club_iron", "fist_iron", "bow_iron", "spear_iron",
+        // The Barge (Mark 2026-12-28, "the next vehicle after the skiff", built of iron ingots and hardwood): found with iron.
+        "vehicle_barge"
       ]
     },
     {

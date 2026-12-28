@@ -115,6 +115,13 @@ public static class BuildAuthority
 		// it is configured: its colliders then join the hull's body instead of being static, the structural
 		// solver treats it as grounded, and it rides along. Decided once here, on the host, per placement.
 		var deck = Vehicle.FindBuildHostUnder( scene, spawned, pieceId );
+		if ( deck is not null && !deck.AllowsDeckPiece( pieceId, out _ ) )
+		{
+			// The deck's own rules (the Barge: storage, beds and basic crafting, no furnace or refinery; Vehicle.Deck.cs).
+			spawned.Destroy();
+			spawned = null;
+			return false;
+		}
 		if ( deck is not null )
 			spawned.SetParent( deck.GameObject, true );
 

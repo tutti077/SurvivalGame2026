@@ -159,7 +159,11 @@ public sealed partial class PlayerInventoryInteraction
 			var handle = vehicle.IsUnderConstruction ? VehicleHandle.None
 				: ReferenceEquals( _vehicleHoldTarget, vehicle ) ? _vehicleHoldHandle
 				: vehicle.HandleAt( hitPosition );
-			SetFocusedVehicle( vehicle, part, handle );
+			// A big deck (the Barge) is boarded at the helm only: a look at its deck, walls or stairs is no vehicle focus.
+			if ( !vehicle.IsUnderConstruction && handle == VehicleHandle.None && !vehicle.IsBoardingSpot( hitPosition ) )
+				SetFocusedVehicle( null );
+			else
+				SetFocusedVehicle( vehicle, part, handle );
 		}
 		else
 		{

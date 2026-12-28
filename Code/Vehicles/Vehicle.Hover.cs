@@ -79,8 +79,15 @@ public sealed partial class Vehicle
 	/// <summary>Debug / HUD: the last measured clearance under the pads (meters), NaN when no ground was in reach.</summary>
 	public float HoverClearanceMeters { get; private set; } = float.NaN;
 
-	/// <summary>Space / Ctrl move the hover height: only on a hull with a height range (the platform). A crank-started hull flies at one height.</summary>
-	public bool UsesVerticalInput => IsHover && !HoverCrankStart && HoverMaxHeightMeters > HoverMinHeightMeters;
+	[Property, Group( "Hover" ), Title( "Ignore Trees Below" ), Description( "The lift traces look through trees (anything with a ChopableTree), so the height is measured from the ground under them, not from the crowns (the Barge, Mark 2026-12-28: \"fly above the ground at a level higher than the trees in clover hills\")." )]
+	public bool HoverIgnoresTrees { get; set; }
+
+	/// <summary>
+	/// Space / Ctrl move the hover height: on a hull with a height range (the platform), or a crank-started hull with a cruise
+	/// height (the Barge, Mark 2026-12-28: "It should also have a crank start, but this one should allow us to go up/down in our
+	/// hover altitude by holding space or ctl"). The Skiff (no cruise height) flies at one height.
+	/// </summary>
+	public bool UsesVerticalInput => IsHover && HoverMaxHeightMeters > HoverMinHeightMeters && ( !HoverCrankStart || HoverCrankCruiseHeightMeters > 0f );
 
 	bool _hoverTargetSeeded;
 
@@ -114,7 +121,7 @@ public sealed partial class Vehicle
 		if ( HoverCrankStart )
 		{
 			// Engine off and down: the hull just lies on the ground like any body, nothing pushes it.
-			if ( !TickCrankHoverTarget( dt ) )
+			if ( !TickCrankHoverTarget( vertical, dt ) )
 			{
 				HoverClearanceMeters = 0f;
 				_hoverBuildUpHeldSeconds = 0f;
@@ -188,10 +195,7 @@ public sealed partial class Vehicle
 		for ( var i = 0; i < 4; i++ )
 		{
 			var pad = WorldTransform.PointToWorld( HoverPadLocal( i ) );
-			var tr = Scene.Trace.Ray( pad, pad - Vector3.Up * reach )
-				.IgnoreGameObjectHierarchy( GameObject )
-				.WithoutTags( "player", "trigger", "worlddrop", "buildpreview" )
-				.Run();
+			var tr = TraceHoverGround( pad, reach );
 			_hoverPadHit[i] = tr.Hit && !tr.StartedSolid;
 			_hoverPadGroundZ[i] = _hoverPadHit[i] ? tr.HitPosition.z : 0f;
 			if ( _hoverPadHit[i] )
@@ -226,6 +230,28 @@ public sealed partial class Vehicle
 			force = Math.Clamp( force, -limit, limit );
 			_body.ApplyForceAt( pad, Vector3.Up * force );
 		}
+	}
+
+	/// <summary>
+	/// One lift pad's ray straight down. With <see cref="HoverIgnoresTrees"/> a hit on a tree (trunk or branch) is stepped through
+	/// and the ray carries on below it, a few times at most, so the cruise height over a forest is the height over its floor.
+	/// </summary>
+	SceneTraceResult TraceHoverGround( Vector3 from, float reach )
+	{
+		var trace = Scene.Trace.Ray( from, from - Vector3.Up * reach )
+			.IgnoreGameObjectHierarchy( GameObject )
+			.WithoutTags( "player", "trigger", "worlddrop", "buildpreview" );
+		var tr = trace.Run();
+		for ( var pass = 0; pass < 3 && HoverIgnoresTrees; pass++ )
+		{
+			if ( !tr.Hit || tr.StartedSolid || tr.GameObject is not { IsValid: true } hit
+			     || hit.Components.Get<ChopableTree>( FindMode.EverythingInSelfAndAncestors ) is not { IsValid: true } tree )
+				return tr;
+			// The same ray again with this tree left out (the ignores add up), so it lands on whatever is under it.
+			trace = trace.IgnoreGameObjectHierarchy( tree.GameObject );
+			tr = trace.Run();
+		}
+		return tr;
 	}
 
 	/// <summary>Torque toward a flat deck plus damping on pitch / roll rate — yaw untouched so the hull can turn.</summary>

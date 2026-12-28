@@ -920,6 +920,88 @@
           ]
         }
       ]
+    },
+    {
+      // The Barge (Mark 2026-12-28): "the next vehicle after the skiff ... like a catamaran ... Should be made out of iron ingots,
+      // and hardwood which should be more of a redwood hued wood". Model + prefab: Tools/item_models/barge_models.py. Parts add
+      // up to 120 hardwood, 40 iron ingots, 30 rope and 20 levite (first guesses for Mark to tune); the cradle's 40 wood comes
+      // back when the last part is built. Found with iron (recipe_discovery.json "iron").
+      "id": "vehicle_barge",
+      "tab": "vehicles",
+      "displayName": "Barge",
+      "icon": "ui/build/vehicle_barge.png",
+      "prefab": "prefabs/build/vehicle_barge.prefab",
+      "fallbackColor": "0.55,0.27,0.19,1",
+      "vehicle": true,
+      "halfWidth": 504,
+      "halfHeight": 208,
+      "halfDepth": 132,
+      "costs": [],
+      "vehicleParts": [
+        {
+          "id": "supports",
+          "displayName": "Construction Cradle",
+          "object": "Part_Supports",
+          "scaffold": true,
+          "costs": [
+            { "resourceId": "resource_woodBasic", "amount": 40 }
+          ]
+        },
+        {
+          "id": "pontoons",
+          "displayName": "Pontoons",
+          "object": "Part_Hulls",
+          "costs": [
+            { "resourceId": "resource_hardwood", "amount": 40 },
+            { "resourceId": "crafted_ingotIron", "amount": 16 },
+            { "resourceId": "crafted_rope", "amount": 8 }
+          ]
+        },
+        {
+          "id": "deck",
+          "displayName": "Deck and Cargo Net",
+          "object": "Part_Deck",
+          "costs": [
+            { "resourceId": "resource_hardwood", "amount": 30 },
+            { "resourceId": "crafted_ingotIron", "amount": 6 },
+            { "resourceId": "crafted_rope", "amount": 6 }
+          ]
+        },
+        {
+          "id": "cabin",
+          "displayName": "Cabin and Captain's Deck",
+          "object": "Part_Cabin",
+          "costs": [
+            { "resourceId": "resource_hardwood", "amount": 40 },
+            { "resourceId": "crafted_ingotIron", "amount": 10 },
+            { "resourceId": "crafted_rope", "amount": 8 }
+          ]
+        },
+        {
+          "id": "drive_module",
+          "displayName": "Capstan and Levite Drive",
+          "object": "Part_DriveModule",
+          "costs": [
+            { "resourceId": "resource_hardwood", "amount": 10 },
+            { "resourceId": "crafted_ingotIron", "amount": 8 },
+            { "resourceId": "crafted_rope", "amount": 8 },
+            { "resourceId": "resource_levite", "amount": 20 }
+          ]
+        }
+      ],
+      // What players may build on the Barge's decks (Vehicle.Deck.cs; Mark 2026-12-28: "players should be able to build on this
+      // boat. They cannot build furnaces, refiners that kinda stuff, just things to store and craft basic, not refine or smelt etc.
+      // so theres a reason to go home every now and then."): the building tab (walls, floors, stairs, beams, doors), storage, beds
+      // and basic crafting. Anything not allowed is refused - the furnace, anvil, refinery, cauldron, fabricator and chemistry
+      // station are listed only to say so plainly.
+      "deckBuildRules": {
+        "allowTabs": [ "building" ],
+        "allowIds": [ "chest", "bed", "workbench", "drying_rack", "roasting_spit", "furniture_campfire", "furniture_standing_torch",
+                      "circuit_light", "circuit_lever" ],
+        "blockIds": [ "furnace", "anvil", "refinery", "cauldron", "fabricator", "chemistry_station", "hub_portal", "augment_station",
+                      "beehive_box", "trap_small", "trap_large" ],
+        "blockedNotice": "Not on the Barge: storage, beds and basic crafting only. Smelt and refine at home."
+      }
     }
   ]
 }

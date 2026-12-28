@@ -8,6 +8,9 @@
 //   speedMultiplier: top speed (straight and turning) and acceleration. hoverMultiplier: hover height.
 //   crankMultiplier: 2 = the hand crank brings the rotor to speed in half the time.
 //   show / hide: child objects of the vehicle switched on / off while owned. tint: a colour on those objects' renderers.
+//   ships: which ships sell it (the Vehicle's Ship Upgrade Set: "skiff", "barge"); a row without it is the Skiff's (2026-12-28).
+// The Barge's rows (Mark 2026-12-28 named no upgrades for it; the Skiff's kinds, first guesses): a bigger cargo net, speed, a
+// higher ceiling and a faster capstan, paid in its own materials.
 {
   "upgrades": [
     {
@@ -96,6 +99,58 @@
         { "resourceId": "resource_woodBasic", "amount": 5 }
       ],
       "tint": { "objects": [ "Part_Platform", "Upgrade_Washstrake_1", "Upgrade_Washstrake_2" ], "color": "0.62,0.56,0.5" }
+    },
+    {
+      "id": "barge_bigger_net",
+      "displayName": "Bigger Cargo Net",
+      "description": "A wider net between the bows: 72 slots",
+      "kind": "functional",
+      "ships": [ "barge" ],
+      "costs": [
+        { "resourceId": "resource_hardwood", "amount": 20 },
+        { "resourceId": "crafted_ingotIron", "amount": 8 },
+        { "resourceId": "crafted_rope", "amount": 20 }
+      ],
+      "holdSlots": 72,
+      "holdColumns": 8
+    },
+    {
+      "id": "barge_faster",
+      "displayName": "Faster Movement",
+      "description": "+20% top speed and acceleration",
+      "kind": "functional",
+      "ships": [ "barge" ],
+      "costs": [
+        { "resourceId": "resource_levite", "amount": 15 },
+        { "resourceId": "crafted_ingotIron", "amount": 10 },
+        { "resourceId": "crafted_rope", "amount": 10 }
+      ],
+      "speedMultiplier": 1.2
+    },
+    {
+      "id": "barge_higher_ceiling",
+      "displayName": "Higher Ceiling",
+      "description": "+25% cruise and top hover height",
+      "kind": "functional",
+      "ships": [ "barge" ],
+      "costs": [
+        { "resourceId": "resource_levite", "amount": 20 },
+        { "resourceId": "crafted_ingotIron", "amount": 10 }
+      ],
+      "hoverMultiplier": 1.25
+    },
+    {
+      "id": "barge_faster_crank",
+      "displayName": "Geared Capstan",
+      "description": "Cranks to speed in half the time",
+      "kind": "functional",
+      "ships": [ "barge" ],
+      "costs": [
+        { "resourceId": "crafted_ingotIron", "amount": 12 },
+        { "resourceId": "resource_hardwood", "amount": 10 },
+        { "resourceId": "crafted_rope", "amount": 5 }
+      ],
+      "crankMultiplier": 2.0
     }
   ]
 }

@@ -95,6 +95,9 @@ public sealed class ToolBuildHammer : Component
 	/// none: the ghost shows red. Re-checked a few times a second, not per frame.</summary>
 	bool _workbenchMissing;
 	double _nextWorkbenchCheckAt;
+	bool _deckBlocked;
+	double _nextDeckCheckAt;
+	string _deckBlockedNotice = string.Empty;
 	BuildPlacementResult _lastPlacement;
 	BuildSnapCandidate? _activeSnapCandidate;
 	readonly List<BuildSnapPoint> _placingSnaps = new();
@@ -548,7 +551,7 @@ public sealed class ToolBuildHammer : Component
 				LogScrollSnapAnomaly( previousSnapCandidate, _activeSnapCandidate );
 		}
 
-		_previewValid = _lastPlacement.IsValid && !IsWorkbenchMissing();
+		_previewValid = _lastPlacement.IsValid && !IsWorkbenchMissing() && !IsDeckBlocked();
 		EnsurePreviewObject( scene );
 		BuildPrefabUtility.ApplyStandardPieceTransform(
 			_previewRoot,
@@ -636,6 +639,29 @@ public sealed class ToolBuildHammer : Component
 		return _workbenchMissing;
 	}
 
+	/// <summary>
+	/// True while the ghost stands on a vehicle deck whose rules leave the selected piece out (the Barge: no furnace or refinery
+	/// aboard; <see cref="Vehicle.AllowsDeckPiece"/>). Probed a few times a second from the ghost's last pose; the host makes the
+	/// same check once, on placement (<see cref="BuildAuthority.HostPlacePiece"/>).
+	/// </summary>
+	bool IsDeckBlocked()
+	{
+		if ( _selectedData is null || _selectedData.IsRepairTool || _selectedData.Vehicle || _previewRoot is not { IsValid: true } || !_lastPlacement.IsValid )
+		{
+			_deckBlocked = false;
+			return false;
+		}
+
+		if ( Time.NowDouble >= _nextDeckCheckAt )
+		{
+			_nextDeckCheckAt = Time.NowDouble + 0.25;
+			var deck = Vehicle.FindBuildHostUnder( _previewRoot.Scene, _previewRoot, _selectedPieceId );
+			_deckBlocked = deck is not null && !deck.AllowsDeckPiece( _selectedPieceId, out _deckBlockedNotice );
+		}
+
+		return _deckBlocked;
+	}
+
 	void UpdatePreviewVisual()
 	{
 		if ( _previewRoot is null || !_previewRoot.IsValid() )
@@ -666,6 +692,12 @@ public sealed class ToolBuildHammer : Component
 		if ( _workbenchMissing && Workbench.PieceNeedsBenchInRange( _selectedPieceId ) && !_selectedData.RequiresWorkbench )
 		{
 			Pawn.Components.Get<PlayerMovement>()?.ShowActionNoticeLocal( $"Build a workbench within {Workbench.BuildRangeMeters:0}m first" );
+			return;
+		}
+
+		if ( _deckBlocked && !string.IsNullOrWhiteSpace( _deckBlockedNotice ) )
+		{
+			Pawn.Components.Get<PlayerMovement>()?.ShowActionNoticeLocal( _deckBlockedNotice );
 			return;
 		}
 

@@ -240,8 +240,9 @@ public static class ConsoleHelp
 		new( "Map", "map_ping_test", "", "Ping your own position without the map or the middle mouse.", "map_ping_test" ),
 
 		// ---- vehicles
-		new( "Vehicles", "vehicle_spawn", "[pieceId] [metersAhead]", "Host spawns a vehicle ahead of you (vehicle_dune_buggy, vehicle_hover_platform, vehicle_pod_scooter, vehicle_skiff).", "vehicle_spawn vehicle_hover_platform 6" ),
+		new( "Vehicles", "vehicle_spawn", "[pieceId] [metersAhead]", "Host spawns a vehicle ahead of you (vehicle_dune_buggy, vehicle_hover_platform, vehicle_pod_scooter, vehicle_skiff, vehicle_barge).", "vehicle_spawn vehicle_hover_platform 6" ),
 		new( "Vehicles", "vehicle_blueprint", "[pieceId] [metersAhead]", "Host lays a vehicle down as a blueprint ahead of you, the way the hammer does (default vehicle_skiff).", "vehicle_blueprint vehicle_skiff 5" ),
+		new( "Vehicles", "spawn_barge", "[metersAhead] [blueprint 0|1]", "Host spawns a finished Barge (or its blueprint with 1) far enough ahead that the 25 m hull clears you.", "spawn_barge 18" ),
 		new( "Vehicles", "vehicle_build", "[part|all|pay]", "Nearest vehicle blueprint: build every part free (default), one part by index, or 'pay' = the next open parts out of your bag through the E path.", "vehicle_build pay" ),
 		new( "Vehicles", "vehicle_crank", "[on|hold|off] [seconds]", "Nearest crank-started hover engine (the Skiff): on = rotor at speed at once, hold = turn the crank for that long (default 3.5 s; less than 3 s runs back down), off = pull the brake.", "vehicle_crank hold 1.5" ),
 		new( "Vehicles", "vehicle_enter", "", "Enter the nearest vehicle.", "vehicle_enter" ),

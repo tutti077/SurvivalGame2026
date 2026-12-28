@@ -43,6 +43,12 @@ public sealed class ShipUpgradeDefinition
 	/// <summary>How much faster the hand crank brings the rotor to speed (2 = half the seconds, the handle turns twice as fast).</summary>
 	[JsonPropertyName( "crankMultiplier" )] public float CrankMultiplier { get; set; } = 1f;
 
+	/// <summary>
+	/// Which ships sell it (<see cref="Vehicle.ShipUpgradeSet"/>: "skiff", "barge"). Empty = the Skiff only, so the rows written
+	/// before the Barge (2026-12-28) stay the Skiff's.
+	/// </summary>
+	[JsonPropertyName( "ships" )] public List<string> Ships { get; set; } = new();
+
 	/// <summary>Child objects (by name, anywhere under the vehicle) switched on while owned: the upgrade's look.</summary>
 	[JsonPropertyName( "show" )] public List<string> Show { get; set; } = new();
 	/// <summary>Child objects switched off while owned.</summary>
@@ -50,6 +56,20 @@ public sealed class ShipUpgradeDefinition
 	[JsonPropertyName( "tint" )] public ShipUpgradeTint Tint { get; set; }
 
 	public bool IsCosmetic => string.Equals( Kind, "cosmetic", StringComparison.OrdinalIgnoreCase );
+
+	/// <summary>Is it sold on ships of upgrade set <paramref name="ship"/>?</summary>
+	public bool AppliesTo( string ship )
+	{
+		var set = string.IsNullOrWhiteSpace( ship ) ? ShipUpgradeCatalog.DefaultShip : ship.Trim();
+		if ( Ships is null || Ships.Count == 0 )
+			return string.Equals( set, ShipUpgradeCatalog.DefaultShip, StringComparison.OrdinalIgnoreCase );
+		foreach ( var s in Ships )
+		{
+			if ( string.Equals( s?.Trim(), set, StringComparison.OrdinalIgnoreCase ) )
+				return true;
+		}
+		return false;
+	}
 
 	/// <summary>The tint as a colour (alpha forced to 1); null when the upgrade has none.</summary>
 	public Color? TintColor => Tint is null ? null : ShipUpgradeCatalog.ParseRgb( Tint.Color );
@@ -64,6 +84,9 @@ public sealed class ShipUpgradeDefinition
 public static class ShipUpgradeCatalog
 {
 	const string FilePath = "data/ship_upgrades.json";
+
+	/// <summary>The ship an upgrade row with no "ships" belongs to.</summary>
+	public const string DefaultShip = "skiff";
 
 	static readonly List<ShipUpgradeDefinition> _all = new();
 	static readonly Dictionary<string, ShipUpgradeDefinition> _byId = new( StringComparer.OrdinalIgnoreCase );
@@ -154,6 +177,7 @@ public static class ShipUpgradeCatalog
 					if ( cost is not null )
 						cost.ResourceId = ResourceCatalog.NormalizeResourceId( cost.ResourceId );
 				}
+				upgrade.Ships ??= new List<string>();
 				upgrade.Show ??= new List<string>();
 				upgrade.Hide ??= new List<string>();
 				upgrade.SpeedMultiplier = upgrade.SpeedMultiplier > 0f ? upgrade.SpeedMultiplier : 1f;

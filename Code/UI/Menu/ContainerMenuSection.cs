@@ -114,6 +114,10 @@ public sealed class ContainerMenuSection : IPlayerMenuSection
 
 		foreach ( var upgrade in ShipUpgradeCatalog.All )
 		{
+			// Each ship has its own list (the Skiff's raised sides mean nothing on the Barge): ship_upgrades.json "ships".
+			if ( _boundVehicle is { IsValid: true } ship && !ship.ShipUpgradeFits( upgrade ) )
+				continue;
+
 			var row = new Panel { Parent = _upgradesPanel };
 			row.Style.Set( "flex-direction", "row" );
 			row.Style.Set( "align-items", "center" );

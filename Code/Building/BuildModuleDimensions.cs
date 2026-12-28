@@ -196,6 +196,9 @@ public static class BuildModuleDimensions
 		["vehicle_pod_scooter"] = new( 1.6f, 0.6f, 1.1f ),   // never placed with the hammer (hidden piece): the size is for vehicle_spawn's ground sit
 		// Skiff: 3.5 m hull, and from the feet of its construction supports to the tiller bar; ghost / placement box only.
 		["vehicle_skiff"] = new( 8f, 3f, 2.4f ),
+		// Barge (Tools/item_models/barge_models.py): 24.8 m pontoons with the bow scrolls, 10.4 m over the rails, keel to the stern
+		// lanterns' tops; ghost / placement box only.
+		["vehicle_barge"] = new( 25.2f, 10.4f, 6.6f ),
 		["furniture_campfire"] = new( 0.35f, 0.35f, 0.35f ),
 		// Standing torch (Mark 2026-12-17): items_stations.py standing_torch, a 1.5 m post on a 0.22 m foot.
 		["furniture_standing_torch"] = new( 0.22f, 0.22f, 1.5f ),
