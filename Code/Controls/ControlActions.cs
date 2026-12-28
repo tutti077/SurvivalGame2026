@@ -119,6 +119,9 @@ public static class ControlActions
 
 		// Dev hotkeys (spawn buttons, raids, dev supply) — scenes pick these names on their buttons.
 		new( "SpawnEnemy", "Spawn scav", ControlGroup.Dev, "K" ),
+		// Mark 2026-12-28: "make it so O spawns a boneback where it spawns the scav in testscene1". O is also Settings: in a
+		// scene with the dev spawner (EnemySpawnButton) the press spawns and Settings stays shut (Escape opens it).
+		new( EnemySpawnButton.BonebackAction, "Spawn boneback", ControlGroup.Dev, "O" ),
 		new( "SpawnAnimal", "Spawn animal", ControlGroup.Dev, "N" ),
 		new( "SpawnEnemyCamp", "Spawn scav camp", ControlGroup.Dev, "I" ),
 		new( "SpawnPlayer", "Waypoint recall", ControlGroup.Dev, "J" ),

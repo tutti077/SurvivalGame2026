@@ -6,6 +6,13 @@ namespace Survival;
 
 /// <summary>
 /// Server-side thickened sphere substeps along blade motion during damaging attack states.
+/// <para>
+/// With <c>allowMultipleHits</c> (a player's cleave, Mark 2026-12-28, <see cref="PlayerCombat.MeleeCleave"/>) the sweep
+/// goes on past a landed hit to the next body, in the order the blade reaches them: every trace leaves out the victims this
+/// swing already struck (so a body pressed right behind another is still found), each victim is struck once, and the
+/// sweep reports "stop" (true) only at the target cap, on a block or chamber (the blocker takes it, nobody past it), or on
+/// a hit that is not a creature or player (a tree, a build piece). One target a swing (the default) is unchanged.
+/// </para>
 /// </summary>
 public static class MeleeAttackSweep
 {
@@ -46,16 +53,11 @@ public static class MeleeAttackSweep
 		DamageReceiver bodyReceiver = null;
 		Vector3 bodyHitPos = tip;
 
-		var tr = scene.Trace.Ray( origin, tip )
-			.IgnoreGameObjectHierarchy( attackerRoot )
-			.UseHitboxes()
-			.Run();
+		var rayTrace = IgnoreStruck( scene.Trace.Ray( origin, tip ).IgnoreGameObjectHierarchy( attackerRoot ), scene,
+			hitVictimRootIds, allowMultipleHits );
+		var tr = rayTrace.UseHitboxes().Run();
 		if ( !tr.Hit || !tr.GameObject.IsValid() )
-		{
-			tr = scene.Trace.Ray( origin, tip )
-				.IgnoreGameObjectHierarchy( attackerRoot )
-				.Run();
-		}
+			tr = rayTrace.Run();
 		if ( tr.Hit && tr.GameObject.IsValid()
 		     && CombatAuthority.TryFindDamageable( tr.GameObject, out var recv )
 		     && recv is DamageReceiver dmg
@@ -219,7 +221,8 @@ public static class MeleeAttackSweep
 				$"[PlayerCombat/MeleeSweepRay] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} hit {bodyReceiver.GameObject.Name} dmg={bodyDealt:0.#} stun={bodyStunApplied:0.#} angle={incomingAngle:0.#}° targets={targetsHitCount}{swingLogNote}" );
 		}
 
-		return true;
+		// A cleave goes on to the next body (a block above always stops it).
+		return !allowMultipleHits || targetsHitCount >= maxTargetsHit || !IsLivingTarget( bodyReceiver );
 	}
 
 	public static bool SphereSweepBladeSegment(
@@ -283,6 +286,10 @@ public static class MeleeAttackSweep
 		ref bool hitCapReached,
 		Action<MeleeHitResult> onHitReported )
 	{
+		// The tip's sweep already stopped (a block, the cap): the heel's checks nothing more.
+		if ( hitCapReached )
+			return true;
+
 		var delta = b - a;
 		var len = delta.Length;
 		if ( len < 1e-4f )
@@ -308,10 +315,11 @@ public static class MeleeAttackSweep
 
 			var t0 = a + dir * (len * (i / (float)steps));
 			var t1 = a + dir * (len * ((i + 1) / (float)steps));
-			if ( TryConsumeSphereHit( scene, attackerRoot, attackerCombat, radius, t0, t1, hitVictimRootIds, damage, stun,
-				    attackState, attackType, attackInstanceId, swingLogNote, logHits, ref targetsHitCount, onHitReported ) )
+			if ( TryConsumeSphereHit( scene, attackerRoot, attackerCombat, radius, t0, t1, hitVictimRootIds, allowMultipleHits,
+				    damage, stun, attackState, attackType, attackInstanceId, swingLogNote, logHits, ref targetsHitCount, onHitReported,
+				    out var stopsSweep ) )
 			{
-				if ( !allowMultipleHits || targetsHitCount >= maxTargetsHit )
+				if ( stopsSweep || !allowMultipleHits || targetsHitCount >= maxTargetsHit )
 				{
 					hitCapReached = true;
 					return true;
@@ -330,6 +338,7 @@ public static class MeleeAttackSweep
 		Vector3 segA,
 		Vector3 segB,
 		HashSet<Guid> hitVictimRootIds,
+		bool allowMultipleHits,
 		float damage,
 		float stun,
 		byte attackState,
@@ -338,19 +347,19 @@ public static class MeleeAttackSweep
 		string swingLogNote,
 		bool logHits,
 		ref int targetsHitCount,
-		Action<MeleeHitResult> onHitReported )
+		Action<MeleeHitResult> onHitReported,
+		out bool stopsSweep )
 	{
-		// Prefer hitboxes (pawns/entities); fall back to solid so world meshes (trees) still register.
-		var tr = scene.Trace.Sphere( radius, segA, segB )
-			.IgnoreGameObjectHierarchy( attackerRoot )
-			.UseHitboxes()
-			.Run();
+		// Only a block / chamber, or a hit on something that is not a creature or player, ends a cleaving sweep.
+		stopsSweep = false;
+
+		// Prefer hitboxes (pawns/entities); fall back to solid so world meshes (trees) still register. A cleave leaves the
+		// victims it already struck out of the trace.
+		var sphereTrace = IgnoreStruck( scene.Trace.Sphere( radius, segA, segB ).IgnoreGameObjectHierarchy( attackerRoot ), scene,
+			hitVictimRootIds, allowMultipleHits );
+		var tr = sphereTrace.UseHitboxes().Run();
 		if ( !tr.Hit || !tr.GameObject.IsValid() )
-		{
-			tr = scene.Trace.Sphere( radius, segA, segB )
-				.IgnoreGameObjectHierarchy( attackerRoot )
-				.Run();
-		}
+			tr = sphereTrace.Run();
 
 		if ( !tr.Hit || !tr.GameObject.IsValid() )
 			return false;
@@ -410,6 +419,7 @@ public static class MeleeAttackSweep
 					$"[PlayerCombat/MeleeSweep] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} BLOCKED {dmg.GameObject.Name} outcome={blockOutcome.OutcomeId} hp={blockOutcome.HealthDamage:0.#} stun={blockOutcome.DurationSeconds:0.###}s targets={targetsHitCount}{swingLogNote}" );
 			}
 
+			stopsSweep = true;
 			return true;
 		}
 
@@ -439,7 +449,29 @@ public static class MeleeAttackSweep
 				$"[PlayerCombat/MeleeSweep] {MeleeAttackTypes.Label( attackType )} {MeleeAttackStates.Label( attackState )} hit {dmg.GameObject.Name} dmg={dealt:0.#} stun={stunAppliedAmount:0.#} angle={incomingAngle:0.#}° targets={targetsHitCount}{swingLogNote}" );
 		}
 
+		stopsSweep = !IsLivingTarget( dmg );
 		return true;
 	}
 
+	/// <summary>A creature or a player (a cleave goes on past it); a tree, build piece or vehicle ends the sweep.</summary>
+	static bool IsLivingTarget( DamageReceiver dmg ) =>
+		CombatAuthority.ResolveEntityVitalsForDamageReceiver( dmg ) is not null
+		|| CombatAuthority.ResolvePlayerVitalsForDamageReceiver( dmg ) is not null;
+
+	/// <summary>A cleave's traces leave out every victim this swing already struck (their whole hierarchy), so the next body
+	/// behind one is found instead of the struck one again. One target a swing: the trace as it is.</summary>
+	static SceneTrace IgnoreStruck( SceneTrace trace, Scene scene, HashSet<Guid> struck, bool allowMultipleHits )
+	{
+		if ( !allowMultipleHits || struck is null || struck.Count == 0 || scene is null )
+			return trace;
+
+		foreach ( var id in struck )
+		{
+			var go = scene.Directory.FindByGuid( id );
+			if ( go is not null && go.IsValid() )
+				trace = trace.IgnoreGameObjectHierarchy( go );
+		}
+
+		return trace;
+	}
 }

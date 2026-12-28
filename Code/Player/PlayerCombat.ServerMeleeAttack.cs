@@ -1121,8 +1121,10 @@ public partial class PlayerCombat
 			_substep = Math.Max( 4f, pc.MeleeSweepSubstepLength );
 			_swingNote = swingNote;
 			_logHits = pc.LogMeleeSweepHitsToConsole;
-			_allowMultiple = pc.MeleeAllowMultipleHitsPerAttack;
-			_maxTargets = _allowMultiple ? Math.Max( 1, pc.MeleeMaxTargetsHit ) : 1;
+			// A player's swing cleaves (Mark 2026-12-28, PlayerCombat.Cleave.cs): every enemy in the sweep until one blocks.
+			var cleave = pc.MeleeCleaveActive;
+			_allowMultiple = cleave || pc.MeleeAllowMultipleHitsPerAttack;
+			_maxTargets = cleave ? Math.Max( 1, pc.MeleeCleaveMaxTargets ) : _allowMultiple ? Math.Max( 1, pc.MeleeMaxTargetsHit ) : 1;
 			_startedAtSandbox = Time.NowDouble;
 			_debugDrawScratch.Reset();
 			_awaitStrikeShown = visualOnly;
@@ -1723,7 +1725,8 @@ public partial class PlayerCombat
 				}
 
 				// A blocked / chambered swing bounces off: it ends on contact and its blocked recovery starts now
-				// (PlayerCombat.CombatRecovery). A landed hit keeps sweeping (no more hit checks) to the end of the release.
+				// (PlayerCombat.CombatRecovery). A landed hit keeps sweeping (no more hit checks) to the end of the release;
+				// a cleaving swing keeps checking for the next enemy until one blocks or it reaches its target cap.
 				if ( _stopHitValidation && (_wasBlocked || _wasChambered) )
 				{
 					// Every peer stops the ribbon and the blade here and plays the rebound (PlayerCombat.SwingDeflect.cs).

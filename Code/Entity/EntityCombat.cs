@@ -58,8 +58,9 @@ public sealed partial class EntityCombat : Component
 	[Property, Group( "Duel" ), Title( "Difficulty level (0 = host setting)" ), Range( 0, 7 )]
 	public int DifficultyLevel { get; set; }
 
-	/// <summary>The difficulty level right now: its own, else the host's Dev tools level.</summary>
-	ScavCombatStyle Style => DifficultyLevel > 0 ? ScavCombatStyleCatalog.Get( DifficultyLevel ) : ScavCombatStyleCatalog.Current;
+	/// <summary>The difficulty level right now: its own, else the host's Dev tools level, as its feral type fights it
+	/// (the type's row of <c>"types"</c>, EntityCombat.TypeTuning.cs).</summary>
+	ScavCombatStyle Style => ScavCombatStyleCatalog.Get( DifficultyLevel > 0 ? DifficultyLevel : DevToolsSettings.ScavDifficulty, StyleTypeKey );
 
 	/// <summary>The target must be this close to the facing before an opener goes out.</summary>
 	const float SwingStartDegrees = 25f;
@@ -990,6 +991,10 @@ public sealed partial class EntityCombat : Component
 		// A wall it breaches: the brain already stands it in reach (its bounds centre can be far off).
 		if ( !opener || (fights && !(charge ? InChargeReach() : InReach()))
 		     || (!riposte && !feintFollowUp && !IsFacingAttackAim( charge ? FeralChargeStartDegrees : SwingStartDegrees )) )
+			return;
+
+		// A scav sometimes holds off an opener it could throw (Mark 2026-12-28, EntityCombat.TypeTuning.cs).
+		if ( fights && !riposte && !feintFollowUp && TryHoldOffOpener( now ) )
 			return;
 
 		var heavy = fights && !riposte && !feintFollowUp

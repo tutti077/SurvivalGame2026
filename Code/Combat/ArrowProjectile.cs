@@ -452,8 +452,10 @@ public sealed class ArrowProjectile : Component
 
 		var creature = CombatAuthority.ResolveEntityVitalsForDamageReceiver( dmg ) is not null
 		               || CombatAuthority.ResolvePlayerVitalsForDamageReceiver( dmg ) is not null;
+		// A feral type's row may make arrows pierce its armour and hit harder (Mark 2026-12-28: "Too many arrows to kill the
+		// scav"; scav_combat_styles.json "types").
 		using ( PlaytestLog.Kind( "arrow" ) )
-			dmg.TakeDamage( _damage, _attackerCombat );
+			dmg.TakeDamage( ScavCombatStyleCatalog.ArrowDamageFor( dmg, _damage ), _attackerCombat );
 		if ( creature && _statusEffectId.Length > 0 )
 			StatusEffects.HostApply( dmg.GameObject, _statusEffectId, _attackerCombat );
 		return creature;

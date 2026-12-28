@@ -534,5 +534,51 @@
       "breatherStrafeMetersPerSecond": 0.3,
       "breatherCrowdedSeconds": 0.5
     }
-  ]
+  ],
+  // Per feral type, on top of every level (FeralTypeTuning, EntityCombat.TypeTuning.cs), keyed by EnemyType name. The
+  // scales multiply the level's own values; a type with no row fights exactly as its level says. Bosses (the Feral
+  // Chieftain is a Scav by type) and animals never read a row. Mark's playtest notes 2026-12-28:
+  //   Scav: "the rupus really didnt hit me all that often, like they attacked far less frequently than the recovery and
+  //   timers would allow, i think our scavs should be very similar. We can make the other types harder as we go".
+  //   Level 1 before -> after (the feral pause x0.3 still applies): think pause 0.49-0.98 s -> 0.98-1.95 s, takeover pause
+  //   0.23-0.45 s -> 0.45-0.9 s, breather 0.6-2.2 s -> 0.9-3.3 s, a breather cut short after 0.5 s -> 1.5 s of you in its
+  //   reach, it presses after 0.35 s -> 1.4 s of you standing in reach without swinging, whiff punish 75 % -> 38 %, its swing
+  //   back after a block 0.63-1.13 s -> 0.94-1.69 s, and 35 % of the openers it could throw wait 0.6-1.4 s more. Standing in
+  //   its reach that is about one swing every 3 s instead of every 2 s. Low health gets no hold-off (its think pause
+  //   doubles too: 0.17-0.34 s -> 0.34-0.68 s).
+  //   Boneback: "Can you make the boneback attack a little more frequently": think 0.49-0.98 -> 0.39-0.78 s, takeover x0.8,
+  //   breather 0.6-2.2 -> 0.45-1.65 s.
+  //   Arrows ("Too many arrows to kill the scav"): arrows pierce flat armour (armour share 0) and deal x1.5. Before a full
+  //   draw wooden arrow (7 + the bow's 10) landed 17 - 10 armour = 7 on a scav: 15 arrows for its 100 health (scrap arrows
+  //   10 each: 10). Now 25.5: 4 arrows (scrap 30: 4). A Boneback (160 health, 6 armour) went from 15 to 7 (scrap 6).
+  //   Players, animals, robots and bosses take arrows as before.
+  //   thinkScale / takeoverPauseScale / afterBlockSwingScale / breatherSecondsScale / breatherCrowdedScale / pressScale /
+  //   punishChanceScale   x the level's value
+  //   holdOffChance       rolled once per opener it could throw now: it waits holdOffMin/MaxSeconds more instead (not in
+  //                       LowHealth, never a riposte or a swing at a wall)
+  //   arrowDamageScale    arrows that hit it deal x this
+  //   arrowArmorShare     share of its flat armour arrows still have to get through (0 = they pierce it, 1 = like a blade)
+  "types": {
+    "Scav": {
+      "thinkScale": 2,
+      "takeoverPauseScale": 2,
+      "afterBlockSwingScale": 1.5,
+      "breatherSecondsScale": 1.5,
+      "breatherCrowdedScale": 3,
+      "pressScale": 4,
+      "punishChanceScale": 0.5,
+      "holdOffChance": 0.35,
+      "holdOffMinSeconds": 0.6,
+      "holdOffMaxSeconds": 1.4,
+      "arrowDamageScale": 1.5,
+      "arrowArmorShare": 0
+    },
+    "Boneback": {
+      "thinkScale": 0.8,
+      "takeoverPauseScale": 0.8,
+      "breatherSecondsScale": 0.75,
+      "arrowDamageScale": 1.5,
+      "arrowArmorShare": 0
+    }
+  }
 }

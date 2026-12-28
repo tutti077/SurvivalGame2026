@@ -273,7 +273,9 @@ public sealed class PlayerGameMenuController : Component, PlayerController.IEven
 			return;
 		}
 
-		if ( WasActionPressed( SettingsMenuAction ) )
+		// A test scene's dev spawner takes O for a boneback (Mark 2026-12-28: "make it so O spawns a boneback where it spawns
+		// the scav in testscene1"): that press does not also open Settings there (Escape still does, O still closes the menu).
+		if ( WasActionPressed( SettingsMenuAction ) && (IsMenuOpen || !EnemySpawnButton.ClaimsBonebackPressThisFrame( Scene )) )
 		{
 			HandlePageHotkey( MenuPageIds.Settings );
 			return;

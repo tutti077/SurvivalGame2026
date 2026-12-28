@@ -103,8 +103,9 @@ public partial class PlayerCombat
 
 			var damage = AmmoCatalog.GetAmmoDamage( ammoId ) + weaponDamage;
 			PartyRaidDirector.HostNoteAttack( GameObject );
+			// The same arrow rules on a feral type as a bow shot (Mark 2026-12-28, ScavCombatStyleCatalog.ArrowDamageFor).
 			using ( PlaytestLog.Kind( "deadshot" ) )
-				dmg.TakeDamage( damage, this );
+				dmg.TakeDamage( ScavCombatStyleCatalog.ArrowDamageFor( dmg, damage ), this );
 			if ( AmmoCatalog.GetAmmoStatusEffect( ammoId ) is { Length: > 0 } ammoStatus )
 				StatusEffects.HostApply( dmg.GameObject, ammoStatus, this );
 

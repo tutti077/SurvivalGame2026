@@ -129,6 +129,51 @@ public sealed class ScavCombatStyle
 	/// <summary>The opponent in its own reach this long (seconds) ends the breather early and it fights again; 0 = never
 	/// cut short this way. Default 1.</summary>
 	public float BreatherCrowdedSeconds { get; set; } = 1f;
+
+	// ---- ferals only: holding off (EntityCombat.TypeTuning.cs). Mark 2026-12-28: "the rupus really didnt hit me all that
+	// often, like they attacked far less frequently than the recovery and timers would allow, i think our scavs should be
+	// very similar". Not on the levels: a feral type's row in "types" sets it (FeralTypeTuning).
+
+	/// <summary>Chance, rolled once each time a plain opener is ready to go out (in reach, facing, token in hand), that it
+	/// holds off a while longer instead. Never in LowHealth, never a riposte, a feint follow-up or a swing at a wall; at
+	/// most once per opener. 0 = off (every level).</summary>
+	public float HoldOffChance { get; set; }
+	/// <summary>That hold-off lasts this long (seconds, random between min and max).</summary>
+	public float HoldOffMinSeconds { get; set; }
+	public float HoldOffMaxSeconds { get; set; }
+}
+
+/// <summary>
+/// One feral type's row of <c>"types"</c> in <c>Assets/data/scav_combat_styles.json</c> (keyed by <see cref="EnemyType"/>
+/// name: "Scav", "Boneback"). The pace scales multiply the difficulty level's own values, so the ladder keeps its order for
+/// every type; a type with no row fights exactly as the level says. Bosses (a <see cref="BossEntity"/>) and animals never
+/// read a row. Mark 2026-12-28: scavs attack far less often (like a Last Oasis Rupu), bonebacks a little more often, and
+/// arrows kill a scav in a sensible number.
+/// </summary>
+public sealed class FeralTypeTuning
+{
+	/// <summary>Think pause after its own attack sequence (thinkMin/MaxSeconds) x this.</summary>
+	public float ThinkScale { get; set; } = 1f;
+	/// <summary>Pause an attack token it hands back stays shut to the others (takeoverPauseMin/MaxSeconds) x this.</summary>
+	public float TakeoverPauseScale { get; set; } = 1f;
+	/// <summary>Its swing back after blocking a light without a riposte (afterBlockSwingMin/MaxSeconds) x this.</summary>
+	public float AfterBlockSwingScale { get; set; } = 1f;
+	/// <summary>How long a breather holds off attacking (breatherSecondsMin/Max) x this.</summary>
+	public float BreatherSecondsScale { get; set; } = 1f;
+	/// <summary>How long you stand in its reach before a breather ends early (breatherCrowdedSeconds) x this.</summary>
+	public float BreatherCrowdedScale { get; set; } = 1f;
+	/// <summary>How long you stand in its reach without swinging before it presses (feralPressSeconds) x this.</summary>
+	public float PressScale { get; set; } = 1f;
+	/// <summary>Chance to punish a whiffed swing (feralPunishChance) x this.</summary>
+	public float PunishChanceScale { get; set; } = 1f;
+	/// <summary>Sets <see cref="ScavCombatStyle.HoldOffChance"/> (and its seconds) for this type on every level.</summary>
+	public float HoldOffChance { get; set; }
+	public float HoldOffMinSeconds { get; set; }
+	public float HoldOffMaxSeconds { get; set; }
+	/// <summary>Arrows that hit it (bow shots and the Deadshot volley) deal x this before its armour.</summary>
+	public float ArrowDamageScale { get; set; } = 1f;
+	/// <summary>Share (0-1) of its flat armour an arrow still has to get through: 0 = arrows pierce it, 1 = like a blade.</summary>
+	public float ArrowArmorShare { get; set; } = 1f;
 }
 
 /// <summary>
@@ -141,6 +186,9 @@ public static class ScavCombatStyleCatalog
 	const string FilePath = "data/scav_combat_styles.json";
 
 	static readonly List<ScavCombatStyle> Levels = new();
+	static readonly Dictionary<string, FeralTypeTuning> Types = new( StringComparer.OrdinalIgnoreCase );
+	/// <summary>Level x type styles built from <see cref="Levels"/> and <see cref="Types"/>, once each.</summary>
+	static readonly Dictionary<(int Level, string Type), ScavCombatStyle> TypedLevels = new();
 	static bool _loaded;
 
 	/// <summary>How many levels the ladder has (at least 1).</summary>
@@ -163,6 +211,94 @@ public static class ScavCombatStyleCatalog
 
 	static readonly ScavCombatStyle Fallback = new();
 
+	/// <summary>Level <paramref name="level"/> as a feral of <paramref name="typeKey"/> fights it (<see cref="TypeKeyFor"/>):
+	/// the level with that type's row of <c>"types"</c> applied, or the plain level when the type has no row.</summary>
+	public static ScavCombatStyle Get( int level, string typeKey )
+	{
+		var plain = Get( level );
+		if ( string.IsNullOrEmpty( typeKey ) || !Types.TryGetValue( typeKey, out var tuning ) || tuning is null )
+			return plain;
+
+		var key = (Math.Clamp( level, 1, Math.Max( 1, Levels.Count ) ), typeKey);
+		if ( TypedLevels.TryGetValue( key, out var typed ) )
+			return typed;
+
+		typed = ApplyType( plain, tuning );
+		TypedLevels[key] = typed;
+		return typed;
+	}
+
+	/// <summary>The type row of <paramref name="typeKey"/>, or null.</summary>
+	public static FeralTypeTuning GetTypeTuning( string typeKey )
+	{
+		EnsureLoaded();
+		return !string.IsNullOrEmpty( typeKey ) && Types.TryGetValue( typeKey, out var t ) ? t : null;
+	}
+
+	/// <summary>
+	/// Which <c>"types"</c> row a fighter reads: its <see cref="EntityVitals.EnemyType"/> name, for a host-fought enemy only
+	/// (it has an <see cref="EntityCombat"/>). Null for animals (their EntityVitals keeps the default Scav type), bosses
+	/// (<see cref="BossEntity"/>: the Feral Chieftain is a Scav by type) and anything without vitals.
+	/// </summary>
+	public static string TypeKeyFor( GameObject root )
+	{
+		if ( root is null || !root.IsValid() )
+			return null;
+
+		var vitals = root.Components.Get<EntityVitals>();
+		if ( vitals is null || root.Components.Get<EntityCombat>() is null || root.Components.Get<BossEntity>() is not null )
+			return null;
+
+		return vitals.EnemyType.ToString();
+	}
+
+	/// <summary>
+	/// Host: what an arrow of <paramref name="damage"/> should hand <paramref name="receiver"/>'s
+	/// <see cref="DamageReceiver.TakeDamage"/> so the hit lands as the victim's type row says (<see cref="FeralTypeTuning.ArrowDamageScale"/>,
+	/// <see cref="FeralTypeTuning.ArrowArmorShare"/>): the armour an arrow pierces is added back before the receiver
+	/// subtracts it. Anything with no row (players, animals, robots, bosses) takes <paramref name="damage"/> unchanged.
+	/// </summary>
+	public static float ArrowDamageFor( DamageReceiver receiver, float damage )
+	{
+		if ( receiver is null || damage <= 0f )
+			return damage;
+
+		var vitals = CombatAuthority.ResolveEntityVitalsForDamageReceiver( receiver );
+		var tuning = vitals is null ? null : GetTypeTuning( TypeKeyFor( vitals.GameObject ) );
+		if ( tuning is null )
+			return damage;
+
+		var scaled = damage * Math.Max( 0f, tuning.ArrowDamageScale );
+		var pierced = vitals.ArmorFlat * (1f - Math.Clamp( tuning.ArrowArmorShare, 0f, 1f ));
+		var multiplier = receiver.DamageMultiplier > 1e-3f ? receiver.DamageMultiplier : 1f;
+		return scaled + Math.Max( 0f, pierced ) / multiplier;
+	}
+
+	static ScavCombatStyle ApplyType( ScavCombatStyle level, FeralTypeTuning t )
+	{
+		// A copy of the level (every field), then the type's scales on top.
+		var s = JsonSerializer.Deserialize<ScavCombatStyle>( JsonSerializer.Serialize( level ) ) ?? new ScavCombatStyle();
+		var think = Math.Max( 0f, t.ThinkScale );
+		s.ThinkMinSeconds *= think;
+		s.ThinkMaxSeconds *= think;
+		var takeover = Math.Max( 0f, t.TakeoverPauseScale );
+		s.TakeoverPauseMinSeconds *= takeover;
+		s.TakeoverPauseMaxSeconds *= takeover;
+		var afterBlock = Math.Max( 0f, t.AfterBlockSwingScale );
+		s.AfterBlockSwingMinSeconds *= afterBlock;
+		s.AfterBlockSwingMaxSeconds *= afterBlock;
+		var breather = Math.Max( 0f, t.BreatherSecondsScale );
+		s.BreatherSecondsMin *= breather;
+		s.BreatherSecondsMax *= breather;
+		s.BreatherCrowdedSeconds *= Math.Max( 0f, t.BreatherCrowdedScale );
+		s.FeralPressSeconds *= Math.Max( 0f, t.PressScale );
+		s.FeralPunishChance = Math.Clamp( s.FeralPunishChance * Math.Max( 0f, t.PunishChanceScale ), 0f, 1f );
+		s.HoldOffChance = Math.Clamp( t.HoldOffChance, 0f, 1f );
+		s.HoldOffMinSeconds = Math.Max( 0f, t.HoldOffMinSeconds );
+		s.HoldOffMaxSeconds = Math.Max( s.HoldOffMinSeconds, t.HoldOffMaxSeconds );
+		return s;
+	}
+
 	public static void EnsureLoaded()
 	{
 		if ( _loaded )
@@ -170,6 +306,8 @@ public static class ScavCombatStyleCatalog
 
 		_loaded = true;
 		Levels.Clear();
+		Types.Clear();
+		TypedLevels.Clear();
 		foreach ( var path in new[] { FilePath, "Assets/" + FilePath } )
 		{
 			try
@@ -185,6 +323,15 @@ public static class ScavCombatStyleCatalog
 				{
 					if ( level is not null )
 						Levels.Add( level );
+				}
+
+				if ( file.Types is not null )
+				{
+					foreach ( var pair in file.Types )
+					{
+						if ( pair.Value is not null && !string.IsNullOrWhiteSpace( pair.Key ) )
+							Types[pair.Key.Trim()] = pair.Value;
+					}
 				}
 				return;
 			}
@@ -202,7 +349,7 @@ public static class ScavCombatStyleCatalog
 	{
 		_loaded = false;
 		EnsureLoaded();
-		Log.Info( $"[ScavCombatStyleCatalog] {Levels.Count} levels loaded; scavs fight at {DevToolsSettings.ScavDifficulty} {Current.Name}." );
+		Log.Info( $"[ScavCombatStyleCatalog] {Levels.Count} levels and {Types.Count} feral type rows loaded; scavs fight at {DevToolsSettings.ScavDifficulty} {Current.Name}." );
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new()
@@ -215,5 +362,7 @@ public static class ScavCombatStyleCatalog
 	sealed class LadderFile
 	{
 		public List<ScavCombatStyle> Levels { get; set; }
+		/// <summary>Per feral type (<see cref="EnemyType"/> name) on top of every level (<see cref="FeralTypeTuning"/>).</summary>
+		public Dictionary<string, FeralTypeTuning> Types { get; set; }
 	}
 }
