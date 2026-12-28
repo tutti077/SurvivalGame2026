@@ -766,6 +766,9 @@ public sealed partial class EntityBrain : Component
 		if ( IsPetrified )
 			IsPetrified = false;
 
+		// A Hackd that ran out hands the brain back (EntityBrain.Augments.cs).
+		TickAugmentEffectsHost();
+
 		if ( BrawlTeam != 0 && TickBrawlTarget() )
 			return;
 
@@ -3426,6 +3429,10 @@ public sealed partial class EntityBrain : Component
 			return IsBrawlFoe( go );
 
 		if ( go.Components.Get<PlayerController>() is null )
+			return false;
+
+		// Flash Burst blinded it, or Cloak / Smoke Vent hides this player (EntityBrain.Augments.cs).
+		if ( IsPlayerHiddenByAugments( go ) )
 			return false;
 
 		if ( go.Components.Get<EntityBrain>() is not null )

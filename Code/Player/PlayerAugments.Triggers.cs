@@ -254,6 +254,8 @@ public sealed partial class PlayerAugments
 
 		// Every peer draws the synced beams; the host alone deals their damage.
 		DrawLaserEyes();
+		// Cloak: everyone but the owner sees only the shadow (PlayerAugments.Stealth.cs).
+		TickCloakVisual();
 		if ( HasHostAuthority )
 		{
 			TickLaserEyesHost();
@@ -262,6 +264,7 @@ public sealed partial class PlayerAugments
 			TickGravityWellsHost();
 			TickStormsHost();
 			TickRocketRackHost();
+			TickStealthHost();
 			TickStrataHost();
 			PushWornGear();
 		}
@@ -544,7 +547,9 @@ public sealed partial class PlayerAugments
 			or AugmentAbility.GravityWell or AugmentAbility.LightningStorm or AugmentAbility.ArcSweep or AugmentAbility.JawBurst
 			or AugmentAbility.BowSweep or AugmentAbility.KineticBlast
 			or AugmentAbility.PalmBlaster or AugmentAbility.VenomDart or AugmentAbility.SpikeLauncher or AugmentAbility.Flechette
-			or AugmentAbility.KneeMissiles or AugmentAbility.ShoulderRockets;
+			or AugmentAbility.KneeMissiles or AugmentAbility.ShoulderRockets
+			or AugmentAbility.FlashBurst or AugmentAbility.SmokeVent or AugmentAbility.Cloak or AugmentAbility.Hackd
+			or AugmentAbility.NullGaze;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -570,6 +575,10 @@ public sealed partial class PlayerAugments
 			case AugmentAbility.KineticBlast:
 				// Blocked hits charge it (PlayerAugments.CyberAttacks.cs); an uncharged press costs nothing.
 				return OwnerKineticBlastReady( def );
+			case AugmentAbility.Hackd:
+			case AugmentAbility.NullGaze:
+				// Nothing under the crosshair to aim it at: no cooldown, no strata (PlayerAugments.Stealth.cs).
+				return OwnerHasGazeTarget( def );
 			default:
 				return true;
 		}
@@ -609,6 +618,10 @@ public sealed partial class PlayerAugments
 			return;
 
 		_hostCooldownUntil[def.Id] = now + def.ResolvedCooldownSeconds;
+
+		// Cloak: using any other augment gives the player away (PlayerAugments.Stealth.cs).
+		if ( IsCloaked && def.ResolvedAbility != AugmentAbility.Cloak )
+			HostBreakCloak();
 
 		var radius = TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, def.EffectRadiusMeters ) );
 		var origin = GameObject.WorldPosition;
@@ -691,6 +704,23 @@ public sealed partial class PlayerAugments
 				break;
 			case AugmentAbility.ShoulderRockets:
 				HostShoulderRockets( def );
+				break;
+
+			// Stealth and mind augments (PlayerAugments.Stealth.cs).
+			case AugmentAbility.FlashBurst:
+				HostFlashBurst( def );
+				break;
+			case AugmentAbility.SmokeVent:
+				HostSmokeVent( def );
+				break;
+			case AugmentAbility.Cloak:
+				HostBeginCloak( def );
+				break;
+			case AugmentAbility.Hackd:
+				HostHackd( def );
+				break;
+			case AugmentAbility.NullGaze:
+				HostNullGaze( def );
 				break;
 		}
 	}

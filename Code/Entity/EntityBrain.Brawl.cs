@@ -20,6 +20,10 @@ public sealed partial class EntityBrain
 		if ( go is null || !go.IsValid() || go == GameObject )
 			return false;
 
+		// Hackd: a hacked brain hunts every enemy that is not hacked (EntityBrain.Augments.cs).
+		if ( BrawlTeam == HackedTeam )
+			return IsHackedFoe( go );
+
 		return go.Components.Get<EntityBrain>() is { BrawlTeam: not 0 } brain
 		       && brain.BrawlTeam != BrawlTeam
 		       && go.Components.Get<EntityVitals>() is { IsDead: false };

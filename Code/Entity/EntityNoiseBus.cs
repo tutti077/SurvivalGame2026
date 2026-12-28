@@ -13,6 +13,9 @@ public static class EntityNoiseBus
 		if ( scene.Network?.Active == true && !Networking.IsHost )
 			return;
 
+		// A loud action ends the maker's Cloak augment (PlayerAugments.Stealth.cs).
+		PlayerAugments.HostNoteNoise( source, kind );
+
 		var heard = 0;
 		foreach ( var brain in scene.GetAllComponents<EntityBrain>() )
 		{

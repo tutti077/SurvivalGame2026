@@ -108,6 +108,16 @@ public enum AugmentAbility
 	KneeMissiles = 35,
 	/// <summary>Trigger (Arm / Shoulders): a rack of Count rockets at the crosshair.</summary>
 	ShoulderRockets = 36,
+	/// <summary>Trigger (Feet / Toes): a flash shot at the crosshair; enemies within EffectRadiusMeters are blind for EffectSeconds.</summary>
+	FlashBurst = 37,
+	/// <summary>Wheel (Legs / Calves): a smoke cloud of EffectRadiusMeters for EffectSeconds; players inside are hidden from enemies.</summary>
+	SmokeVent = 38,
+	/// <summary>Wheel (Head / Cranium): nearly invisible for EffectSeconds; an attack, a loud noise or another augment ends it.</summary>
+	Cloak = 39,
+	/// <summary>Trigger (Head / Cranium): the robot or augmented feral under the crosshair fights for you for EffectSeconds.</summary>
+	Hackd = 40,
+	/// <summary>Wheel (Head / Eye): the robot / augmented feral you look at loses its specials, a player its augments, for EffectSeconds.</summary>
+	NullGaze = 41,
 }
 
 /// <summary>

@@ -208,7 +208,8 @@ public sealed partial class PlayerAugments : Component
 	public bool TryGetActiveDefinition( AugmentAbility ability, out AugmentDefinition definition )
 	{
 		definition = null;
-		if ( ability == AugmentAbility.None || !HasStrataBattery )
+		// Null Gaze (PlayerAugments.Stealth.cs) switches every augment off for its length.
+		if ( ability == AugmentAbility.None || !HasStrataBattery || AugmentsNulled )
 			return false;
 
 		for ( var i = 0; i < AugmentSlots.Count; i++ )

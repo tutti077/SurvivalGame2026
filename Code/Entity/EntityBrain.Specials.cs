@@ -62,6 +62,10 @@ public sealed partial class EntityBrain
 		if ( SpecialMove != SpecialNone )
 			return TickRunningSpecial( now );
 
+		// Null Gaze: no special move starts while it holds (EntityBrain.Augments.cs).
+		if ( SpecialsNulled )
+			return false;
+
 		if ( _state is not (EnemyAiState.Chasing or EnemyAiState.Attacking) )
 		{
 			_howlerCalledThisHunt = false;

@@ -659,7 +659,7 @@
       "id": "augment_hackd",
       "displayName": "Hackd",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Temporarily turn robot or augmented ferals to fight for you.",
+      "description": "Look at a robot or an augmented feral and hack it: for 15 s it ignores players and fights the nearest other enemy.",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -673,10 +673,13 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "Hackd",
+      "effectSeconds": 15,
+      "strataCost": 50
     },
     {
       "id": "augment_repair_drone",
@@ -1348,6 +1351,113 @@
       "speedMeters": 55,
       "damage": 8,
       "strataCost": 25
+    },
+    {
+      "id": "augment_flash_burst",
+      "displayName": "Flash Burst",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "A flash charge kicked off the toes toward the crosshair: every enemy within 5 m of where it bursts is blind for 4 s and loses track of you.",
+      "school": "Cyber",
+      "category": "Combat",
+      "slots": [
+        "FeetToes"
+      ],
+      "activation": "trigger",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "FlashBurst",
+      "cooldownSeconds": 10,
+      "speedMeters": 40,
+      "effectRadiusMeters": 5,
+      "effectSeconds": 4,
+      "strataCost": 35
+    },
+    {
+      "id": "augment_smoke_vent",
+      "displayName": "Smoke Vent",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Vents on the calves dump a 4 m smoke cloud where you stand. For its 5 s, enemies cannot pick out anyone inside it.",
+      "school": "",
+      "category": "Combat",
+      "slots": [
+        "LegCalves"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "SmokeVent",
+      "cooldownSeconds": 10,
+      "effectRadiusMeters": 4,
+      "effectSeconds": 5,
+      "strataCost": 15
+    },
+    {
+      "id": "augment_cloak",
+      "displayName": "Cloak",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Bend the light around you for 10 s: others see only your shadow and enemies lose you. Attacking, a loud noise or using another augment ends it.",
+      "school": "",
+      "category": "Combat",
+      "slots": [
+        "HeadCranium"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Cloak",
+      "cooldownSeconds": 10,
+      "effectSeconds": 10,
+      "strataCost": 35
+    },
+    {
+      "id": "augment_null_gaze",
+      "displayName": "Null Gaze",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Stare down a robot or an augmented feral to shut off its special moves for 10 s, or a player to switch off all their augments.",
+      "school": "Cyber",
+      "category": "Combat",
+      "slots": [
+        "HeadEye"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "NullGaze",
+      "cooldownSeconds": 10,
+      "effectSeconds": 10,
+      "strataCost": 65
     }
   ]
 }

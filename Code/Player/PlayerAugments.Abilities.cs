@@ -290,6 +290,8 @@ public sealed partial class PlayerAugments
 		public float Heal;
 		/// <summary>Snares like a bola (Leglock).</summary>
 		public float SnareSeconds;
+		/// <summary>Blinds every enemy in the splash for this long (Flash Burst).</summary>
+		public float BlindSeconds;
 		public AugmentFxColor Color = AugmentFxColor.White;
 		public float VisualSize = 2f;
 		public Vector3 LastFxAt;
@@ -403,6 +405,13 @@ public sealed partial class PlayerAugments
 				else
 					HostStunVictim( root, p.StunSeconds );
 			}
+		}
+		else if ( p.BlindSeconds > 0f )
+		{
+			// Flash Burst: the flash itself hurts nothing unless the row gives it damage.
+			if ( p.Damage > 0f )
+				HostAreaHit( at, p.SplashMeters, p.Damage, 0f, p.StatusId, p.StatusSeconds, p.Kind );
+			HostBlindArea( at, p.SplashMeters, p.BlindSeconds );
 		}
 		else if ( p.SplashMeters > 0f )
 		{
