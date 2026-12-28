@@ -44,7 +44,7 @@ public sealed partial class TerrainWorldManager
 
 	// The elm tiles' extents in metres at scale 1 (Blender/scripts/create_elm_far_views.py prints them: the widest and
 	// tallest LOD3 of the six variants). Change them together with the bake.
-	const float FarElmHalfWidthMeters = 19f, FarElmHeightMeters = 34.5f, FarElmCapHeightMeters = 17.3f;
+	const float FarElmHalfWidthMeters = 17.5f, FarElmHeightMeters = 34.5f, FarElmCapHeightMeters = 16.9f;
 	// Six elm variants (0-5), then the four ash (6-9, Blender/scripts/create_ash_tree.py), three tiles each in the left half.
 	const int FarElmVariants = 10, FarAshFirstVariant = 6, FarAshVariants = 4;
 	// The conifer tiles' extents per group (Blender/scripts/create_conifer_far_views.py prints them). Change them with the bake.
@@ -149,7 +149,7 @@ public sealed partial class TerrainWorldManager
 	}
 
 	/// <summary>
-	/// Which broadleaf card a tree prefab shows by its name: the six elms 0-5 (<c>environment_elm3_v76</c> = 2), the four
+	/// Which broadleaf card a tree prefab shows by its name: the six elms 0-5 (<c>environment_elm3_v79</c> = 2), the four
 	/// ash 6-9 (<c>environment_ash2_v1</c> = 7); anything else shows the first elm.
 	/// </summary>
 	static int ElmVariantOf( string prefabPath )

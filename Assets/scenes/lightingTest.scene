@@ -146,7 +146,7 @@
           "Materials": null,
           "Model": {
             "Id": "c2703cca-97a1-4d36-a327-e02f20070238",
-            "Path": "models/environment/cloverhills/trees/elm/environment_elm1_v76.vmdl"
+            "Path": "models/environment/cloverhills/trees/elm/environment_elm1_v79.vmdl"
           },
           "OnComponentDestroy": null,
           "OnComponentDisabled": null,

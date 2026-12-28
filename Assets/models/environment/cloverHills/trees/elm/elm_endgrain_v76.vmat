@@ -1,7 +1,0 @@
-Layer0
-{
-	shader "shaders/pixel_lit.shader"
-
-	PixelRoughness "0.900"
-	TextureColor "models/environment/cloverHills/trees/elm/elm_endgrain_v76.png"
-}

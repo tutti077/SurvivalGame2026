@@ -1,0 +1,18 @@
+Layer0
+{
+	shader "shaders/pixel_lit.shader"
+	F_WIND 1
+
+	PixelRoughness "0.900"
+	TextureColor "models/environment/cloverHills/trees/elm/elm_sapling_bark_v16.png"
+
+	WindTreeHeightMeters "4.500"
+	WindCrownRadiusMeters "1.600"
+	WindTrunkSwayMeters "0.250"
+	WindTrunkRockHz "0.500"
+	WindLimbBobMeters "0.100"
+	WindLimbHz "0.600"
+	WindBendPower "1.500"
+	WindFadeStartMeters "300.000"
+	WindFadeEndMeters "360.000"
+}

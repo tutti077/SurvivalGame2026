@@ -202,12 +202,12 @@ public sealed partial class TerrainWorldManager : Component
 	[Property, Group( "Vegetation" ), Title( "Clover — Tree Prefabs" ), Description( "Large trees; each spawn picks one of these at random." )]
 	public List<string> VegetationCloverTreePrefabs { get; set; } =
 	[
-		"prefabs/environment/cloverHills/trees/elm/environment_elm1_v76.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elm2_v76.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elm3_v76.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elm4_v76.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elm5_v76.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elm6_v76.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elm1_v79.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elm2_v79.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elm3_v79.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elm4_v79.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elm5_v79.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elm6_v79.prefab",
 	];
 
 	/// <summary>
@@ -231,11 +231,11 @@ public sealed partial class TerrainWorldManager : Component
 	[Property, Group( "Vegetation" ), Title( "Clover — Sapling Prefabs" ), Description( "Small trees, Clover Hills only; each spawn picks one of these at random. Empty = no saplings." )]
 	public List<string> VegetationCloverSaplingPrefabs { get; set; } =
 	[
-		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling1_v15.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling2_v15.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling3_v15.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling4_v15.prefab",
-		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling5_v15.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling1_v16.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling2_v16.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling3_v16.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling4_v16.prefab",
+		"prefabs/environment/cloverHills/trees/elm/environment_elmsapling5_v16.prefab",
 	];
 
 	[Property, Group( "Vegetation" ), Title( "Clover — Sapling Cell Spacing (m)" ), Range( 2f, 32f ), Step( 1f ), Description( "Grid for the sapling layer (separate from the large-tree grid). Lower = more candidates." )]

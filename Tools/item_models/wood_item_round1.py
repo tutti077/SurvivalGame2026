@@ -5,7 +5,7 @@ A plain cut length of Clover Hills elm, 1 m long, built entirely from flat four-
   Every side panel is a 32 x 16 px rectangle of the texture; no pixel is cut by a panel edge.
 - the rings stay parallel and unturned, so the panels are flat even though the log thins a little and bows a little.
 - the two sawn ends are flat ten-sided cuts in four strips, the end grain laid across each cut as one picture.
-- the bark IS the Clover Hills log's (elm_bark_v76.png, turned so the grain runs along the log); the ends are its end grain.
+- the bark IS the Clover Hills log's (elm_bark_v79.png, turned so the grain runs along the log); the ends are its end grain.
 Run: python Tools/item_models/wood_item_round1.py   ->  preview/variants/wood_item_viewer.html   Nothing is written to Assets."""
 import math, os, sys
 import numpy as np
@@ -39,14 +39,14 @@ def build():
 	parts.append(quadkit.cap(g[-1, :SIDES], (1, 0, 0), CAP_AT[1], PPM, (0, 1, 0), (0, 0, 1)))
 	m = quadkit.to_mesh(parts)
 
-	bark = np.asarray(Image.open(os.path.join(ELM, "elm_bark_v76.png")).convert("RGB"), float)
+	bark = np.asarray(Image.open(os.path.join(ELM, "elm_bark_v79.png")).convert("RGB"), float)
 	bark = np.rot90(bark)                                   # its grain runs up the trunk; here it runs along the log
 	H = SIDES * SIDE_PX
 	band = bark[40:40 + H].copy()
 	for i in range(FADE):                                   # the last rows fade into what comes before the first: no seam round the log
 		w = (i + 1) / (FADE + 1)
 		band[H - FADE + i] = band[H - FADE + i] * (1 - w) + bark[40 - FADE + i] * w
-	end = np.asarray(Image.open(os.path.join(ELM, "elm_endgrain_v76.png")).convert("RGB"), float)
+	end = np.asarray(Image.open(os.path.join(ELM, "elm_endgrain_v79.png")).convert("RGB"), float)
 	tex = np.zeros((256, 256, 3)) + end.reshape(-1, 3).mean(0)
 	tex[:H] = band
 	tex[H:H + 2] = band[:2]

@@ -1,0 +1,89 @@
+{
+  "RootObject": {
+    "__guid": "88da1146-51f9-49d3-a1a7-5f3c4fddcaf7",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "environment_elmsapling1_v16",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "grapple",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 0,
+    "__properties": {
+      "NetworkInterpolation": true,
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {},
+      "NavMesh": {
+        "Enabled": false,
+        "IncludeStaticBodies": true,
+        "IncludeKeyframedBodies": true,
+        "EditorAutoUpdate": false,
+        "AgentHeight": 64,
+        "AgentRadius": 16,
+        "AgentStepSize": 18,
+        "AgentMaxSlope": 40,
+        "ExcludedBodies": "",
+        "IncludedBodies": "",
+        "DeferGeneration": false,
+        "CustomBounds": false
+      }
+    },
+    "__variables": [],
+    "Components": [
+      {
+        "__type": "Sandbox.ModelRenderer",
+        "__guid": "d900082a-c061-4622-92dd-f35c20eb39a5",
+        "__enabled": true,
+        "Model": "models/environment/cloverHills/trees/elm/environment_elmsapling1_v16.vmdl",
+        "RenderType": "On",
+        "Tint": "1,1,1,1",
+        "BodyGroups": 18446744073709551615
+      },
+      {
+        "__type": "Sandbox.ModelCollider",
+        "__guid": "a4c87873-3e56-4af8-9f49-34d10286671a",
+        "__enabled": true,
+        "Model": "models/environment/cloverHills/trees/elm/environment_elmsapling1_v16.vmdl",
+        "IsTrigger": false,
+        "Static": true
+      },
+      {
+        "__type": "Survival.DamageReceiver",
+        "__guid": "a00ef959-c770-4768-ac03-bbe893b5dc1a",
+        "__enabled": true,
+        "DamageMultiplier": 1
+      },
+      {
+        "__type": "Survival.ChopableTree",
+        "__guid": "7b790cac-c8ee-42e2-b8de-0615fd620433",
+        "__enabled": true,
+        "RequireAxe": true,
+        "WoodResourceId": "resource_woodBasic",
+        "LogChop": false,
+        "MaxHealth": 12,
+        "CurrentHealth": 12,
+        "WoodDropMin": 1,
+        "WoodDropMax": 2,
+        "FiberDropMin": 2,
+        "FiberDropMax": 4,
+        "ResinDropMin": 1,
+        "ResinDropMax": 1,
+        "ResinChancePercent": 50
+      }
+    ],
+    "Children": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "__references": [],
+  "__version": 2
+}

@@ -4,13 +4,13 @@ texture on this, what have we used elsewhere? It should be aligned across the cu
 A quarter of a log, split twice through the heart, built under MODEL_RULES.md (flat four-sided panels on whole pixels):
 - cross-section: the heart at the corner, two flat split faces at right angles (30 px each), bark round the quarter
   arc in four panels of 12 px (a 16-sided log of 0.12 m radius, quartered);
-- the two ends are quarter discs whose rings are a true quarter of the cut elm's end grain (elm_endgrain_v76.png, the
+- the two ends are quarter discs whose rings are a true quarter of the cut elm's end grain (elm_endgrain_v79.png, the
   same picture the felled tree and its stump show), with the ring centre exactly on the heart corner;
 - the inside of the wood uses the cut elm's own colours (Mark: "I really like the colors of the 1 cut elm ... use those
   for all of the wood pieces"): the ends are its rings untouched, and the split faces are painted from the same six
   colours with the grain along the log - golden wood, a little darker toward the heart, a few brown streaks.
   ELM_RAMP below is the palette for every place the inside of this wood shows;
-- bark is the Clover Hills log's (elm_bark_v76.png).
+- bark is the Clover Hills log's (elm_bark_v79.png).
 Run: python Tools/item_models/wood_item_round3.py   ->  preview/variants/wood_item_viewer.html   Nothing is written to Assets."""
 import math, os, sys
 import numpy as np
@@ -26,7 +26,7 @@ from make_viewer import write_viewer  # noqa: E402
 
 PPM = 256.0
 # The inside of the wood, from the pith's dark brown to the palest ring: the six colours of the cut elm's end grain
-# (elm_endgrain_v76.png). Mark 2026-12-06, after seeing every wood texture side by side: "I really like the colors of
+# (elm_endgrain_v79.png). Mark 2026-12-06, after seeing every wood texture side by side: "I really like the colors of
 # the 1 cut elm, can you use those for all of the wood pieces coloration?" (this replaced the paler slab-photo shades).
 ELM_RAMP = np.array([(118, 86, 56), (146, 110, 72), (170, 132, 88), (190, 152, 104), (208, 172, 122), (224, 192, 142)], float)
 

@@ -20,8 +20,8 @@ import wood_item_view as old  # noqa: E402
 from make_viewer import write_viewer  # noqa: E402
 
 PPM = 256.0
-BARK = np.rot90(np.asarray(Image.open(os.path.join(r1.ELM, "elm_bark_v76.png")).convert("RGB"), float))   # grain along the log
-END = np.asarray(Image.open(os.path.join(r1.ELM, "elm_endgrain_v76.png")).convert("RGB"), float)
+BARK = np.rot90(np.asarray(Image.open(os.path.join(r1.ELM, "elm_bark_v79.png")).convert("RGB"), float))   # grain along the log
+END = np.asarray(Image.open(os.path.join(r1.ELM, "elm_endgrain_v79.png")).convert("RGB"), float)
 radius = lambda sides, side_px: side_px / PPM / (2 * math.sin(math.pi / sides))   # the radius at which a side is exactly side_px wide
 
 

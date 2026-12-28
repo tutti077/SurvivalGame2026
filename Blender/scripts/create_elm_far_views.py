@@ -37,7 +37,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 ELM = os.path.join(ROOT, 'Assets', 'models', 'environment', 'cloverHills', 'trees', 'elm')
 ASH = os.path.join(ROOT, 'Assets', 'models', 'environment', 'cloverHills', 'trees', 'ash')
 OUT = os.path.join(ROOT, 'Assets', 'materials', 'environment', 'cloverHills', 'trees')
-VERSION = 'v76'
+VERSION = 'v79'
 ASH_VERSION = 'v1'
 # (folder, model name, texture prefix, version) per card variant, in the order TerrainWorldManager.FarImpostors.cs maps
 # them: elm1-6 = 0-5, ash1-4 = 6-9
@@ -47,7 +47,7 @@ VARIANTS = len(TREES)
 TILE = 128
 SUPER = 4                      # the views are rasterised at TILE * SUPER and averaged down
 COLS, ROWS = 4, 8
-ALPHA_CUTOFF = 0.5             # elm_leaves_v76.vmat PixelAlphaCutoff
+ALPHA_CUTOFF = 0.5             # elm_leaves_v<N>.vmat PixelAlphaCutoff
 # The extents every tile covers, metres (a tree at scale 1): the widest and tallest LOD3 of the six, rounded up.
 HALF_WIDTH = None              # filled from the meshes, printed
 HEIGHT = None

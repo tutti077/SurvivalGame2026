@@ -42,7 +42,7 @@ import elm_felling as fell
 import numpy as np
 from mathutils import Vector, noise
 
-ROOT = r"M:\s&box\Projects\SurvivalGame2026"
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))   # the repo (M:\s&box\Projects\SurvivalGame2026 on the PC)
 # Mark's demo folder for generated models: models AND their materials/textures live here.
 MODEL_DIR = os.path.join(ROOT, "Assets", "models", "environment", "cloverHills", "trees", "elm")
 MAT_DIR = MODEL_DIR
@@ -51,7 +51,7 @@ OLD_DIRS = [os.path.join(ROOT, "Assets", "models", "environment"),
 			os.path.join(ROOT, "Assets", "materials", "environment")]
 # Every regenerated set gets a new version number in all model + material names, and older
 # versions' files are deleted, so s&box never serves a stale compiled model or texture.
-VERSION = 78   # 77 is the elmTest set (create_elm_tree_test.py)
+VERSION = 79   # 77 is the elmTest set (create_elm_tree_test.py)
 BARK = f"elm_bark_v{VERSION}"
 GRAIN = f"elm_endgrain_v{VERSION}"
 LOG = f"environment_elm_log_v{VERSION}"
@@ -104,6 +104,17 @@ SPRAY_REACH = 5.0        # m of leader below the lowest regular card base that c
 # Inner cards (the right half of the leaf atlas, make_leaf_atlas): a card whose base sits within this share of the
 # crown radius of the trunk and below the crown centre is in the crown's shade - sparse, dark leaves on its twigs
 INNER_CARD_R = 0.45
+# v79 card kit (Mark 2026-12-24: "a few kinds of cards so we can kinda perfectly sculpt the way the tree should look ...
+# a few branches that poke out too far"): four tiles side by side in the leaf atlas, left to right
+KIT = ("spray", "inner", "round", "tuft")
+KIT_ASPECT = {"spray": 0.75, "inner": 0.75, "round": 1.0, "tuft": 1.0}   # card width / length
+KIT_NOMINAL = {"spray": 9.0, "inner": 9.0, "round": 5.0, "tuft": 2.6}   # m: a leaf is the same size in the world on every card
+ROUND_LEN = (3.6, 5.6)   # m: a round clump takes the place of a spray cut short (and draws a small tree's cards)
+TUFT_LEN = (1.9, 3.0)    # m: a tuft, for the shortest
+SCULPT_MAX = 1.1         # crown-shape value (crown_shape) a card's far end may reach: past it, it pokes out
+ROUND_AT = 6.5           # m: a spray shortened below this is swapped for a round clump
+TUFT_AT = 3.4            # ... and below this for a tuft
+SPRAY_MIN = 3.0          # m: a spray is shortened down to this before it is swapped for a clump
 CARD_DROOP = 0.12        # tip sag, fraction of the length
 LEAF_BLOCK = 1
 BARK_TILE = 3.2         # m of bark per 256 px tile = 1.25 cm per texel on every limb
@@ -402,7 +413,7 @@ def connected_to(mask, seed):
 		keep = grown
 
 
-def _paint_leaf_card(inner=False):
+def _paint_leaf_card(inner=False, kind=None):
 	"""Painted branch card (v78, Mark 2026-12-23, Valheim screenshots: "you're not making leaves you're just drawing
 	with green"): a spray of real, readable elm leaves on visible twigs. The twig plan is v46's (Mark's reference: a
 	short stem forking into three, a leafy main axis, side arms leaving it alternately, long and flat low down,
@@ -417,12 +428,20 @@ def _paint_leaf_card(inner=False):
 	inner (Mark 2026-12-23, "try 1 and 2"): the INNER card for the joins - cards near the trunk and the limb sprays -
 	is the same twig plan in deep shade: sparser, darker leaves, thicker twigs, so the crown fades into the bare
 	limbs instead of stopping at a line."""
-	rng = random.Random(9 if not inner else 23)
-	spacing = LEAF_SPACING * (1.9 if inner else 1.0)
+	kind = kind or ("inner" if inner else "spray")
+	inner = kind == "inner"
+	clump = kind in ("round", "tuft")
+	aspect = KIT_ASPECT[kind]
+	scale = KIT_NOMINAL["spray"] / KIT_NOMINAL[kind]   # leaf size in card units, so leaves match across cards
+	rng = random.Random({"spray": 9, "inner": 23, "round": 31, "tuft": 47}[kind])
+	spacing = LEAF_SPACING * (1.9 if inner else 1.0) * scale
 	accent_share = LEAF_ACCENT_SHARE * (0.5 if inner else 1.0)
 	W, H = LEAF_TEX_W, LEAF_TEX_H
 	pu, pv = np.meshgrid((np.arange(W) + 0.5) / W, 1.0 - (np.arange(H) + 0.5) / H)
-	px = (pu - 0.5) * CARD_ASPECT
+	px = (pu - 0.5) * aspect
+	half_w = aspect * 0.5
+	# round / tuft: the leaves fill a circle (the clump's outline) above a short stem
+	ccy, crad = (0.51, 0.42) if kind == "round" else (0.51, 0.39)
 	tone = np.full((H, W), -1)
 	accent = np.full((H, W), -1)   # LEAF_ACCENTS index for a speckle leaf's texels, -1 = LEAF_PAINT
 	stem = np.zeros((H, W), bool)
@@ -438,12 +457,19 @@ def _paint_leaf_card(inner=False):
 	# v78: the card's stem is the limb carrying on - ~3 texels at the base tapering to one at the fork - so where a
 	# card leaves the wood the branch continues into the leaves instead of a hair-thin stalk (Mark 2026-12-23: the
 	# crown should blend into the limbs)
-	for k in range(6):
-		y0, y1 = 0.0 + k * 0.02, 0.02 + k * 0.02
-		line(stem, (0.0, y0), (0.0, y1 + 0.004), 0.0075 - 0.0008 * k)
-	forks = [(-0.04, 0.19), (0.005, 0.21), (0.045, 0.18)]
-	for f in forks:
-		line(stem, (0.0, 0.11), f, 0.0034)
+	if clump:
+		for k in range(4):
+			line(stem, (0.0, k * 0.03), (0.0, k * 0.03 + 0.034), (0.011 - 0.0012 * k) * (1.3 if kind == "tuft" else 1.0))
+		forks = [(-0.05, 0.19), (0.0, 0.2), (0.05, 0.19)]
+		for f in forks:
+			line(stem, (0.0, 0.12), f, 0.0045)
+	else:
+		for k in range(6):
+			y0, y1 = 0.0 + k * 0.02, 0.02 + k * 0.02
+			line(stem, (0.0, y0), (0.0, y1 + 0.004), 0.0075 - 0.0008 * k)
+		forks = [(-0.04, 0.19), (0.005, 0.21), (0.045, 0.18)]
+		for f in forks:
+			line(stem, (0.0, 0.11), f, 0.0034)
 
 	segs = []    # (a, b, level): twigs that carry leaves
 	ends = []    # (point, direction angle, level): arm ends that carry a fan
@@ -452,10 +478,10 @@ def _paint_leaf_card(inner=False):
 		"""One twig with leaves along it and a fan at its end, with sub-twigs forking forward."""
 		for _ in range(6):                        # stay inside the card, with room for the leaves
 			e = (p[0] + math.sin(ang) * length, p[1] + math.cos(ang) * length)
-			if abs(e[0]) < 0.27 and e[1] < 0.88:
+			if (math.hypot(e[0], e[1] - ccy) < crad - 0.05) if clump else (abs(e[0]) < half_w - 0.105 and e[1] < 0.88):
 				break
 			length *= 0.75
-		if length < 0.04:
+		if length < 0.04 * (scale ** 0.5):
 			return
 		segs.append((p, e, level))
 		ends.append((e, ang, level))
@@ -465,32 +491,52 @@ def _paint_leaf_card(inner=False):
 			q = (p[0] + (e[0] - p[0]) * t, p[1] + (e[1] - p[1]) * t)
 			arm(q, ang + da * math.radians(rng.uniform(30, 45)), length * rng.uniform(0.45, 0.6), level + 1)
 
-	# main axis up the middle, from the fork to the top
-	axis = [(0.0, 0.2)]
-	while axis[-1][1] < 0.86:
-		x, y = axis[-1]
-		axis.append((x + rng.uniform(-0.03, 0.03), y + 0.13))
-	for p, q in zip(axis, axis[1:]):
-		segs.append((p, q, 0))
-	ends.append((axis[-1], 0.0, 0))
-	side = -1
-	for i, (x, y) in enumerate(axis[:-1]):
-		t = i / max(1, len(axis) - 2)
-		ang = side * math.radians(70 - 30 * t + rng.uniform(-8, 8))
-		arm((x, y + rng.uniform(0.0, 0.06)), ang, (0.30 - 0.14 * t) * rng.uniform(0.85, 1.15), 0)
-		side = -side
-	arm(forks[0], math.radians(-75), 0.2, 1)
-	arm(forks[2], math.radians(74), 0.2, 1)
-	for f in forks:
-		segs.append(((0.0, 0.11), f, 1))
+	if clump:
+		# a clump: arms radiate from the fork like a fan of fingers, each ending near the circle, so the outline is round
+		n_arms = 9 if kind == "round" else 6
+		for i in range(n_arms):
+			a = math.radians(-88 + 176 * (i + 0.5) / n_arms + rng.uniform(-7, 7))
+			f = forks[0] if a < -0.35 else forks[2] if a > 0.35 else forks[1]
+			dx, dy = math.sin(a), math.cos(a)                # distance along a from f to the circle
+			ox, oy = f[0], f[1] - ccy
+			bq = ox * dx + oy * dy
+			t = -bq + math.sqrt(max(0.0, bq * bq - (ox * ox + oy * oy - (crad * 0.9) ** 2)))
+			arm(f, a, t * rng.uniform(0.82, 0.97), 0)
+		# fill the middle: an arm up the centre and two shorter ones leaving it, so the clump has no hole
+		c0 = (0.0, ccy - crad * 0.35)
+		segs.append((forks[1], c0, 0))
+		arm(c0, rng.uniform(-0.15, 0.15), crad * 1.1, 0)
+		for sgn in (-1, 1):
+			arm(c0, sgn * math.radians(rng.uniform(22, 34)), crad * 0.95, 1)
+		for f in forks:
+			segs.append(((0.0, 0.12), f, 1))
+	else:
+		# main axis up the middle, from the fork to the top
+		axis = [(0.0, 0.2)]
+		while axis[-1][1] < 0.86:
+			x, y = axis[-1]
+			axis.append((x + rng.uniform(-0.03, 0.03), y + 0.13))
+		for p, q in zip(axis, axis[1:]):
+			segs.append((p, q, 0))
+		ends.append((axis[-1], 0.0, 0))
+		side = -1
+		for i, (x, y) in enumerate(axis[:-1]):
+			t = i / max(1, len(axis) - 2)
+			ang = side * math.radians(70 - 30 * t + rng.uniform(-8, 8))
+			arm((x, y + rng.uniform(0.0, 0.06)), ang, (0.30 - 0.14 * t) * rng.uniform(0.85, 1.15), 0)
+			side = -side
+		arm(forks[0], math.radians(-75), 0.2, 1)
+		arm(forks[2], math.radians(74), 0.2, 1)
+		for f in forks:
+			segs.append(((0.0, 0.11), f, 1))
 	for a, b, level in segs:
-		line(twig, a, b, (0.0032 - 0.0006 * level) * (1.4 if inner else 1.0))
+		line(twig, a, b, (0.0032 - 0.0006 * level) * (1.4 if inner else 1.0) * (1.25 if clump else 1.0))
 
 	# leaves: (x, y, angle (0 = up the card, clockwise), length, layer 0 back .. 2 front)
 	leaves = []
 
 	def leaf_along(p, ang_twig, layer):
-		L = rng.uniform(*LEAF_SIZE) * (0.85 if layer == 0 else 1.0)
+		L = rng.uniform(*LEAF_SIZE) * (0.85 if layer == 0 else 1.0) * scale
 		return (p[0], p[1], ang_twig, L, layer)
 
 	for (ax, ay), (bx, by), level in segs:
@@ -508,20 +554,24 @@ def _paint_leaf_card(inner=False):
 			for _ in range(0 if inner and rng.random() < 0.6 else (2 if rng.random() < 0.4 else 1)):   # back leaves tucked behind, filling the spray
 				leaves.append(leaf_along(q, ang_t - sgn * math.radians(rng.uniform(15, 80)), 0))
 	for (ex, ey), ang_e, level in ends:
-		for k in range(rng.randint(3, 5) if inner else rng.randint(6, 9)):   # the fan at the twig end, brightest
+		for k in range(rng.randint(3, 5) if inner or clump else rng.randint(6, 9)):   # the fan at the twig end, brightest
 			da = math.radians(rng.uniform(-55, 55))
-			r = rng.uniform(0.0, 0.02)
+			r = rng.uniform(0.0, 0.02) * scale
 			q = (ex + math.sin(ang_e + da) * r, ey + math.cos(ang_e + da) * r)
 			leaves.append(leaf_along(q, ang_e + da, 2 if rng.random() < 0.7 else 1))
 
 	# paint back to front
-	layer_base = {0: (0, 1), 1: (1, 2), 2: (3, 4)} if inner else {0: (1, 2), 1: (3, 4), 2: (5, 6)}
+	layer_base = ({0: (0, 1), 1: (1, 2), 2: (3, 4)} if inner else
+				  {0: (1, 1, 2), 1: (2, 2, 3), 2: (3, 4, 5)} if clump else   # a clump faces the sun square-on: a step darker
+				  {0: (1, 2), 1: (3, 4), 2: (5, 6)})
 	for lx, ly, ang, L, layer in sorted(leaves, key=lambda l: l[4]):
 		d = (math.sin(ang), math.cos(ang))                 # along the leaf, base -> tip
+		if clump and math.hypot(lx + d[0] * L * 0.6, ly + d[1] * L * 0.6 - ccy) > crad + 0.03:
+			continue                                       # the clump keeps a round outline: no leaf sticks out of it
 		reach = L * 1.05
 		x0, x1 = lx - reach - 0.01, lx + reach + 0.01
 		y0, y1 = ly - reach - 0.01, ly + reach + 0.01
-		c0 = max(0, int((x0 / CARD_ASPECT + 0.5) * W)); c1 = min(W, int((x1 / CARD_ASPECT + 0.5) * W) + 2)
+		c0 = max(0, int((x0 / aspect + 0.5) * W)); c1 = min(W, int((x1 / aspect + 0.5) * W) + 2)
 		r0 = max(0, int((1.0 - y1) * H)); r1 = min(H, int((1.0 - y0) * H) + 2)
 		if c0 >= c1 or r0 >= r1:
 			continue
@@ -546,7 +596,7 @@ def _paint_leaf_card(inner=False):
 		accent[r0:r1, c0:c1][inside] = rng.randrange(len(LEAF_ACCENTS)) if rng.random() < accent_share else -1
 		# a leaf's base sits on its twig: the short leaf stalk joins it to the spray
 	# twigs show between the leaves; the stem below them
-	tone[(pv > 0.97) | (np.abs(px) > CARD_ASPECT * 0.5 - 0.02)] = -1
+	tone[(pv > 0.97) | (np.abs(px) > half_w - 0.02)] = -1
 	alpha = connected_to((tone >= 0) | stem | twig, stem)
 	tone[~alpha] = -1
 	paint = np.array(LEAF_PAINT, float)
@@ -560,7 +610,7 @@ def _paint_leaf_card(inner=False):
 	wood = (stem | twig) & (tone < 0) & alpha
 	rgb[wood] = STEM_RGB
 	rgb[~alpha] = paint[3]             # bleed colour under the cutout, never black
-	print(f"leaf texture: {len(leaves)} leaves, {alpha.mean() * 100:.0f} % opaque")
+	print(f"leaf texture {kind}: {len(leaves)} leaves, {alpha.mean() * 100:.0f} % opaque")
 	return np.dstack([rgb, np.where(alpha, 255, 0)]).astype(np.uint8)
 
 
@@ -574,14 +624,16 @@ _ELM_LEAF_TEXTURE = make_leaf_texture
 
 
 def make_leaf_atlas(card):
-	"""Left half the branch card, right half the inner card (cards at the joins: INNER_CARD_* and the limb sprays). A
-	swapped-in card (ash, elmTest) gets a darkened copy of itself as its inner card."""
+	"""The card kit side by side, one LEAF_TEX_W tile each, in KIT order: the branch spray, the inner card (cards at the
+	joins: INNER_CARD_* and the limb sprays), the round clump and the tuft (v79, the sculpting pass in build_leaves). A
+	swapped-in card (ash, elmTest) gets a darkened copy of itself as its inner card and itself as its clump and tuft."""
 	if make_leaf_texture is _ELM_LEAF_TEXTURE:
-		inner = _paint_leaf_card(inner=True)
+		tiles = [card] + [_paint_leaf_card(kind=k) for k in KIT[1:]]
 	else:
 		inner = card.copy()
 		inner[..., :3] = (inner[..., :3].astype(float) * 0.62).astype(np.uint8)
-	return np.concatenate([card, inner], axis=1)
+		tiles = [card, inner, card, card]
+	return np.concatenate(tiles, axis=1)
 
 
 # ---------------------------------------------------------------------------- skeleton
@@ -661,6 +713,15 @@ def floret_value(p, fl):
 	d = p - c
 	vz = rv if d.z > 0 else rv * 0.6
 	return (d.x * d.x + d.y * d.y) / (rh * rh) + (d.z / vz) ** 2
+
+
+def crown_shape(p, P, florets):
+	"""< 1 inside the crown as drawn: the envelope, or any floret bulging through it. The v79 sculpting pass keeps every
+	card inside this (SCULPT_MAX) and fills its surface where no card reaches."""
+	v = envelope(p, P)
+	for f in florets:
+		v = min(v, floret_value(p, f))
+	return v
 
 
 def tilt(d, angle, az):
@@ -1478,11 +1539,15 @@ def build_leaves(name, branches, florets, rng, P):
 
 	verts, faces, uvs = [], [], []
 
-	def card(base, t, n, length, inner=False):
+	def card(base, t, n, length, kind="spray"):
 		"""A cupped card: CARD_COLS x CARD_ROWS quads, edges lifted toward n (CARD_CUP), the tip sagging (CARD_DROOP).
-		u across, v along, the stem at v 0 on the centre line, as the v76 fold had it."""
+		u across, v along, the stem at v 0 on the centre line, as the v76 fold had it. kind picks the atlas tile (KIT)
+		and the card's width (KIT_ASPECT)."""
 		side0 = t.cross(n).normalized()
-		w = length * CARD_ASPECT * 0.5
+		w = length * KIT_ASPECT[kind] * 0.5
+		tile = KIT.index(kind)
+		# a clump lies on the crown's surface face out (n): its edges curl in to hug the dome, the other cards cup
+		cup = -0.5 * CARD_CUP if kind in ("round", "tuft") else CARD_CUP
 		twist = math.radians(rng.uniform(-CARD_TWIST, CARD_TWIST))
 		i = len(verts)
 		for r in range(CARD_ROWS + 1):
@@ -1492,17 +1557,17 @@ def build_leaves(name, branches, florets, rng, P):
 			nr = n * math.cos(a) - side0 * math.sin(a)
 			for c in range(CARD_COLS + 1):
 				x = c / CARD_COLS * 2.0 - 1.0          # -1 .. 1 across
-				p = base + t * (length * v) + side * (x * w) + nr * (x * x * CARD_CUP * w)
+				p = base + t * (length * v) + side * (x * w) + nr * (x * x * cup * w)
 				p += Vector((0, 0, -CARD_DROOP * length * v * v))
 				verts.append(p)
 		for r in range(CARD_ROWS):
 			for c in range(CARD_COLS):
 				a = i + r * (CARD_COLS + 1) + c
 				faces.append((a, a + 1, a + CARD_COLS + 2, a + CARD_COLS + 1))
-				u0, u1 = (c / CARD_COLS) * 0.5 + (0.5 if inner else 0.0), ((c + 1) / CARD_COLS) * 0.5 + (0.5 if inner else 0.0)
+				u0, u1 = (tile + c / CARD_COLS) / len(KIT), (tile + (c + 1) / CARD_COLS) / len(KIT)
 				uvs.append(((u0, r / CARD_ROWS), (u1, r / CARD_ROWS), (u1, (r + 1) / CARD_ROWS), (u0, (r + 1) / CARD_ROWS)))
 
-	picked, card_home = [], []
+	specs = []   # [base, direction, face normal, length, kind, limb spray]
 	for br in branches:
 		base, d0, reach = br[:3]
 		# a limb spray (4th field) keeps its own short length
@@ -1521,8 +1586,74 @@ def build_leaves(name, branches, florets, rng, P):
 		n0 = n0.normalized() if n0.length > 1e-3 else d.orthogonal().normalized()
 		roll = math.radians(rng.uniform(-CARD_ROLL, CARD_ROLL))
 		n = (n0 * math.cos(roll) + d.cross(n0) * math.sin(roll)).normalized()
-		inner = len(br) > 3 or (math.hypot(base.x, base.y) < INNER_CARD_R * P["R"] and base.z < P["zc"])
-		card(base, d, n, length, inner)
+		# v79: judged by the card's middle, not its base - every card's base sits on a leader near the trunk, so judged by
+		# the base (v78) most cards of elm3-5 drew the dark inner tile
+		inner = len(br) > 3 or (math.hypot(mid.x, mid.y) < INNER_CARD_R * P["R"] and mid.z < P["zc"])
+		kind = "inner" if inner else "spray"
+		if len(br) == 3 and length < ROUND_AT:
+			# a short card (a small tree's, with CARD_LEN scaled down) draws the clump or tuft, whose leaves are drawn for
+			# that size, so every tree's leaves are the same size in the world
+			kind = "round" if length >= TUFT_AT else "tuft"
+		specs.append([base, d, n, length, kind, len(br) > 3])
+
+	# v79 sculpting (Mark 2026-12-24: "a few branches that poke out too far"): a spray whose leafy end leaves the
+	# crown (crown_shape past SCULPT_MAX) is shortened to fit; one that can't fit even at its kind's shortest is dropped.
+	# (A fill pass that laid extra clumps on the crown's surface where no card reached was tried and removed: the
+	# clumps stood alone at the crown's edge and read as floating leaves.)
+	def far_points(base, d, n, length, kind):
+		side0 = d.cross(n).normalized()
+		w = length * KIT_ASPECT[kind] * 0.5
+		pts = []
+		for v in (0.55, 0.75, 0.92):
+			for x in (-0.85, 0.0, 0.85):                   # the painted leaves reach ~0.85-0.95 of the half width
+				pts.append(base + d * (length * v) + side0 * (x * w) + Vector((0, 0, -CARD_DROOP * length * v * v)))
+		return pts
+
+	def sticks_out(sp, length=None):
+		return max(crown_shape(q, P, florets) for q in far_points(sp[0], sp[1], sp[2], length or sp[3], sp[4]))
+
+	trimmed = dropped = 0
+	swapped = {"round": 0, "tuft": 0}
+	kept = []
+	for sp in specs:
+		if sp[5]:
+			# a limb spray hangs below the crown, so it is held only to the crown's width: no twig sticks out sideways
+			def wide(L):
+				return max(math.hypot(q.x, q.y) for q in far_points(sp[0], sp[1], sp[2], L, sp[4])) / P["R"]
+			while wide(sp[3]) > 0.95 and sp[3] * 0.9 >= SPRAY_LEN[0] * 0.6:
+				sp[3] *= 0.9
+			if wide(sp[3]) > 0.95:
+				dropped += 1
+				continue
+		if not sp[5] and sticks_out(sp) > SCULPT_MAX:          # the limb sprays hang below the crown on purpose
+			L = sp[3]
+			lo_ = {"spray": SPRAY_MIN, "inner": SPRAY_MIN, "round": ROUND_LEN[0] * 0.8, "tuft": TUFT_LEN[0] * 0.75}[sp[4]]
+			while L * 0.9 >= lo_ and sticks_out(sp, L) > SCULPT_MAX:
+				L *= 0.9
+			if sticks_out(sp, L) > SCULPT_MAX:
+				dropped += 1
+				continue
+			sp[3] = L
+			trimmed += 1
+			# a spray cut short would shrink its leaves with it: below ROUND_AT it becomes a round clump (its leaves
+			# drawn for that size), below TUFT_AT a tuft, each shortened again until it fits
+			if sp[4] == "spray" and L < ROUND_AT:
+				sp[4] = "round" if L >= TUFT_AT else "tuft"
+				lo_ = (ROUND_LEN if sp[4] == "round" else TUFT_LEN)[0] * 0.8
+				while sticks_out(sp) > SCULPT_MAX and sp[3] * 0.9 >= lo_:
+					sp[3] *= 0.9
+				swapped[sp[4]] += 1
+		kept.append(sp)
+	specs = kept
+
+	print(f"  sculpt {name}: {trimmed} cards shortened ({swapped['round']} became round clumps, {swapped['tuft']} tufts), "
+		  f"{dropped} dropped")
+
+	picked, card_home = [], []
+	for base, d, n, length, kind, _ in specs:
+		card(base, d, n, length, kind)
+		mid = base + d * length * 0.5
+		k, _ = home(mid)
 		picked += [tuple(mid), tuple(base + d * length)]
 		card_home.append(k)
 
@@ -1578,17 +1709,31 @@ def largest_patch(empty):
 SIL_ORTHO, SIL_Z = 40, 13   # orthographic side view used for every outline measurement
 
 
-def outline_score(obj):
-	"""Render the crown's silhouette (transparent film, orthographic) from two sides and measure
-	each with the same code used on the reference photos. Returns (lumpiness %, deepest dip %) of
-	the FLATTER side, so a tree can't pass by being lumpy from one side only."""
-	scene = bpy.context.scene
+def use_render_engine(scene):
+	"""EEVEE for the silhouette checks and previews. EEVEE needs a GPU: with none (the cloud's bpy, which aborts on
+	libEGL) set TREE_CYCLES=1 to render them with Cycles on the CPU instead - a few samples are enough for the alpha
+	silhouettes, and 128 transparent bounces so a dense card crown doesn't read black through the leaves."""
+	if os.environ.get("TREE_CYCLES"):
+		scene.render.engine = "CYCLES"
+		scene.cycles.device = "CPU"
+		scene.cycles.samples = 4
+		scene.cycles.use_denoising = False
+		scene.cycles.transparent_max_bounces = 128
+		return
 	for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
 		try:
 			scene.render.engine = eng
 			break
 		except TypeError:
 			pass
+
+
+def outline_score(obj):
+	"""Render the crown's silhouette (transparent film, orthographic) from two sides and measure
+	each with the same code used on the reference photos. Returns (lumpiness %, deepest dip %) of
+	the FLATTER side, so a tree can't pass by being lumpy from one side only."""
+	scene = bpy.context.scene
+	use_render_engine(scene)
 	# exactly the framing of the preview "_sil" render, so both measurements agree
 	scene.render.resolution_x, scene.render.resolution_y = 900, 1200
 	scene.render.film_transparent = True
@@ -1664,12 +1809,7 @@ def sky_through(leaves, P):
 	that shows sky through the leaf cards. Mark's "see the sky from beneath" check, printed per tree
 	so a density change can be compared against the previous version's numbers."""
 	scene = bpy.context.scene
-	for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
-		try:
-			scene.render.engine = eng
-			break
-		except TypeError:
-			pass
+	use_render_engine(scene)
 	res = 400
 	scene.render.resolution_x = scene.render.resolution_y = res
 	scene.render.film_transparent = True
@@ -2106,12 +2246,7 @@ FAR_VMDL_TEMPLATE = """<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a7
 def render_previews(objs_by_name):
 	os.makedirs(PREVIEW_DIR, exist_ok=True)
 	scene = bpy.context.scene
-	for eng in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
-		try:
-			scene.render.engine = eng
-			break
-		except TypeError:
-			pass
+	use_render_engine(scene)
 	scene.render.resolution_x, scene.render.resolution_y = 900, 1200
 	world = bpy.data.worlds.new("sky")
 	world.use_nodes = True
@@ -2263,7 +2398,7 @@ def remove_old_versions():
 	old = [f for f in set(old) if "sapling" not in os.path.basename(f)
 		   and (tag not in os.path.basename(f) or os.path.dirname(f) != MODEL_DIR)]
 	old += [f for f in glob.glob(os.path.join(os.path.dirname(BLEND_OUT), "environment_elm*.blend*"))
-			if tag not in os.path.basename(f) and "sapling" not in os.path.basename(f)]
+			if tag not in os.path.basename(f) and "sapling" not in os.path.basename(f) and "_test" not in os.path.basename(f)]
 	old += [f for f in glob.glob(os.path.join(PREVIEW_DIR, "*.png")) if tag not in os.path.basename(f)]
 	old += [f for f in glob.glob(os.path.join(PREFAB_DIR, "environment_elm*"))
 			if tag not in os.path.basename(f) and "sapling" not in os.path.basename(f)]

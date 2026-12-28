@@ -1,21 +1,17 @@
-"""Elm saplings — environment_elmsapling1..5_v<VERSION>, 1.8-2.25 m tall young elms.
+"""Small elms - environment_elmsapling1..5_v<VERSION>: young elms about 4 m tall (Mark 2026-12-25 picked 4 m).
 
 Run headless:
     blender -b --python "Blender/scripts/create_elm_sapling.py" -- render
+(no GPU, e.g. the cloud's bpy: set TREE_CYCLES=1 for the render pass)
 
-Reuses the big elms' pipeline pieces from create_elm_tree.py (leaf texture, pixel-block PNG
-writer, materials, two-object vmdl) but has its own VERSION, so either set can be regenerated
-without touching the other. Real scale in meters (vmdl import_scale 0.4 = 40 u/m).
-
-Per sapling (young elm, "whip" stage):
-    trunk      the same ~3.5 cm as every branch, with a short flare only in the bottom ~25 cm
-    branches   6-9 thin side shoots from ~25 % of the height up (leaves cover eye height: they break sight lines), some with a sub-shoot
-    leaves     small clusters on every shoot tip and the leader; folded cards 0.55 m (leaves ~9 cm,
-               a size down from the big elms' 1.8 m cards), 3-5 cards fanned out on each stick end only
-    wood       ONE continuous mesh (tubes + joint balls, voxel remeshed at 4 mm, decimated)
-    bark       its own texture: young elm bark is smooth grey with small dark vertical lenticel
-               dashes (no ridges yet); 1.6 cm per texel so the dashes read on a thin stem
-    chopping   plain ChopableTree (no stump / log): 12 HP (3 stone-axe hits), 2-4 wood
+v16 (Mark 2026-12-21: the small trees should look like the big ones): built by the big elms' own pipeline in
+create_elm_tree.py - its space-colonised skeleton, its trunk + leaders wood, its leaf cards and the v79 card kit and
+sculpting - with a young tree's proportions (young_params): the crown starts just over a player's head and is about as
+wide as half the height, 3-5 leaders climb steeply, the trunk is slim. Card lengths are the big elm's scaled to the tree
+(x1.4 so the leaves stay readable), so most cards draw the kit's round clump or tuft; the kit's leaves are therefore a
+little smaller than the big elm's. No hanging twig sprays. Own young smooth bark (make_sapling_bark), the big elms'
+leaf atlas. Real scale in meters (vmdl import_scale 0.4 = 40 u/m).
+chopping   plain ChopableTree (no stump / log): 12 HP, 1-2 wood, 2-4 fiber, 50 % for 1 resin
 """
 import math
 import os
@@ -23,7 +19,6 @@ import random
 import sys
 
 import bpy
-import bmesh
 import numpy as np
 from mathutils import Vector
 
@@ -32,7 +27,7 @@ import blend_beside  # every FBX gets an editable .blend of the same name beside
 import create_elm_tree as elm   # guarded main(): importing builds nothing
 import elm_felling as fell
 
-VERSION = 15
+VERSION = 16
 TAG = f"_v{VERSION}"
 BARK = f"elm_sapling_bark{TAG}"
 LEAVES = f"elm_sapling_leaves{TAG}"
@@ -43,13 +38,10 @@ PREVIEW_DIR = os.path.join(elm.ROOT, "Blender", "blenderprojects", "elm_sapling_
 BLEND_OUT = os.path.join(elm.ROOT, "Blender", "blenderprojects", f"environment_elmsapling{TAG}.blend")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
-BARK_TILE = 1.0      # m per tile = ~0.8 cm per texel on a thin stem
+BARK_TILE = 1.0      # m per tile = ~0.8 cm per texel on a thin stem (young_bark_uvs)
 SAPLING_TEX = 128    # bark + leaf card; no environment texture under 128 px (Mark 2026-11-23; they were 64)
-VOXEL = 0.004
-WOOD_TRIS = 2200
-CARD_LEN = 0.55
-STICK_R = 0.02       # every branch and the trunk above its base: one thickness (before height scaling)
-BASE_R = 0.032       # slightly thicker at the very bottom of the trunk
+WOOD_TRIS = 2200     # the small trees' wood budget (the big elms carry 4000)
+CARD_SCALE = 1.4     # cards x1.4 the big elm's scaled by height, so leaves stay readable on a small crown
 HP, WOOD, FIBER = 12, (1, 2), (2, 4)   # wood + plant fiber (Mark 2026-11-19; fiber doubled 2026-12-02)
 RESIN, RESIN_CHANCE = (1, 1), 50       # a small tree: 50 % for 1 resin (Mark 2026-12-15)
 # LOD chain, same format as create_elm_tree.TREE_LODS: (switch_threshold, wood tris, cards kept, card scale)
@@ -59,65 +51,30 @@ SAPLING_LODS = [
 	(200.0, 150, 0.6, 1.2),    # gentle step: keep 60 % of the cards (nested), grow them a little
 ]
 SAPLING_PHYSICS_LOD = 1
-UP = Vector((0, 0, 1))
+# pixel_lit wind for a ~4 m tree (the big elms' 25 m numbers would leave it standing still: the bend is measured as a
+# fraction of WindTreeHeightMeters): the top sways ~25 cm, the crown edge bobs ~10 cm, the leaves flutter a little less
+SAPLING_WIND = {"WindTreeHeightMeters": 4.5, "WindCrownRadiusMeters": 1.6, "WindTrunkSwayMeters": 0.25,
+				"WindLimbBobMeters": 0.1, "WindLeafFlutterMeters": 0.05, "WindLeafGustMeters": 0.18}
 
-# name, seed, total height incl. leaves (m), base radius (m), side shoots, lean
+
+def sapling_wind(vmat):
+	"""The vmat with its wind numbers set to SAPLING_WIND."""
+	import re
+	for k, v in SAPLING_WIND.items():
+		vmat = re.sub(r'(\t%s ")[0-9.]+(")' % k, r'\g<1>%.3f\g<2>' % v, vmat)
+	return vmat
+
+# name, seed, total height incl. leaves (m), leaders, crown squareness (the big elm's E)
 VARIANTS = [
-	(f"environment_elmsapling1{TAG}", 3, 2.25, 0.038, 8, 0.06),
-	(f"environment_elmsapling2{TAG}", 8, 1.80, 0.030, 6, 0.03),
-	(f"environment_elmsapling3{TAG}", 14, 2.10, 0.034, 9, 0.10),
-	(f"environment_elmsapling4{TAG}", 21, 1.95, 0.032, 7, 0.02),
-	(f"environment_elmsapling5{TAG}", 33, 2.20, 0.036, 7, 0.13),   # the leaning one
+	(f"environment_elmsapling1{TAG}", 201, 3.6, 3, 2.6),
+	(f"environment_elmsapling2{TAG}", 208, 3.9, 4, 2.4),
+	(f"environment_elmsapling3{TAG}", 215, 4.0, 4, 3.0),
+	(f"environment_elmsapling4{TAG}", 222, 4.2, 5, 2.7),
+	(f"environment_elmsapling5{TAG}", 229, 4.4, 3, 2.8),
 ]
 
 SAPLING_BARK = [(96, 96, 92), (118, 118, 112), (134, 134, 127), (148, 147, 140), (160, 159, 151)]
 DASH = [(36, 34, 32), (58, 55, 51)]
-
-
-def make_leaf_texture():
-	"""Sapling leaf card (the big elms' v39 design, kept here since v40 moved them to a spray of small
-	leaves): a twig up the middle (the card's fold line), alternate elm leaves on both sides. On a
-	0.55 m card the seven leaves are ~10 cm, real sapling scale. No baked lighting (the game lights
-	the cards): each leaf is one flat tone with a little per-leaf variation, a paler midrib and faint
-	darker lateral veins; small serration teeth."""
-	rng = random.Random(9)
-	TEX = SAPLING_TEX
-	px, py = np.meshgrid((np.arange(TEX) + 0.5) / TEX, 1.0 - (np.arange(TEX) + 0.5) / TEX)
-	tone = np.full((TEX, TEX), -1)
-	leaves = []
-	count = 3
-	for i in range(count):
-		for side in (-1, 1):
-			t = i / (count - 1)
-			ay = 0.03 + t * 0.52 + (0.10 if side > 0 else 0.0)
-			ang = math.pi / 2 - side * math.radians(55 - 20 * t + rng.uniform(-5, 5))
-			length = 0.60 - 0.12 * t + rng.uniform(-0.03, 0.03)
-			leaves.append((ay, 0.5 + 0.012 * side, ang, length))
-	leaves.sort()
-	leaves.append((0.62, 0.5, math.pi / 2 + rng.uniform(-0.1, 0.1), 0.37))   # terminal leaf
-	for ay, ax, ang, length in leaves:
-		width = length * 0.54
-		d = np.array([math.cos(ang), math.sin(ang)])
-		p = np.array([-d[1], d[0]])
-		rx, ry = px - ax, py - ay
-		a = (rx * d[0] + ry * d[1]) / length
-		b = (rx * p[0] + ry * p[1]) / (width * 0.5)
-		a_side = np.where(b > 0, (a - 0.07) / 0.93, a)                    # elm: lopsided base
-		prof = np.clip(a_side, 0, 1) ** 0.55 * np.clip(1 - a, 0, 1) ** 0.85 / (0.39 ** 0.55 * 0.61 ** 0.85)
-		prof = prof * (1 - 0.07 * (np.sin(a * 38) > 0.3))
-		inside = (a > 0) & (a < 1) & (np.abs(b) < prof)
-		base = rng.choice((3, 4, 4, 5))
-		leaf = np.where(np.abs(b) < 0.1, base + 1, np.full((TEX, TEX), base))
-		vein = (np.mod(a * 6.5 - np.abs(b) * 1.3, 1.0) < 0.14) & (np.abs(b) > 0.2) & (np.abs(b) < prof - 0.15)
-		leaf = np.where(vein, base - 1, leaf)
-		tone[inside] = np.clip(leaf, 0, 6)[inside]
-	stem = (np.abs(px - 0.5) < 0.016) & (py < 0.80)
-	ramp = np.array(elm.LEAF_RAMP, float)
-	rgb = ramp[np.clip(tone, 0, 6)]
-	rgb[stem] = (84, 70, 44)
-	alpha = (tone >= 0) | stem
-	rgb[~alpha] = ramp[3]              # bleed colour under the cutout, never black
-	return np.dstack([rgb, np.where(alpha, 255, 0)]).astype(np.uint8)
 
 
 def make_sapling_bark():
@@ -139,209 +96,86 @@ def make_sapling_bark():
 	return np.dstack([rgb, np.full((T, T), 255)]).astype(np.uint8)
 
 
-# ---------------------------------------------------------------------------- skeleton
+# ---------------------------------------------------------------------------- young elm
 
-def build_skeleton(rng, height, r0, shoots, lean):
-	"""Returns (nodes as (pos, r, parent), tips) — tips are leaf-cluster centres."""
-	nodes = []
-
-	def add(p, r, parent):
-		nodes.append((p, r, parent))
-		return len(nodes) - 1
-
-	lean_dir = Vector((math.cos(rng.uniform(0, 6.3)), math.sin(rng.uniform(0, 6.3)), 0)) * lean
-	trunk = [add(Vector((0, 0, -0.05)), BASE_R, -1)]
-	d = (UP + lean_dir).normalized()
-	# a short flare right at the ground (one node 12 cm up), then the uniform stick thickness
-	trunk.append(add(Vector((0, 0, 0.12)), (BASE_R + STICK_R) / 2, trunk[-1]))
-	steps = 12
-	for k in range(1, steps + 1):
-		f = k / steps
-		d = (d + elm.rand_unit(rng) * 0.05 + lean_dir * 0.1).normalized()
-		p = nodes[trunk[-1]][0] + d * ((height - 0.12) / steps)
-		trunk.append(add(p, STICK_R, trunk[-1]))   # uniform above the ground flare
-	tips = [(nodes[trunk[-1]][0], d)]
-	az = rng.uniform(0, 6.3)
-
-	def shoot(j, direction, length, r_start, segs):
-		path = [j]
-		dd = direction
-		for k in range(1, segs + 1):
-			dd = (dd + UP * 0.07 + elm.rand_unit(rng) * 0.08).normalized()   # curls gently upward
-			p = nodes[path[-1]][0] + dd * (length / segs)
-			path.append(add(p, STICK_R, path[-1]))   # uniform thickness
-		return path, dd
-
-	for s in range(shoots):
-		t = 0.25 + 0.65 * s / max(1, shoots - 1) + rng.uniform(-0.03, 0.03)   # from low down: eye-height cover
-		j = trunk[min(len(trunk) - 2, max(2, int(round(t * steps))))]
-		az += math.radians(137.5) + rng.uniform(-0.4, 0.4)
-		up_deg = rng.uniform(22, 42) + 12 * t          # spread outward, not hugging the stem
-		dirn = elm.tilt(UP, math.radians(90 - up_deg), az) if False else \
-			Vector((math.cos(az) * math.cos(math.radians(up_deg)), math.sin(az) * math.cos(math.radians(up_deg)),
-					math.sin(math.radians(up_deg))))
-		length = (0.55 - 0.3 * t) * height * rng.uniform(0.8, 1.15) * 1.1
-		rs = STICK_R
-		path, dd = shoot(j, dirn, length, rs, 4)
-		tips.append((nodes[path[-1]][0], dd))
-		if rng.random() < 0.9:                                  # a sub-shoot off the middle
-			m = path[2]
-			sub = (dd + Vector((-dd.y, dd.x, 0)) * rng.choice((-0.8, 0.8))).normalized()
-			sp, sd = shoot(m, sub, length * 0.45, STICK_R, 3)
-			tips.append((nodes[sp[-1]][0], sd))
-	return nodes, tips
+def young_params(T, E):
+	"""The big elm's recipe (create_elm_tree.elm) at the scale of a T m tree, with a young tree's proportions: the crown
+	from ~0.22 T to the top, about 0.64 T wide, leaders climbing steeply, a trunk 60 % as thick for its height."""
+	s = T / 22.0                               # elm(1) is ~22 m tall
+	P = elm.elm(s, E=E)
+	P.update(R=0.32 * T, H=0.40 * T, zc=0.62 * T, split_h=0.22 * T, lead_tilt=(14, 28), lead_len=0.42 * T,
+			 flare_h=0.08 * T, flare=0.35, wood_tris=WOOD_TRIS)
+	for k in ("base_r", "trunk_r", "top_r"):
+		P[k] *= 0.6
+	P["attractors"] = int(15 * P["R"] ** 2)
+	P["influence"] = 0.42 * P["R"]
+	P["step"] = 0.7 * max(s * 2.0, 0.25)       # space colonisation steps scaled to the small crown
+	P["kill"] = 1.5 * max(s * 2.0, 0.25)
+	return P, s
 
 
-# ---------------------------------------------------------------------------- meshes
+class young_sizes:
+	"""Sets create_elm_tree's card, spray and kit sizes for a tree at scale s while one small tree is built, and puts
+	the big elm's back afterwards (the big elm generator reads them as module globals)."""
+	NAMES = ("CARD_LEN", "CARD_EXTRA", "SPRAY_LEN", "SPRAY_REACH", "SPRAY_PER_LEADER", "TIP_BURY", "WOOD_VOXEL",
+			 "TUFT_LEN", "ROUND_LEN", "SPRAY_MIN", "ROUND_AT", "TUFT_AT")
 
-def build_wood(name, nodes):
-	bm = bmesh.new()
-	SIDES = 8
-	for p, r, parent in nodes:
-		ball = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
-		bmesh.ops.translate(bm, verts=ball["verts"], vec=p)
-		if parent < 0:
-			continue
-		q, rq, _ = nodes[parent]
-		d = (p - q).normalized()
-		a1 = d.orthogonal().normalized()
-		a2 = d.cross(a1)
-		rings = [[bm.verts.new(c + (a1 * math.cos(k * 2 * math.pi / SIDES) + a2 * math.sin(k * 2 * math.pi / SIDES)) * rr)
-				  for k in range(SIDES)] for c, rr in ((q, rq), (p, r))]
-		for k in range(SIDES):
-			k2 = (k + 1) % SIDES
-			bm.faces.new((rings[0][k], rings[0][k2], rings[1][k2], rings[1][k]))
-		bm.faces.new(list(reversed(rings[0])))
-		bm.faces.new(rings[1])
-	me = bpy.data.meshes.new(name)
-	bm.to_mesh(me)
-	bm.free()
-	obj = bpy.data.objects.new(name, me)
-	bpy.context.scene.collection.objects.link(obj)
-	elm.bake(obj, ('REMESH', {"mode": 'VOXEL', "voxel_size": VOXEL, "adaptivity": 0.0}),
-			 ('SMOOTH', {"factor": 0.5, "iterations": 4}))
-	# keep the main piece only (a hair-thin tip can pinch off in the voxel pass)
-	bm = bmesh.new()
-	bm.from_mesh(obj.data)
-	seen, parts = set(), []
-	for v in bm.verts:
-		if v in seen:
-			continue
-		part, stack = [], [v]
-		seen.add(v)
-		while stack:
-			c = stack.pop()
-			part.append(c)
-			for e in c.link_edges:
-				o = e.other_vert(c)
-				if o not in seen:
-					seen.add(o)
-					stack.append(o)
-		parts.append(part)
-	parts.sort(key=len)
-	for part in parts[:-1]:
-		bmesh.ops.delete(bm, geom=part, context='VERTS')
-	bm.to_mesh(obj.data)
-	bm.free()
-	tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
-	elm.bake(obj, ('DECIMATE', {"ratio": min(1.0, WOOD_TRIS / tris)}))
-	obj.data.shade_smooth()
-	return obj
+	def __init__(self, s):
+		self.s = s
+
+	def __enter__(self):
+		self.saved = {k: getattr(elm, k) for k in self.NAMES}
+		s, k, f = self.s, CARD_SCALE, min(1.0, self.s * 2.2)   # f: the kit's sizes for a tree this small
+		sv = self.saved
+		elm.CARD_LEN = (max(0.8, sv["CARD_LEN"][0] * s * k), max(1.1, sv["CARD_LEN"][1] * s * k))
+		elm.CARD_EXTRA = sv["CARD_EXTRA"] * s
+		elm.SPRAY_LEN = (max(0.5, sv["SPRAY_LEN"][0] * s * k), max(0.7, sv["SPRAY_LEN"][1] * s * k))
+		elm.SPRAY_REACH = sv["SPRAY_REACH"] * s
+		elm.SPRAY_PER_LEADER = 0                  # no hanging twig sprays on a small tree
+		elm.TIP_BURY = sv["TIP_BURY"] * s
+		elm.WOOD_VOXEL = min(sv["WOOD_VOXEL"], 0.03 * max(s, 0.35))
+		elm.TUFT_LEN = (sv["TUFT_LEN"][0] * f, sv["TUFT_LEN"][1] * f)
+		elm.ROUND_LEN = (sv["ROUND_LEN"][0] * f, sv["ROUND_LEN"][1] * f)
+		elm.SPRAY_MIN = sv["SPRAY_MIN"] * f
+		elm.ROUND_AT = sv["ROUND_AT"] * f
+		elm.TUFT_AT = sv["TUFT_AT"] * f
+		return self
+
+	def __exit__(self, *exc):
+		for k, v in self.saved.items():
+			setattr(elm, k, v)
+		return False
 
 
-def bark_uvs(me, nodes):
-	"""Per face: nearest stem segment; u around it, v along the stem's cumulative length."""
-	N = len(nodes)
-	vcoord = [0.0] * N
-	ref = [Vector((1, 0, 0))] * N
-	for i in range(1, N):
-		p = nodes[i][2]
-		seg = nodes[i][0] - nodes[p][0]
-		d = seg.normalized()
-		vcoord[i] = vcoord[p] + seg.length / BARK_TILE
-		rr = ref[p] - d * ref[p].dot(d)
-		ref[i] = (rr if rr.length > 1e-4 else d.orthogonal()).normalized()
-	segs = [(nodes[i][2], i) for i in range(1, N)]
-	A = np.array([nodes[a][0] for a, _ in segs])
-	AB = np.array([nodes[b][0] for _, b in segs]) - A
-	L2 = (AB ** 2).sum(1)
-	C = np.array([f.center for f in me.polygons])
-	fseg = np.zeros(len(C), int)
-	for c0 in range(0, len(C), 256):
-		AP = C[c0:c0 + 256, None, :] - A[None]
-		t = np.clip((AP * AB[None]).sum(2) / L2[None], 0, 1)
-		fseg[c0:c0 + 256] = ((AP - t[..., None] * AB[None]) ** 2).sum(2).argmin(1)
-	D = AB / np.sqrt(L2)[:, None]
-	R0 = np.array([ref[b] for _, b in segs])
-	S0 = np.cross(D, R0)
-	VA = np.array([vcoord[a] for a, _ in segs])
-	VB = np.array([vcoord[b] for _, b in segs])
-	co = np.array([v.co for v in me.vertices])
-	uv = me.uv_layers.new(name="UVMap")
-	for poly in me.polygons:
-		si = fseg[poly.index]
-		vis = [me.loops[li].vertex_index for li in poly.loop_indices]
-		Pp = co[vis] - A[si]
-		t = Pp @ AB[si] / L2[si]
-		rad = Pp - np.outer(t, AB[si])
-		ang = np.arctan2(rad @ S0[si], rad @ R0[si])
-		period = 2 * np.pi * np.maximum(np.linalg.norm(rad, axis=1), 0.01) / BARK_TILE
-		u = ang / (2 * np.pi) * period
-		v = VA[si] + (VB[si] - VA[si]) * t
-		for k in range(1, len(u)):
-			if u[k] - u[0] > period[k] / 2:
-				u[k] -= period[k]
-			elif u[0] - u[k] > period[k] / 2:
-				u[k] += period[k]
-		for li, uu, vv in zip(poly.loop_indices, u, v):
-			uv.data[li].uv = (uu, vv)
+def young_bark_uvs(me, nodes, P):
+	"""The big elm's bark UVs (laid along the skeleton), at the small trees' own BARK_TILE."""
+	saved = elm.BARK_TILE
+	elm.BARK_TILE = BARK_TILE
+	try:
+		elm.bark_uvs(me, nodes, P)
+	finally:
+		elm.BARK_TILE = saved
 
 
-def build_leaves(name, tips, rng):
-	"""Leaves only on the ends of the sticks: 3-5 folded cards per tip, fanned out along the
-	stick's direction (a small spray, not a ball), so the sapling stays open and twiggy."""
-	verts, faces, uvs, homes = [], [], [], []
-	fold = math.radians(28)
-	for ci, (c, sd) in enumerate(tips):
-		for _ in range(rng.randint(3, 5)):
-			t = (sd + elm.rand_unit(rng) * 0.55 + UP * 0.15).normalized()
-			n = elm.rand_unit(rng) + UP * 0.4
-			n = (n - t * n.dot(t))
-			n = n.normalized() if n.length > 1e-3 else t.orthogonal()
-			L = CARD_LEN * rng.uniform(0.8, 1.1)
-			side = t.cross(n).normalized()
-			w = L * 0.5
-			b0 = c - t * L * 0.15
-			tip = b0 + t * L
-			lo = side * (-math.cos(fold) * w) + n * (math.sin(fold) * w)
-			ro = side * (math.cos(fold) * w) + n * (math.sin(fold) * w)
-			i = len(verts)
-			verts.extend([b0, tip, b0 + lo, tip + lo, b0 + ro, tip + ro])
-			faces.append((i + 2, i + 0, i + 1, i + 3))
-			uvs.append(((0, 0), (0.5, 0), (0.5, 1), (0, 1)))
-			faces.append((i + 0, i + 4, i + 5, i + 1))
-			uvs.append(((0.5, 0), (1, 0), (1, 1), (0.5, 1)))
-			homes += [ci, ci]
-	me = bpy.data.meshes.new(name)
-	me.from_pydata(verts, [], faces)
-	uvl = me.uv_layers.new(name="UVMap")
-	for poly, quv in zip(me.polygons, uvs):
-		for li, u in zip(poly.loop_indices, quv):
-			uvl.data[li].uv = u
-	normals = []
-	for poly in me.polygons:
-		c = tips[homes[poly.index]][0] - tips[homes[poly.index]][1] * 0.1
-		for li in poly.loop_indices:
-			q = me.vertices[me.loops[li].vertex_index].co
-			fn = poly.normal.copy()
-			o = (q - c).normalized()
-			if fn.dot(o) < 0:
-				fn = -fn
-			normals.append((fn * 0.15 + o * 0.85).normalized())
-	me.normals_split_custom_set(normals)
-	obj = bpy.data.objects.new(name, me)
-	bpy.context.scene.collection.objects.link(obj)
-	return obj, len(faces) // 2
+def build_young_elm(name, seed, T, leaders, E):
+	"""One small elm, scaled to exactly T m (leaves included). Returns (wood, leaves, nodes, P, cards)."""
+	P, s = young_params(T, E)
+	rng = random.Random(seed)
+	with young_sizes(s):
+		nodes, florets = elm.build_skeleton(rng, P, leaders)
+		nodes, branches = elm.split_limbs(nodes, P, florets, rng)
+		leaves, cards, _ = elm.build_leaves(name + "_leaves", branches, florets, rng, P)
+		wood = elm.build_wood(name + "_wood", nodes, rng, P)
+	top = max(v.co.z for o in (wood, leaves) for v in o.data.vertices)
+	k = T / top
+	for o in (wood, leaves):
+		for v in o.data.vertices:
+			v.co *= k
+	for nd in nodes:                           # the bark UVs are laid along the (now scaled) skeleton
+		nd.pos = nd.pos * k
+		nd.r *= k
+	young_bark_uvs(wood.data, nodes, P)
+	return wood, leaves, nodes, P, cards
 
 
 # ---------------------------------------------------------------------------- main
@@ -363,7 +197,7 @@ def remove_old_versions():
 def render(made):
 	os.makedirs(PREVIEW_DIR, exist_ok=True)
 	scene = bpy.context.scene
-	scene.render.engine = "BLENDER_EEVEE"
+	elm.use_render_engine(scene)
 	scene.render.resolution_x, scene.render.resolution_y = 700, 900
 	world = bpy.data.worlds.new("sky")
 	world.use_nodes = True
@@ -397,10 +231,10 @@ def render(made):
 			for o in oo:
 				o.hide_render = other != name
 				o.location.x = 0
-		look((0.4, -4.6, 1.3), (0.2, 0, 1.0))
+		look((0.6, -9.5, 2.0), (0.2, 0, 2.0))
 		scene.render.filepath = os.path.join(PREVIEW_DIR, name + ".png")
 		bpy.ops.render.render(write_still=True)
-		look((0.25, -0.9, 0.9), (0, 0, 0.75))
+		look((0.3, -1.6, 1.2), (0, 0, 1.0))
 		scene.render.filepath = os.path.join(PREVIEW_DIR, name + "_bark.png")
 		bpy.ops.render.render(write_still=True)
 
@@ -412,41 +246,38 @@ def main():
 	bark_png = os.path.join(MODEL_DIR, BARK + ".png")
 	leaf_png = os.path.join(MODEL_DIR, LEAVES + ".png")
 	elm.write_png(bark_png, make_sapling_bark())
-	leaf = make_leaf_texture()
-	elm.write_png(leaf_png, leaf)
+	leaf = elm.make_leaf_atlas(elm.make_leaf_texture())     # the big elms' card kit
+	elm.write_png(leaf_png, leaf, elm.LEAF_BLOCK)
 	mask = np.repeat(leaf[..., 3:4], 4, axis=2)
 	mask[..., 3] = 255
-	elm.write_png(os.path.join(MODEL_DIR, LEAVES + "_mask.png"), mask)
+	elm.write_png(os.path.join(MODEL_DIR, LEAVES + "_mask.png"), mask, elm.LEAF_BLOCK)
 	with open(os.path.join(MODEL_DIR, BARK + ".vmat"), "w", newline="\n") as f:
 		f.write(elm.VMAT_BARK.replace("elm_bark", BARK))
+	with open(os.path.join(MODEL_DIR, BARK + "_wind.vmat"), "w", newline="\n") as f:   # elm.vmdl_text maps the bark to its _wind material
+		f.write(sapling_wind(elm.VMAT_BARK.replace("elm_bark", BARK)      # the plain bark (no normal / roughness maps), wind on
+							 .replace('	shader "shaders/pixel_lit.shader"\n', '	shader "shaders/pixel_lit.shader"\n	F_WIND 1\n')
+							 .replace("}\n", "\n" + elm.VMAT_WIND_PARAMS + "}\n")))
 	with open(os.path.join(MODEL_DIR, LEAVES + ".vmat"), "w", newline="\n") as f:
-		f.write(elm.VMAT_LEAVES.replace("elm_leaves", LEAVES))
+		f.write(sapling_wind(elm.VMAT_LEAVES.replace("elm_leaves", LEAVES)))
 	bark = elm.blender_material(BARK, bark_png, False)
 	leaves_mat = elm.blender_material(LEAVES, leaf_png, True)
 
 	made = {}
-	for name, seed, height, r0, shoots, lean in VARIANTS:
-		rng = random.Random(seed)
-		nodes, tips = build_skeleton(rng, height, r0, shoots, lean)
-		wood = build_wood(name + "_wood", nodes)
-		bark_uvs(wood.data, nodes)
+	for name, seed, height, leaders, E in VARIANTS:
+		wood, leaves, nodes, P, cards = build_young_elm(name, seed, height, leaders, E)
 		wood.data.materials.append(bark)
-		leaves, cards = build_leaves(name + "_leaves", tips, rng)
 		leaves.data.materials.append(leaves_mat)
 		made[name] = (wood, leaves)
-		# the height in VARIANTS is the whole sapling, leaves included: scale the finished model to it
-		top = max(v.co.z for o in (wood, leaves) for v in o.data.vertices)
-		k = height / top
-		for o in (wood, leaves):
-			for v in o.data.vertices:
-				v.co *= k
 		zs = [v.co.z for v in leaves.data.vertices] + [v.co.z for v in wood.data.vertices]
-		base = [v.co for v in wood.data.vertices if 0.05 < v.co.z < 0.15]
+		base = [v.co for v in wood.data.vertices if 0.25 < v.co.z < 0.35]
 		dia = (max(c.x for c in base) - min(c.x for c in base) + max(c.y for c in base) - min(c.y for c in base)) / 2
-		print(f"SAPLING {name}: height {max(zs):.2f} m, stem {dia * 100:.1f} cm across at 10 cm, "
-			  f"wood islands {elm.island_count(wood.data)}, wood tris {sum(len(p.vertices) - 2 for p in wood.data.polygons)}, "
-			  f"cards {cards} ({cards * 4} tris), clusters {len(tips)}")
-		lod_objs = elm.build_lods(name, wood, leaves, SAPLING_LODS, lambda me: bark_uvs(me, nodes))
+		crown = [v.co for v in leaves.data.vertices]
+		width = max(max(c.x for c in crown) - min(c.x for c in crown), max(c.y for c in crown) - min(c.y for c in crown))
+		print(f"SAPLING {name}: height {max(zs):.2f} m, crown {width:.1f} m wide from {min(c.z for c in crown):.1f} m up, "
+			  f"trunk {dia * 100:.0f} cm across at 30 cm, wood islands {elm.island_count(wood.data)}, "
+			  f"wood tris {sum(len(p.vertices) - 2 for p in wood.data.polygons)}, cards {cards} ({cards * elm.CARD_QUADS * 2} tris)")
+		lod_objs = elm.build_lods(name, wood, leaves, SAPLING_LODS, lambda me, nodes=nodes, P=P: young_bark_uvs(me, nodes, P),
+								  quads_per_card=elm.CARD_QUADS)
 		merged = elm.merge_lod_meshes(name, wood, leaves, lod_objs)
 		phys = wood if SAPLING_PHYSICS_LOD == 0 else lod_objs[(SAPLING_PHYSICS_LOD - 1) * 2]
 		for o in bpy.data.objects:

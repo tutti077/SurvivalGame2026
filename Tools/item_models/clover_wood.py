@@ -1,5 +1,5 @@
 """The wood shade shared by hand-held items (Mark 2026-12-06: "make it the same shade as the clover hills logs").
-The reference is the log a felled Clover Hills elm leaves: models/environment/cloverHills/trees/elm/elm_bark_v76.png.
+The reference is the log a felled Clover Hills elm leaves: models/environment/cloverHills/trees/elm/elm_bark_v79.png.
 log_shade() keeps a wood texture's own light-and-dark pattern and moves its colours onto that log's: same average
 colour, same spread from its dark cracks to its pale ridges."""
 import os
@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-LOG = os.path.join(ROOT, "Assets", "models", "environment", "cloverHills", "trees", "elm", "elm_bark_v76.png")
+LOG = os.path.join(ROOT, "Assets", "models", "environment", "cloverHills", "trees", "elm", "elm_bark_v79.png")
 LUM = np.array([0.299, 0.587, 0.114])
 
 

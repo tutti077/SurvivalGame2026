@@ -716,11 +716,11 @@
           "VegetationCloverSaplingMaxPerChunk": 64,
           "VegetationCloverSaplingNearTrunkMeters": 10,
           "VegetationCloverSaplingPrefabs": [
-            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling1_v15.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling2_v15.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling3_v15.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling4_v15.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling5_v15.prefab"
+            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling1_v16.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling2_v16.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling3_v16.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling4_v16.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elmsapling5_v16.prefab"
           ],
           "VegetationCloverSaplingScaleMax": 3.6,
           "VegetationCloverSaplingScaleMin": 2.4,
@@ -737,14 +737,14 @@
           "VegetationCloverSticksEnabled": true,
           "VegetationCloverStickSpacingMeters": 15,
           "VegetationCloverTreePrefabs": [
-            "prefabs/environment/cloverHills/trees/elm/environment_elm1_v76.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elm2_v76.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elm3_v76.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elm4_v76.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elm5_v76.prefab",
-            "prefabs/environment/cloverHills/trees/elm/environment_elm6_v76.prefab"
+            "prefabs/environment/cloverHills/trees/elm/environment_elm1_v79.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elm2_v79.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elm3_v79.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elm4_v79.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elm5_v79.prefab",
+            "prefabs/environment/cloverHills/trees/elm/environment_elm6_v79.prefab"
           ],
-          "VegetationFarCardModel": "models/environment/cloverHills/trees/elm/environment_elm1_v76_far.vmdl",
+          "VegetationFarCardModel": "models/environment/cloverHills/trees/elm/environment_elm1_v79_far.vmdl",
           "VegetationFarCardRangeMeters": 1200,
           "VegetationFarCardsEnabled": true,
           "VegetationFarFadeSeconds": 0,

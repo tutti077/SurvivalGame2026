@@ -1016,7 +1016,7 @@ def render_previews(trees, out_dir):
 
 
 def import_elm(path, height):
-	"""environment_elm3_v76 LOD0 from its fbx with the elm's own textures, scaled to its in-game height."""
+	"""environment_elm3_v79 LOD0 from its fbx with the elm's own textures, scaled to its in-game height."""
 	before = set(bpy.data.objects)
 	bpy.ops.import_scene.fbx(filepath=path)
 	new = [o for o in bpy.data.objects if o not in before]
@@ -1035,9 +1035,9 @@ def import_elm(path, height):
 	for i, slot in enumerate(keep.material_slots):
 		nm = slot.material.name if slot.material else ""
 		if "leaves" in nm:
-			keep.material_slots[i].material = elm.blender_material("elm_leaves_preview", os.path.join(elm_dir, "elm_leaves_v76.png"), True)
+			keep.material_slots[i].material = elm.blender_material("elm_leaves_preview", os.path.join(elm_dir, "elm_leaves_v79.png"), True)
 		elif "bark" in nm:
-			keep.material_slots[i].material = elm.blender_material("elm_bark_preview", os.path.join(elm_dir, "elm_bark_v76.png"), False)
+			keep.material_slots[i].material = elm.blender_material("elm_bark_preview", os.path.join(elm_dir, "elm_bark_v79.png"), False)
 	print(f"ELM {keep.name}: fbx height {zmax:.1f} m, shown at {height:.1f} m (x{s:.2f})")
 	return keep
 
@@ -1050,7 +1050,7 @@ def render_redwood_set(trees, out_dir, scene, cam, person):
 	for n, (w, l, _, _) in trees.items():
 		w.hide_render = l.hide_render = n not in names
 	elm_obj = import_elm(os.path.join(ROOT, "Assets", "models", "environment", "cloverHills", "trees", "elm",
-									  "environment_elm3_v76.fbx"), 31.0)
+									  "environment_elm3_v79.fbx"), 31.0)
 	gap = 32.0
 	xs = [(i - len(names) / 2) * gap for i in range(len(names) + 1)]
 	for n, x in zip(names, xs[1:]):

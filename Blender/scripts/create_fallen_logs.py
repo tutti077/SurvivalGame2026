@@ -131,7 +131,7 @@ def make_textures():
 	rng = np.random.default_rng(3011)
 
 	# bark: the accepted elm bark (sparse connected crack net, 3-4 grey-brown tones) weathered greyer and darker
-	bark = load_rgb(os.path.join(ELM_DIR, "elm_bark_v76.png"))
+	bark = load_rgb(os.path.join(ELM_DIR, "elm_bark_v79.png"))
 	lum = bark.mean(axis=2, keepdims=True)
 	bark = (bark * 0.8 + lum * 0.2) * 0.66
 	save_rgb(os.path.join(MODEL_DIR, BARK + ".png"), bark)
@@ -155,7 +155,7 @@ def make_textures():
 	save_rgb(os.path.join(MODEL_DIR, MOSS + ".png"), moss)
 
 	# end grain: the elm end grain darkened, a soft punky core where the heart rotted
-	end = load_rgb(os.path.join(ELM_DIR, "elm_endgrain_v76.png"))
+	end = load_rgb(os.path.join(ELM_DIR, "elm_endgrain_v79.png"))
 	lum = end.mean(axis=2, keepdims=True)
 	end = (end * 0.7 + lum * 0.3) * 0.62
 	m = end.shape[0]
