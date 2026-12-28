@@ -126,6 +126,9 @@ public sealed class PlayerScreenHud : PanelComponent
 	Label _promptLabel;
 	bool _promptWasVisible;
 	bool _promptGreyShown;
+	/// <summary>White outline + wash on what the prompt is showing for (Mark 2026-12-28), off in build mode.</summary>
+	readonly InteractFocusHighlight _focusHighlight = new();
+	bool _focusHighlightBuildMode;
 
 	Label _timeTrialCountdown;
 	Label _timeTrialTimer;
@@ -350,6 +353,14 @@ public sealed class PlayerScreenHud : PanelComponent
 		     || _inventoryInteraction?.FocusedCraftingStation is not null )
 			using ( Prof( "interactionPrompt" ) ) OnInteractionPromptChanged();
 
+		// Picking up the build hammer (or putting it away) fires no focus event: re-pick the highlight on the flip.
+		var buildMode = IsFocusHighlightBuildMode();
+		if ( buildMode != _focusHighlightBuildMode )
+		{
+			_focusHighlightBuildMode = buildMode;
+			OnInteractionPromptChanged();
+		}
+
 		if ( _timeTrialMenu is not null && _inventoryInteraction is { IsTimeTrialMenuOpen: true } )
 			_timeTrialMenu.TickOpen();
 
@@ -395,6 +406,7 @@ public sealed class PlayerScreenHud : PanelComponent
 
 	protected override void OnDestroy()
 	{
+		_focusHighlight.Clear();
 		if ( _vitals is not null )
 			_vitals.OnVitalsChanged -= RefreshVitals;
 		if ( _food is not null )
@@ -1754,12 +1766,65 @@ public sealed class PlayerScreenHud : PanelComponent
 			: showVehicle && focusedVehicle is { IsValid: true } ? _inventoryInteraction?.VehicleHoldProgress01 ?? 0f
 			: 0f );
 
+		// The highlight follows the same chain as the label above, so it is always on the thing the prompt names.
+		GameObject highlightTarget = null;
+		if ( show && !_focusHighlightBuildMode )
+		{
+			if ( focusedContainer is not null && focusedContainer.IsValid() )
+				highlightTarget = focusedContainer.GameObject;
+			else if ( focusedStation is not null && focusedStation.IsValid() )
+				highlightTarget = focusedStation.GameObject;
+			else if ( focusedWorkbench is not null && focusedWorkbench.IsValid() )
+				highlightTarget = focusedWorkbench.GameObject;
+			else if ( showHub )
+				highlightTarget = focusedKiosk.GameObject;
+			else if ( showTrial )
+				highlightTarget = focusedStand.GameObject;
+			else if ( showArena )
+				highlightTarget = focusedArenaButton.GameObject;
+			else if ( showCampfire )
+				highlightTarget = focusedCampfire.GameObject;
+			else if ( showRack )
+			{
+				// A looked-at hung item already has the rack's own white outline (CraftingSlotStation.SetLocalHighlight).
+				if ( slotStationFocused )
+					highlightTarget = _inventoryInteraction.FocusedCraftingSlot >= 0 ? null : focusedSlotStation.GameObject;
+				else if ( focusedHiveBox is not null && focusedHiveBox.IsValid() )
+					highlightTarget = focusedHiveBox.GameObject;
+				else if ( focusedFurnace is not null && focusedFurnace.IsValid() )
+					highlightTarget = focusedFurnace.GameObject;
+			}
+			else if ( showDoor )
+				highlightTarget = focusedDoor.GameObject;
+			else if ( showTrap )
+				highlightTarget = focusedTrap.GameObject;
+			else if ( showLever )
+				highlightTarget = focusedLever.GameObject;
+			else if ( showBed )
+				highlightTarget = focusedBed.GameObject;
+			else if ( showVehicle )
+				highlightTarget = focusedVehicle is { IsValid: true } ? focusedVehicle.GameObject : focusedPodScooter.Scooter;
+			else if ( showAnimal )
+				highlightTarget = focusedAnimal.GameObject;
+			else if ( showFarming )
+				highlightTarget = _farming?.FocusedPlant is { IsValid: true } plant ? plant.GameObject : null;
+			else if ( _handHarvest?.FocusedDrop is { IsValid: true } drop )
+				highlightTarget = drop.GameObject;
+			else if ( _handHarvest?.FocusedNode is { IsValid: true } node )
+				highlightTarget = node.GameObject;
+		}
+
+		_focusHighlight.SetTarget( highlightTarget, _inventoryInteraction );
+
 		if ( show == _promptWasVisible )
 			return;
 
 		_promptWasVisible = show;
 		_promptRoot.Style.Set( "display", show ? "flex" : "none" );
 	}
+
+	/// <summary>The build hammer is out: no focus highlight (the build preview owns the look).</summary>
+	bool IsFocusHighlightBuildMode() => _equipment?.GetActiveTool<ToolBuildHammer>() is not null;
 
 	/// <summary>Grey the prompt pill out (a station slot with nothing to add). Style writes only when it flips.</summary>
 	void SetPromptGrey( bool grey )

@@ -161,8 +161,8 @@ public sealed partial class PlayerInventoryInteraction
 		FocusedCraftingStationChanged?.Invoke();
 	}
 
-	/// <summary>The white outline on a slot's item needs the view camera's highlight pass (added once, on first use).</summary>
-	void EnsureViewCameraHighlight()
+	/// <summary>The white outlines (a slot's item, the E prompt's focus highlight) need the view camera's highlight pass (added once, on first use).</summary>
+	internal void EnsureViewCameraHighlight()
 	{
 		var cam = BuildViewCamera.Resolve( GameObject );
 		if ( cam.IsValid() && cam.Components.Get<Highlight>() is null )

@@ -1574,7 +1574,7 @@ public sealed partial class PlayerInventoryInteraction : Component
 		if ( _dragGhost is null )
 			return;
 
-		_grabOffset = GetDragGrabOffsetBottomLeft();
+		_grabOffset = GetDragGrabOffsetCentre();
 		_dragGhost.Style.Set( "display", "flex" );
 
 		if ( _dragBindingOnly )
@@ -1617,7 +1617,14 @@ public sealed partial class PlayerInventoryInteraction : Component
 		return local;
 	}
 
-	Vector2 GetDragGrabOffsetBottomLeft() => new Vector2( 0f, GetDragGhostHeightScreen() );
+	// The ghost is held by its centre (Mark 2026-12-28: "Item should be picked up by the mouse, not in bottom left
+	// corner"). It used to be held by its bottom-left corner, so the stack floated up and right of the cursor dot.
+	// Screen pixels at every UI scale: the ghost is square and GetDragGhostHeightScreen reads its laid-out size.
+	Vector2 GetDragGrabOffsetCentre()
+	{
+		var half = GetDragGhostHeightScreen() * 0.5f;
+		return new Vector2( half, half );
+	}
 
 	float GetDragGhostHeightScreen()
 	{

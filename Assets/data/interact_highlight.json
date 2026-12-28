@@ -1,0 +1,8 @@
+{
+  "_comment": "Focus highlight on whatever the E prompt is showing for (InteractFocusHighlight, local player only, off in build mode). Mark 2026-12-28: \"Can you make it so we kinda highlight the object at the same time were prompted to pick it up? It should get like a white hue kinda to signify youre focused on that one.\" outlineColor: #rrggbb or #rrggbbaa (alpha = edge strength). outlineWidth: HighlightOutline.Width (0.25 = engine default, same as the drying rack items). fillColor + fillStrength (0-1): the white wash over the object's visible surface, 0 = outline only. interact_highlight_reload re-reads this file.",
+  "enabled": true,
+  "outlineColor": "#ffffffcc",
+  "outlineWidth": 0.25,
+  "fillColor": "#ffffff",
+  "fillStrength": 0.12
+}
