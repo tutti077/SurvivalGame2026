@@ -412,6 +412,44 @@ public sealed partial class PlayerMovement
 		TickSeatedPin();
 	}
 
+	/// <summary>
+	/// On a pawn's collider object on every machine that does not move that pawn (a network proxy).
+	/// <c>ProjectSettings/Collision.config</c> has it ignore <see cref="Vehicle.VehicleTag"/>: see <see cref="TickRemotePawnVehicleTag"/>.
+	/// </summary>
+	public const string RemotePawnTag = "remotepawn";
+
+	/// <summary>
+	/// Every machine, every frame and physics step: tag this pawn's colliders <see cref="RemotePawnTag"/> where it is a proxy, so vehicles pass
+	/// through other players' copies. Mark 2026-12-28 (playtest, testscene1): "I had my buddy jump in the game and when he
+	/// was on the skiff at the same time as me i couldnt drive it. I also couldnt move my camera when i was on it". A proxy's
+	/// body is keyframed (infinite mass) and placed where its owner was a network delay ago, so on the machine that simulates
+	/// the Skiff (the driver's) the other player standing on the deck was an immovable post on it, always a little behind the
+	/// moving deck: the hull was pinned or shoved off it, and the other player's machine (which only shows the hull) saw it
+	/// jerk under their feet. Each player's own machine still stands them on the hull (their own pawn is never tagged), so
+	/// collisions between a pawn and a vehicle are settled where that pawn is simulated. Re-asserted every frame and physics
+	/// step (a cheap check) because the collider object is its own network object and a snapshot from its owner, or the stock
+	/// controller, may rewrite its tags.
+	/// </summary>
+	void TickRemotePawnVehicleTag()
+	{
+		if ( GameObject.Network is not { Active: true } )
+			return;
+
+		_controller ??= Components.Get<PlayerController>();
+		var colliders = _controller?.ColliderObject;
+		if ( colliders is null || !colliders.IsValid() || colliders == GameObject )
+			return;
+
+		var remote = !IsLocalMovementDriver();
+		if ( colliders.Tags.Has( RemotePawnTag ) == remote )
+			return;
+
+		if ( remote )
+			colliders.Tags.Add( RemotePawnTag );
+		else
+			colliders.Tags.Remove( RemotePawnTag );
+	}
+
 	/// <summary>Owner: leave the arena stands seat (Jump while seated there). The host puts the feet down in front of the seat.</summary>
 	public void OwnerRequestStandUp()
 	{

@@ -773,6 +773,20 @@ public static partial class VehicleDevCommands
 		var driver = vehicle.GetOccupant( 0 );
 		var anim = driver is null ? "no driver" : $"{driver.Components.Get<PlayerAnimation>()?.SeatedPoseDebug} parent={driver.Parent?.Name} seated={driver.Components.Get<PlayerMovement>()?.IsSeated}";
 		Log.Info( $"[Vehicle] driver anim: {anim}" );
+		// Two players aboard (Mark 2026-12-28: "i couldnt drive it. I also couldnt move my camera when i was on it"): who
+		// simulates the hull here, this machine's look / input switches, and whether every other pawn's colliders carry the
+		// remote tag that lets the hull pass through them on this machine.
+		var pawnController = pawn?.Components.Get<PlayerController>();
+		var pawnMovement = pawn?.Components.Get<PlayerMovement>();
+		var others = new List<string>();
+		foreach ( var other in vehicle.Scene.GetAllComponents<PlayerMovement>() )
+		{
+			if ( other is null || !other.IsValid() || other.GameObject == pawn || other.Components.Get<EntityBrain>() is not null )
+				continue;
+			var otherColliders = other.Components.Get<PlayerController>()?.ColliderObject;
+			others.Add( $"{other.GameObject.Name}(remoteTag={otherColliders?.Tags.Has( PlayerMovement.RemotePawnTag ) ?? false} seated={other.IsSeated})" );
+		}
+		Log.Info( $"[Vehicle] this machine: simulating={vehicle.IsSimulatingMachine} host={Networking.IsHost} seat={pawnMovement?.SeatedSeatIndex ?? -1} look={pawnController?.UseLookControls} input={pawnController?.UseInputControls} camera={pawnController?.UseCameraControls} mouse={Mouse.Visibility} grappleSchemePending={GrappleControlSchemeStore.NeedsChoice} others=[{string.Join( " ", others )}]" );
 		if ( vehicle.IsHover )
 			Log.Info( $"[Vehicle] hover build-up: {vehicle.HoverBuildUpDebug}" );
 		Log.Info( $"[Vehicle] flipped={vehicle.IsFlipped} lastPush={vehicle.LastFlipPushDebug ?? "-"} lastExit={vehicle.LastExitPlacement ?? "-"}" );

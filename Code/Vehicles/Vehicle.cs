@@ -174,8 +174,12 @@ public sealed partial class Vehicle : Component
 			return false;
 
 		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, reachMeters ) );
+		// Through other players (Mark 2026-12-28: with his buddy on the Skiff too he "couldnt drive it"): the deck is under
+		// 1 m wide either side of the tiller and the ray starts at the camera behind the pawn, so a player standing between
+		// the camera and the tiller or crank took the hit and no Drive / Hold to Crank prompt showed.
 		var tr = scene.Trace.Ray( origin, origin + dir * reach )
 			.IgnoreGameObjectHierarchy( viewer.Root )
+			.WithoutTags( "player" )
 			.Run();
 
 		if ( !tr.Hit || tr.GameObject is null || !tr.GameObject.IsValid() )

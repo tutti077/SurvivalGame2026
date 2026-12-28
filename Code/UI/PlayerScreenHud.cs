@@ -83,6 +83,8 @@ public sealed class PlayerScreenHud : PanelComponent
 	float _styledScreenScale;
 	bool _deferScreenPanelCamera;
 	bool _built;
+	/// <summary>Built hidden: this HUD sits on another player's pawn (or one this machine does not play), so it does nothing.</summary>
+	bool _builtForRemotePawn;
 
 	Label _healthText;
 	Panel _healthRoot;
@@ -280,6 +282,12 @@ public sealed class PlayerScreenHud : PanelComponent
 		using ( Prof( "base" ) ) base.OnUpdate();
 		if ( !_built )
 			TryBuildHud();
+		// Every pawn carries this HUD, so the other players' copies tick on this machine too. Those are hidden and must not
+		// touch anything shared: their grapple controls prompt pass wrote the local cursor (Mouse.Visibility) and swallowed
+		// Attack1 for this machine whenever the other player held a grapple while this machine still owed its scheme choice
+		// (Mark 2026-12-28 playtest with a joined buddy: "I also couldnt move my camera when i was on it").
+		if ( _builtForRemotePawn )
+			return;
 
 		// View resized: hidden menus missed the engine's rescale pass (UiStyle.RestyleTree).
 		var screenScale = Panel?.ScaleToScreen ?? 0f;
@@ -520,6 +528,7 @@ public sealed class PlayerScreenHud : PanelComponent
 				Log.Warning( $"[PlayerScreenHud] {GameObject.Name}: no PlayerVitals — HUD hidden." );
 			Panel.Style.Set( "display", "none" );
 			_built = true;
+			_builtForRemotePawn = true;
 			return;
 		}
 

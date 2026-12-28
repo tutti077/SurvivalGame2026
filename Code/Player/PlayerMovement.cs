@@ -1204,6 +1204,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickPlayerActionDebug();
 		TickGrappleUpdate();
 		TickControllerBodyRotationOff();
+		TickRemotePawnVehicleTag();
 
 		if ( !IsLocalMovementDriver() )
 			return;
@@ -1521,6 +1522,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappleAnchorValidity();
 		HostTickQuickGrappleTimeout();
 		HostTickGrappleGearSync();
+		TickRemotePawnVehicleTag();   // before the physics step too (PlayerMovement.Vehicle.cs)
 		TickGrappleTowPull( Time.Delta );   // host drives the towed log, whoever holds the rope
 		HostTickFallRescue();   // host: a pawn inside the ground or under the world goes back on top (PlayerMovement.FallRescue.cs)
 
