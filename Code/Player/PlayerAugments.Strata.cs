@@ -177,7 +177,8 @@ public sealed partial class PlayerAugments
 
 		var max = StrataMax;
 		if ( _hostStrata < max )
-			_hostStrata = Math.Min( max, _hostStrata + AugmentCatalog.Strata.ResolvedRechargePerSecond * dt );
+			_hostStrata = Math.Min( max, _hostStrata + AugmentCatalog.Strata.ResolvedRechargePerSecond * dt
+				* AugmentBarrier.StrataRegenScaleAt( GameObject.WorldPosition ) );   // a Strata Generator nearby
 		else if ( _hostStrata > max )
 			_hostStrata = max;
 

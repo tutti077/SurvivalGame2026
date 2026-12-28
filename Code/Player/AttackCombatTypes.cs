@@ -153,6 +153,11 @@ public sealed class DamageReceiver : Component, IDamageable
 		if ( piece is not null && piece.Enabled )
 			return piece.HostApplyDamage( scaled, attacker );
 
+		// A deployed augment wall or generator (Bastion, Strata Generator).
+		var barrier = Components.Get<AugmentBarrier>();
+		if ( barrier is not null && barrier.Enabled )
+			return barrier.HostApplyDamage( scaled, attacker );
+
 		var vehicle = Vehicle.FindOnHierarchy( GameObject );
 		if ( vehicle is not null && vehicle.Enabled )
 			return vehicle.HostApplyDamage( scaled, attacker );

@@ -256,6 +256,7 @@ public sealed partial class PlayerAugments
 		DrawLaserEyes();
 		// Cloak: everyone but the owner sees only the shadow (PlayerAugments.Stealth.cs).
 		TickCloakVisual();
+		DrawRecallDisc();
 		if ( HasHostAuthority )
 		{
 			TickLaserEyesHost();
@@ -265,6 +266,12 @@ public sealed partial class PlayerAugments
 			TickStormsHost();
 			TickRocketRackHost();
 			TickStealthHost();
+			TickHealingTouchHost();
+			TickRepairDronesHost();
+			TickArcShieldsHost();
+			TickCoverFireHost();
+			TickSlipStreamHost();
+			TickRecallHost();
 			TickStrataHost();
 			PushWornGear();
 		}
@@ -283,6 +290,8 @@ public sealed partial class PlayerAugments
 
 		ValidateBindsIfChanged();
 		TickBatteries( dt );
+		TickStrataDrainsOwner( dt );
+		TickHolodexOwner();
 		TickDeadshot();
 		TickLaserEyesOwner();
 		TickMedusaEye();
@@ -549,7 +558,9 @@ public sealed partial class PlayerAugments
 			or AugmentAbility.PalmBlaster or AugmentAbility.VenomDart or AugmentAbility.SpikeLauncher or AugmentAbility.Flechette
 			or AugmentAbility.KneeMissiles or AugmentAbility.ShoulderRockets
 			or AugmentAbility.FlashBurst or AugmentAbility.SmokeVent or AugmentAbility.Cloak or AugmentAbility.Hackd
-			or AugmentAbility.NullGaze;
+			or AugmentAbility.NullGaze
+			or AugmentAbility.HealingTouch or AugmentAbility.RepairDrone or AugmentAbility.ArcShield or AugmentAbility.Bastion
+			or AugmentAbility.StrataGenerator or AugmentAbility.CoverFire or AugmentAbility.SlipStream or AugmentAbility.Recall;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -721,6 +732,32 @@ public sealed partial class PlayerAugments
 				break;
 			case AugmentAbility.NullGaze:
 				HostNullGaze( def );
+				break;
+
+			// Support and utility augments (PlayerAugments.Support.cs).
+			case AugmentAbility.HealingTouch:
+				HostBeginHealingTouch( def );
+				break;
+			case AugmentAbility.RepairDrone:
+				HostRepairDrone( def );
+				break;
+			case AugmentAbility.ArcShield:
+				HostArcShield( def );
+				break;
+			case AugmentAbility.Bastion:
+				HostBastion( def );
+				break;
+			case AugmentAbility.StrataGenerator:
+				HostStrataGenerator( def );
+				break;
+			case AugmentAbility.CoverFire:
+				HostBeginCoverFire( def );
+				break;
+			case AugmentAbility.SlipStream:
+				HostBeginSlipStream( def );
+				break;
+			case AugmentAbility.Recall:
+				HostRecall();
 				break;
 		}
 	}

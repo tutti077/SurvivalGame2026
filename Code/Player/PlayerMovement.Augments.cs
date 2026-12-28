@@ -142,15 +142,21 @@ public sealed partial class PlayerMovement
 
 	/// <summary>
 	/// Quickstep (Feet / Ankle passive, Mark 2026-12-23: "sprint speed 10% faster"): the run speed (Shift) and its cap ×
-	/// <see cref="AugmentDefinition.EffectScale"/>; walking is unchanged. 1 without the augment.
+	/// <see cref="AugmentDefinition.EffectScale"/>; walking is unchanged. 1 without the augment. Slip Stream's multiplier
+	/// (<see cref="PlayerAugments.SlipStreamSprintScale"/>) rides on the same number.
 	/// </summary>
 	float QuickstepSprintScale()
 	{
 		var augments = ResolveAugments();
-		if ( augments is null || !augments.TryGetActiveDefinition( AugmentAbility.Quickstep, out var def ) )
+		if ( augments is null )
 			return 1f;
 
-		return Math.Clamp( def.EffectScale, 1f, 3f );
+		// Slip Stream: your own, or a teammate's lane you run in (PlayerAugments.Support.cs).
+		var slip = augments.SlipStreamSprintScale();
+		if ( !augments.TryGetActiveDefinition( AugmentAbility.Quickstep, out var def ) )
+			return slip;
+
+		return Math.Clamp( def.EffectScale, 1f, 3f ) * slip;
 	}
 
 	/// <summary>

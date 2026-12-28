@@ -509,6 +509,10 @@ public sealed partial class PlayerVitals : Component
 		if ( Components.Get<PlayerAugments>() is { } plating && plating.HostTryArmorPlatingBlock() )
 			return 0f;
 
+		// Arc Shield augment: a dome around this pawn soaks blows from outside it (PlayerAugments.Support.cs).
+		if ( PlayerAugments.HostShieldAbsorbs( GameObject, attacker, afterArmor ) )
+			return 0f;
+
 		// Any hit taken (arrow, animal, a blade past the guard) breaks a raised guard - it needs a fresh press (PlayerCombat.Block).
 		Components.Get<PlayerCombat>()?.HostBreakGuard();
 

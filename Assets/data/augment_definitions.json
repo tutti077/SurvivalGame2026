@@ -252,7 +252,9 @@
       "cooldownSeconds": 5,
       "batterySeconds": 30,
       "batteryRechargeSeconds": 60,
-      "hidden": true
+      "hidden": true,
+      "strataCost": 0,
+      "strataPerSecond": 2
     },
     {
       "id": "augment_sneaky_feet",
@@ -685,7 +687,7 @@
       "id": "augment_repair_drone",
       "displayName": "Repair Drone",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Dispatch a drone that follows a teammate and heals 5 per second for 10 s.",
+      "description": "Launch a little drone from your back to the teammate you aim at (or yourself): it hovers over them and heals 5 a second for 10 s.",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -699,12 +701,15 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
       "effectSeconds": 10,
       "effectScale": 5,
-      "hidden": true
+      "hidden": true,
+      "ability": "RepairDrone",
+      "damage": 5,
+      "strataCost": 30
     },
     {
       "id": "augment_downward_strike",
@@ -760,7 +765,7 @@
       "id": "augment_arc_shield",
       "displayName": "Arc Shield",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Deploy a large spherical shield your whole team can use.",
+      "description": "Throw up a 4 m dome of energy where you stand for 8 s: blows and shots from outside on anyone inside are soaked, until 300 damage breaks it.",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -774,10 +779,15 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "ArcShield",
+      "effectSeconds": 8,
+      "effectRadiusMeters": 4,
+      "damage": 300,
+      "strataCost": 35
     },
     {
       "id": "augment_bow_sweep",
@@ -1041,8 +1051,8 @@
       "id": "augment_healing_touch",
       "displayName": "Healing Touch",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Heal other players by touch while it is on.",
-      "school": "",
+      "description": "Switch on a healing charge in the palm: for 10 s, every hurt player you bump into is healed 15. Free to switch on, 20 strata a heal.",
+      "school": "Cyber",
       "category": "Combat",
       "slots": [
         "HandFront"
@@ -1055,12 +1065,17 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "mode": "toggle",
+      "implemented": true,
+      "mode": "oneshot",
       "cooldownSeconds": 5,
       "batterySeconds": 20,
       "batteryRechargeSeconds": 40,
-      "hidden": true
+      "hidden": true,
+      "ability": "HealingTouch",
+      "effectSeconds": 10,
+      "damage": 15,
+      "strataCost": 0,
+      "strataPerUse": 20
     },
     {
       "id": "augment_impact_landing",
@@ -1183,7 +1198,7 @@
       "id": "augment_cover_fire",
       "displayName": "Cover Fire",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Go AFK for a moment — something covers you from all sides while you check your inventory.",
+      "description": "A shoulder turret unfolds and circles you, shooting the nearest enemy within 15 m, so you can check your bag. It lasts 20 s and folds away as soon as you move.",
       "school": "",
       "category": "Combat",
       "slots": [
@@ -1197,10 +1212,15 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
-      "cooldownSeconds": 60,
-      "hidden": true
+      "cooldownSeconds": 10,
+      "hidden": true,
+      "ability": "CoverFire",
+      "effectSeconds": 20,
+      "rangeMeters": 15,
+      "damage": 8,
+      "strataCost": 100
     },
     {
       "id": "augment_death_grip",
@@ -1229,7 +1249,7 @@
       "id": "augment_healing_fingers",
       "displayName": "Healing Fingers",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Touching another player gives them a small heal.",
+      "description": "Medical fingertips: standing up against a hurt player heals them 8 every 5 s, for 15 strata a heal.",
       "school": "",
       "category": "Combat",
       "slots": [
@@ -1243,8 +1263,11 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "HealingFingers",
+      "damage": 8,
+      "strataPerUse": 15
     },
     {
       "id": "augment_heat_breaker",
@@ -1458,6 +1481,139 @@
       "cooldownSeconds": 10,
       "effectSeconds": 10,
       "strataCost": 65
+    },
+    {
+      "id": "augment_bastion",
+      "displayName": "Bastion",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "A wall unfolds from the calves in front of you, big enough to hide 3 players. It rises over 2 s and stops everything for 60 s, or until it has taken 1000 damage.",
+      "school": "Ranged",
+      "category": "Combat",
+      "slots": [
+        "LegCalves"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Bastion",
+      "cooldownSeconds": 10,
+      "effectSeconds": 60,
+      "damage": 1000,
+      "strataCost": 20
+    },
+    {
+      "id": "augment_strata_generator",
+      "displayName": "Strata Generator",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Set down a small strata generator for 30 s: players within 8 m recharge strata 10% faster. One hit breaks it.",
+      "school": "Cyber",
+      "category": "Combat",
+      "slots": [
+        "TorsoBack"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "StrataGenerator",
+      "cooldownSeconds": 10,
+      "effectSeconds": 30,
+      "effectRadiusMeters": 8,
+      "effectScale": 1.1,
+      "strataCost": 80
+    },
+    {
+      "id": "augment_slip_stream",
+      "displayName": "Slip Stream",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "For 10 s you sprint 20% faster and pull a slipstream 10 m behind you: teammates running in it sprint 20% faster too.",
+      "school": "Cyber",
+      "category": "Movement",
+      "slots": [
+        "LegCalves"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "SlipStream",
+      "cooldownSeconds": 10,
+      "effectSeconds": 10,
+      "effectScale": 1.2,
+      "strataCost": 35
+    },
+    {
+      "id": "augment_recall",
+      "displayName": "Recall",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Press once to drop a small silver disc where you stand (it rides along on a skiff or barge), press again to be pulled back to it.",
+      "school": "Cyber",
+      "category": "Movement",
+      "slots": [
+        "FeetAnkle"
+      ],
+      "activation": "wheel",
+      "mode": "oneshot",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Recall",
+      "cooldownSeconds": 1,
+      "strataCost": 0
+    },
+    {
+      "id": "augment_holodex",
+      "displayName": "Holodex",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "A scanner in the eye: while it is on, whatever is under your crosshair shows its name, type and health. 1 strata a second.",
+      "school": "",
+      "category": "QOL",
+      "slots": [
+        "HeadEye"
+      ],
+      "activation": "wheel",
+      "mode": "toggle",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Holodex",
+      "cooldownSeconds": 1,
+      "strataCost": 0,
+      "strataPerSecond": 1
     }
   ]
 }

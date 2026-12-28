@@ -118,6 +118,26 @@ public enum AugmentAbility
 	Hackd = 40,
 	/// <summary>Wheel (Head / Eye): the robot / augmented feral you look at loses its specials, a player its augments, for EffectSeconds.</summary>
 	NullGaze = 41,
+	/// <summary>Wheel (Hand / Front): for EffectSeconds, bumping into a hurt player heals them Damage, StrataPerUse a heal.</summary>
+	HealingTouch = 42,
+	/// <summary>Passive (Hand / Fingers): standing against a hurt player heals them Damage every few seconds, StrataPerUse a heal.</summary>
+	HealingFingers = 43,
+	/// <summary>Trigger (Torso / Back): a drone over the teammate you aim at (else you) heals Damage a second for EffectSeconds.</summary>
+	RepairDrone = 44,
+	/// <summary>Trigger (Torso / Back): a dome of EffectRadiusMeters for EffectSeconds; blows from outside on players inside are soaked (Damage = its health).</summary>
+	ArcShield = 45,
+	/// <summary>Wheel (Legs / Calves): a wall in front, rising over 2 s, Damage health, gone after EffectSeconds.</summary>
+	Bastion = 46,
+	/// <summary>Wheel (Torso / Back): a one-hit box; players within EffectRadiusMeters recharge strata × EffectScale, for EffectSeconds.</summary>
+	StrataGenerator = 47,
+	/// <summary>Wheel (Arm / Shoulders): an orbiting turret shoots enemies within RangeMeters for EffectSeconds, until you move.</summary>
+	CoverFire = 48,
+	/// <summary>Wheel (Legs / Calves): sprint × EffectScale for EffectSeconds, and so do teammates in the lane 10 m behind you.</summary>
+	SlipStream = 49,
+	/// <summary>Wheel (Legs / Ankle): first press puts a disc down (riding a vehicle it stands on), the next brings you back to it.</summary>
+	Recall = 50,
+	/// <summary>Wheel toggle (Head / Eye): name, kind and health of what is under the crosshair; StrataPerSecond while on.</summary>
+	Holodex = 51,
 }
 
 /// <summary>
@@ -303,6 +323,14 @@ public sealed class AugmentDefinition
 	/// <summary>Projectile speed in designer meters per second.</summary>
 	[JsonPropertyName( "speedMeters" )]
 	public float SpeedMeters { get; set; }
+
+	/// <summary>Strata each use spends on top of the activation price (a Healing Touch heal: Mark's sheet "20 per heal").</summary>
+	[JsonPropertyName( "strataPerUse" )]
+	public float StrataPerUse { get; set; }
+
+	/// <summary>Strata per second a toggle spends while it is on (Mark's sheet: Thermal Eye "2 p/s", Holodex "1 p/s").</summary>
+	[JsonPropertyName( "strataPerSecond" )]
+	public float StrataPerSecond { get; set; }
 
 	/// <summary>False = crafts and installs, but has no gameplay effect yet (shown in its info block).</summary>
 	[JsonPropertyName( "implemented" )]
