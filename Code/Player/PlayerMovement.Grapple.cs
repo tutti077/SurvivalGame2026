@@ -122,6 +122,16 @@ partial class PlayerMovement
 	public float SwingCoastDamping { get; set; } = 0.01f;
 
 	/// <summary>
+	/// Mark 2026-12-28: "Grapple hook spinning forever, add some momentum loss with lack of input." Share of the swing
+	/// speed (the tangent speed around the anchor, and any spin about the rope) lost per second while the rope is taut, the
+	/// pawn is in the air and no movement key, reel in or pay out is held; none while one is. 0.35 = a swing keeps 65 % of
+	/// its speed after a second and settles to a hang in a few. Overridden by the grapple profile's
+	/// <c>grappleNoInputSwingLossPerSecond</c> (equipment_profiles.json). See <see cref="ApplyNoInputSwingLoss"/>.
+	/// </summary>
+	[Property, Group( "Grapple Swing" ), Title( "No-input swing loss (share / s)" ), Range( 0f, 0.95f ), Step( 0.05f )]
+	public float SwingNoInputLossPerSecond { get; set; } = 0.35f;
+
+	/// <summary>
 	/// Gravity scale after release until you land. Heavier = faster fall-off, less sky whip. No height cap.
 	/// </summary>
 	[Property, Group( "Grapple Swing" ), Title( "Air Gravity Scale" ), Range( 1f, 3f ), Step( 0.05f )]
@@ -486,6 +496,9 @@ partial class PlayerMovement
 
 		if ( profile.GrappleAirborneStaminaPerSecond >= 0f )
 			AirborneStaminaPerSecond = profile.GrappleAirborneStaminaPerSecond;
+
+		if ( profile.GrappleNoInputSwingLossPerSecond >= 0f )
+			SwingNoInputLossPerSecond = profile.GrappleNoInputSwingLossPerSecond;
 	}
 
 	/// <summary>True when the Grapple paperdoll slot holds a grapple tool profile.</summary>

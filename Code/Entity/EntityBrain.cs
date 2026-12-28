@@ -522,6 +522,8 @@ public sealed partial class EntityBrain : Component
 		// the player is reachable, before committing to the next piece.
 		if ( _state == EnemyAiState.Breaching )
 			OnBreachNavRebaked();
+		else if ( _state == EnemyAiState.Raiding )
+			OnRaidNavRebaked();
 
 		Agent ??= Components.Get<NavMeshAgent>();
 		if ( Agent is null || !Agent.IsValid() || !Scene.IsValid() )

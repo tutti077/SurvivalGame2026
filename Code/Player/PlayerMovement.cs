@@ -1843,6 +1843,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		if ( !hasInput && !retracting )
 		{
+			// Hands off (no WASD, no reel in / pay out): the swing bleeds off and settles to a hang (Mark 2026-12-28).
+			if ( !IsDetractingRope )
+				ApplyNoInputSwingLoss( body, radial, dt );
 			RecordGrappleSwingPush( "coast", 0f, 0f, 0f, speed, body.Velocity.Length, speed );
 			return;
 		}
@@ -1912,6 +1915,33 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 	static Vector3 ProjectOntoTangentPlane( Vector3 wish, Vector3 radial )
 		=> wish - radial * Vector3.Dot( wish, radial );
+
+	/// <summary>
+	/// Mark 2026-12-28: "Grapple hook spinning forever, add some momentum loss with lack of input." With no input held,
+	/// a taut airborne swing loses <see cref="SwingNoInputLossPerSecond"/> of its speed around the anchor per second
+	/// (frame-rate independent: keeps <c>(1 - loss)^dt</c> each step), and the body's spin about the rope the same way.
+	/// The rope's radial part is left to the constraint; a bound anchor's own motion (a ridden body) is not damped, only
+	/// the swing relative to it. A slack rope (free fall) and a moving-target hook are untouched.
+	/// </summary>
+	void ApplyNoInputSwingLoss( Rigidbody body, Vector3 radial, float dt )
+	{
+		var loss = Math.Clamp( SwingNoInputLossPerSecond, 0f, 0.95f );
+		if ( loss <= 0f || dt <= 0f || !_grappleRopeTaut || !IsGrappleSwingAirborne() )
+			return;
+
+		var keep = MathF.Pow( 1f - loss, dt );
+		var frame = IsGrappleAnchorBound ? _rideAnchorVelocity : Vector3.Zero;
+		var rel = body.Velocity - frame;
+		var vRad = Vector3.Dot( rel, radial );
+		var vTan = rel - radial * vRad;
+		if ( vTan.LengthSquared > 1e-6f )
+			body.Velocity = frame + radial * vRad + vTan * keep;
+
+		var w = body.AngularVelocity;
+		var spin = Vector3.Dot( w, radial );
+		if ( MathF.Abs( spin ) > 1e-4f )
+			body.AngularVelocity = w - radial * (spin * (1f - keep));
+	}
 
 	/// <summary>
 	/// Take the outward pull off a taut rope while keeping the speed the rope only <i>rotated</i>.

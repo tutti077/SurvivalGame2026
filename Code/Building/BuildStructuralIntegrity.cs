@@ -703,7 +703,7 @@ public static class BuildStructuralIntegrity
 		piece.GameObject.Destroy();
 		GroundedCache.Remove( piece );
 		if ( scene.IsValid() && rebakeNav )
-			BuildNavMeshSync.OnBuildPieceBoundsChanged( scene, bounds );
+			BuildNavMeshSync.OnBuildPieceBoundsChanged( scene, bounds, piece );
 
 		BuildSnapPlacement.InvalidatePieceCache();
 	}

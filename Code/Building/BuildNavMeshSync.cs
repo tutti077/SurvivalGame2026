@@ -883,8 +883,12 @@ public static class BuildNavMeshSync
 		NotifyEnemiesStructureChanged( scene );
 	}
 
-	/// <summary>A piece was removed (hammer, collapse, entity damage) — rebake soon: this may open a route.</summary>
-	public static void OnBuildPieceBoundsChanged( Scene scene, BBox bounds )
+	/// <summary>
+	/// A piece was removed (hammer, collapse, entity damage) — rebake soon: this may open a route. <paramref name="removed"/>
+	/// is the piece itself (already <c>Destroy()</c>ed, so no longer valid): its own claims are read straight from
+	/// <see cref="BreachClaims.HasClaimants"/>, since <see cref="BreachClaims.AnyClaimNear"/> skips invalid pieces.
+	/// </summary>
+	public static void OnBuildPieceBoundsChanged( Scene scene, BBox bounds, BuildPiece removed = null )
 	{
 		if ( !scene.IsValid() )
 			return;
@@ -895,7 +899,9 @@ public static class BuildNavMeshSync
 		// Per Mark (minimise rebakes): a removal rebakes at once only when it is a piece an entity is
 		// hitting, or one next to it — that is the hole someone is waiting to walk through. Any other
 		// removal just dirties its area; dirty areas are rebaked together later (DeferredRemovalSeconds).
-		if ( BreachClaims.AnyClaimNear( bounds, ClaimedNeighbourPadding ) )
+		// The piece's own claims first (Mark 2026-12-28: "On raids the scav didnt know he knocked the wall down"): the
+		// destroyed piece already reads invalid, so AnyClaimNear alone missed the very wall being hit.
+		if ( BreachClaims.HasClaimants( removed ) || BreachClaims.AnyClaimNear( bounds, ClaimedNeighbourPadding ) )
 		{
 			ScheduleLocalBake( scene, local, urgent: true, structural: true );
 			NotifyEnemiesStructureChanged( scene );

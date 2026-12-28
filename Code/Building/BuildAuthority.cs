@@ -322,7 +322,7 @@ public static class BuildAuthority
 		target.GameObject.Destroy();
 		BuildSnapPlacement.InvalidatePieceCache();
 		if ( scene.IsValid() && !deckMounted )
-			BuildNavMeshSync.OnBuildPieceBoundsChanged( scene, bounds );
+			BuildNavMeshSync.OnBuildPieceBoundsChanged( scene, bounds, target );
 
 		// Re-solve what the piece used to touch — collapses anything it solely held up. The root is
 		// passed so the deferred-destroyed piece can't keep supporting the structure this frame.

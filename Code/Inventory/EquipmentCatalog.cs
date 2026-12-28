@@ -406,6 +406,7 @@ public static class EquipmentCatalog
 			GrappleRetractMetersPerSecond = 8f,
 			GrappleAttachStaminaCost = 0f,
 			GrappleAirborneStaminaPerSecond = 3f,
+			GrappleNoInputSwingLossPerSecond = 0.35f,
 		};
 
 		yield return new EquipmentProfileData

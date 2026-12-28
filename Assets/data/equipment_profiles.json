@@ -151,7 +151,11 @@
       "grappleHardMaxLengthMeters": 60,
       "grappleRetractMetersPerSecond": 8,
       "grappleAttachStaminaCost": 0,
-      "grappleAirborneStaminaPerSecond": 3
+      "grappleAirborneStaminaPerSecond": 3,
+      // Mark 2026-12-28: "Grapple hook spinning forever, add some momentum loss with lack of input." Share of the swing
+      // speed (and any spin about the rope) lost per second on a taut rope in the air while no movement key, reel in or
+      // pay out is held: 0.35 keeps 65 % after a second, so a swing settles to a hang in a few. 0 = the old endless swing.
+      "grappleNoInputSwingLossPerSecond": 0.35
     },
     {
       "resourceId": "basic_wingsuit",

@@ -60,6 +60,14 @@ public sealed partial class EntityBrain
 	Vector3 _raidApproachGoal;
 	Vector3 _raidLoiterGoal;
 	double _raidLoiterPickedAt = -1000d;
+	/// <summary>Centre of the piece being swung at, kept for the hold after it falls (by then the piece is gone).</summary>
+	Vector3 _raidPieceCenter;
+	/// <summary>The piece <see cref="_raidPieceCenter"/> belongs to (null = none known). Compared by reference only.</summary>
+	BuildPiece _raidPieceCenterOf;
+	/// <summary>A nav bake landed while working a piece that is not the bed: ask once whether the bed is reachable now.</summary>
+	bool _raidBedRecheck;
+	/// <summary>Flat cosine: the fallen piece counts as "the way to the bed" when it lies within ~60 degrees of the bed's direction.</summary>
+	const float RaidGapTowardBedDot = 0.5f;
 
 	/// <summary>
 	/// Per Mark: a straggler (raid over) that chased a player who then got this far away just goes
@@ -243,6 +251,8 @@ public sealed partial class EntityBrain
 		Locomotion?.SetPreferAimOverVelocity( false );
 		_breachPiece = null;
 		_raidPieceDownAt = -1d;
+		_raidPieceCenterOf = null;
+		_raidBedRecheck = false;
 		_raidApproachBed = null;
 		_raidLoiterPickedAt = -1000d;
 		_nextRaidAggroCheckAt = 0d;
@@ -316,16 +326,25 @@ public sealed partial class EntityBrain
 			var rebaking = Scene.IsValid() && (BuildNavMeshSync.IsNavStale( Scene ) || BuildNavMeshSync.IsNavGenerating( Scene ));
 			if ( rebaking && now - _raidPieceDownAt < BreachNavWaitSeconds )
 			{
-				Agent?.Stop();
+				// Mark 2026-12-28: "On raids the scav didnt know he knocked the wall down". It knows: no more swings at
+				// the gap, and when the gap faces the bed it walks into it on foot while the rebake runs (the stale-mesh
+				// step, walls still clip it), then re-plans the moment the bake lands.
 				EntityCombat.SetEngaged( false );
+				if ( !TickRaidStepIntoGap() )
+					Agent?.Stop();
 				return;
 			}
 
+			if ( _raidPieceDownAt >= 0d )
+				LogRaid( rebaking ? $"piece down, no rebake after {BreachNavWaitSeconds:0}s — re-planning anyway" : "piece down, nav rebaked — re-planning" );
 			BreachClaims.Release( this );
 			_breachPiece = null;
 			_raidPieceDownAt = -1d;
+			_raidPieceCenterOf = null;
+			_raidBedRecheck = false;
 			_nextRaidPlanAt = 0d;
 			_needsImmediatePathCheck = true;
+			EndManualChase();
 		}
 
 		if ( !Alive( _breachPiece ) )
@@ -370,6 +389,21 @@ public sealed partial class EntityBrain
 				TickRaidLoiter( bed );
 				return;
 			}
+		}
+
+		// A bake landed while we work a piece that is not the bed (a neighbour fell, someone else's wall came down): if
+		// the bed is reachable now, go for it instead of finishing a wall that no longer stands in the way.
+		if ( _raidBedRecheck && !_raidFinishingPiece && TryTakeRaidPlanSlot() )
+		{
+			_raidBedRecheck = false;
+			if ( TryRaidSwitchToBed() )
+				return;
+		}
+
+		if ( _raidPieceCenterOf != _breachPiece )
+		{
+			_raidPieceCenterOf = _breachPiece;
+			_raidPieceCenter = BuildPieceGeometry.WorldBounds( _breachPiece ).Center;
 		}
 
 		var body = GameObject.WorldPosition + Vector3.Up * BodyCenterHeight;
@@ -512,6 +546,59 @@ public sealed partial class EntityBrain
 		}
 
 		RaidMoveTo( _raidLoiterGoal, run: false );
+	}
+
+	/// <summary>
+	/// Our piece just fell and the mesh is still rebaking: when the gap it left lies toward the bed (and the bed is
+	/// beyond it), walk at the bed through it on foot instead of standing at the hole (Mark 2026-12-28: "On raids the scav
+	/// didnt know he knocked the wall down"). <see cref="RaidMoveTo"/> takes the stale-mesh step, so the body is swept and
+	/// slides along any wall still standing. Returns false (stand and wait) when the gap is not the way to the bed.
+	/// </summary>
+	bool TickRaidStepIntoGap()
+	{
+		if ( _raidPieceCenterOf is null || _raidFinishingPiece )
+			return false;
+
+		var bed = _raid.FindNearestTargetBed( GameObject.WorldPosition );
+		if ( bed is null )
+			return false;
+
+		var pos = GameObject.WorldPosition;
+		var toGap = (_raidPieceCenter - pos).WithZ( 0f );
+		var toBed = (bed.GameObject.WorldPosition - pos).WithZ( 0f );
+		if ( toGap.Length < 1f || toBed.Length <= toGap.Length
+		     || Vector3.Dot( toGap.Normal, toBed.Normal ) < RaidGapTowardBedDot )
+			return false;
+
+		RaidMoveTo( GetRaidApproachGoal( bed ), run: true );
+		return true;
+	}
+
+	/// <summary>
+	/// Working a piece that is not the bed and the nav just changed: if the bed now has a reachable stand (one stand
+	/// probe, inside the plan budget), switch to it. Returns true when it switched.
+	/// </summary>
+	bool TryRaidSwitchToBed()
+	{
+		var bed = _raid.FindNearestTargetBed( GameObject.WorldPosition );
+		var bedPiece = bed?.Piece;
+		if ( bedPiece is null || bedPiece == _breachPiece || !IsBreachable( bedPiece ) || !BreachClaims.CanClaim( bedPiece, this ) )
+			return false;
+
+		var flatToBed = Vector3.DistanceBetween( GameObject.WorldPosition.WithZ( 0f ), bed.GameObject.WorldPosition.WithZ( 0f ) );
+		if ( flatToBed > RaidPlanRange || !TryFindBreachStand( bedPiece, out var stand ) )
+			return false;
+
+		LogRaid( $"a way to the bed opened — leaving {_breachPiece.GameObject.Name} for {bed.GameObject.Name}" );
+		BeginBreachPiece( bedPiece, stand );
+		return true;
+	}
+
+	/// <summary>Nav rebaked (<see cref="OnNavBakeComplete"/>): a raider on a piece other than the bed rechecks the bed once.</summary>
+	void OnRaidNavRebaked()
+	{
+		if ( IsRaider && Alive( _breachPiece ) && !_raidFinishingPiece )
+			_raidBedRecheck = true;
 	}
 
 	/// <summary>Nav point beside the bed (the bed carves the mesh), cached per bed.</summary>

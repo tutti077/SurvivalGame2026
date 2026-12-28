@@ -63,6 +63,26 @@ public static class BreachClaims
 	}
 
 	/// <summary>
+	/// Was <paramref name="piece"/> being worked by a live entity? Unlike <see cref="AnyClaimNear"/> this does not need
+	/// the piece to be valid: it is asked right after the piece's <c>Destroy()</c>, when <c>IsValid()</c> already reads
+	/// false, so a wall a raider just knocked down still counts as "the wall someone is working on" (Mark 2026-12-28:
+	/// "On raids the scav didnt know he knocked the wall down" - the kill fell through to the deferred 8 s rebake).
+	/// </summary>
+	public static bool HasClaimants( BuildPiece piece )
+	{
+		if ( piece is null || !_claims.TryGetValue( piece, out var list ) )
+			return false;
+
+		foreach ( var brain in list )
+		{
+			if ( brain is not null && brain.IsValid() && brain.Enabled )
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
 	/// Is any claimed piece (one an entity is hitting right now — breach or raid) inside
 	/// <paramref name="bounds"/> grown by <paramref name="padding"/>? Per Mark: a wall coming down only
 	/// warrants a nav rebake when it is the wall someone is working on or the one next to it.

@@ -226,4 +226,11 @@ public sealed class EquipmentProfileData
 
 	/// <summary>Stamina drained per second while attached and airborne.</summary>
 	public float GrappleAirborneStaminaPerSecond { get; set; } = 3f;
+
+	/// <summary>
+	/// Share of the swing speed lost per second on a taut rope with no movement / winch input (Mark 2026-12-28: "Grapple
+	/// hook spinning forever, add some momentum loss with lack of input."). Negative = keep the pawn's own
+	/// <see cref="PlayerMovement.SwingNoInputLossPerSecond"/>.
+	/// </summary>
+	public float GrappleNoInputSwingLossPerSecond { get; set; } = -1f;
 }
