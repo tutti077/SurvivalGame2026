@@ -12,7 +12,9 @@ namespace Survival;
 /// surface comes from a short trace down: water, wood (build pieces), stone (rocks, boulders, caves) or dirt (everything
 /// else). Sneaking plays them at a third of the volume. The events are <c>Assets/sounds/footsteps/footstep_*.sound</c>:
 /// dirt, stone and water synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>, wood cut from Mark's
-/// recording by <c>Tools/sound_import/slice_recordings.py</c>.
+/// recording by <c>Tools/sound_import/slice_recordings.py</c>. The water steps (wading and every swim stroke) are off
+/// since 2026-12-28 (Mark, playtest notes: "Water noise is horrific! Remove that for now"): <see cref="WaterStepSounds"/>,
+/// console <c>water_steps 1</c> brings them back; the event and its wavs are kept.
 /// </summary>
 public partial class PlayerMovement
 {
@@ -20,6 +22,10 @@ public partial class PlayerMovement
 	public bool FootstepSoundsEnabled { get; set; } = true;
 
 	const string FootstepEventDir = "sounds/footsteps/footstep_";
+
+	/// <summary>Off = no footstep_water while wading or swimming (Mark 2026-12-28: "Water noise is horrific! Remove that for
+	/// now"); every other surface still plays. Console <c>water_steps [0|1]</c>.</summary>
+	public static bool WaterStepSounds { get; set; } = false;
 
 	Vector3 _footstepLastPos;
 	bool _footstepHavePos;
@@ -188,6 +194,9 @@ public partial class PlayerMovement
 		else if ( TraceFootstepGround( pos, out var hit ) )
 			surface = FootstepSurfaceOf( hit.GameObject );
 
+		if ( surface == "water" && !WaterStepSounds )
+			return;
+
 		var evt = ResourceLibrary.Get<SoundEvent>( FootstepEventDir + surface + ".sound" );
 		if ( evt is null )
 			return;
@@ -225,5 +234,12 @@ public partial class PlayerMovement
 		}
 
 		return "dirt";
+	}
+
+	[ConCmd( "water_steps" )]
+	static void WaterStepsCommand( int on = -1 )
+	{
+		WaterStepSounds = on < 0 ? !WaterStepSounds : on != 0;
+		Log.Info( $"[Footsteps] water steps (wading, swim strokes) {(WaterStepSounds ? "ON" : "OFF")}" );
 	}
 }

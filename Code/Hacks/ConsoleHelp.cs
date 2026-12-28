@@ -33,6 +33,8 @@ public static class ConsoleHelp
 		new( "World", "groundcover_toggle", "", "Clover ground cover flowers (white clover, speedwell, buttercup, self-heal) on / off live.", "groundcover_toggle" ),
 		new( "World", "net_cull", "[0|1]", "Creature network range cull (host): a scav or animal is sent to a client only while that client's pawn is within its stay range + 50 m (tames always). No arg toggles; 0 = everyone gets every creature, for an A/B.", "net_cull 0" ),
 		new( "World", "grass_toggle", "", "World grass on / off live (applies as chunks refresh) — the quickest fps bisect.", "grass_toggle" ),
+		new( "World", "grass_push", "[0|1|reload]", "Grass bends away from players and creatures walking through it (data/grass_push.json, grass_blade.shader). No arg toggles; reload re-reads the JSON.", "grass_push 0" ),
+		new( "World", "water_steps", "[0|1]", "Water footsteps (wading and swim strokes), off since 2026-12-28 at Mark's ask. No arg toggles.", "water_steps 1" ),
 		new( "World", "cycle_toggle", "", "Day / night cycle group on / off (terrainTest ships it ON since 2026-10-21: cycle + sky dome + disks + moon).", "cycle_toggle" ),
 		new( "World", "cycle_day", "", "Jump the cycle to noon.", "cycle_day" ),
 		new( "World", "cycle_pause", "", "Freeze / resume the day-night cycle where it is (sun and sky stay lit).", "cycle_pause" ),

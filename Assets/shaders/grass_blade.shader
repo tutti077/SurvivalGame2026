@@ -22,6 +22,10 @@
 //   * gusts are ORBS (Mark 2026-11-18: "invisible orbs that float through the fields and make the grass wiggle when it
 //     hits them"): up to eight drifting discs (WindOrb0..7: centre xy, radius, strength). Grass inside one leans with
 //     the wind and shivers; grass outside only has the breeze. No scene-wide gust: that pumped every clump at once.
+//   * pushers (Mark 2026-12-28: "Can you make it so grass moves away from the player as they walk on it?"): up to eight
+//     feet positions (GrassPusher0..7: xyz feet, w radius, 0 = unused) that GrassPushSystem publishes from the players
+//     and creatures nearest the camera. A blade inside one bends away from it about its root (tip most, root not at
+//     all) by up to GrassPushParams.x degrees, and stops swaying while it is trodden down.
 //
 // Lit like the ground it stands on (Mark 2026-10-21: "it should have the same properties as the terrain so it
 // doesn't stand out"): GrassScatterer tilts every instance onto the ground normal, the vertex stage stands the
@@ -77,6 +81,17 @@ float4 WindOrb4 < Attribute( "WindOrb4" ); Default4( 0.0, 0.0, 1.0, 0.0 ); >;
 float4 WindOrb5 < Attribute( "WindOrb5" ); Default4( 0.0, 0.0, 1.0, 0.0 ); >;
 float4 WindOrb6 < Attribute( "WindOrb6" ); Default4( 0.0, 0.0, 1.0, 0.0 ); >;
 float4 WindOrb7 < Attribute( "WindOrb7" ); Default4( 0.0, 0.0, 1.0, 0.0 ); >;
+// Walkers (Survival.GrassPushSystem, data/grass_push.json): xyz = feet (engine units), w = radius (engine units, 0 = unused)
+float4 GrassPusher0 < Attribute( "GrassPusher0" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher1 < Attribute( "GrassPusher1" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher2 < Attribute( "GrassPusher2" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher3 < Attribute( "GrassPusher3" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher4 < Attribute( "GrassPusher4" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher5 < Attribute( "GrassPusher5" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher6 < Attribute( "GrassPusher6" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+float4 GrassPusher7 < Attribute( "GrassPusher7" ); Default4( 0.0, 0.0, 0.0, 0.0 ); >;
+// x = how far a tip leans at a walker's feet (degrees), y = feet further than this above / below a root push nothing (engine units)
+float4 GrassPushParams < Attribute( "GrassPushParams" ); Default4( 70.0, 48.0, 0.0, 0.0 ); >;
 
 // Material tuning. Distances are engine units (40 u/m): SwayAmount 24 = a 60 cm tip lean at full strength.
 float SwayAmount < Default( 24.0 ); Range( 0.0, 60.0 ); UiGroup( "Wind,10/10" ); >;
@@ -131,6 +146,21 @@ float OrbAmount( float4 orb, float2 root )
 	float d = length( root - orb.xy ) / max( orb.z, 1.0 );
 	float f = saturate( 1.0 - d );
 	return f * f * ( 3.0 - 2.0 * f ) * orb.w;
+}
+
+// One walker's push on a blade vertex: the direction away from its feet (taken at the vertex, so a clump it stands in
+// splays open) times how deep inside its radius the clump's root stands, faded out when the feet are well above or below
+// the root (a jump, a bird, the top of a bank). Zero for an empty slot.
+float2 PushFrom( float4 vPusher, float3 vRoot, float2 vVertexXy )
+{
+	if ( vPusher.w <= 0.0 )
+		return float2( 0.0, 0.0 );
+	float f = saturate( 1.0 - length( vRoot.xy - vPusher.xy ) / vPusher.w );
+	f = f * f * ( 3.0 - 2.0 * f );
+	f *= saturate( 1.0 - abs( vRoot.z - vPusher.z ) / max( GrassPushParams.y, 1.0 ) );
+	float2 vAway = vVertexXy - vPusher.xy;
+	float flAway = length( vAway );
+	return flAway > 0.01 ? vAway * ( f / flAway ) : float2( 0.0, 0.0 );
 }
 
 // Cheap 2D value noise for the gust field — three octaves of this read as drifting patches of wind
@@ -259,6 +289,23 @@ float3 RotateUpToZ( float3 v, float3 vUp )
 	float3 vOffset = float3( vWind * flLean + vSide * flFlutter, 0.0 ) * flWeight;
 	// A leaning blade does not get longer: drop the tip a little as it moves sideways.
 	vOffset.z -= length( vOffset.xy ) * 0.15;
+
+	// Walkers: bend the blade away about its root. The angle grows with the height along the blade, so it curls over
+	// (the root stands, the tip lies furthest out and lowest) and keeps its length; a trodden blade stops swaying.
+	float2 vPush = PushFrom( GrassPusher0, vRootWs, vPositionWs.xy ) + PushFrom( GrassPusher1, vRootWs, vPositionWs.xy )
+	             + PushFrom( GrassPusher2, vRootWs, vPositionWs.xy ) + PushFrom( GrassPusher3, vRootWs, vPositionWs.xy )
+	             + PushFrom( GrassPusher4, vRootWs, vPositionWs.xy ) + PushFrom( GrassPusher5, vRootWs, vPositionWs.xy )
+	             + PushFrom( GrassPusher6, vRootWs, vPositionWs.xy ) + PushFrom( GrassPusher7, vRootWs, vPositionWs.xy );
+	float flPushLen = length( vPush );
+	if ( flPushLen > 0.001 )
+	{
+		float flPush = min( flPushLen, 1.0 );
+		float flBend = radians( GrassPushParams.x ) * flPush * flHeight01;
+		float flUp = vPositionWs.z - vRootWs.z;
+		vPositionWs.xy += ( vPush / flPushLen ) * ( flUp * sin( flBend ) );
+		vPositionWs.z += flUp * ( cos( flBend ) - 1.0 );
+		vOffset *= 1.0 - 0.8 * flPush;
+	}
 
 	o.vPositionWs.xyz = vPositionWs + vOffset;
 	o.vPositionPs.xyzw = Position3WsToPs( o.vPositionWs.xyz );

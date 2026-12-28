@@ -1,0 +1,24 @@
+{
+  // Grass bends away from whoever walks through it (Mark 2026-12-28, playtest notes: "Can you make it so grass moves away
+  // from the player as they walk on it?"). Code/Environment/GrassPushSystem.cs picks the pushers nearest the camera every
+  // frame and hands them to grass_blade.shader (GrassPusher0..7, GrassPushParams), which bends each blade away from them
+  // about its root: roots stay put, tips go furthest and drop toward the ground. Console grass_push 0 / 1 switches it,
+  // grass_push reload re-reads this file.
+  //
+  //   enabled               false = no grass moves for anyone (the shader gets empty slots)
+  //   maxPushers            slots the shader has: 8 at most (players first, then creatures, nearest the camera)
+  //   rangeMeters           a pusher further than this from the camera is not sent (too far to see the grass move)
+  //   playerRadiusMeters    how far round a player's feet the grass leans away (full lean at the feet, none at the edge)
+  //   creatures             true = animals, ferals and robots push the grass too
+  //   creatureRadiusMeters  the same for a creature
+  //   bendDegrees           how far a blade's tip leans at a pusher's feet (90 = flat on the ground)
+  //   verticalReachMeters   feet more than this above or below a clump's root push nothing (a jump, a bird, a cliff top)
+  "enabled": true,
+  "maxPushers": 8,
+  "rangeMeters": 40.0,
+  "playerRadiusMeters": 1.2,
+  "creatures": true,
+  "creatureRadiusMeters": 1.0,
+  "bendDegrees": 70.0,
+  "verticalReachMeters": 1.2
+}
