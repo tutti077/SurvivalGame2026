@@ -334,6 +334,19 @@ float3 g_vLookAmbientHorizon < Attribute( "LookAmbientHorizon" ); Default3( 0.0,
 float3 g_vLookAmbientGround < Attribute( "LookAmbientGround" ); Default3( 0.0, 0.0, 0.0 ); >;
 float3 g_vLookAmbientFlat < Attribute( "LookAmbientFlat" ); Default3( 0.0, 0.0, 0.0 ); >;
 
+// Look v2 face light: the sun's angle term as pixel_lit.shader shapes it, so a clump keeps the brightness of the ground
+float g_flLookFaceLight < Attribute( "LookFaceLight" ); Default( 0.0 ); >;
+float g_flLookSunFloor < Attribute( "LookSunFloor" ); Default( 0.2 ); >;
+float g_flLookSunPower < Attribute( "LookSunPower" ); Default( 1.2 ); >;
+
+float LookSunAngle( float flNdotL )
+{
+	if ( g_flLookV2 < 0.5 || g_flLookFaceLight < 0.5 )
+		return flNdotL;
+	float flFloor = clamp( g_flLookSunFloor, 0.0, 0.9 );
+	return pow( saturate( ( flNdotL - flFloor ) / ( 1.0 - flFloor ) ), max( g_flLookSunPower, 0.1 ) );
+}
+
 float3 LookHemiAmbient( float3 N, float3 vEngine )
 {
 	float t = N.z;
@@ -398,7 +411,7 @@ float LightSteps < Default( 6.0 ); Range( 0.0, 16.0 ); UiGroup( "Lighting,20/10"
 		float flVis = 1.0;
 		if ( g_DirectionalLightCascadeCount > 0 )
 			flVis = DirectionalLightShadow::GetVisibility( m.WorldPosition, vReceiverNormalWs, i.vPositionSs );
-		vDirectDiffuse += g_DirectionalLightColor.rgb * ( saturate( dot( N, L ) ) * flVis );
+		vDirectDiffuse += g_DirectionalLightColor.rgb * ( LookSunAngle( saturate( dot( N, L ) ) ) * flVis );
 	}
 
 	uint nLightCount = Light::Count( i.vPositionSs );
@@ -415,7 +428,7 @@ float LightSteps < Default( 6.0 ); Range( 0.0, 16.0 ); UiGroup( "Lighting,20/10"
 			if ( dot( vToLight, vToLight ) > light.LightData.RadiusSquared )
 				continue;
 		}
-		float f = saturate( dot( N, light.Direction ) ) * light.Attenuation * light.Visibility;
+		float f = ( bDirectional ? LookSunAngle( saturate( dot( N, light.Direction ) ) ) : saturate( dot( N, light.Direction ) ) ) * light.Attenuation * light.Visibility;
 		if ( !bDirectional && LightSteps >= 1.0 )
 			f = floor( f * LightSteps + 0.5 ) / LightSteps;
 		vDirectDiffuse += light.Color * f;

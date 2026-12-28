@@ -692,6 +692,25 @@ float3 g_vLookAmbientFlat < Attribute( "LookAmbientFlat" ); Default3( 0.0, 0.0, 
 // leaf glows yellow-green instead of going dark. Cut-out materials only (S_ALPHA_TEST); 0 = off. Not on the far cards
 // or the ring (they were matched to each other without it).
 float PixelTranslucency < Default( 0.6 ); Range( 0.0, 1.0 ); UiGroup( "Lighting,20/50" ); >;
+// Look v2 face light (Mark 2026-12-28 picked "per face, brightest to sun": Valheim-style light that reads per face,
+// "more concentrated on faces directly parallel to it", and "I don't want the textures to seem reflective"). With LookV2
+// and LookFaceLight both 1: the near terrain is lit per face (its triangle's own normal; the splat's triplanar weights
+// stay on the smooth vertex normal), and the sun's angle term on every opaque surface becomes
+// saturate( (N.L - LookSunFloor) / (1 - LookSunFloor) ) ^ LookSunPower: a face square to the sun keeps all of it (never
+// more, so nothing turns shiny), a face turned away drops off sooner. Cut-out cards keep the plain N.L. Local lights
+// untouched. Values from EnvironmentDayNightCycle.Look.cs.
+float g_flLookFaceLight < Attribute( "LookFaceLight" ); Default( 0.0 ); >;
+float g_flLookSunFloor < Attribute( "LookSunFloor" ); Default( 0.2 ); >;
+float g_flLookSunPower < Attribute( "LookSunPower" ); Default( 1.2 ); >;
+
+// The sun's angle term under Look v2 face light (see above); identity when it is off.
+float LookSunAngle( float flNdotL )
+{
+	if ( g_flLookV2 < 0.5 || g_flLookFaceLight < 0.5 )
+		return flNdotL;
+	float flFloor = clamp( g_flLookSunFloor, 0.0, 0.9 );
+	return pow( saturate( ( flNdotL - flFloor ) / ( 1.0 - flFloor ) ), max( g_flLookSunPower, 0.1 ) );
+}
 
 // Look v2 sky light for normal N, in the units of the engine's flat ambient vEngine (same function in grass_blade.shader).
 float3 LookHemiAmbient( float3 N, float3 vEngine )
@@ -842,7 +861,13 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 	// lines appear on the peaks of the terrain", "the slits still appear on ground textures as well").
 	float3 vToCamera = g_vCameraPositionWs - vPositionWs;
 	bool bBackFace = dot( vNormal, vToCamera ) < 0.0 && dot( vFlatNormal, vToCamera ) < 0.0;
-	vNormal = normalize( lerp( vNormal, vFlatNormal, saturate( PixelFlatShading ) ) );
+	float flFlatShade = saturate( PixelFlatShading );
+	#if ( S_TERRAIN_SPLAT )
+		// Look v2 face light: the near tier (w 0) and dug ground (w < 0) lit per face; the far and horizon tiers stay smooth
+		if ( g_flLookV2 > 0.5 && g_flLookFaceLight > 0.5 && i.vSplat.w < 0.5 )
+			flFlatShade = 1.0;
+	#endif
+	vNormal = normalize( lerp( vNormal, vFlatNormal, flFlatShade ) );
 	if ( bBackFace )
 		vNormal = -vNormal;
 
@@ -923,6 +948,9 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 		float3 L = normalize( -g_DirectionalLightDirection.xyz );
 		vFastSunDir = L;
 		float flNdotL = min( saturate( dot( N, L ) ), PixelDirectMax );
+		#if ( !S_ALPHA_TEST )
+			flNdotL = LookSunAngle( flNdotL );
+		#endif
 		float flVis = 1.0;
 		if ( g_DirectionalLightCascadeCount > 0 )
 			flVis = DirectionalLightShadow::GetVisibility( vShadePosWs, vReceiverNormalWs, i.vPositionSs );
@@ -969,6 +997,10 @@ float3 TexelCentreWs( float3 vPositionWs, float2 vUv )
 		}
 
 		float flNdotL = min( saturate( dot( N, light.Direction ) ), PixelDirectMax );
+		#if ( !S_ALPHA_TEST )
+			if ( bDirectional )
+				flNdotL = LookSunAngle( flNdotL );   // an extra sun (the moon by day) like the primary one
+		#endif
 		float f = flNdotL * light.Attenuation * light.Visibility;
 		f = bDirectional
 			? QuantizeLight( f, PixelSunSteps, 0.0 ) * flSkyLight

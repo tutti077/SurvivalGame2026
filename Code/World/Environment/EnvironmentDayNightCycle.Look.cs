@@ -17,6 +17,8 @@ namespace Survival;
 /// <item>AgX tonemap in place of Hable filmic: the engine's Hable curve has no exposure bias since the Borealis renderer,
 /// so mid grey came out at 81 / 255 and black at 25: every frame dim, grey and flat. AgX keeps blacks black and colour
 /// saturated.</item>
+/// <item>Face light (2026-12-28, console <c>look_face</c>): the near ground lit per face and the sun's angle term steeper,
+/// so light gathers on faces turned square to the sun. Nothing gets shinier.</item>
 /// <item>A light sharpen. (Sun contact shadows are wired up but off: see <see cref="LookContactShadows"/>.)</item>
 /// </list>
 /// Scenes without this cycle never set <c>LookV2</c>, so their shaders keep the old look.
@@ -32,6 +34,23 @@ public sealed partial class EnvironmentDayNightCycle
 		LookV2 = on < 0 ? !LookV2 : on != 0;
 		Log.Info( $"[Look] look v2 {(LookV2 ? "ON" : "OFF (the look before 2026-12-26)")}" );
 	}
+
+	/// <summary>Look v2 face light on (default) or off: per-face light on the near ground and a steeper sun angle term on
+	/// every opaque surface (Mark 2026-12-28, "per face, brightest to sun"). Console <c>look_face</c>; needs look v2 on.</summary>
+	public static bool LookFaceLight { get; set; } = true;
+
+	[ConCmd( "look_face" )]
+	static void LookFaceCommand( int on = -1 )
+	{
+		LookFaceLight = on < 0 ? !LookFaceLight : on != 0;
+		Log.Info( $"[Look] face light {(LookFaceLight ? "ON" : "OFF")}{(LookV2 ? "" : " (look v2 is off, so nothing shows until look_v2 1)")}" );
+	}
+
+	[Property, Group( "Look v2" ), Title( "Sun angle floor (0-0.9)" ), Range( 0f, 0.9f ), Step( 0.01f ), Description( "Face light: a face whose angle to the sun is below this share (N.L) gets no sun; the rest is stretched back to full, so a face square to the sun keeps all of it and nothing gets shinier. Default 0.2." )]
+	public float LookSunFloor { get; set; } = 0.2f;
+
+	[Property, Group( "Look v2" ), Title( "Sun angle power" ), Range( 0.5f, 3f ), Step( 0.05f ), Description( "Face light: the stretched angle term to this power. Above 1 the light gathers on faces turned square to the sun. Default 1.2." )]
+	public float LookSunPower { get; set; } = 1.2f;
 
 	[Property, Group( "Look v2" ), Title( "Sky light from above (x fill)" ), Range( 0.5f, 3f ), Step( 0.05f ), Description( "Faces turned up, in shade: this many times the cycle's ambient fill, in the sky's colour. Default 1.4." )]
 	public float LookSkyLift { get; set; } = 1.4f;
@@ -73,6 +92,17 @@ public sealed partial class EnvironmentDayNightCycle
 
 	static Color Scale( Color c, float k ) => new( c.r * k, c.g * k, c.b * k, 1f );
 
+	/// <summary>How high a lit directional light stands (sine of its elevation), 0 when it is off, dark or below the horizon.</summary>
+	static float LightHeight( DirectionalLight light )
+	{
+		if ( light is null || !light.IsValid() || !light.Enabled )
+			return 0f;
+		var c = light.LightColor;
+		if ( c.r + c.g + c.b <= 1e-4f )
+			return 0f;
+		return MathF.Max( 0f, -light.WorldRotation.Forward.z );
+	}
+
 	/// <summary>Light on the ground from one directional light: its colour times how high it stands.</summary>
 	static Color GroundIrradiance( DirectionalLight light )
 	{
@@ -104,6 +134,12 @@ public sealed partial class EnvironmentDayNightCycle
 		if ( toggled )
 		{
 			attrs.Set( "LookV2", on ? 1f : 0f );
+		attrs.Set( "LookFaceLight", on && LookFaceLight ? 1f : 0f );
+		// A low sun (dawn, dusk, the moon near the horizon) lights flat ground at a small angle: the full floor there would
+		// put the whole ground out of the sun early in the evening, so the floor eases in with the light's height (full from 30 deg).
+		var lightHeight = MathF.Max( LightHeight( SunLight ), LightHeight( MoonLight ) );
+		attrs.Set( "LookSunFloor", Math.Clamp( LookSunFloor, 0f, 0.9f ) * Math.Clamp( lightHeight / 0.5f, 0f, 1f ) );
+		attrs.Set( "LookSunPower", Math.Max( LookSunPower, 0.1f ) );
 			_lookAppliedOn = on;
 			_nextLookCameraPass = 0;
 		}
