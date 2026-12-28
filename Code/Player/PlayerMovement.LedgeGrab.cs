@@ -183,9 +183,9 @@ partial class PlayerMovement
 			return false;
 
 		var pos = GameObject.WorldPosition;
-		var reachUp = TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, LedgeGrabReachMeters ) );
+		var reachUp = TerrainWorldUnits.MetersToEngine( Math.Max( 0.5f, LedgeGrabReachMeters ) * LedgeGripScale() );
 		var minRise = TerrainWorldUnits.MetersToEngine( 0.1f );
-		var maxForward = TerrainWorldUnits.MetersToEngine( Math.Max( 0.3f, LedgeGrabForwardMeters ) );
+		var maxForward = TerrainWorldUnits.MetersToEngine( Math.Max( 0.3f, LedgeGrabForwardMeters ) * LedgeGripScale() );
 
 		Span<Vector3> dirs = stackalloc Vector3[3];
 		var dirCount = 0;
@@ -384,7 +384,7 @@ partial class PlayerMovement
 	{
 		_ledgePullPastCorner = false;
 
-		var speed = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, LedgeGrabPullMetersPerSecond ) );
+		var speed = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, LedgeGrabPullMetersPerSecond ) * LedgeGripScale() );
 		var pathLen = Vector3.DistanceBetween( pos, _ledgePullCorner )
 		              + Vector3.DistanceBetween( _ledgePullCorner, _ledgePullTarget );
 		_ledgePullDeadline = Time.NowDouble + pathLen / speed + 0.75;
@@ -425,7 +425,7 @@ partial class PlayerMovement
 
 		dt = Math.Max( 1e-4f, dt );
 		var pos = GameObject.WorldPosition;
-		var speed = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, LedgeGrabPullMetersPerSecond ) );
+		var speed = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, LedgeGrabPullMetersPerSecond ) * LedgeGripScale() );
 
 		// On a moving object the corner and the landing move with it, and the pawn rides its speed on top of the pull.
 		var frameVel = Vector3.Zero;

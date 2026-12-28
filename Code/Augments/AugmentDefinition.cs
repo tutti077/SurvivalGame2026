@@ -156,6 +156,21 @@ public enum AugmentAbility
 	ArmCannon = 59,
 	/// <summary>Passive (Leg / Kneecaps): a landing faster than SpeedMeters sends out a shockwave of EffectRadiusMeters; StrataPerUse each.</summary>
 	ImpactLanding = 60,
+
+	// ── AugmentsList movement and bow passives (PlayerMovement.AugmentPassives.cs, PlayerAugments.Passives.cs). ──
+
+	/// <summary>Passive (Feet / Toes): swim speed × EffectScale; StrataPerSecond while swimming.</summary>
+	SwimFins = 61,
+	/// <summary>Trigger (Arm / Forearm): for EffectSeconds every bow shot hits EffectScale × as hard.</summary>
+	PowerDraw = 62,
+	/// <summary>Passive (Head / Cranium): while the bow draws, the arrow's first RangeMeters of flight are drawn.</summary>
+	TrajectoryGuide = 63,
+	/// <summary>Passive (Hand / Fingers): ground up to 80° is walkable and nothing slides you off it.</summary>
+	ClimbingClaws = 64,
+	/// <summary>Passive (Hand / Front): ledge grabs reach EffectScale × higher and further and pull up EffectScale × faster.</summary>
+	LedgeGrip = 65,
+	/// <summary>Passive (Feet / Toes): in the air against a wall with Sneak held, stick there for EffectSeconds; StrataPerUse a latch.</summary>
+	PerchGrip = 66,
 }
 
 /// <summary>

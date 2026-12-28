@@ -37,6 +37,9 @@ public sealed partial class PlayerMovement
 		_controller ??= Components.Get<PlayerController>();
 		if ( _controller is null || !_controller.IsValid() || !_controller.IsOnGround )
 			return false;
+		// Climbing Claws (PlayerMovement.AugmentPassives.cs): nothing up to their angle slides you off.
+		if ( ClimbingClawsActive() )
+			return false;
 
 		normal = _controller.GroundNormal;
 		var up = Vector3.Up;

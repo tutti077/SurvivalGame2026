@@ -749,7 +749,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		// W / A / D / S direction and the combat footwork share. Overweight halves it (only with the carry weight limit on,
 		// PlayerMovement.CarryWeight.cs). On someone's grapple hook: HookedSpeedScale (PlayerMovement.GrapplePlayer.cs).
 		var scale = ComputeBowAimSpeedScale() * tow * HookedSpeedScale() * GetDirectionalSpeedScale() * GetCombatFootworkScale()
-		            * ComputeCarryWeightSpeedScale();
+		            * ComputeCarryWeightSpeedScale() * SwimFinsSpeedScale();
 		// Walk toggle: the default move drops from the jog to the slow walk (0 / unset falls back to the jog).
 		var baseWalk = IsWalkToggled && WalkToggleMetersPerSecond > 0f
 			? WalkToggleMetersPerSecond * Math.Max( 1f, _controller.BodyHeight ) / 1.8f
@@ -934,6 +934,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickDownwardStrike();
 		TickAcrobaticShot();
 		TickAugmentMoves();   // Ram Skull, Upward Slash, Jetblade, Flying Squirrel, and the aim-mode clicks (PlayerMovement.AugmentMoves.cs)
+		TickAugmentPassives();   // Climbing Claws ground angle, Swim Fins strata, Perch Grip (PlayerMovement.AugmentPassives.cs)
 
 		// Before PlayerController.Jump: strip downhill -Z so SubtractDirection doesn't
 		// convert slope-aligned speed into a horizontal launch (roof walk-off boost).

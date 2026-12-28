@@ -211,7 +211,7 @@
       "id": "augment_swim_fins",
       "displayName": "Swim Fins",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Webbed feet for faster underwater travel.",
+      "description": "Webbed feet: swim 60% faster. 5 strata a second while you swim; an empty battery switches them off.",
       "school": "",
       "category": "Movement",
       "slots": [
@@ -225,8 +225,11 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "SwimFins",
+      "effectScale": 1.6,
+      "strataPerSecond": 5
     },
     {
       "id": "augment_thermal_eye",
@@ -282,7 +285,7 @@
       "id": "augment_trajectory_guide",
       "displayName": "Trajectory Guide",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Predicts the bow's arrow arc before you loose.",
+      "description": "While you draw a bow, the first 3 m of the arrow's flight are drawn in front of you.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
@@ -296,8 +299,10 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "TrajectoryGuide",
+      "rangeMeters": 3
     },
     {
       "id": "augment_jaw_burst",
@@ -353,13 +358,13 @@
       "id": "augment_power_draw",
       "displayName": "Power Draw",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Bows pull back further for a heavier hit.",
+      "description": "Bows pull back further: for 15 seconds every arrow hits 50% harder. 30 strata.",
       "school": "Ranged",
       "category": "Combat",
       "slots": [
         "ArmForearms"
       ],
-      "activation": "passive",
+      "activation": "trigger",
       "maxStack": 1,
       "ingredients": [
         {
@@ -367,8 +372,14 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "PowerDraw",
+      "mode": "oneshot",
+      "effectSeconds": 15,
+      "effectScale": 1.5,
+      "strataCost": 30,
+      "cooldownSeconds": 30
     },
     {
       "id": "augment_deadshot",
@@ -428,13 +439,13 @@
       "id": "augment_ledge_grip",
       "displayName": "Ledge Grip",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Hang onto ledges and pull yourself up.",
+      "description": "Ledge grabs reach half again as high and far, and you pull yourself up half again as fast.",
       "school": "",
       "category": "Movement",
       "slots": [
         "HandFront"
       ],
-      "activation": "trigger",
+      "activation": "passive",
       "maxStack": 1,
       "ingredients": [
         {
@@ -442,10 +453,10 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "mode": "oneshot",
-      "cooldownSeconds": 10,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "LedgeGrip",
+      "effectScale": 1.5
     },
     {
       "id": "augment_double_jump",
@@ -1011,7 +1022,7 @@
       "id": "augment_climbing_claws",
       "displayName": "Climbing Claws",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Scale walls up to about 80 degrees.",
+      "description": "Walk up slopes as steep as 80 degrees without sliding off.",
       "school": "",
       "category": "Movement",
       "slots": [
@@ -1025,8 +1036,9 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "ClimbingClaws"
     },
     {
       "id": "augment_palm_blaster",
@@ -1142,7 +1154,7 @@
       "id": "augment_perch_grip",
       "displayName": "Perch Grip",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Latch onto surfaces and shoot from above.",
+      "description": "Hold Sneak in the air against a wall to stick there for up to 8 seconds and shoot from above. 20 strata a latch.",
       "school": "Ranged",
       "category": "Movement",
       "slots": [
@@ -1156,8 +1168,11 @@
           "amount": 1
         }
       ],
-      "implemented": false,
-      "hidden": true
+      "implemented": true,
+      "hidden": true,
+      "ability": "PerchGrip",
+      "effectSeconds": 8,
+      "strataPerUse": 20
     },
     {
       "id": "augment_shoulder_rockets",

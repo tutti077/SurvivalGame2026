@@ -307,6 +307,25 @@ public partial class PlayerCombat
 		ArrowProjectile.ClientSpawnPredicted( scene, origin, ComputeBowLaunchVelocity( direction, charge01 ), GameObject, ammoId );
 	}
 
+	/// <summary>
+	/// Owner: where a shot let go right now would leave the bow and how fast (the Trajectory Guide augment). False while
+	/// the bow is not drawing.
+	/// </summary>
+	public bool TryGetBowShotPreview( out Vector3 origin, out Vector3 velocity )
+	{
+		origin = default;
+		velocity = default;
+		if ( !_bowCharging || IsCombatActionLocked || IsHandsOffCombat )
+			return false;
+
+		ResolveBowShot( out origin, out var direction );
+		if ( direction.LengthSquared < 1e-8f )
+			return false;
+
+		velocity = ComputeBowLaunchVelocity( direction.Normal, BowDrawCharge01 );
+		return true;
+	}
+
 	/// <summary>Launch velocity of a shot at <paramref name="charge01"/> draw along <paramref name="aimDir"/> (host and predicting shooter).</summary>
 	Vector3 ComputeBowLaunchVelocity( Vector3 aimDir, float charge01 )
 	{
@@ -436,6 +455,8 @@ public partial class PlayerCombat
 			Math.Max( 0f, weaponDamage ),
 			BowPowerFraction( charge01 ) );
 		var damage = ammoDamage + weaponContribution;
+		// Power Draw (PlayerAugments.Passives.cs): heavier hits while it runs.
+		damage *= Components.Get<PlayerAugments>()?.HostBowDamageScale() ?? 1f;
 
 		var aimDir = new Vector3( intent.DirX, intent.DirY, intent.DirZ );
 		if ( aimDir.LengthSquared < 1e-8f )

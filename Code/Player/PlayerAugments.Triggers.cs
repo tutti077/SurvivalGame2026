@@ -275,6 +275,7 @@ public sealed partial class PlayerAugments
 			TickDelayedHost();
 			TickMoveWatchHost();
 			TickChokeHost();
+			TickPowerDrawHost();
 			TickStrataHost();
 			PushWornGear();
 		}
@@ -296,6 +297,7 @@ public sealed partial class PlayerAugments
 		TickStrataDrainsOwner( dt );
 		TickHolodexOwner();
 		TickArmCannonAimOwner();
+		TickTrajectoryGuideOwner();
 		TickDeadshot();
 		TickLaserEyesOwner();
 		TickMedusaEye();
@@ -566,7 +568,8 @@ public sealed partial class PlayerAugments
 			or AugmentAbility.HealingTouch or AugmentAbility.RepairDrone or AugmentAbility.ArcShield or AugmentAbility.Bastion
 			or AugmentAbility.StrataGenerator or AugmentAbility.CoverFire or AugmentAbility.SlipStream or AugmentAbility.Recall
 			or AugmentAbility.RamSkull or AugmentAbility.UpwardSlash or AugmentAbility.Jetblade or AugmentAbility.FlyingSquirrel
-			or AugmentAbility.ReelStrike or AugmentAbility.ChokeHold or AugmentAbility.Leglock or AugmentAbility.ArmCannon;
+			or AugmentAbility.ReelStrike or AugmentAbility.ChokeHold or AugmentAbility.Leglock or AugmentAbility.ArmCannon
+			or AugmentAbility.PowerDraw;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -803,6 +806,9 @@ public sealed partial class PlayerAugments
 				break;
 			case AugmentAbility.ArmCannon:
 				HostArmCannon( def );
+				break;
+			case AugmentAbility.PowerDraw:
+				HostPowerDraw( def );
 				break;
 		}
 	}
