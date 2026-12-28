@@ -171,6 +171,8 @@ public enum AugmentAbility
 	LedgeGrip = 65,
 	/// <summary>Passive (Feet / Toes): in the air against a wall with Sneak held, stick there for EffectSeconds; StrataPerUse a latch.</summary>
 	PerchGrip = 66,
+	/// <summary>Trigger (Head / Cranium): Count replicas of you that run and poof on any hit (<see cref="AugmentDecoy"/>).</summary>
+	HouseOfMirrors = 67,
 }
 
 /// <summary>

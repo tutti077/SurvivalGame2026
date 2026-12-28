@@ -3428,6 +3428,10 @@ public sealed partial class EntityBrain : Component
 		if ( BrawlTeam != 0 )
 			return IsBrawlFoe( go );
 
+		// A House of Mirrors replica (Code/Augments/AugmentDecoy.cs) is chased like the player it copies.
+		if ( go.Components.Get<AugmentDecoy>() is not null )
+			return !IsBlind;
+
 		if ( go.Components.Get<PlayerController>() is null )
 			return false;
 

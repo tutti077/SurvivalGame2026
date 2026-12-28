@@ -158,6 +158,11 @@ public sealed class DamageReceiver : Component, IDamageable
 		if ( barrier is not null && barrier.Enabled )
 			return barrier.HostApplyDamage( scaled, attacker );
 
+		// A House of Mirrors replica: any hit poofs it.
+		var decoy = Components.Get<AugmentDecoy>();
+		if ( decoy is not null && decoy.Enabled )
+			return decoy.HostApplyDamage( scaled, attacker );
+
 		var vehicle = Vehicle.FindOnHierarchy( GameObject );
 		if ( vehicle is not null && vehicle.Enabled )
 			return vehicle.HostApplyDamage( scaled, attacker );

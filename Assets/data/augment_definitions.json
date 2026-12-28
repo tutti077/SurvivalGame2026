@@ -1651,6 +1651,34 @@
       "strataPerSecond": 1
     },
     {
+      "id": "augment_house_of_mirrors",
+      "displayName": "House of Mirrors",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "Five copies of you step out and scatter for 20 seconds. Enemies near by lose track of which one is real; a copy runs from danger and vanishes the moment anything hits it. 45 strata.",
+      "school": "Cyber",
+      "category": "Combat",
+      "slots": [
+        "HeadCranium"
+      ],
+      "activation": "trigger",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "mode": "oneshot",
+      "ability": "HouseOfMirrors",
+      "cooldownSeconds": 45,
+      "count": 5,
+      "effectSeconds": 20,
+      "effectRadiusMeters": 30,
+      "strataCost": 45
+    },
+    {
       "id": "augment_jetblade",
       "displayName": "Jetblade",
       "icon": "ui/items/augment_placeholder.png",
