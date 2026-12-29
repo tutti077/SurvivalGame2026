@@ -259,7 +259,10 @@ TOP = None                         # (bottom, top) heights in m of a cloth band 
 #      same weights per ring: only where the rings sit and the soft bumps change, so every clip plays on her unchanged.
 SHAPE = "male"
 BUST_SMOOTH = (2, 0.5)             # passes, strength: her bust is evened out after it is pushed out (add_muscles)
-BUST = 0.054                       # m: how far the breast stands out of the chest (her muscles() table)
+# m: how far the breast stands out of the chest (her muscles() table). 0.054 -> 0.066 (Mark playtest notes 2026-12-28:
+# "Make the female models boobs bigger"): about 22 % more, same footprint - the drawn tip moved from 4.8 to 5.8 cm in front
+# of the flat chest (after the BUST_SMOOTH passes), the rest of her unchanged.
+BUST = 0.066
 # Reworked 2026-12-20 (Mark: "female texturing looks weird and it's also not a great model can you accentuate the female
 # form and fix the model topology"): her torso rings now sit ON her form - T3 on the waist's narrowest line, T5 on the
 # bottom of the ribs, T6 in the crease under the bust, so the faces between T6 and A carry the bust and the loops run

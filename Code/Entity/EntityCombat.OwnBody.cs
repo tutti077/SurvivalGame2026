@@ -169,19 +169,22 @@ public sealed partial class EntityCombat
 	const int OwnLimpFailed = 2;
 
 	/// <summary>One pinned bone: its place in its anchor's frame (position and rotation, no scale: the ragdoll's bone objects
-	/// may not carry the root's scale), and its world scale as it stood.</summary>
-	readonly record struct OwnLimpPin( BoneCollection.Bone Bone, GameObject Anchor, Vector3 LocalPosition, Rotation LocalRotation, Vector3 Scale );
+	/// may not carry the root's scale), and its world scale as it stood. The anchor is a ragdoll body's object, or - with no
+	/// <see cref="Anchor"/> - the engine body's bone <see cref="EngineBone"/> as the ragdoll leaves it.</summary>
+	readonly record struct OwnLimpPin( BoneCollection.Bone Bone, GameObject Anchor, BoneCollection.Bone EngineBone, Vector3 LocalPosition, Rotation LocalRotation, Vector3 Scale );
 
 	readonly List<OwnLimpPin> _ownLimpPins = new();
 	int _ownLimpState;
-	int _ownLimpWaitFrames;
-	/// <summary>A client's copy of the ragdoll may make its bodies a frame or two after it is switched on: wait this many
-	/// frames for them before giving up on pinning.</summary>
-	const int OwnLimpMaxWaitFrames = 30;
 
 	/// <summary>
 	/// Every peer, each limp frame: place this body's bones on the ragdoll. The first frame pins them (both bodies' animated
 	/// poses, which still stand together); false when they cannot be pinned, so the engine human shows instead.
+	/// <para>Mark playtest notes 2026-12-28: "John is seeing the scav turn back into the s&amp;box model when they die instead
+	/// of ragdolling" - on a joined client. A client's copy of the ragdoll is switched on from the synced
+	/// <see cref="EntityRagdoll.ShownDown"/> and is fed the host's streamed bone transforms; this pin needed the ragdoll's
+	/// body objects, and until they existed (or for good, when the client's copy never made them) it returned false, which
+	/// shows the engine human, the s&amp;box citizen. With no body objects it now pins to the engine body's own bones, which
+	/// the ragdoll poses on every peer, so the client's scav falls as a scav too, from the first limp frame.</para>
 	/// </summary>
 	bool PoseOwnBodyFromRagdoll( ModelPhysics physics )
 	{
@@ -192,8 +195,6 @@ public sealed partial class EntityCombat
 
 		if ( _ownLimpState == OwnLimpNone )
 		{
-			if ( !HasRagdollBodies( physics ) && ++_ownLimpWaitFrames < OwnLimpMaxWaitFrames )
-				return false;
 			_ownLimpState = PinOwnBodyToRagdoll( physics ) ? OwnLimpPinned : OwnLimpFailed;
 			if ( _ownLimpState == OwnLimpFailed )
 			{
@@ -203,27 +204,24 @@ public sealed partial class EntityCombat
 		}
 
 		var world = _ownBody.WorldTransform;
+		var engine = _body;
 		foreach ( var pin in _ownLimpPins )
 		{
-			if ( pin.Anchor is null || !pin.Anchor.IsValid() )
+			Transform anchor;
+			if ( pin.Anchor is not null )
+			{
+				if ( !pin.Anchor.IsValid() )
+					continue;
+				anchor = new Transform( pin.Anchor.WorldPosition, pin.Anchor.WorldRotation );
+			}
+			else if ( engine is null || !engine.IsValid() || !engine.TryGetBoneTransform( pin.EngineBone.Name, out anchor ) )
 				continue;
-			var anchorRotation = pin.Anchor.WorldRotation;
-			var placed = new Transform( pin.Anchor.WorldPosition + anchorRotation * pin.LocalPosition, anchorRotation * pin.LocalRotation, pin.Scale );
+
+			var placed = new Transform( anchor.Position + anchor.Rotation * pin.LocalPosition, anchor.Rotation * pin.LocalRotation, pin.Scale );
 			_ownBody.SetBoneTransform( pin.Bone, world.ToLocal( placed ) );
 		}
 
 		return true;
-	}
-
-	static bool HasRagdollBodies( ModelPhysics physics )
-	{
-		foreach ( var body in physics.Bodies )
-		{
-			if ( body.Component is not null && body.Component.IsValid() )
-				return true;
-		}
-
-		return false;
 	}
 
 	bool PinOwnBodyToRagdoll( ModelPhysics physics )
@@ -242,22 +240,24 @@ public sealed partial class EntityCombat
 				bodies.TryAdd( rb.GameObject.Name, rb.GameObject );
 		}
 
-		if ( bodies.Count == 0 )
-			return false;
-
+		// No body objects (a client's copy of the ragdoll): anchor on the engine body's bones instead, which the ragdoll poses
+		var onBones = bodies.Count == 0;
 		var engineBones = engine.Model.Bones;
 		foreach ( var bone in _ownBody.Model.Bones.AllBones )
 		{
 			// The nearest anchored bone at or above this one, and its engine ragdoll bone.
 			GameObject anchor = null;
 			BoneCollection.Bone engineBone = null;
-			for ( var up = bone; up is not null && anchor is null; up = up.Parent )
+			for ( var up = bone; up is not null && engineBone is null; up = up.Parent )
 			{
 				if ( !OwnLimpAnchors.TryGetValue( up.Name, out var candidates ) )
 					continue;
 				foreach ( var name in candidates )
 				{
-					if ( !bodies.TryGetValue( name, out var go ) || engineBones.GetBone( name ) is not { } eb )
+					if ( engineBones.GetBone( name ) is not { } eb )
+						continue;
+					GameObject go = null;
+					if ( !onBones && !bodies.TryGetValue( name, out go ) )
 						continue;
 					anchor = go;
 					engineBone = eb;
@@ -265,12 +265,12 @@ public sealed partial class EntityCombat
 				}
 			}
 
-			if ( anchor is null )
+			if ( engineBone is null )
 				continue;
 			if ( !TryGetLimpPose( engine, engineBone, out var enginePose ) || !TryGetLimpPose( _ownBody, bone, out var ownPose ) )
 				continue;
 			var inverse = enginePose.Rotation.Inverse;
-			_ownLimpPins.Add( new OwnLimpPin( bone, anchor, inverse * (ownPose.Position - enginePose.Position),
+			_ownLimpPins.Add( new OwnLimpPin( bone, anchor, engineBone, inverse * (ownPose.Position - enginePose.Position),
 				inverse * ownPose.Rotation, ownPose.Scale ) );
 		}
 
@@ -292,7 +292,6 @@ public sealed partial class EntityCombat
 	void EndOwnBodyLimp()
 	{
 		_ownLimpState = OwnLimpNone;
-		_ownLimpWaitFrames = 0;
 		_ownLimpPins.Clear();
 		if ( _ownBody is not null && _ownBody.IsValid() )
 			_ownBody.SceneModel?.ClearBoneOverrides();

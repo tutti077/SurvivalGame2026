@@ -252,7 +252,8 @@ public sealed partial class PlayerAnimation
 		var unitsPerMeter = ResolvePawnUnitsPerMeter();
 		var bodyRot = body.GameObject.WorldRotation;
 		// the player model's forearm as drawn this frame; it has no arm solve of this component on it
-		var onOwnModel = TryGetOwnLeftForearm( out var hand, out var elbow );
+		var onOwnModel = TryGetOwnLeftForearm( out var hand, out var elbow )
+		                 || TryGetOwnLeftForearmFromBones( out hand, out elbow );
 		if ( !onOwnModel )
 		{
 			if ( !TryGetFirstAnimationBoneTransform( body, DemoStickLeftBoneCandidates, out var handTx ) )
@@ -286,6 +287,26 @@ public sealed partial class PlayerAnimation
 		muzzleDir = -rot.Forward;
 		muzzle = pos + muzzleDir * (GrappleMuzzleTowardHandMeters * unitsPerMeter * scale)
 		         + rot.Up * (GrappleMuzzleOutMeters * unitsPerMeter * scale);
+		return true;
+	}
+
+	static readonly string[] OwnLeftHandBones = { "hand_l" };
+	static readonly string[] OwnLeftForearmBones = { "forearm_l" };
+
+	/// <summary>
+	/// The drawn player model's left wrist and elbow read straight from its bones (the animation pose), for a frame the tilt
+	/// left no drawn forearm: without it the gauntlet went back to the HIDDEN engine body's forearm, so the drawn body
+	/// wore nothing (Mark playtest notes 2026-12-28, on the female body). False for a feral and in first person.
+	/// </summary>
+	bool TryGetOwnLeftForearmFromBones( out Vector3 wrist, out Vector3 elbow )
+	{
+		wrist = elbow = default;
+		if ( _ownIsFeral != false || _ownFirstPerson || !_ownModel.IsValid() || !_ownModelObject.IsValid()
+		     || !TryGetFirstAnimationBoneTransform( _ownModel, OwnLeftHandBones, out var hand )
+		     || !TryGetFirstAnimationBoneTransform( _ownModel, OwnLeftForearmBones, out var fore ) )
+			return false;
+		wrist = hand.Position;
+		elbow = fore.Position;
 		return true;
 	}
 

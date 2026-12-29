@@ -173,6 +173,32 @@ public static class CharacterLook
 
 	public static string HairModelPath( string id ) => $"{HairFolder}/hair_{id}.vmdl";
 
+	/// <summary>The file name ending of a worn piece cut from the female body (<c>create_leather_armor.py -- female</c>).</summary>
+	public const string FemaleWornSuffix = "_female";
+
+	/// <summary>
+	/// The worn pieces' models for this body: on the female body each <c>&lt;piece&gt;.vmdl</c> that has a
+	/// <c>&lt;piece&gt;_female.vmdl</c> built beside it wears that one (Mark playtest notes 2026-12-28, the bigger bust: the
+	/// pieces are shells of the body they were cut from, and the man's left her bust, hips and back through the leather).
+	/// Pieces with no female cut keep the man's.
+	/// </summary>
+	public static string[] WornModelsFor( string wornBodyModels, string bodyModelPath )
+	{
+		var paths = (wornBodyModels ?? string.Empty).Split( '|', StringSplitOptions.RemoveEmptyEntries );
+		if ( !string.Equals( bodyModelPath, FemaleModelPath, StringComparison.OrdinalIgnoreCase ) )
+			return paths;
+		for ( var i = 0; i < paths.Length; i++ )
+		{
+			var p = paths[i];
+			if ( !p.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) || p.EndsWith( FemaleWornSuffix + ".vmdl", StringComparison.OrdinalIgnoreCase ) )
+				continue;
+			var female = p.Substring( 0, p.Length - ".vmdl".Length ) + FemaleWornSuffix + ".vmdl";
+			if ( ModelBuilt( female ) )
+				paths[i] = female;
+		}
+		return paths;
+	}
+
 	/// <summary>The per-tone material of a body model (<c>models/player/body/player_body_v3.vmdl</c> -> <c>..._skin07.vmat</c>).</summary>
 	public static string SkinMaterialPath( string bodyModelPath, int tone )
 	{

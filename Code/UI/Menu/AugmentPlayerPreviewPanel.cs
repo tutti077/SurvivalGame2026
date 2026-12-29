@@ -164,7 +164,7 @@ public sealed class AugmentPlayerPreviewPanel : ScenePanel
 				}
 
 				_lookWornKey = _wornBodyModels;
-				_lookWorn = _wornBodyModels.Length == 0 ? null : PlayerModelDemo.Dress( _lookBody, _wornBodyModels.Split( '|' ) );
+				_lookWorn = _wornBodyModels.Length == 0 ? null : PlayerModelDemo.Dress( _lookBody, CharacterLook.WornModelsFor( _wornBodyModels, _lookBodyPath ) );
 			}
 		}
 	}

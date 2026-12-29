@@ -10,6 +10,13 @@ onto the skin. Three models on the body's skeleton, bone-merged onto the body in
     leather_chest   jerkin with a short sleeve and a skirt, shoulder pads, bracers, belt
     leather_pants   loose trousers bloused into the boots, boots, boot cuffs
 
+    blender -b --python Blender/scripts/create_leather_armor.py -- female
+
+cuts the same three pieces from the female body (player_body_female_v1.blend, so run create_player_variants.py first) as
+leather_cap_female / leather_chest_female / leather_pants_female, same textures (Mark playtest notes 2026-12-28: "Make
+the female models boobs bigger" - the man's jerkin left her bust, hips and back through the leather). The game swaps
+<piece>.vmdl for <piece>_female.vmdl on a female body (CharacterLook.WornModelFor).
+
 Three tileable 256 px textures (red leather, dark leather, tan hide) written here with numpy; UVs are a box projection
 at 0.5 m per tile. Character space: metres, faces -Y, up +Z (create_player_model.py).
 """
@@ -30,6 +37,8 @@ import create_player_model as PM  # noqa: E402
 
 REPO = PM.REPO
 BODY = PM.NAME + "_lod0"
+FEMALE_BODY = "player_body_female_v1"   # create_player_variants.py FEMALE
+FEMALE_SUFFIX = "_female"               # CharacterLook.FemaleWornSuffix
 MODEL_REL = "models/player/leather_armor"
 MODEL_DIR = os.path.join(REPO, "Assets", *MODEL_REL.split("/"))
 TEX = 256
@@ -209,7 +218,8 @@ def tile_noise(rng, cells):
 	return rows * (1 - f)[:, None] + rows2 * f[:, None]
 
 
-def write_texture(name, seed):
+def write_texture(name, seed, save=True):
+	"""The material, and with save its png / vmat (the female pieces reuse the files the man's run wrote)."""
 	base, tones, crease = MATERIALS[name]
 	rng = np.random.default_rng(seed)
 	# three tones in soft patches, as worn leather
@@ -238,7 +248,8 @@ def write_texture(name, seed):
 	im.pixels.foreach_set(rgba[::-1].ravel())
 	im.filepath_raw = os.path.join(MODEL_DIR, name + ".png")
 	im.file_format = "PNG"
-	im.save()
+	if save:
+		im.save()
 	mat = bpy.data.materials.new(name)
 	mat.use_nodes = True
 	bsdf = mat.node_tree.nodes["Principled BSDF"]
@@ -247,6 +258,8 @@ def write_texture(name, seed):
 	tex.interpolation = "Closest"
 	mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
 	bsdf.inputs["Roughness"].default_value = 0.85
+	if not save:
+		return mat
 	with open(os.path.join(MODEL_DIR, name + ".vmat"), "w", newline="\n") as f:
 		f.write(f"""// Leather armor on the project's own player body (Blender/scripts/create_leather_armor.py): 256 px, tiles every 0.5 m.
 Layer0
@@ -362,6 +375,7 @@ def write_vmdl(model, used):
 
 
 def build_model(model, part_names, body, rig, mats):
+	"""One piece cut from `body` (the man's or the woman's LOD0), exported as `model`.fbx / .vmdl."""
 	spec = parts()
 	obs = [cut_part(body, p, spec[p], mats) for p in part_names]
 	PM.activate(obs[0])
@@ -415,15 +429,20 @@ def build_model(model, part_names, body, rig, mats):
 def main():
 	argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 	os.makedirs(MODEL_DIR, exist_ok=True)
-	bpy.ops.wm.open_mainfile(filepath=PM.RIG_BLEND)
+	female = "female" in argv
+	if female:
+		# her body file holds the same rig and her LOD0 (create_player_variants.py writes it)
+		bpy.ops.wm.open_mainfile(filepath=os.path.join(PM.MODEL_DIR, FEMALE_BODY + ".blend"))
+	else:
+		bpy.ops.wm.open_mainfile(filepath=PM.RIG_BLEND)
 	rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
 	rig.data.pose_position = "REST"
 	rig.animation_data_clear()
-	body = bpy.data.objects[BODY]
-	mats = {name: write_texture(name, 11 + i) for i, name in enumerate(MATERIALS)}
+	body = bpy.data.objects[(FEMALE_BODY + "_lod0") if female else BODY]
+	mats = {name: write_texture(name, 11 + i, save=not female) for i, name in enumerate(MATERIALS)}
 	shown = []
 	for model, part_names in MODELS.items():
-		lods = build_model(model, part_names, body, rig, mats)
+		lods = build_model(model + FEMALE_SUFFIX if female else model, part_names, body, rig, mats)
 		shown.append(lods[0])
 		for o in lods[1:]:
 			o.hide_render = True
@@ -432,7 +451,7 @@ def main():
 		for o in bpy.data.objects:
 			if o.type == "MESH" and o not in shown and o is not body:
 				o.hide_render = True
-		PM.render_views(out, rig, tag="leather_armor")
+		PM.render_views(out, rig, tag="leather_armor" + (FEMALE_SUFFIX if female else ""))
 	print("[leather] DONE", MODEL_DIR)
 
 

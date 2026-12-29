@@ -48,26 +48,31 @@ public sealed partial class PlayerAnimation : Component
 	/// more of the screen than <see cref="HideBodyScreenCoverageStart"/> (fully gone at
 	/// <see cref="HideBodyScreenCoverageFull"/>) — the camera squeezed in under the model on a look-up, or
 	/// pushed into it by a wall. Coverage is the screen share of a tapered body hull around the collider axis.
-	/// Other peers see the pawn unchanged (Tint/RenderType are not networked).
+	/// Other peers see the pawn unchanged (the dither attribute and RenderType are not networked).
 	/// </summary>
 	[Property, Group( "Animation" ), Title( "Fade body when it blocks the screen" )]
 	public bool HideBodyWhenBlockingScreen { get; set; } = true;
 
-	/// <summary>Share of the screen (0–1) the body's rect must cover before the fade starts.</summary>
-	[Property, Group( "Animation" ), Title( "Body fade starts at screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
-	public float HideBodyScreenCoverageStart { get; set; } = 0.18f;
+	/// <summary>Share of the screen (0–1) the body's rect must drop under before a hidden body shows again.
+	/// 0.35 / 0.55 are testscene1's tuned values: main.scene still had 0.18 / 0.3, and at the closest zoom (48, 0.8.3970) the
+	/// body covers about 0.27 of a 60 degree view, so it sat 3/4 faded for good - "a translucent player model ... i can see
+	/// the grass through my player" (Mark playtest notes 2026-12-28).</summary>
+	[Property, Group( "Animation" ), Title( "Body shows again under screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
+	public float HideBodyScreenCoverageStart { get; set; } = 0.35f;
 
-	/// <summary>Share of the screen (0–1) at which the body is fully hidden (shadow only).</summary>
-	[Property, Group( "Animation" ), Title( "Body fully hidden at screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
-	public float HideBodyScreenCoverageFull { get; set; } = 0.3f;
+	/// <summary>Share of the screen (0–1) at which the body hides (shadow only).</summary>
+	[Property, Group( "Animation" ), Title( "Body hides at screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
+	public float HideBodyScreenCoverageFull { get; set; } = 0.55f;
 
-	/// <summary>The body is translucent while it fades (transparent surfaces show through it), so keep this short.</summary>
+	/// <summary>How long the hide / show takes: a screen-door dither (pixel_lit <c>TreeFade</c>), opaque the whole time.</summary>
 	[Property, Group( "Animation" ), Title( "Body fade duration (s)" ), Range( 0.1f, 3f ), Step( 0.1f )]
 	public float HideBodyFadeSeconds { get; set; } = 0.3f;
 
 	/// <summary>0 = fully visible, 1 = fully hidden; eased toward the look-up state each frame.</summary>
 	float _lookUpHideFade01;
 	bool _lookUpHideApplied;
+	/// <summary>Hysteresis state of the hide: true from the moment the body passes Full until it drops under Start.</summary>
+	bool _lookUpHideWanted;
 
 	[Property, Group( "Melee demo stick" ), Title( "Show demo stick" )]
 	public bool ShowMeleeDemoStick { get; set; } = true;
@@ -274,17 +279,22 @@ public sealed partial class PlayerAnimation : Component
 		                   && ( GameObject.Network is not { Active: true } n
 		                        || (n.Owner is null ? Networking.IsHost : n.IsOwner) );
 
+		// Hidden or shown, never resting in between (Mark playtest notes 2026-12-28: "it has a translucent player model! Like i
+		// can see the grass through my player"): the old target was a ramp between Start and Full, so a body covering a share
+		// between them stayed part faded for good. Now it hides at Full and shows again under Start (the gap is the hysteresis).
 		var target = 0f;
 		if ( HideBodyWhenBlockingScreen && isLocalOwner && controller is { ThirdPerson: true } )
 		{
 			BodyScreenCoverage01 = MeasureBodyScreenCoverage( controller );
 			var start = Math.Clamp( HideBodyScreenCoverageStart, 0f, 1f );
 			var full = Math.Max( start + 0.01f, HideBodyScreenCoverageFull );
-			target = Math.Clamp( (BodyScreenCoverage01 - start) / (full - start), 0f, 1f );
+			_lookUpHideWanted = _lookUpHideWanted ? BodyScreenCoverage01 >= start : BodyScreenCoverage01 >= full;
+			target = _lookUpHideWanted ? 1f : 0f;
 		}
 		else
 		{
 			BodyScreenCoverage01 = 0f;
+			_lookUpHideWanted = false;
 		}
 
 		var fadeStep = Time.Delta / Math.Clamp( HideBodyFadeSeconds, 0.05f, 10f );
@@ -303,7 +313,7 @@ public sealed partial class PlayerAnimation : Component
 			return;
 		}
 
-		// Mid-fade: alpha tint; fully faded: shadow-only so the mesh stops rendering entirely
+		// Mid-fade: screen-door dither; fully faded: shadow-only so the mesh stops rendering entirely
 		// (shadow stays). Re-asserted every frame so a held prop spawned mid-fade is caught too.
 		var alpha = 1f - _lookUpHideFade01;
 		var renderType = _lookUpHideFade01 >= 1f
@@ -489,8 +499,16 @@ public sealed partial class PlayerAnimation : Component
 		return MathF.Abs( area ) * 0.5f;
 	}
 
+	/// <summary>
+	/// The fade as pixel_lit's screen-door dither (the <c>TreeFade</c> attribute: opaque, clipped per screen pixel in every
+	/// pass), never a tint alpha: a Tint alpha under 1 moves a renderer into the translucent pass, which writes no depth, so
+	/// the grass and every other later draw painted straight over the body (KNOWLEDGE [vfx] 2026-11-30, [building]
+	/// 2026-12-14). Shadow only once fully hidden, with the dither back at 1 so the shadow stays whole. Shaders other than
+	/// pixel_lit ignore the attribute and simply pop at the end of the fade.
+	/// </summary>
 	void ApplyLookUpHideToRenderers( float alpha, ModelRenderer.ShadowRenderType renderType )
 	{
+		var dither = renderType == ModelRenderer.ShadowRenderType.ShadowsOnly ? 1f : Math.Clamp( alpha, 0f, 1f );
 		foreach ( var renderer in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 		{
 			if ( renderer is null || !renderer.IsValid() )
@@ -499,8 +517,10 @@ public sealed partial class PlayerAnimation : Component
 			if ( renderer.RenderType != renderType )
 				renderer.RenderType = renderType;
 
-			if ( MathF.Abs( renderer.Tint.a - alpha ) > 0.003f )
-				renderer.Tint = renderer.Tint.WithAlpha( alpha );
+			// a body left part faded by an older build (or by the old alpha fade) goes back to opaque
+			if ( renderer.Tint.a < 0.999f )
+				renderer.Tint = renderer.Tint.WithAlpha( 1f );
+			renderer.Attributes.Set( "TreeFade", dither );
 		}
 	}
 

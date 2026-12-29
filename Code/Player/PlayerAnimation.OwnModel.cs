@@ -277,6 +277,15 @@ public sealed partial class PlayerAnimation
 		_ownBodyClips = PlayerModelDemo.ReadIndices( "body" );
 		_ownHeldModelPath = null;
 		_ownNextSweep = 0f;
+		// Mark playtest notes 2026-12-28: "Female model player doesnt actually wear the grapple hook". A female pawn is
+		// always built twice: PlayerCharacter.Body starts Male and the host's value lands a moment later, so the first body
+		// is the man's. The tilt's bone list (the drawn wrists and elbows the gauntlet, wrist blades and hand wraps sit on)
+		// was read once from that first model and never again: read it from this one.
+		_ownTiltBones = null;
+		_ownTiltApplied = false;
+		_ownGripsValid = false;
+		_ownElbowLValid = false;
+		_ownElbowRValid = false;
 	}
 
 	bool _ownFirstPerson;
@@ -425,7 +434,8 @@ public sealed partial class PlayerAnimation
 			}
 		}
 
-		_ownWorn = key.Length == 0 ? null : PlayerModelDemo.Dress( _ownModel, key.Split( '|' ) );
+		// the female body wears the pieces cut from her own mesh where they are built (CharacterLook.WornModelsFor)
+		_ownWorn = key.Length == 0 ? null : PlayerModelDemo.Dress( _ownModel, CharacterLook.WornModelsFor( key, _ownModelPath ) );
 	}
 
 	int OwnUpperClip( string name ) => (_ownUpperClips ??= PlayerModelDemo.ReadIndices( "upper" )).TryGetValue( name, out var index ) ? index : 0;
