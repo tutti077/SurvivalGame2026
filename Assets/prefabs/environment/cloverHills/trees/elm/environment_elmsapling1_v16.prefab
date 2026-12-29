@@ -1,6 +1,6 @@
 {
   "RootObject": {
-    "__guid": "88da1146-51f9-49d3-a1a7-5f3c4fddcaf7",
+    "__guid": "b3410569-5285-425c-89c6-e93e1876c831",
     "__version": 2,
     "Flags": 0,
     "Name": "environment_elmsapling1_v16",
@@ -38,7 +38,7 @@
     "Components": [
       {
         "__type": "Sandbox.ModelRenderer",
-        "__guid": "d900082a-c061-4622-92dd-f35c20eb39a5",
+        "__guid": "a679f4bd-fb05-4f02-9085-23bcaa4289fd",
         "__enabled": true,
         "Model": "models/environment/cloverHills/trees/elm/environment_elmsapling1_v16.vmdl",
         "RenderType": "On",
@@ -47,7 +47,7 @@
       },
       {
         "__type": "Sandbox.ModelCollider",
-        "__guid": "a4c87873-3e56-4af8-9f49-34d10286671a",
+        "__guid": "ae14abe5-c912-4984-b83a-58e4f7c50fcb",
         "__enabled": true,
         "Model": "models/environment/cloverHills/trees/elm/environment_elmsapling1_v16.vmdl",
         "IsTrigger": false,
@@ -55,13 +55,13 @@
       },
       {
         "__type": "Survival.DamageReceiver",
-        "__guid": "a00ef959-c770-4768-ac03-bbe893b5dc1a",
+        "__guid": "0e59bb89-8113-46d7-bf1d-3ac5a309112a",
         "__enabled": true,
         "DamageMultiplier": 1
       },
       {
         "__type": "Survival.ChopableTree",
-        "__guid": "7b790cac-c8ee-42e2-b8de-0615fd620433",
+        "__guid": "78cb7811-a30b-42c7-92b1-fbb06ce59d65",
         "__enabled": true,
         "RequireAxe": true,
         "WoodResourceId": "resource_woodBasic",

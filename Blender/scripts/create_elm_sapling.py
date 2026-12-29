@@ -242,6 +242,7 @@ def render(made):
 def main():
 	for o in list(bpy.data.objects):
 		bpy.data.objects.remove(o, do_unlink=True)
+	fell.snapshot_prefab_ids(PREFAB_DIR)   # placed instances keep working across versions (elm_felling)
 	remove_old_versions()
 	bark_png = os.path.join(MODEL_DIR, BARK + ".png")
 	leaf_png = os.path.join(MODEL_DIR, LEAVES + ".png")

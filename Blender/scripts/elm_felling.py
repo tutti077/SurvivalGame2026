@@ -13,10 +13,12 @@ Everything is in true meters (fbx exported 1:1, vmdl import_scale 0.4 = 40 u/m):
     the holder drags them by walking (PlayerMovement.GrappleTow.cs).
     stump     each tree's own wood mesh cut flat at STUMP_H, end-grain cap; origin at the base
 """
+import glob
 import json
 import math
 import os
 import random
+import re
 import uuid
 
 import bmesh
@@ -298,6 +300,65 @@ PREFAB_FILE = {"RootObject": None, "ResourceVersion": 2, "ShowInMenu": False, "M
 			   "MenuIcon": None, "DontBreakAsTemplate": False, "__references": [], "__version": 2}
 
 
+# Prefab ids carried across versions (2026-12-29, Mark: "My trees are missing" from testscene1 after the v76 -> v79
+# rebuild): a prefab instance placed in a scene names its prefab by the asset guid in the .prefab.meta and targets its
+# overrides (position, ...) at the prefab's root and component guids. A rebuild under a new version used to write all
+# of those fresh, so every hand-placed tree lost its prefab and vanished. snapshot_prefab_ids() reads the ids of the
+# prefabs in a folder BEFORE the generator removes the old version; write_prefab() then gives the new prefab of the same
+# name (version suffix ignored) the same root, component and asset guids, so placed instances carry straight over.
+_CARRIED = {}
+
+
+def prefab_base(name):
+	"""environment_elm3_v79 -> environment_elm3: the name a prefab keeps across versions."""
+	return re.sub(r"_v\d+$", "", name)
+
+
+def read_prefab_ids(prefab_json, meta_json=None):
+	root = prefab_json["RootObject"]
+	ids = {"root": root.get("__guid"), "comps": {}, "asset": None}
+	for c in root.get("Components", []):
+		ids["comps"].setdefault(c.get("__type"), c.get("__guid"))
+	if meta_json:
+		ids["asset"] = meta_json.get("guid")
+	return ids
+
+
+def snapshot_prefab_ids(prefab_dir):
+	"""Remember the ids of every prefab in prefab_dir, by version-less name, for write_prefab to reuse."""
+	for path in glob.glob(os.path.join(prefab_dir, "*.prefab")):
+		base = prefab_base(os.path.splitext(os.path.basename(path))[0])
+		try:
+			with open(path, encoding="utf-8") as f:
+				pj = json.load(f)
+			meta = None
+			if os.path.exists(path + ".meta"):
+				with open(path + ".meta", encoding="utf-8") as f:
+					meta = json.load(f)
+			ids = read_prefab_ids(pj, meta)
+		except (OSError, ValueError, KeyError):
+			continue
+		old = _CARRIED.get(base)
+		if old is None or (ids["asset"] and not old["asset"]):
+			_CARRIED[base] = ids
+	return _CARRIED
+
+
+def carry_prefab_ids(path, d, ids):
+	"""Give the prefab document d (to be written at path) the carried ids, and write its .meta with the carried asset
+	guid unless one is already there."""
+	root = d["RootObject"]
+	if ids.get("root"):
+		root["__guid"] = ids["root"]
+	for c in root.get("Components", []):
+		g = ids["comps"].get(c.get("__type"))
+		if g:
+			c["__guid"] = g
+	if ids.get("asset") and not os.path.exists(path + ".meta"):
+		with open(path + ".meta", "w", encoding="utf-8", newline="\n") as f:
+			f.write('{\n  "guid": "%s"\n}' % ids["asset"])
+
+
 def write_prefab(path, name, model, chop, dynamic, mass=0.0):
 	"""Prefab: model renderer + collider, DamageReceiver, ChopableTree(chop), and a Rigidbody (mass kg)
 	+ TowableProp + FallingCrush + the "tow" tag when dynamic."""
@@ -335,5 +396,7 @@ def write_prefab(path, name, model, chop, dynamic, mass=0.0):
 	root["Components"] = comps
 	root["Children"] = []
 	os.makedirs(os.path.dirname(path), exist_ok=True)
+	if prefab_base(name) in _CARRIED:
+		carry_prefab_ids(path, d, _CARRIED[prefab_base(name)])
 	with open(path, "w", encoding="utf-8", newline="\n") as f:
 		json.dump(d, f, indent=2)

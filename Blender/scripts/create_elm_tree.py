@@ -2418,6 +2418,7 @@ def main():
 	bpy.context.scene.unit_settings.system = 'METRIC'
 	bpy.context.scene.unit_settings.scale_length = 1.0
 
+	fell.snapshot_prefab_ids(PREFAB_DIR)   # placed instances keep working across versions (elm_felling)
 	remove_old_versions()
 	bark_png = os.path.join(MAT_DIR, BARK + ".png")
 	leaf_png = os.path.join(MAT_DIR, LEAVES + ".png")

@@ -1,6 +1,6 @@
 {
   "RootObject": {
-    "__guid": "a74d8ad8-ee27-4eac-9a99-9f0f75db9930",
+    "__guid": "73441c44-e198-44fa-8fc5-1d873f0b2e8f",
     "__version": 2,
     "Flags": 0,
     "Name": "environment_elm_log_v79",
@@ -38,7 +38,7 @@
     "Components": [
       {
         "__type": "Sandbox.ModelRenderer",
-        "__guid": "a7de33b7-6b6b-42af-a4ff-ad38a481d57f",
+        "__guid": "d2a9cb43-3730-4141-b933-180c396764d7",
         "__enabled": true,
         "Model": "models/environment/cloverHills/trees/elm/environment_elm_log_v79.vmdl",
         "RenderType": "On",
@@ -47,7 +47,7 @@
       },
       {
         "__type": "Sandbox.ModelCollider",
-        "__guid": "983baeab-23dd-45c5-8c96-37b88742ebb7",
+        "__guid": "1cc1b26b-bc09-4c04-8c8f-9834d260dd96",
         "__enabled": true,
         "Model": "models/environment/cloverHills/trees/elm/environment_elm_log_v79.vmdl",
         "IsTrigger": false,
@@ -57,7 +57,7 @@
       },
       {
         "__type": "Survival.TowableProp",
-        "__guid": "61d5f364-ea25-468a-bd21-a624bc8add0a",
+        "__guid": "f4d7b874-5d55-4fde-b08e-f7126ff0ab5d",
         "__enabled": true,
         "IdleHorizontalDamping": 15,
         "IdleSpinDamping": 8,
@@ -65,27 +65,27 @@
       },
       {
         "__type": "Sandbox.Rigidbody",
-        "__guid": "5b851281-0a3c-4cd8-b9eb-257f86e7bc97",
+        "__guid": "4596637f-8a31-41f6-825d-d58fa9c10c9e",
         "__enabled": true,
         "Gravity": true,
         "MassOverride": 3000.0
       },
       {
         "__type": "Survival.FallingCrush",
-        "__guid": "5eecaad3-707f-4e36-b893-2bc4dad05125",
+        "__guid": "bbbddca7-0938-4b13-a70f-4da793be1b08",
         "__enabled": true,
         "CrushDamage": 60,
         "MinSpeedMeters": 3
       },
       {
         "__type": "Survival.DamageReceiver",
-        "__guid": "916da5de-ee4d-4bde-bee3-f48b8ecbaaeb",
+        "__guid": "973bade4-c062-49ef-aae0-edebf43eef66",
         "__enabled": true,
         "DamageMultiplier": 1
       },
       {
         "__type": "Survival.ChopableTree",
-        "__guid": "1157e85b-0e6a-4b1e-be58-54eeb1ffa373",
+        "__guid": "849d3f1f-555d-4a2e-a733-dac56fd60e79",
         "__enabled": true,
         "RequireAxe": true,
         "WoodResourceId": "resource_woodBasic",
