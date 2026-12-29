@@ -975,6 +975,12 @@ public sealed partial class PlayerVitals : Component
 			rb.Velocity = Vector3.Zero;
 			rb.AngularVelocity = Vector3.Zero;
 		}
+
+		// The controller keeps walking toward its last wish while its input is off (the death screen holds it off), so the
+		// pawn walked off on its own from the bed it respawned at (Mark 2026-12-28: "John spawns in on his bed already
+		// walking, check into that").
+		if ( GameObject.Components.Get<PlayerController>() is { IsValid: true } controller )
+			controller.WishVelocity = Vector3.Zero;
 	}
 
 	/// <summary>Owner client: authoritative transform snap (position is owner-simulated).</summary>

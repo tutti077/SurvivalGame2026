@@ -91,6 +91,9 @@ public sealed partial class WorldPlayerSpawn : Component
 		/// <summary>The pawn's bag, hotbar, worn gear or augments changed on the host since the last capture: captured at the end of this frame (WorldPlayerSpawn.Character.cs).</summary>
 		public bool CharacterDirty;
 		public RealTimeSince SinceSpawn;
+		/// <summary>The bed the pawn lies in, and the spot beside it that is saved in place of the mattress (TrackPawn).</summary>
+		public Guid BedSpotFor;
+		public Vector3 BedSpot;
 		/// <summary>Host: said to everyone a moment after the pawn spawns (a "this world only" character back after <c>character_unlock</c>, WorldPlayerSpawn.CharacterLock.cs); null = nothing.</summary>
 		public string AnnounceAfterSpawn;
 	}
@@ -308,6 +311,20 @@ public sealed partial class WorldPlayerSpawn : Component
 
 		player.LivePos = pawn.WorldPosition;
 		player.LiveYaw = pawn.Components.Get<PlayerController>()?.EyeAngles.yaw ?? pawn.WorldRotation.Yaw();
+		// Lying in bed the pawn rests on the mattress: a leave from there came back standing on top of the bed (Mark
+		// 2026-12-28: "John spawns in on his bed already walking"). Keep the spot beside it where getting up puts you.
+		// (Worked out once per bed lie-down: it traces round the bed.)
+		if ( pawn.Components.Get<PlayerMovement>() is { IsInBed: true, OccupiedBed: { IsValid: true } bed } )
+		{
+			if ( player.BedSpotFor != bed.GameObject.Id )
+			{
+				bed.GetRespawnTransform( out player.BedSpot, out _ );
+				player.BedSpotFor = bed.GameObject.Id;
+			}
+			player.LivePos = player.BedSpot;
+		}
+		else
+			player.BedSpotFor = Guid.Empty;
 		player.HasLive = true;
 	}
 

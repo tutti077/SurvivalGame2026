@@ -176,7 +176,7 @@ public static class DeathLootBag
 
 		var owner = pawn.Network is { Active: true, Owner: { } netOwner } ? netOwner : Connection.Local;
 		var ownerName = string.IsNullOrWhiteSpace( owner?.DisplayName ) ? "Player" : owner.DisplayName;
-		var at = new Transform( SnapToGround( scene, pawn, pawn.WorldPosition ), Rotation.FromYaw( Random.Shared.Float( 0f, 360f ) ) );
+		var at = new Transform( PlaceClearOfOtherBags( scene, pawn, pawn.WorldPosition ), Rotation.FromYaw( Random.Shared.Float( 0f, 360f ) ) );
 		return SpawnBag( scene, at, slotCount, ownerName, owner?.Id ?? Guid.Empty, owner?.SteamId.ValueUnsigned ?? 0UL );
 	}
 
@@ -198,6 +198,7 @@ public static class DeathLootBag
 	static GameObject SpawnBag( Scene scene, Transform at, int slotCount, string ownerName, Guid ownerConnectionId, ulong ownerSteamId )
 	{
 		var go = new GameObject( true, "death_loot_bag" );
+		go.Tags.Add( BagTag );
 		go.NetworkMode = NetworkMode.Object;
 		go.Parent = scene;
 		go.WorldPosition = at.Position;
@@ -228,11 +229,59 @@ public static class DeathLootBag
 		return go;
 	}
 
+	/// <summary>On every bag object: the ground trace of the next bag looks through it.</summary>
+	public const string BagTag = "corpsebag";
+
+	/// <summary>A new bag keeps at least this far (m, flat) from every other bag.</summary>
+	const float BagSpacingMeters = 0.8f;
+
+	/// <summary>
+	/// The death spot on the ground, moved aside when another bag already lies there. A second death on the same spot
+	/// set the new sack down on top of the first (the ground trace stopped on the old bag's collider), the two hulls
+	/// overlapped and the Use trace kept finding one of them (Mark 2026-12-28: "I cant pick up my loot once theres 2 loot
+	/// bags"). Now the trace looks through bags and players, and the new bag goes to the nearest free spot around the death.
+	/// </summary>
+	static Vector3 PlaceClearOfOtherBags( Scene scene, GameObject pawn, Vector3 deathSpot )
+	{
+		var spot = SnapToGround( scene, pawn, deathSpot );
+		if ( IsClearOfBags( spot ) )
+			return spot;
+
+		var step = TerrainWorldUnits.MetersToEngine( BagSpacingMeters );
+		var startYaw = Random.Shared.Float( 0f, 360f );
+		for ( var ring = 1; ring <= 3; ring++ )
+		{
+			for ( var i = 0; i < 8; i++ )
+			{
+				var offset = Rotation.FromYaw( startYaw + i * 45f ).Forward * (step * ring);
+				var candidate = SnapToGround( scene, pawn, deathSpot + offset );
+				if ( IsClearOfBags( candidate ) )
+					return candidate;
+			}
+		}
+
+		return spot;
+	}
+
+	static bool IsClearOfBags( Vector3 spot )
+	{
+		var minSq = TerrainWorldUnits.MetersToEngine( BagSpacingMeters );
+		minSq *= minSq;
+		foreach ( var bag in CorpseBag.Registered )
+		{
+			if ( bag is { IsValid: true } && (bag.WorldPosition - spot).WithZ( 0f ).LengthSquared < minSq )
+				return false;
+		}
+		return true;
+	}
+
 	static Vector3 SnapToGround( Scene scene, GameObject ignore, Vector3 desired )
 	{
 		var start = desired + Vector3.Up * TerrainWorldUnits.MetersToEngine( 1.5f );
 		var end = desired - Vector3.Up * TerrainWorldUnits.MetersToEngine( 6f );
-		var trace = scene.Trace.Ray( start, end ).IgnoreGameObjectHierarchy( ignore ).Run();
+		var trace = scene.Trace.Ray( start, end ).IgnoreGameObjectHierarchy( ignore )
+			.WithoutTags( BagTag, "player", "trigger", "worlddrop" )
+			.Run();
 		if ( !trace.Hit )
 			return desired;
 

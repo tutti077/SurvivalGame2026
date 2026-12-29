@@ -12,7 +12,8 @@ public static class HandHarvestTargeting
 		GameObject harvesterRoot,
 		Vector3 viewPosition,
 		Vector3 viewLookDirection,
-		float lookConeDegrees )
+		float lookConeDegrees,
+		float rangeSlack = 4f )
 	{
 		if ( node is null || !node.GameObject.IsValid() || harvesterRoot is null || !harvesterRoot.IsValid() )
 			return false;
@@ -26,7 +27,7 @@ public static class HandHarvestTargeting
 		var nodePos = node.GameObject.WorldPosition;
 		var pawnPos = harvesterRoot.WorldPosition;
 		var range = Math.Max( 1f, node.HandHarvestRange );
-		if ( Vector3.DistanceBetween( pawnPos, nodePos ) > range + 4f )
+		if ( Vector3.DistanceBetween( pawnPos, nodePos ) > range + Math.Max( 0f, rangeSlack ) )
 			return false;
 
 		viewLookDirection = viewLookDirection.Normal;
@@ -53,11 +54,12 @@ public static class HandHarvestTargeting
 		Vector3 viewLookDirection,
 		float lookConeDegrees,
 		float pawnEyeHeight,
-		out string failReason )
+		out string failReason,
+		float rangeSlack = 4f )
 	{
 		failReason = null;
 
-		if ( !PassesQuickFocusCheck( node, harvesterRoot, viewPosition, viewLookDirection, lookConeDegrees ) )
+		if ( !PassesQuickFocusCheck( node, harvesterRoot, viewPosition, viewLookDirection, lookConeDegrees, rangeSlack ) )
 		{
 			failReason = "not in range or facing";
 			return false;

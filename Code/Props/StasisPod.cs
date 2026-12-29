@@ -247,13 +247,25 @@ public sealed partial class StasisPod : Component
 		_effectsPhase = CurrentPhase;
 		_effectsPrimed = true;
 
-		if ( occupant is { IsValid: true } )
-		{
-			OccupantId = occupant.Id;
-			occupant.Components.Get<PlayerMovement>()?.HostSetPodLocked( this );
-		}
+		// A networked pod not spawned yet boards later (StasisPodSpawner.Launch, right after its NetworkSpawn).
+		if ( !Networking.IsActive || GameObject.Network is { Active: true } )
+			HostBoardOccupant( occupant );
 
 		Log.Info( $"[StasisPod] #{Serial} launched: start {LaunchStart} -> land {LandPos} yaw {LandYaw:0}, occupant {(occupant.IsValid() ? occupant.Name : "none")}, in {delaySeconds:0.0}s" );
+	}
+
+	/// <summary>
+	/// Host: lock <paramref name="occupant"/> into this pod for the flight. Call it once the pod is network-spawned
+	/// (<see cref="StasisPodSpawner.Launch"/>): the lock goes to a joined client as an RPC naming the pod, and an RPC that
+	/// arrives before the pod's own spawn message finds no pod and is dropped (Mark 2026-12-28: "John fell out of his
+	/// escape pod when loading in for the first time, he was 5m away when he spawned in").
+	/// </summary>
+	public void HostBoardOccupant( GameObject occupant )
+	{
+		if ( !HasHostAuthority || occupant is not { IsValid: true } )
+			return;
+		OccupantId = occupant.Id;
+		occupant.Components.Get<PlayerMovement>()?.HostSetPodLocked( this );
 	}
 
 	/// <summary>Host: a pod that simply stands here (dev <c>pod_spawn</c>): no flight, door closed, lamps running.</summary>

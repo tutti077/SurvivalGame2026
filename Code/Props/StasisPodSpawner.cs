@@ -143,6 +143,10 @@ public sealed class StasisPodSpawner : Component
 
 		pod.HostLaunch( land, yaw, centre, occupant, delaySeconds );
 		HostNetworkSpawn.TrySpawn( go );
+		// The occupant is locked in only now that the pod exists on every peer (HostLaunch skips it on a networked pod
+		// that is not spawned yet): a joined client's lock RPC must reach it after the pod's spawn message.
+		if ( occupant is { IsValid: true } && pod.OccupantId != occupant.Id )
+			pod.HostBoardOccupant( occupant );
 		_landings.Add( land );
 		return pod;
 	}

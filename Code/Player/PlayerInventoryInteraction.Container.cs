@@ -58,7 +58,13 @@ public sealed partial class PlayerInventoryInteraction
 		{
 			if ( !_containerGrid.IsActive )
 			{
+				// A loot bag emptied (it destroys itself): with the menu still up, go straight on to the next bag in reach
+				// instead of leaving an empty page that E cannot fill while the menu is open (Mark 2026-12-28: "I cant pick
+				// up my loot once theres 2 loot bags").
+				var wasBag = _openContainerIsBag;
 				CloseContainer();
+				if ( wasBag && menuOpen && TryFindLootBagInReach( out var next ) )
+					OpenContainerView( next );
 				return;
 			}
 
@@ -133,6 +139,7 @@ public sealed partial class PlayerInventoryInteraction
 		ChestLid.FindFor( _containerGrid.Container )?.SetViewing( false );
 
 		_containerGrid.Container = container;
+		_openContainerIsBag = container.Components.Get<CorpseBag>() is not null;
 		ContainerChanged?.Invoke();
 		ChestLid.FindFor( container )?.SetViewing( true );
 
@@ -149,7 +156,30 @@ public sealed partial class PlayerInventoryInteraction
 
 		ChestLid.FindFor( _containerGrid.Container )?.SetViewing( false );
 		_containerGrid.Container = null;
+		_openContainerIsBag = false;
 		ContainerChanged?.Invoke();
+	}
+
+	/// <summary>The open container is a death loot bag (<see cref="CorpseBag"/>): read when it empties and is gone.</summary>
+	bool _openContainerIsBag;
+
+	/// <summary>The nearest other loot bag still holding something within the keep-open range (any owner: anyone may open a bag).</summary>
+	bool TryFindLootBagInReach( out ContainerInventory container )
+	{
+		container = null;
+		var reach = TerrainWorldUnits.MetersToEngine( Math.Max( 1f, ContainerKeepOpenMeters ) );
+		var bestSq = reach * reach;
+		foreach ( var bag in CorpseBag.Registered )
+		{
+			if ( bag is null || !bag.IsValid() || bag.Components.Get<ContainerInventory>() is not { Enabled: true } candidate || candidate.IsEmpty )
+				continue;
+			var distSq = (bag.WorldPosition - GameObject.WorldPosition).LengthSquared;
+			if ( distSq > bestSq )
+				continue;
+			bestSq = distSq;
+			container = candidate;
+		}
+		return container is not null;
 	}
 
 	bool IsContainerWithinKeepOpenRange()

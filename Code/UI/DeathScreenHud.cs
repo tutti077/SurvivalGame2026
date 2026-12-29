@@ -126,6 +126,9 @@ public sealed class DeathScreenHud : IDisposable
 		{
 			_controller.UseInputControls = false;
 			_controller.UseLookControls = false;
+			// With its input off the controller keeps the wish it had when the player died (a held W), and the respawned
+			// pawn walked off from its bed behind this screen (Mark 2026-12-28: "John spawns in on his bed already walking").
+			_controller.WishVelocity = Vector3.Zero;
 		}
 
 		if ( Mouse.Visibility != MouseVisibility.Auto )

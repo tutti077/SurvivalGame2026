@@ -95,6 +95,15 @@ public sealed partial class PlayerMovement
 
 		if ( podId == Guid.Empty )
 		{
+			if ( !_podAppliedLocal && exitWorldPos != default )
+			{
+				// Released without ever riding here (a joined client that took its lock only after the release, or whose
+				// synced lock cleared before this RPC): still stand at the pod's door, not where the pawn waited for the
+				// pod (Mark 2026-12-28: "John fell out of his escape pod when loading in for the first time, he was 5m
+				// away when he spawned in").
+				PlaceAtPodExitLocal( exitWorldPos, exitYaw );
+				return;
+			}
 			ExitPodLocal( exitWorldPos, exitYaw );
 			return;
 		}
@@ -215,6 +224,30 @@ public sealed partial class PlayerMovement
 
 		GameObject.Transform.ClearInterpolation();
 		GameObject.Network?.ClearInterpolation();
+	}
+
+	/// <summary>Owner: put a pawn that is not riding at the pod's exit (no-op when it already stands there, e.g. the synced lock let it out a moment ago).</summary>
+	void PlaceAtPodExitLocal( Vector3 exitWorldPos, float exitYaw )
+	{
+		if ( GameObject.Parent is { IsValid: true } parent && parent != Scene )
+			return;   // seated / parented to something else: not ours to move
+		if ( WorldPosition.Distance( exitWorldPos ) < TerrainWorldUnits.MetersToEngine( 1f ) )
+			return;
+
+		_controller ??= Components.Get<PlayerController>();
+		WorldPosition = exitWorldPos;
+		WorldRotation = Rotation.FromYaw( exitYaw );
+		if ( _controller is not null )
+			_controller.EyeAngles = new Angles( 0f, exitYaw, 0f );
+		var body = _controller?.Body ?? Components.Get<Rigidbody>();
+		if ( body is not null && body.IsValid() )
+		{
+			body.Velocity = Vector3.Zero;
+			body.AngularVelocity = Vector3.Zero;
+		}
+		GameObject.Transform.ClearInterpolation();
+		GameObject.Network?.ClearInterpolation();
+		Log.Info( $"[StasisPod] {GameObject.Name}: released without riding (the lock reached this machine late) - placed at the pod's exit {exitWorldPos}." );
 	}
 
 	/// <summary>Owner, every frame: glue to the anchor while locked, run the blackout curve, cover a late-arriving lock.</summary>

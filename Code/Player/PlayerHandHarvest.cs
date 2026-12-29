@@ -472,6 +472,9 @@ public sealed class PlayerHandHarvest : Component
 		ServerTryHandHarvest( nodeKey, clientViewPos, clientLookDir );
 	}
 
+	/// <summary>Host: extra reach (m) over a plant's hand range for a joined client's pick, to cover its pawn's lag on the host.</summary>
+	const float RemoteHarvestRangeSlackMeters = 1.25f;
+
 	/// <summary>Plant models already warned about (once each per session: sticks and pebbles would warn on every pick).</summary>
 	static readonly HashSet<string> _unlistedPlantModelsWarned = new( StringComparer.OrdinalIgnoreCase );
 
@@ -484,7 +487,12 @@ public sealed class PlayerHandHarvest : Component
 			return;
 		}
 
-		if ( !HandHarvestTargeting.TryValidateFocus( node, GameObject, viewPos, lookDir, LookConeDegrees, PawnEyeHeight, out var failReason ) )
+		// A joined client's pawn reaches the host a trip and an interpolation late: the host checked its range with 4 u
+		// (10 cm) of slack, so a pick pressed while walking up to the plant - in range on the client's screen - was refused
+		// with no word, and nothing dropped (Mark 2026-12-28: "John cant pick up anything when he first loaded in, when he
+		// hits e to harvest they dont drop"). The same lag slack the look pickup of a drop gets (HostTryPickupDrop, x1.5).
+		var rangeSlack = GameObject.IsProxy ? TerrainWorldUnits.MetersToEngine( RemoteHarvestRangeSlackMeters ) : 4f;
+		if ( !HandHarvestTargeting.TryValidateFocus( node, GameObject, viewPos, lookDir, LookConeDegrees, PawnEyeHeight, out var failReason, rangeSlack ) )
 		{
 			if ( LogHandHarvest )
 				Log.Info( $"[PlayerHandHarvest] {GameObject.Name}: hand harvest rejected — {failReason}." );
