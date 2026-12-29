@@ -1218,12 +1218,14 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappleUpdate();
 		TickControllerBodyRotationOff();
 		TickRemotePawnVehicleTag();
+		TickDeckRideProxyPlacement();   // another player's pawn carried by a deck: drawn on the deck (PlayerMovement.DeckRide.cs)
 
 		if ( !IsLocalMovementDriver() )
 			return;
 
 		TickPauseOrbit();
 		TickSeatedPin();
+		TickDeckRideYaw();   // the look turns with the deck under the feet (PlayerMovement.DeckRide.cs)
 		PollCameraScrollZoom();
 		if ( _ragdollFrozen )
 			return;
@@ -1573,6 +1575,15 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickGrappleTowPull( Time.Delta );   // host drives the towed log, whoever holds the rope
 		HostTickFallRescue();   // host: a pawn inside the ground or under the world goes back on top (PlayerMovement.FallRescue.cs)
 
+		if ( IsLocalMovementDriver() )
+		{
+			// First, before anything else moves the pawn this step: carried by the deck under it, and light against a hull this
+			// machine simulates (PlayerMovement.DeckRide.cs; Mark 2026-12-28: "can you make us like glued to it??").
+			var deckDt = Scene.FixedDelta > 0f ? Scene.FixedDelta : Time.Delta;
+			TickDeckRide( deckDt );
+			TickDeckRiderMass();
+		}
+
 		if ( !IsLocalMovementDriver() || _ragdollFrozen )
 			return;
 
@@ -1726,6 +1737,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			}
 
 			var anchorVel = SampleRideAnchorVelocity( attach, dt );
+			// Standing on the hull the rope is tied to: the deck carries the pawn already (PlayerMovement.DeckRide.cs), so the
+			// rope works in the deck's frame (the hull's speed added again would shoot the holder along the deck).
+			if ( IsDeckRidingGrappleAnchor() )
+				anchorVel = Vector3.Zero;
 			if ( !GrappleAnchorRidesBody )
 				TickGrappleAnchorMotion( anchorVel, Vector3.DistanceBetween( GameObject.WorldPosition, attach ), Math.Max( 1f, GrappleRopeLengthEngine ) );
 			if ( UsesGrappleRideRope )

@@ -65,6 +65,17 @@ public partial class PlayerMovement
 	/// <summary>Face the look at once (spawns, teleports, scripted test resets).</summary>
 	public void SnapBodyYawToLook() => _bodyYawAt = double.NaN;
 
+	/// <summary>
+	/// The deck under the pawn turned by <paramref name="deltaYaw"/> (PlayerMovement.DeckRide.cs): the body turns with it at
+	/// once, outside the turn-rate cap, and the look it chases moves the same amount - call before the eye yaw is turned.
+	/// </summary>
+	void CarryBodyYaw( float deltaYaw )
+	{
+		TickBodyYaw();
+		_bodyYawUnwrapped += deltaYaw;
+		_lookYawUnwrapped += deltaYaw;
+	}
+
 	/// <summary>Advance the tracker to this frame (idempotent per frame; any caller may ask first).</summary>
 	void TickBodyYaw()
 	{

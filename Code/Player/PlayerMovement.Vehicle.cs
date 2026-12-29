@@ -208,6 +208,8 @@ public sealed partial class PlayerMovement
 			DetachGrappleForHitReaction();
 
 		_seatSavedRootRotation = rootRotationOnFoot;
+		_seatYawLast = float.NaN;
+		_seatLookStoredValid = false;
 
 		// The stock controller owns the colliders on its ColliderObject and re-enables them every frame,
 		// so disabling the components is not enough: switch the whole object off (the controller leaves
@@ -387,6 +389,8 @@ public sealed partial class PlayerMovement
 
 	void PreInputSeated()
 	{
+		TickSeatedLook();
+
 		// Arena stands: Jump gets up as E does (the bed's rule), so a spectator can walk out whenever they like.
 		if ( IsSeatedInStands && !string.IsNullOrWhiteSpace( JumpInputAction ) && Input.Pressed( JumpInputAction ) )
 			OwnerRequestStandUp();
@@ -412,6 +416,77 @@ public sealed partial class PlayerMovement
 		TickSeatedPin();
 	}
 
+	Angles _seatLookStored;
+	Angles _seatLookLastInput;
+	bool _seatLookStoredValid;
+	bool _seatLookHadInput;
+	/// <summary>Owner: this engine build turns the eyes in a seat by itself after all (seen once): the seat look stands down.</summary>
+	bool _controllerTurnsSeatedEyes;
+	float _seatYawLast = float.NaN;
+	Guid _seatYawVehicleId;
+
+	/// <summary>
+	/// Owner, every seated frame (from <see cref="PreInput"/>, which the controller calls before its own input): mouse look in
+	/// a seat. Mark 2026-12-28 (playtest with John): "Can't move camera while on the skiff at all." A seat switches the
+	/// controller's <see cref="PlayerController.UseInputControls"/> off (no walking, jumping or crouching out of the seat), and
+	/// the stock controller only turns <see cref="PlayerController.EyeAngles"/> from the mouse while that is on ("Requires
+	/// UseInputControls to be enabled"), so a driver or passenger could not look round at all. This does the stock look
+	/// (sensitivity, pitch clamp, <see cref="PlayerController.UseLookControls"/> for menus) and, with
+	/// <see cref="SeatCameraTurnsWithVehicle"/>, turns the view with the vehicle's yaw. Should the controller turn the eyes
+	/// itself in a seat on some engine build, the first such frame is noticed and this look stands down (no double speed).
+	/// </summary>
+	void TickSeatedLook()
+	{
+		_controller ??= Components.Get<PlayerController>();
+		if ( _controller is null || !_controller.IsValid() )
+			return;
+
+		// The controller's own look runs after PreInput on the same frame's mouse: the eyes then moved since last frame by
+		// exactly the input this look also applied.
+		var eyes = _controller.EyeAngles;
+		if ( _seatLookStoredValid && _seatLookHadInput && !_controllerTurnsSeatedEyes
+		     && MathF.Abs( Angles.NormalizeAngle( eyes.yaw - _seatLookStored.yaw ) - _seatLookLastInput.yaw ) < 0.01f
+		     && MathF.Abs( (eyes.pitch - _seatLookStored.pitch) - _seatLookLastInput.pitch ) < 0.01f )
+			_controllerTurnsSeatedEyes = true;
+
+		if ( SeatCameraTurnsWithVehicle && !SeatedInStands && SeatedVehicle is { IsValid: true } vehicle )
+		{
+			var yaw = FlatYawDegrees( vehicle.GameObject.WorldRotation );
+			if ( !float.IsNaN( yaw ) && !float.IsNaN( _seatYawLast ) && _seatYawVehicleId == SeatedVehicleId )
+			{
+				var delta = Angles.NormalizeAngle( yaw - _seatYawLast );
+				if ( MathF.Abs( delta ) < 45f )
+					eyes.yaw += delta;
+			}
+
+			_seatYawLast = yaw;
+			_seatYawVehicleId = SeatedVehicleId;
+		}
+		else
+			_seatYawLast = float.NaN;
+
+		_seatLookHadInput = false;
+		if ( !_controllerTurnsSeatedEyes && !_controller.UseInputControls && _controller.UseLookControls )
+		{
+			var look = Input.AnalogLook;
+			look *= _controller.LookSensitivity;
+			if ( MathF.Abs( look.yaw ) > 1e-5f || MathF.Abs( look.pitch ) > 1e-5f )
+			{
+				eyes.yaw += look.yaw;
+				eyes.pitch += look.pitch;
+				_seatLookHadInput = true;
+				_seatLookLastInput = look;
+			}
+		}
+
+		eyes.roll = 0f;
+		if ( _controller.PitchClamp > 0f )
+			eyes.pitch = Math.Clamp( eyes.pitch, -_controller.PitchClamp, _controller.PitchClamp );
+		_controller.EyeAngles = eyes;
+		_seatLookStored = eyes;
+		_seatLookStoredValid = true;
+	}
+
 	/// <summary>
 	/// On a pawn's collider object on every machine that does not move that pawn (a network proxy).
 	/// <c>ProjectSettings/Collision.config</c> has it ignore <see cref="Vehicle.VehicleTag"/>: see <see cref="TickRemotePawnVehicleTag"/>.
@@ -435,19 +510,31 @@ public sealed partial class PlayerMovement
 		if ( GameObject.Network is not { Active: true } )
 			return;
 
+		var remote = !IsLocalMovementDriver();
 		_controller ??= Components.Get<PlayerController>();
 		var colliders = _controller?.ColliderObject;
-		if ( colliders is null || !colliders.IsValid() || colliders == GameObject )
-			return;
+		if ( colliders is not null && colliders.IsValid() && colliders != GameObject )
+			SetRemotePawnTag( colliders, remote );
 
-		var remote = !IsLocalMovementDriver();
-		if ( colliders.Tags.Has( RemotePawnTag ) == remote )
+		// The Body (renderer) object too (Mark 2026-12-28, the next playtest: "Grapple hooking to a skiff while john steered it
+		// cause the boat to stop dead in its tracks"): the ragdoll's ModelPhysics sits there, and tags pass down to the bones it
+		// builds. On this machine those bones are keyframed from their owner's stream - a hook on a moving hull could get its
+		// holder rammed, and the limp body then jammed the hull. Not the root: the stock controller's ground traces use the
+		// root's tags, and a copy that could no longer see the deck under it would play the fall on every other screen.
+		var bodyObject = _controller?.Renderer?.GameObject;
+		if ( bodyObject is not null && bodyObject.IsValid() && bodyObject != GameObject )
+			SetRemotePawnTag( bodyObject, remote );
+	}
+
+	static void SetRemotePawnTag( GameObject go, bool remote )
+	{
+		if ( go.Tags.Has( RemotePawnTag ) == remote )
 			return;
 
 		if ( remote )
-			colliders.Tags.Add( RemotePawnTag );
+			go.Tags.Add( RemotePawnTag );
 		else
-			colliders.Tags.Remove( RemotePawnTag );
+			go.Tags.Remove( RemotePawnTag );
 	}
 
 	/// <summary>Owner: leave the arena stands seat (Jump while seated there). The host puts the feet down in front of the seat.</summary>

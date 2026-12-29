@@ -43,6 +43,24 @@ public sealed partial class Vehicle
 		return false;
 	}
 
+	BBox _nearHullLocalBounds;
+	bool _nearHullBoundsCached;
+
+	/// <summary>
+	/// Is <paramref name="worldPoint"/> inside the hull's local bounds grown by <paramref name="padUnits"/>? The pawn's light
+	/// body at a hull uses it (PlayerMovement.DeckRide.cs). The bounds are read once.
+	/// </summary>
+	public bool IsNearHull( Vector3 worldPoint, float padUnits )
+	{
+		if ( !_nearHullBoundsCached )
+		{
+			_nearHullBoundsCached = true;
+			_nearHullLocalBounds = GameObject.GetLocalBounds();
+		}
+
+		return _nearHullLocalBounds.Grow( padUnits ).Contains( WorldTransform.PointToLocal( worldPoint ) );
+	}
+
 	/// <summary>Does a look that lands at <paramref name="hitPosition"/> take the helm? Always, unless <see cref="BoardingReachMeters"/> limits it to near the driver's seat.</summary>
 	public bool IsBoardingSpot( Vector3 hitPosition )
 	{

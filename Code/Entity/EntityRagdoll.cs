@@ -181,6 +181,11 @@ public sealed class EntityRagdoll : Component
 			// A player standing on the hitter (the hover platform's deck) rides it.
 			if ( root.Components.Get<PlayerController>() is { GroundObject: { } ground } && (ground.Root ?? ground) == hitter.Root )
 				continue;
+			// So does one its deck carries through a jump, or one on a rope or quick grapple tied to it, by the owner's own word
+			// (a proxy's ground here lags its deck). Mark 2026-12-28: "Grapple hooking to a skiff while john steered it cause the
+			// boat to stop dead in its tracks" - likely the hook's holder run over, its limp body then jamming the hull.
+			if ( root.Components.Get<PlayerMovement>() is { } rider && rider.IsRidingVehicle( hitter.Root ) )
+				continue;
 
 			// Feet, waist and head of the standing body: inside the hitter's box, and one of the hitter's own colliders
 			// within reach of it (a falling crown's box covers the ground under its leaves long before they arrive).

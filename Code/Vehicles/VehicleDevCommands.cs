@@ -789,9 +789,11 @@ public static partial class VehicleDevCommands
 			if ( other is null || !other.IsValid() || other.GameObject == pawn || other.Components.Get<EntityBrain>() is not null )
 				continue;
 			var otherColliders = other.Components.Get<PlayerController>()?.ColliderObject;
-			others.Add( $"{other.GameObject.Name}(remoteTag={otherColliders?.Tags.Has( PlayerMovement.RemotePawnTag ) ?? false} seated={other.IsSeated})" );
+			others.Add( $"{other.GameObject.Name}(remoteTag={otherColliders?.Tags.Has( PlayerMovement.RemotePawnTag ) ?? false} bodyTag={other.Components.Get<PlayerController>()?.Renderer?.GameObject?.Tags.Has( PlayerMovement.RemotePawnTag ) ?? false} seated={other.IsSeated} aboard={other.IsRidingVehicle( vehicle.GameObject )})" );
 		}
 		Log.Info( $"[Vehicle] this machine: simulating={vehicle.IsSimulatingMachine} host={Networking.IsHost} seat={pawnMovement?.SeatedSeatIndex ?? -1} look={pawnController?.UseLookControls} input={pawnController?.UseInputControls} camera={pawnController?.UseCameraControls} mouse={Mouse.Visibility} grappleSchemePending={GrappleControlSchemeStore.NeedsChoice} others=[{string.Join( " ", others )}]" );
+		// Deck riding (PlayerMovement.DeckRide.cs): is the own pawn carried, what it weighs, and what the controller thinks the ground does.
+		Log.Info( $"[Vehicle] own pawn: deckRide={pawnMovement?.IsDeckRiding} aboard={pawnMovement?.IsRidingVehicle( vehicle.GameObject )} mass={pawnController?.BodyMass:0} ground={pawnController?.GroundObject?.Name ?? "-"} groundVel={pawnController?.GroundVelocity} rotateWithGround={pawnController?.RotateWithGround}" );
 		if ( vehicle.IsHover )
 			Log.Info( $"[Vehicle] hover build-up: {vehicle.HoverBuildUpDebug}" );
 		Log.Info( $"[Vehicle] flipped={vehicle.IsFlipped} lastPush={vehicle.LastFlipPushDebug ?? "-"} lastExit={vehicle.LastExitPlacement ?? "-"}" );

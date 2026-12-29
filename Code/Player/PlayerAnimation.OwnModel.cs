@@ -446,7 +446,9 @@ public sealed partial class PlayerAnimation
 
 		// ---- movement: metres per second in the body's own frame
 		// in a seat the pawn is carried: the vehicle's speed must not play a walk cycle (a standing seat shows the idle)
-		var velocity = controller.IsValid() && !( movement.IsValid() && movement.IsSeated ) ? controller.Velocity : Vector3.Zero;
+		// on a deck the body's own speed is its speed over the deck (PlayerMovement.DeckRide.cs zeroes the ground velocity there)
+		var velocity = !controller.IsValid() || ( movement.IsValid() && movement.IsSeated ) ? Vector3.Zero
+			: movement.IsValid() ? movement.AnimationGroundVelocity( controller ) : controller.Velocity;
 		var facing = body.WorldRotation;
 		// Overweight (carry weight limit on): the blend is held on the walk clips, so the body shuffles at the walk cadence
 		// instead of mixing in the jog (Mark 2026-12-15: "kinda shuffle their feet a bit instead of jogging").
