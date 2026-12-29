@@ -222,11 +222,28 @@ public sealed class PlayerHotbar : Component
 		SetActiveSlot( ActiveBank * BankSize + indexInBank );
 	}
 
-	/// <summary>Alt: show the other bank. Selection and equipped hands are untouched.</summary>
-	public void ToggleBank()
+	/// <summary>
+	/// Alt: show the other bank and keep the selected slot number (Mark 2026-12-28: "When you hit alt it should keep the item
+	/// selection number the same on each hotbar, so like if im on 1 and hit alt it should be hotbar B's item slot 1 now
+	/// equipped"). The primary selection moves to the same slot of the bank now on screen, which equips whatever is there
+	/// (an empty slot = bare hands); with nothing selected only the bank changes. Returns true when the selection moved, so
+	/// the caller re-syncs the hands (<see cref="PlayerEquipment.SyncEquipFromActiveHotbar"/>).
+	/// </summary>
+	public bool ToggleBank()
 	{
+		var previousBank = ActiveBank;
 		ActiveBank = (ActiveBank + 1) % BankCount;
 		ActiveBankChanged?.Invoke( ActiveBank );
+
+		// The slot number the player was on: the primary when it sits in the bank being left, else the last selected slot there.
+		var from = PrimarySlotIndex >= 0 && BankOf( PrimarySlotIndex ) == previousBank ? PrimarySlotIndex
+			: ActiveSlotIndex >= 0 && BankOf( ActiveSlotIndex ) == previousBank ? ActiveSlotIndex
+			: -1;
+		if ( from < 0 )
+			return false;
+
+		SetActiveSlot( ActiveBank * BankSize + IndexInBank( from ) );
+		return true;
 	}
 
 	public static int BankOf( int slotIndex ) => WrapSlotIndex( slotIndex ) / BankSize;

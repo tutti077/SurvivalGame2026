@@ -88,8 +88,10 @@ public sealed class EntityChunkMemory : GameObjectSystem
 	public static float ReturnRangeMetersFor( AnimalSpecies? species ) => species is null ? EnemyReturnRangeMeters : AnimalReturnRangeMeters;
 
 	const float TickSeconds = 0.5f;
-	/// <summary>Restores per tick: a chunk full of remembered scavs lands over a few frames, never in one.</summary>
-	const int MaxRestoresPerTick = 2;
+	/// <summary>Restores per tick: a chunk full of remembered scavs lands over a few frames, never in one. 3 since
+	/// 2026-12-28 (was 2): the animal population tripled (Mark: "Triple the number of animals in the game. I see none."), so
+	/// about three times as many records come into the 90 m animal ring at once.</summary>
+	const int MaxRestoresPerTick = 3;
 	/// <summary>Grid cell for scenes without streamed terrain (testscene1 and friends).</summary>
 	const float FallbackCellMeters = 64f;
 
@@ -328,7 +330,11 @@ public sealed class EntityChunkMemory : GameObjectSystem
 				if ( !AnyViewerWithin( _viewers, record.WorldPosition, wakeMeters ) )
 					continue;
 
-				if ( !TryFindGround( record.WorldPosition, record.FromSave ? SavedProbeUp : DefaultProbeUp, out var feet ) )
+				// A saved spot probes low first (a floor under a roof); when that finds nothing the ground has moved up past the
+				// low probe since the save (a terrain change between builds) - the normal probe then, or the creature never came
+				// back and its population slot stayed taken for good (one reason for "I see none", Mark 2026-12-28).
+				if ( !TryFindGround( record.WorldPosition, record.FromSave ? SavedProbeUp : DefaultProbeUp, out var feet )
+				     && !(record.FromSave && TryFindGround( record.WorldPosition, DefaultProbeUp, out feet )) )
 					continue;   // chunk collider not online yet — next tick
 
 				list.RemoveAt( i );

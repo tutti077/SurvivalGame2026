@@ -254,8 +254,10 @@ public sealed partial class PlayerAugments : Component
 		if ( !AugmentCatalog.TryGet( augmentId, out var def ) || !PlayerCrafting.HostPlayerKnowsRecipe( GameObject, def.Id ) )
 			return false;
 
-		// Hidden augments (Mark 2026-12-23: "only these 6 for now") are never crafted, Show all recipes or not.
-		if ( def.Hidden )
+		// Hidden augments (Mark 2026-12-23: "only these 6 for now") are never crafted, Show all recipes or not - unless the
+		// augments_all dev hack is on (AugmentCatalog.IsHidden). Until 2026-12-28 this read def.Hidden, so augments_all listed
+		// the hidden rows at the station but the host refused every craft (Mark: "Can you double check you can equip and use augments?").
+		if ( AugmentCatalog.IsHidden( def.Id ) )
 			return false;
 
 		// allCrafting hack (owner's flag mirrored onto the pawn): materials are waived, same as bench recipes.

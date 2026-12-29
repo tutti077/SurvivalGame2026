@@ -172,7 +172,13 @@
         "augment_bow_sweep", "augment_knee_missiles", "augment_armor_plating", "augment_sonic_burst", "augment_war_cry",
         "augment_parry_recharge", "augment_venom_dart", "augment_wrist_blade", "augment_climbing_claws", "augment_palm_blaster",
         "augment_healing_touch", "augment_impact_landing", "augment_grapple_drive", "augment_perch_grip", "augment_shoulder_rockets",
-        "augment_revival_dart", "augment_cover_fire", "augment_death_grip", "augment_healing_fingers", "augment_heat_breaker"
+        "augment_revival_dart", "augment_cover_fire", "augment_death_grip", "augment_healing_fingers", "augment_heat_breaker",
+        // 2026-12-28 (Mark: "Can you double check you can equip and use augments?"): the AugmentsList rows built on 12-28 were in
+        // no group, so even augments_all could not list or craft them. Still hidden in normal play like the rows above.
+        "augment_arc_sweep", "augment_spike_launcher", "augment_flechette", "augment_flash_burst", "augment_smoke_vent",
+        "augment_cloak", "augment_null_gaze", "augment_bastion", "augment_strata_generator", "augment_slip_stream",
+        "augment_recall", "augment_holodex", "augment_house_of_mirrors", "augment_jetblade", "augment_flying_squirrel",
+        "augment_reel_strike", "augment_choke_hold", "augment_leglock", "augment_arm_cannon"
       ]
     },
     {

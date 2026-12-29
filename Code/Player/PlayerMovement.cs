@@ -545,7 +545,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		if ( !string.IsNullOrWhiteSpace( SprintInputAction ) && SprintStaminaPerSecond > 0f )
 		{
-			if ( IsLocalMovementDriver() ? WantsSprintStaminaSpend() : _sprintHeldReportedOnHost )
+			if ( IsLocalMovementDriver() ? HoldsStaminaRegenForSprint() : _sprintHeldReportedOnHost )
 				return true;
 		}
 
@@ -637,11 +637,51 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		return HasMovementSprintIntent();
 	}
 
+	/// <summary>Last <see cref="Time.NowDouble"/> the pawn sprinted on the ground (for <see cref="HoldsStaminaRegenForSprint"/>).</summary>
+	double _lastGroundSprintAt = double.NegativeInfinity;
+
+	/// <summary>A jump out of a sprint keeps regen paused this long after the feet left the ground (a jump lasts under a second).</summary>
+	const double SprintJumpRegenHoldSeconds = 1.5;
+
+	/// <summary>
+	/// No stamina regen while this is true (Mark 2026-12-28: "Stamina drain is barely working when i sprint, can you make regen
+	/// disabled while i sprint?"): sprinting on the ground (<see cref="WantsSprintStaminaSpend"/>), or a jump taken out of a
+	/// sprint with Run and a move key still held - the air is part of the sprint, so the bar no longer refills between strides.
+	/// Wingsuit, rope and seats never count.
+	/// </summary>
+	bool HoldsStaminaRegenForSprint()
+	{
+		if ( WantsSprintStaminaSpend() )
+		{
+			_lastGroundSprintAt = Time.NowDouble;
+			return true;
+		}
+
+		if ( _vitals is null || string.IsNullOrWhiteSpace( SprintInputAction ) || _controller is null || _controller.IsOnGround )
+			return false;
+
+		if ( WingsuitDeployed || GrappleAttached || IsSeated || Time.NowDouble - _lastGroundSprintAt > SprintJumpRegenHoldSeconds )
+			return false;
+
+		return GameInput.Down( SprintInputAction ) && !ShouldSuppressSprintInput()
+		       && !_vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) && HasMovementSprintIntent();
+	}
+
 	/// <summary>
 	/// Clear held Run for the bola walk-lock, the bow-aim walk cap and an overweight pawn. Airborne wish still
 	/// won't invent sprint accel (controller air control); takeoff speed is kept until land.
 	/// </summary>
-	bool ShouldSuppressSprintInput() => IsMeleeAttackWalkOnlyOnGround() || IsCombatWalkCapActive() || IsOverweight;
+	bool ShouldSuppressSprintInput() => IsMeleeAttackWalkOnlyOnGround() || IsCombatWalkCapActive() || IsOverweight || IsAttackSprintBlocked();
+
+	/// <summary>
+	/// A melee swing owns the legs from its windup through its recovery (Mark 2026-12-28: "Shouldnt be able to sprint while
+	/// attacking, if you attack you slow down to walking speed"): Run is ignored and run speed drops to the walk speed
+	/// (the combat footwork shares still apply on top). Read from the combat state only - no swing timing changes; Run
+	/// still held when the swing ends sprints again on the next frame. Blocking and staggers keep their own footwork.
+	/// </summary>
+	bool IsAttackSprintBlocked() => Components.Get<PlayerCombat>() is { Enabled: true } combat
+		&& combat.CurrentFootworkState is CombatFootworkState.LightWindup or CombatFootworkState.LightRelease
+			or CombatFootworkState.HeavyWindup or CombatFootworkState.HeavyRelease or CombatFootworkState.Recovery;
 
 	bool IsMeleeAttackWalkOnlyOnGround()
 	{
@@ -761,9 +801,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			? WalkToggleMetersPerSecond * Math.Max( 1f, _controller.BodyHeight ) / 1.8f
 			: _designWalkSpeed;
 		_controller.WalkSpeed = baseWalk * scale;
-		// An aimed bow or an overweight pawn: Shift adds nothing — run is pulled down to walk.
+		// An aimed bow, an overweight pawn or a melee swing (Mark 2026-12-28): Shift adds nothing — run is pulled down to walk.
 		// Quickstep (Feet / Ankle passive): Shift runs EffectScale x as fast (PlayerMovement.Augments.cs).
-		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight ? _controller.WalkSpeed
+		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight || IsAttackSprintBlocked() ? _controller.WalkSpeed
 			: _designRunSpeed * scale * SprintRampMultiplier * QuickstepSprintScale();
 	}
 
@@ -2359,7 +2399,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 
 		var wantsSprint = GameInput.Down( SprintInputAction );
 		var sprintAllowed = WantsSprintStaminaSpend();
-		var reportHeld = sprintAllowed;
+		// The host holds regen on this report (ShouldBlockStaminaRegenForAuthority): a sprint jump keeps it held.
+		var reportHeld = HoldsStaminaRegenForSprint();
 
 		if ( GameObject.Network is { Active: true } && !Networking.IsHost && reportHeld != _sprintHeldReportedToHostLast )
 		{
@@ -2376,7 +2417,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		}
 
 		if ( !_sprintWasDown && _vitals.LogVitalsNetworking )
-			Log.Info( $"[PlayerMovement|{PlayerVitals.GetVitalsProcessRoleTag( GameObject )}] {GameObject.Name}: sprint held ({SprintInputAction}) — local drain {SprintStaminaPerSecond:0.#}/s, authority sync on release only" );
+			Log.Info( $"[PlayerMovement|{PlayerVitals.GetVitalsProcessRoleTag( GameObject )}] {GameObject.Name}: sprint held ({SprintInputAction}) — local drain {SprintStaminaPerSecond:0.#}/s, authority sync every {SprintStaminaSyncSeconds:0.#} s and on release" );
 
 		// Endurance Assist (PlayerVitals.StaminaCostAfterAugments) reduces the per-second rate.
 		var d = _vitals.StaminaCostAfterAugments( SprintStaminaPerSecond ) * Time.Delta;
@@ -2387,8 +2428,23 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			_vitals.ApplyLocalStaminaSprintPreviewSpend( applied );
 		}
 
+		// The host learns the drain while the sprint runs, not only on release (Mark 2026-12-28: "Stamina drain is barely
+		// working when i sprint"): a long sprint used to leave the host's bar full until Run came up, so every host snapshot
+		// in between (health regen, a hit, food) showed the full bar again.
+		if ( !_sprintWasDown )
+			_sprintDebtSyncAt = Time.NowDouble + SprintStaminaSyncSeconds;
+		else if ( Time.NowDouble >= _sprintDebtSyncAt )
+		{
+			_sprintDebtSyncAt = Time.NowDouble + SprintStaminaSyncSeconds;
+			FlushSprintStaminaDebt( "sprint sync" );
+		}
+
 		_sprintWasDown = true;
 	}
+
+	/// <summary>While Run stays held, the drain so far goes to the host this often (<see cref="UpdateSprintStaminaHoldAndFlushOnRelease"/>).</summary>
+	const double SprintStaminaSyncSeconds = 0.5;
+	double _sprintDebtSyncAt;
 
 	static void ClearActionIfPressed( string action )
 	{

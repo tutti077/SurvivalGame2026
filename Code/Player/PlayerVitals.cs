@@ -638,7 +638,7 @@ public sealed partial class PlayerVitals : Component
 	public void ApplyFromAuthorityAndSync( VitalsSnapshot snap )
 	{
 		// Respawn is handled explicitly after lethal authority deltas — never push 0 HP to the owner first.
-		ApplyLocalSnapshot( snap, allowDeathRespawn: false );
+		ApplyLocalSnapshot( LessUnsyncedStaminaPreview( snap ), allowDeathRespawn: false );
 		if ( GameObject.Network is { Active: true } net1 && Networking.IsHost && net1.Owner is { } own
 		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && CurrentHealth > 0.001f )
 			HostSendVitalsToOwner( force: false );
@@ -1085,7 +1085,23 @@ public sealed partial class PlayerVitals : Component
 	public void RpcVitalsSync( float health, float healthMax, float stamina, float staminaMax )
 	{
 		LogVitalsNetwork( $"Rpc.Owner sync HP={health:0.#}/{healthMax:0.#} ST={stamina:0.#}/{staminaMax:0.#}" );
-		ApplyLocalSnapshot( new VitalsSnapshot( health, healthMax, stamina, staminaMax ), allowDeathRespawn: false );
+		ApplyLocalSnapshot( LessUnsyncedStaminaPreview( new VitalsSnapshot( health, healthMax, stamina, staminaMax ) ), allowDeathRespawn: false );
+	}
+
+	/// <summary>
+	/// An authority snapshot on the pawn's own machine, less the sprint / sneak / overweight drain the owner has shown but not
+	/// sent yet (<see cref="PlayerMovement.PeekPendingSprintStaminaDebt"/>). Mark 2026-12-28: "Stamina drain is barely working
+	/// when i sprint" - every host snapshot (health regen ticks every frame after a hit, a hit, food) put the host's
+	/// undrained bar back on screen, and the drain built up past the host's bar was refused whole on release, so a sprint
+	/// often cost nothing. The host's number for a remote pawn is never touched (that pawn's debt lives on its owner).
+	/// </summary>
+	VitalsSnapshot LessUnsyncedStaminaPreview( VitalsSnapshot snap )
+	{
+		if ( InfiniteStamina || !IsLocalInputOwnedPawn() )
+			return snap;
+
+		var debt = Components.Get<PlayerMovement>()?.PeekPendingSprintStaminaDebt() ?? 0f;
+		return debt > 1e-6f ? snap with { Stamina = Math.Max( 0f, snap.Stamina - debt ) } : snap;
 	}
 
 	void LogVitalsNetwork( string message )

@@ -5,7 +5,7 @@ namespace Survival;
 
 /// <summary>
 /// Number row 1-0, mouse wheel and mouse4 / mouse5 select hotbar slots in the bank on screen; Alt swaps the
-/// bank (Mark 2026-11-02: numbers and the wheel pick items, augments moved to Z X C V G T). A selected shield
+/// bank and keeps the slot number (Mark 2026-12-28) (Mark 2026-11-02: numbers and the wheel pick items, augments moved to Z X C V G T). A selected shield
 /// equips the offhand and keeps the primary, anything else is the primary (the wheel and mouse4 / 5 pass over
 /// shield slots - <see cref="PlayerHotbar.StepActiveSlot"/>); a number key on a slot that is
 /// already selected unequips it (<see cref="PlayerHotbar.SelectOrToggleSlot"/>).
@@ -51,8 +51,13 @@ public sealed class PlayerHotbarController : Component
 		if ( _menu is { IsTextCaptureActive: true } )
 			return;
 
+		// Alt keeps the slot number and equips that slot of the other bank (Mark 2026-12-28, PlayerHotbar.ToggleBank).
 		if ( !string.IsNullOrWhiteSpace( BankToggleAction ) && GameInput.Pressed( BankToggleAction ) )
-			_hotbar.ToggleBank();
+		{
+			ExitBuildModeForHotbarSwap();
+			if ( _hotbar.ToggleBank() )
+				_equipment?.SyncEquipFromActiveHotbar();
+		}
 
 		for ( var i = 0; i < SlotActions.Length && i < PlayerHotbar.BankSize; i++ )
 		{
