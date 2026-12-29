@@ -168,6 +168,10 @@ public sealed partial class PlayerAnimation
 			return;
 		_ragdollLocalApplied = down;
 		IsRagdolled = down;
+		// limp bones: other pawns walk through and push them (RagdollWalkPush)
+		RagdollWalkPush.SetTagged( RagdollPhysics, down );
+		_ragdollWalkTaggedBones = 0;
+		_ragdollWalkPush.Clear();
 
 		if ( down )
 		{
@@ -196,6 +200,9 @@ public sealed partial class PlayerAnimation
 	/// </summary>
 	void TickRagdollPresentation( bool fromUpdate )
 	{
+		if ( fromUpdate && RagdollPhysics is not null && RagdollPhysics.IsValid() )
+			RagdollWalkPush.EnsureTagged( RagdollPhysics, ref _ragdollWalkTaggedBones );
+
 		if ( !fromUpdate || !IsRagdollOwner || RagdollPhysics is null || !RagdollPhysics.IsValid() )
 			return;
 
@@ -212,7 +219,14 @@ public sealed partial class PlayerAnimation
 			_ragdollPush.Tick( now, Scene.FixedDelta, RagdollPhysics, IsRagdolled, GameObject.WorldPosition,
 				( v, p ) => OwnerKnockDown( v, p ) );
 
+		// other pawns walking into the limp body push it (Mark 2026-12-29; the owner simulates the bones)
+		if ( IsRagdolled )
+			_ragdollWalkPush.Tick( RagdollPhysics, Scene.FixedDelta );
+
 		if ( IsRagdolled && now >= _ragdollUntil && !_ragdollPush.IsArmed )
 			OwnerGetUp();
 	}
+
+	readonly RagdollWalkPush _ragdollWalkPush = new();
+	int _ragdollWalkTaggedBones;
 }

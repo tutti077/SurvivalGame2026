@@ -352,6 +352,15 @@ public sealed partial class TerrainWorldManager
 	const float GrassWetMax = 0.35f;
 
 	/// <summary>
+	/// Footsteps (PlayerMovement.FootstepAudio.cs): the ground under this world point is grass - the shader draws Clover
+	/// grass ground there and the clumps may stand there (not painted bare, tilled or cobble, not freshly dug), at the height
+	/// of <paramref name="world"/> (a cave under a meadow is not grass).
+	/// </summary>
+	public bool IsGrassFootingAt( Vector3 world ) =>
+		IsGrassAllowedAt( world ) && SampleGrassGround( world.x, world.y ) is { } ground
+		&& MathF.Abs( ground.Z - world.z ) < TerrainWorldUnits.MetersToEngine( 1f );
+
+	/// <summary>
 	/// Does the terrain shader draw Clover grass ground here? Bilinear on the chunk's splat grid, like the rasteriser:
 	/// Clover leads the other land biomes, no mountain rock, no sand (beach band, lake / river / sea bed), not wet.
 	/// Per clump, at generation only (Mark 2026-12-01: an 8×8 biome grid per chunk planted square patches out onto the

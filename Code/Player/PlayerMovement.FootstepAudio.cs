@@ -9,8 +9,10 @@ namespace Survival;
 /// and comes back down to the ground level of the stride is a step (<see cref="TickFootLandings"/>), so the sound falls on
 /// the landing in the walk and run clips at any speed. When the body is not being animated (hidden, culled) the feet do
 /// not move, and one step per stride of distance walked is played instead (about 0.6 m walking, 1.3 m sprinting). The
-/// surface comes from a short trace down: water, wood (build pieces), stone (rocks, boulders, caves) or dirt (everything
-/// else). Sneaking plays them at a third of the volume. The events are <c>Assets/sounds/footsteps/footstep_*.sound</c>:
+/// surface comes from a short trace down: water, wood (build pieces), stone (rocks, boulders, caves), grass (terrain where
+/// the ground is Clover grass, <see cref="TerrainWorldManager.IsGrassFootingAt"/>; Mark 2026-12-29: "use this sound effect
+/// instead for grass", ripped from his video, <c>footstep_grass</c>) or dirt (everything else). A surface whose event is
+/// missing plays dirt. Sneaking plays them at a third of the volume. The events are <c>Assets/sounds/footsteps/footstep_*.sound</c>:
 /// dirt, stone and water synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>, wood cut from Mark's
 /// recording by <c>Tools/sound_import/slice_recordings.py</c>. The water steps (wading and every swim stroke) are off
 /// since 2026-12-28 (Mark, playtest notes: "Water noise is horrific! Remove that for now"): <see cref="WaterStepSounds"/>,
@@ -192,12 +194,18 @@ public partial class PlayerMovement
 		if ( swimming || WaterProbe.IsPointUnderWater( Scene, pos + Vector3.Up * TerrainWorldUnits.MetersToEngine( 0.05f ) ) )
 			surface = "water";
 		else if ( TraceFootstepGround( pos, out var hit ) )
+		{
 			surface = FootstepSurfaceOf( hit.GameObject );
+			if ( surface != "wood" && ToolPickaxe.IsGround( hit.GameObject ) && IsGrassFooting( hit.HitPosition ) )
+				surface = "grass";
+		}
 
 		if ( surface == "water" && !WaterStepSounds )
 			return;
 
 		var evt = ResourceLibrary.Get<SoundEvent>( FootstepEventDir + surface + ".sound" );
+		if ( evt is null && surface == "grass" )
+			evt = ResourceLibrary.Get<SoundEvent>( FootstepEventDir + "dirt.sound" );
 		if ( evt is null )
 			return;
 
@@ -207,6 +215,24 @@ public partial class PlayerMovement
 
 		TestFootstepCount++;
 		TestLastFootstepSurface = surface;
+	}
+
+	TerrainWorldManager _footstepTerrain;
+
+	/// <summary>The terrain under a dirt step is Clover grass (the world's terrain manager decides; none = not grass).</summary>
+	bool IsGrassFooting( Vector3 point )
+	{
+		if ( _footstepTerrain is null || !_footstepTerrain.IsValid() )
+		{
+			_footstepTerrain = null;
+			foreach ( var manager in Scene.GetAllComponents<TerrainWorldManager>() )
+			{
+				_footstepTerrain = manager;
+				break;
+			}
+		}
+
+		return _footstepTerrain is not null && _footstepTerrain.IsGrassFootingAt( point );
 	}
 
 	/// <summary>wood for build pieces, stone for rocks and caves, dirt for the rest (terrain, logs, props).</summary>

@@ -72,6 +72,8 @@ public sealed class EntityRagdoll : Component
 	bool _locomotionWasEnabled;
 	bool _agentWasEnabled;
 	readonly RagdollWeaponPush _push = new();
+	/// <summary>Host: walking pawns push the limp bones (<see cref="RagdollWalkPush"/>).</summary>
+	readonly RagdollWalkPush _walkPush = new();
 
 	bool IsHostAuthority => GameObject.Network is not { Active: true } || Networking.IsHost;
 
@@ -357,6 +359,7 @@ public sealed class EntityRagdoll : Component
 
 		RagdollWeaponPush.BeginPhysics( Physics );
 		RagdollWeaponPush.AddImpactVelocity( Physics, velocity, point );
+		RagdollWalkPush.SetTagged( Physics, true );   // pawns walk through the bones and push them (RagdollWalkPush)
 		_nextRootFollowAt = now;
 		ShownDown = true;
 	}
@@ -368,10 +371,18 @@ public sealed class EntityRagdoll : Component
 		combat?.HostOnStunned( seconds );
 	}
 
+	/// <summary>Bones tagged <see cref="RagdollWalkPush.Tag"/> so far (the engine makes them a little after the switch-on).</summary>
+	int _walkTaggedBones;
+
 	/// <summary>Every proxy: its copy of the ragdoll follows <see cref="ShownDown"/> (the host already did its own; the engine
-	/// streams the bones).</summary>
+	/// streams the bones). Every peer: a limp body's bones carry <see cref="RagdollWalkPush.Tag"/>.</summary>
 	protected override void OnUpdate()
 	{
+		if ( ShownDown && Physics is not null && Physics.IsValid() && Physics.Enabled )
+			RagdollWalkPush.EnsureTagged( Physics, ref _walkTaggedBones );
+		else
+			_walkTaggedBones = 0;
+
 		if ( !IsProxy || Physics is null || !Physics.IsValid() || Physics.Enabled == ShownDown )
 			return;
 		if ( ShownDown )
@@ -379,9 +390,11 @@ public sealed class EntityRagdoll : Component
 			Physics.IgnoreRoot = true;
 			Physics.Enabled = true;
 			DisableStandingColliders();
+			RagdollWalkPush.SetTagged( Physics, true );
 		}
 		else
 		{
+			RagdollWalkPush.SetTagged( Physics, false );
 			RagdollWeaponPush.EndPhysics( Physics );
 			RestoreStandingColliders();
 		}
@@ -402,6 +415,9 @@ public sealed class EntityRagdoll : Component
 
 		if ( !IsDown )
 			return;
+
+		// A pawn walking into the limp body pushes it about (Mark 2026-12-29), a corpse too.
+		_walkPush.Tick( Physics, Scene.FixedDelta );
 
 		if ( IsCorpse && now - _corpseSince > CorpseFollowSeconds )
 			return;
@@ -468,6 +484,8 @@ public sealed class EntityRagdoll : Component
 			return;
 		IsDown = false;
 		_active.Remove( this );
+		_walkPush.Clear();
+		RagdollWalkPush.SetTagged( Physics, false );
 		RagdollWeaponPush.EndPhysics( Physics );
 		RestoreStandingColliders();
 		ShownDown = false;

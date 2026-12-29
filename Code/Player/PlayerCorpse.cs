@@ -18,7 +18,7 @@ namespace Survival;
 /// simulates its own ragdoll (nothing streams), so a body can settle a little differently on each screen; a client copies
 /// the pose its pawn shows then (after the respawn, standing), the host the pose at the moment of death. No own model (a
 /// pawn still on the engine human) shows the engine body instead. The body collides with the world, never with pawns
-/// (<c>worlddrop</c> tag).
+/// (<c>worlddrop</c> tag), and a pawn walking into it pushes it about (<see cref="RagdollWalkPush"/>, on every peer).
 /// </para>
 /// </summary>
 [Title( "Player Corpse" )]
@@ -100,6 +100,16 @@ public sealed class PlayerCorpse : Component
 		}
 
 		PoseOwnFromRagdoll();
+	}
+
+	/// <summary>Every peer (each simulates its own copy): pawns walking into the body push it about (Mark 2026-12-29,
+	/// <see cref="RagdollWalkPush"/>). It already lets them through (<c>worlddrop</c>).</summary>
+	readonly RagdollWalkPush _walkPush = new();
+
+	protected override void OnFixedUpdate()
+	{
+		if ( _posed && _physics is not null && _physics.IsValid() )
+			_walkPush.Tick( _physics, Scene.FixedDelta );
 	}
 
 	protected override void OnDestroy()
