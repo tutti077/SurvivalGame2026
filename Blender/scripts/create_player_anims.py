@@ -39,6 +39,7 @@ import sys
 
 import bpy
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from mathutils import Matrix, Quaternion, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,13 +185,25 @@ def wrist_cost(flex, dev, turn, aim=0.0, wall=8.0):
 		val += (0.5 * max(0.0, a - WRIST_EASY[k])) ** 2 + (wall * max(0.0, a - (WRIST_MAX[k] - aim))) ** 2
 	return val
 FIST = {"index": (70, 90, 55), "middle": (72, 92, 55), "ring": (75, 92, 55), "pinky": (78, 90, 55), "thumb": (18, 30, 45)}
-# A weapon hand closes this much of FIST round a handle, per finger (Mark 2026-12-29: "The sword is like crooked in the players
-# hand ... It goes through the fingers"): a full fist left the ring and middle fingertips on the grip's own line, inside the
-# handle, in every weapon clip. Each finger now wraps the handle's line ~2 cm out (a 1.4 cm half-thick handle plus the
-# finger), the index a little looser, as round a hilt. Offline on onehand_idle: index 2.1, middle 2.2, ring 2.1, pinky
-# 2.1 cm from the line (full fist: 1.2, 1.1, 0.1, 1.7). HANDLE_CLEAR is what handle_check holds every weapon frame to.
-GRIP_CURL = {"index": 0.66, "middle": 0.88, "ring": 0.85, "pinky": 0.86, "thumb": 1.0}
-HANDLE_CLEAR = 0.017
+# The weapon hand holds the handle like a can (Mark 2026-12-29: "Hold it like a cylinder in your hand, like a can of soda"):
+# palm, every finger and the thumb lie on the handle's surface, none inside it. Per weapon set: the handle's radius
+# (measured off the held models round the grip, Tools: the cross-section GripUpUnits above the butt), where the handle's
+# line sits in the hand (`offset`: metres in grip_r's own x / z, keyed on grip_r in the set's clips; the hand moves the
+# other way so the weapon stays where the clip put it) and the right hand's pose round it: per finger the curl of each
+# joint and, on the first joint, its spread and twist (degrees). Fitted on the body mesh so each finger's skin touches
+# a cylinder of that radius, side by side with the next finger (1-3 mm apart) (Blender/scripts/grip_fit notes in KNOWLEDGE.md); handle_check holds every weapon clip to it.
+GRIP_SETS = {
+	"onehand_": dict(radius=0.0195, offset=(0.003, 0.009),   # swords, clubs, axes: 1.7-2.1 cm
+		pose={"thumb": (24.0, 0.0, 4.0, -26.5, -25.0), "index": (23.7, 54.9, 73.3, -14.0, 0.0), "middle": (38.4, 79.5, 46.4, -3.0, 0.0), "ring": (53.2, 74.2, 42.8, 6.0, 0.0), "pinky": (57.1, 71.9, 39.8, 30.0, 0.0)}),
+	"twohand_": dict(radius=0.0205, offset=(0.004, 0.009),   # greatsword 2.0-2.1 cm, great club 2.5
+		pose={"thumb": (21.0, 0.0, 0.0, -25.0, -22.0), "index": (22.7, 51.4, 73.3, -12.0, 0.0), "middle": (35.9, 74.0, 55.4, -3.5, 0.0), "ring": (46.2, 76.7, 38.8, 11.0, 0.0), "pinky": (51.1, 68.4, 47.3, 30.0, 0.0)}),
+	"spear_": dict(radius=0.018, offset=(0.001, 0.009),   # iron spear shaft 1.7-1.9 cm
+		pose={"thumb": (25.0, 0.0, 0.0, -27.0, -30.5), "index": (21.7, 61.4, 69.3, -9.0, 0.0), "middle": (33.9, 84.5, 51.4, -1.5, 0.0), "ring": (53.2, 83.2, 34.2, 13.0, 0.0), "pinky": (63.1, 78.9, 23.8, 30.0, 0.0)}),
+	"dagger_": dict(radius=0.012, offset=(-0.005, 0.009),   # reforged dagger 1.2 cm
+		pose={"thumb": (17.0, 0.0, 0.0, -35.0, -35.0), "index": (20.7, 83.4, 64.8, 1.5, 0.0), "middle": (38.4, 99.5, 52.4, 9.0, 0.0), "ring": (88.2, 76.2, 55.2, -5.0, 0.0), "pinky": (77.1, 72.4, 23.3, -9.5, 0.0)}),
+}
+HANDLE_TOUCH = 0.0015        # skin may sink this far into the handle (a gripping hand presses in a little)
+HANDLE_GAP = 0.004           # and the palm, the fingertips, the index and middle bases and the thumb lie no further off it
 GRIP_CLIPS = ("onehand_", "dagger_", "spear_", "twohand_")
 
 
@@ -209,6 +222,8 @@ class Poser:
 		self.prev_q = {}
 		self.prev_arm = {}
 		self.tune = None                                       # STRIKE_TUNE while a one-handed blade strike arm is solved
+		self.cocked = None                                     # (first, last) frames held as a cocked pose (blockout; weapon_hand)
+		self.grip_pose = None                                  # the right hand round the handle (GRIP_SETS pose; blockout per clip)
 		self.curl_sign = {}
 		# the body the arms must stay out of: every face of the mesh that is not an arm's (torso, head, legs)
 		self.body = max((o for o in bpy.data.objects if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)),
@@ -451,10 +466,12 @@ class Poser:
 			flex, dev, turn = self.wrist_angles(sn, m.to_3x3(), w, elbow, out)
 			val = (wrist_cost(flex, dev, turn, T["aim"], T["wall"]) if T else wrist_cost(flex, dev, turn)) \
 				+ (hint_weight * math.degrees(out.angle(hint))) ** 2
-			if T and now <= COCKED_FRAMES and -dev > WRIST_EASY["ulnar"]:
-				# a strike's first frames are the wind-up's cocked pose (cock), held still on screen: the wrist stays inside
-				# WRIST_EASY toward the little finger and the blade gives way instead (wrist_check's cocked-wrist rule)
-				val += (T["wall"] * (-dev - WRIST_EASY["ulnar"])) ** 2
+			if give and self.cocked and self.cocked[0] - 1e-6 <= now <= self.cocked[1] + 1e-6:
+				# a strike's first frames are the wind-up's cocked pose (cock), and a wind-up's own cocked frames, held still
+				# on screen: the weapon wrist stays inside WRIST_EASY toward the little finger (and short of WRIST_MAX toward
+				# the thumb) and the blade gives way instead (wrist_check's cocked-wrist rule)
+				wall = T["wall"] if T else STRIKE_TUNE["wall"]
+				val += (wall * max(0.0, -dev - WRIST_EASY["ulnar"], dev - (WRIST_MAX["radial"] - 2.0))) ** 2
 			if chest is not None:
 				val += (SHOULDER_WALL * shoulder_across(chest, sh, elbow, sn)) ** 2
 			if wish0 is not None:
@@ -635,15 +652,13 @@ class Poser:
 				self.pb[name].rotation_quaternion = Quaternion((1, 0, 0), math.radians(deg * a) * self.curl_sign[name])
 
 	def grip(self, sn):
-		"""The weapon hand round its handle: FIST closed GRIP_CURL per finger (handle_check). The left hand (the bow's) keeps
-		the full fist."""
+		"""The weapon hand round its handle: the right hand takes its weapon set's pose (GRIP_SETS, self.grip_pose, set per
+		clip by blockout). The left hand (the bow's) keeps the full fist."""
 		if sn != "r":
 			self.curl(sn, 1.0)
 			return
-		for f, angles in FIST.items():
-			for i, deg in enumerate(angles, start=1):
-				name = f"{f}_{i:02d}_{sn}"
-				self.pb[name].rotation_quaternion = Quaternion((1, 0, 0), math.radians(deg * GRIP_CURL[f]) * self.curl_sign[name])
+		for name, q in grip_quats(self, self.grip_pose or GRIP_SETS["onehand_"]["pose"]).items():
+			self.pb[name].rotation_quaternion = q
 
 	def world(self, name):
 		return self.rig.matrix_world @ self.pb[name].head
@@ -957,6 +972,7 @@ def blockout(rig, names, force):
 		rig.animation_data.action = action
 		rig.animation_data.action_slot = action.slots.new(id_type="OBJECT", name=rig.name)
 		poser.prev_q, poser.prev_arm, poser.wrist_log = {}, {}, {}
+		poser.grip_pose = (grip_set(name) or GRIP_SETS["onehand_"])["pose"]
 		clip = keys()
 		side = clip.get("side", "r")
 		other = "l" if side == "r" else "r"
@@ -997,6 +1013,10 @@ def blockout(rig, names, force):
 		after_blow = off is None and d1 > 0 and name.split("_")[0] in ("onehand", "dagger")
 		T = STRIKE_TUNE if after_blow else None
 		poser.tune = T
+		if "_wind_" in name:                                   # a wind-up's cocked frames: the light's (LIGHT_AT) to the end
+			poser.cocked = (first + int(round((last - first) * tables.LIGHT_AT)), last)
+		else:                                                  # a strike opens on the wind-up's cocked pose
+			poser.cocked = (first, COCKED_FRAMES) if d1 > 0 else None
 		blow = strike_blow(grips, blades, last) if T else None
 		# from two frames before the blow the arm is kept long (HELD_FOLDED; the backhand longer, STRIKE_TUNE held_l)
 		floor_from = (blow - 2) / pm.FPS if blow else d1
@@ -1112,6 +1132,7 @@ def blockout(rig, names, force):
 			worst = max(worst, smooth_strike(poser, side, solved, blow, lean, weapon, held_at, blades,
 											side_cut=bool(name.startswith("onehand_") and name[-2:] in ("_l", "_r"))))
 		poser.tune = None
+		poser.cocked = None
 		short = fix_hands(poser, action, weapon, floor=(other,) if (path and off is None) else ())
 		if short:
 			print(f"[anims] {name}: {short} hand keys added between the keys (arm too short, or a hand passing through the body)")
@@ -1417,6 +1438,7 @@ def cock(rig, names):
 		turn_l, turn_h = was[light][0].inverted() @ ends[0][0], was[hi][0].inverted() @ ends[1][0]
 		move_l, move_h = ends[0][1] - was[light][1], ends[1][1] - was[hi][1]
 		ease = lambda x: x * x * (3.0 - 2.0 * x)
+		poser = Poser(rig)
 		last_q = None
 		for f in range(guard, hi + 1):
 			if f <= light:
@@ -1426,6 +1448,9 @@ def cock(rig, names):
 				x = ease((f - light) / max(1, hi - light))
 				turn, move = _mix(turn_l, turn_h, x), move_l.lerp(move_h, x)
 			basis = ik.bone.matrix_local.inverted() @ (was[f][0] @ turn)
+			pole.location = (pole.bone.matrix_local.inverted() @ Matrix.Translation(was[f][1] + move)).translation
+			if f not in (guard, light, hi):
+				basis = cock_roll(rig, poser, side, ik, basis, f)
 			q = basis.to_quaternion()
 			if last_q is not None and q.dot(last_q) < 0.0:
 				q.negate()
@@ -1439,15 +1464,73 @@ def cock(rig, names):
 			f"(light at {light}: {math.degrees(turn_l.to_quaternion().angle):0.0f} deg, heavy at {hi}: {math.degrees(turn_h.to_quaternion().angle):0.0f} deg)")
 
 
+def cock_roll(rig, poser, sn, ik, basis, f):
+	"""cock's in-between frames: the hand control mixed from on guard to the cocked frames can pass through a wrist
+	bent hard sideways or a forearm turned past its stop (dagger_wind_up: ulnar 54 halfway between the light's and the
+	heavy's cocked frames). The weapon keeps its line; only its roll about the blade changes, by the least that brings the
+	wrist back toward relaxed (wrist_cost, a degree of roll costing like 0.4 of a degree of wrist)."""
+	pb = rig.pose.bones
+	grip = pb[f"grip_{sn}"]
+	r = poser.rest
+	u = r[f"forearm_{sn}"].translation - r[f"upperarm_{sn}"].translation
+	fo = r[f"hand_{sn}"].translation - r[f"forearm_{sn}"].translation
+	hinge = (r[f"upperarm_{sn}"].to_3x3().inverted() @ u.cross(fo)).normalized()
+
+	pole = pb[f"pole_elbow_{sn}"]
+	pole_at = pole.location.copy()
+
+	def measure(b):
+		bpy.context.scene.frame_set(f)                     # (re-reads the keys: the controls are set again after it)
+		ik.location, ik.rotation_quaternion, pole.location = b.translation, b.to_quaternion(), pole_at
+		bpy.context.view_layer.update()
+		w, el = pb[f"hand_{sn}"].head, pb[f"forearm_{sn}"].head
+		out = (w - el).normalized().cross(pb[f"upperarm_{sn}"].matrix.to_3x3() @ hinge).normalized()
+		fl, dv, tn = poser.wrist_angles(sn, pb[f"hand_{sn}"].matrix.to_3x3(), w, el, out)
+		return wrist_cost(fl, dv, tn), grip.matrix.copy()
+
+	base, gm = measure(basis)
+	best = (base, 0.0, basis)
+	if base > 1e-3:
+		axis, at = gm.to_3x3().col[1].normalized(), gm.translation
+		world = ik.bone.matrix_local @ basis
+		for deg in range(-70, 71, 5):
+			if deg == 0:
+				continue
+			spin = Matrix.Translation(at) @ Matrix.Rotation(math.radians(deg), 4, axis) @ Matrix.Translation(-at)
+			b = ik.bone.matrix_local.inverted() @ (spin @ world)
+			c = measure(b)[0] + (0.4 * deg) ** 2
+			if c < best[0]:
+				best = (c, deg, b)
+	pole.location = pole_at
+	return best[2]
+
+
+def grip_set(name):
+	"""The GRIP_SETS entry of a weapon clip, or None."""
+	return next((v for k, v in GRIP_SETS.items() if name.startswith(k)), None)
+
+
+def grip_quats(poser, sn, pose):
+	"""bone -> rotation for a GRIP_SETS pose: each joint's curl, the first joint also spread (local Z) and twist (local Y)."""
+	out = {}
+	for f, (c1, c2, c3, spread, twist) in pose.items():
+		for i, deg in enumerate((c1, c2, c3), start=1):
+			name = f"{f}_{i:02d}_{sn}"
+			q = Quaternion((1, 0, 0), math.radians(deg) * poser.curl_sign[name])
+			if i == 1:
+				q = Quaternion((0, 0, 1), math.radians(spread)) @ Quaternion((0, 1, 0), math.radians(twist)) @ q
+			out[name] = q
+	return out
+
+
 def regrip(rig, names):
-	"""Every weapon clip (GRIP_CLIPS; or the clips / prefixes named): the right hand's finger keys rewritten to the grip
-	round the handle (Poser.grip), on every key they have. Only the finger channels change."""
+	"""Every weapon clip (GRIP_CLIPS; or the clips / prefixes named) holds its handle as GRIP_SETS says: the right hand's
+	finger keys rewritten to the set's pose and grip_r keyed at the set's offset in the hand: the weapon moves that much
+	(a centimetre at most) with the right hand as keyed. Each action remembers the offset it carries (action["grip_offset"]): run again it changes nothing."""
 	poser = Poser(rig)
-	want = {}
-	for f, angles in FIST.items():
-		for i, deg in enumerate(angles, start=1):
-			name = f"{f}_{i:02d}_r"
-			want[name] = Quaternion((1, 0, 0), math.radians(deg * GRIP_CURL[f]) * poser.curl_sign[name])
+	pb = rig.pose.bones
+	ik, hand = pb["ik_hand_r"], pb["hand_r"]
+	in_hand = (poser.rest["hand_r"].inverted() @ poser.rest["grip_r"]).to_3x3()
 	done = 0
 	for action in bpy.data.actions:
 		if names:
@@ -1455,43 +1538,118 @@ def regrip(rig, names):
 				continue
 		elif not action.name.startswith(GRIP_CLIPS):
 			continue
-		for fc in channelbag(action).fcurves:
-			for bone, q in want.items():
-				if fc.data_path == f'pose.bones["{bone}"].rotation_quaternion':
+		gs = grip_set(action.name)
+		if gs is None:
+			continue
+		bag = channelbag(action)
+		for name, q in grip_quats(poser, "r", gs["pose"]).items():
+			path = f'pose.bones["{name}"].rotation_quaternion'
+			for k in range(4):
+				fc = bag.fcurves.find(path, index=k) or bag.fcurves.new(path, index=k, group_name=name)
+				if not fc.keyframe_points:
+					fc.keyframe_points.insert(action.frame_range[0], q[k])
+				for kp in fc.keyframe_points:
+					kp.co[1] = kp.handle_left[1] = kp.handle_right[1] = q[k]
+				fc.update()
+		was = Vector(tuple(action.get("grip_offset", (0.0, 0.0))))
+		new = Vector(gs["offset"])
+		step = new - was
+		if step.length > 1e-7:
+			use_action(rig, action)
+			# the weapon moves with grip_r (a centimetre at most); the right hand stays as keyed (moved instead, the idle
+			# carry's wrist went past WRIST_MAX), and on a two-handed shaft the left hand moves with the weapon
+			moves = ["ik_hand_l"] if action.name.startswith(("spear_", "twohand_")) else []
+			for ctl in moves:
+				c = pb[ctl]
+				locs = [bag.fcurves.find(f'pose.bones["{ctl}"].location', index=k) for k in range(3)]
+				if not all(locs):
+					print(f"[regrip] {action.name}: no {ctl} location keys, left as keyed")
+					continue
+				frames = sorted({round(kp.co[0], 4) for fc in locs for kp in fc.keyframe_points})
+				shift = {}
+				for fr in frames:
+					whole = int(math.floor(fr))
+					bpy.context.scene.frame_set(whole, subframe=fr - whole)
+					bpy.context.view_layer.update()
+					d = hand.matrix.to_3x3() @ in_hand @ Vector((step.x, 0.0, step.y))
+					par = c.parent.matrix @ c.parent.bone.matrix_local.inverted() @ c.bone.matrix_local if c.parent else c.bone.matrix_local
+					shift[fr] = par.to_3x3().inverted() @ d
+				for k, fc in enumerate(locs):
 					for kp in fc.keyframe_points:
-						kp.co[1] = q[fc.array_index]
-						kp.handle_left[1] = kp.handle_right[1] = q[fc.array_index]
+						v = shift[round(kp.co[0], 4)][k]
+						kp.co[1] += v
+						kp.handle_left[1] += v
+						kp.handle_right[1] += v
 					fc.update()
+			for k in range(3):
+				path = 'pose.bones["grip_r"].location'
+				fc = bag.fcurves.find(path, index=k) or bag.fcurves.new(path, index=k, group_name="grip_r")
+				fc.keyframe_points.clear()
+				v = (new.x, 0.0, new.y)[k]
+				fc.keyframe_points.insert(action.frame_range[0], v).interpolation = "CONSTANT"
+				fc.update()
+			action["grip_offset"] = (new.x, new.y)
 		done += 1
 	print(f"[regrip] {done} clips")
 
 
-_HANDLE = {"fails": []}
+_HANDLE = {"fails": [], "own": None}
+
+
+def _hand_skin(rig):
+	"""The body mesh and, per right-hand bone (hand_r and the fingers), the vertices it carries most."""
+	if _HANDLE["own"] is None:
+		body = next(o for o in bpy.data.objects if o.type == "MESH" and o.visible_get()
+					and any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers))
+		names = {g.index: g.name for g in body.vertex_groups}
+		want = {"hand_r"} | {f"{f}_{i:02d}_r" for f in FIST for i in (1, 2, 3)}
+		own = {}
+		for v in body.data.vertices:
+			best = max(v.groups, key=lambda g: g.weight, default=None)
+			if best is not None and names[best.group] in want:
+				own.setdefault(names[best.group], []).append(v.index)
+		_HANDLE["own"] = (body, own)
+	return _HANDLE["own"]
 
 
 def handle_check(rig, action):
-	"""A weapon clip (GRIP_CLIPS), every frame: no right finger closer to the handle's line (grip_r +Y) than HANDLE_CLEAR
-	(Mark 2026-12-29: the handle went through the fingers)."""
-	if not action.name.startswith(GRIP_CLIPS):
+	"""A weapon clip (GRIP_CLIPS), on its first frame (the hand's pose round the grip is the same on every frame): on the
+	body mesh, no right-hand skin deeper inside the set's handle (GRIP_SETS radius round grip_r's +Y) than HANDLE_TOUCH, and
+	the palm, each fingertip, the index and middle bases and the thumb's last two joints no further off its surface than
+	HANDLE_GAP, and neighbouring fingers no further apart than HANDLE_GAP (Mark 2026-12-29: "Hold it like a cylinder in your hand, like a can of soda")."""
+	gs = grip_set(action.name) if action.name.startswith(GRIP_CLIPS) else None
+	if gs is None:
 		return
-	pb = rig.pose.bones
-	fingers = [f"{f}_{i:02d}_r" for f in FIST if f != "thumb" for i in (1, 2, 3)]
-	lo, hi = bpy.context.scene.frame_start, bpy.context.scene.frame_end
-	worst = (9.0, None, None)
-	for f in range(lo, hi + 1):
-		bpy.context.scene.frame_set(f)
-		bpy.context.view_layer.update()
-		g = pb["grip_r"].matrix.inverted()
-		for name in fingers:
-			for t in (0.0, 0.5, 1.0):
-				q = g @ pb[name].head.lerp(pb[name].tail, t)
-				if -0.03 < q.y < 0.06:
-					d = math.hypot(q.x, q.z)
-					if d < worst[0]:
-						worst = (d, name, f)
-	ok = worst[0] >= HANDLE_CLEAR
-	print(f"[handle-check] {action.name}: {'PASS' if ok else 'FAIL'} - closest finger {worst[0] * 100:0.1f} cm from the handle's "
-		f"line ({worst[1]} at frame {worst[2]}, at least {HANDLE_CLEAR * 100:0.1f})")
+	body, own = _hand_skin(rig)
+	bpy.context.scene.frame_set(bpy.context.scene.frame_start)
+	bpy.context.view_layer.update()
+	ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+	g = (rig.matrix_world @ rig.pose.bones["grip_r"].matrix).inverted() @ ev.matrix_world
+	near, pts = {}, {}
+	for name, ids in own.items():
+		d = 9.0
+		pts[name] = [g @ ev.data.vertices[i].co for i in ids]
+		for q in pts[name]:
+			if -0.06 < q.y < 0.07:
+				d = min(d, math.hypot(q.x, q.z))
+		near[name] = d
+	apart = []                                             # the fingers lie side by side round it, not fanned out
+	for a, b in (("index", "middle"), ("middle", "ring"), ("ring", "pinky")):
+		other = pts[f"{b}_02_r"] + pts[f"{b}_03_r"]
+		kd = KDTree(len(other))
+		for i, p in enumerate(other):
+			kd.insert(p, i)
+		kd.balance()
+		apart.append((min(kd.find(p)[2] for p in pts[f"{a}_02_r"] + pts[f"{a}_03_r"]), f"{a}-{b}"))
+	wide = max(apart)
+	R = gs["radius"]
+	inside = min(near.items(), key=lambda kv: kv[1])
+	touch = ["hand_r", "index_01_r", "middle_01_r", "thumb_02_r", "thumb_03_r"] + [f"{f}_03_r" for f in ("index", "middle", "ring", "pinky")]
+	off = max(((n, near.get(n, 9.0)) for n in touch), key=lambda kv: kv[1])
+	ok = inside[1] >= R - HANDLE_TOUCH and off[1] <= R + HANDLE_GAP and wide[0] <= HANDLE_GAP
+	print(f"[handle-check] {action.name}: {'PASS' if ok else 'FAIL'} - handle {R * 100:0.2f} cm round: deepest {inside[0]} "
+		f"{(R - inside[1]) * 1000:0.1f} mm in (at most {HANDLE_TOUCH * 1000:0.1f}), furthest {off[0]} {(off[1] - R) * 1000:0.1f} mm off "
+		f"(at most {HANDLE_GAP * 1000:0.1f}), widest finger gap {wide[1]} {wide[0] * 1000:0.1f} mm")
 	if not ok:
 		_HANDLE["fails"].append(action.name)
 
