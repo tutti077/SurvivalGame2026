@@ -26,6 +26,11 @@ namespace Survival;
 /// <para><b>Grapple auto reel-in</b> (Mark 2026-11-28, Scroll by default): what turns the winch on without the reel in key
 /// held - a wheel notch in the first second after the hook is fired, a double tap of reel in, or nothing
 /// (<c>PlayerMovement.PollAutoReelInput</c>).</para>
+/// <para><b>Flip sword directions</b> (Mark 2026-12-29, Playtest notes: "Add the option to make the sword attacks left/right
+/// flipped, add that to gamesettings &gt; combat, that should be our new default for the directions"; on by default): moving the
+/// mouse right picks the right attack and left the left one. Off is the old mapping, where the mouse's side was mirrored onto
+/// the swing (right picked the left attack). The teardrop and the swing always agree, either way
+/// (<c>PlayerCombat.UpdatePrimarySwingEvidence</c>); the guard's side is not touched.</para>
 /// </summary>
 public enum GrappleAutoReelMode
 {
@@ -52,6 +57,7 @@ public static class CombatControlSettings
 	static bool _chamberTraining;
 	static bool _parryTraining;
 	static GrappleAutoReelMode _grappleAutoReel = GrappleAutoReelMode.Scroll;
+	static bool _flipSwordDirections = true;
 
 	public static bool FluidBlock
 	{
@@ -104,6 +110,16 @@ public static class CombatControlSettings
 		{
 			EnsureLoaded();
 			return _grappleAutoReel;
+		}
+	}
+
+	/// <summary>On (default): the mouse's side is the attack's side. Off: the old mirrored mapping.</summary>
+	public static bool FlipSwordDirections
+	{
+		get
+		{
+			EnsureLoaded();
+			return _flipSwordDirections;
 		}
 	}
 
@@ -167,6 +183,16 @@ public static class CombatControlSettings
 		Save();
 	}
 
+	public static void SetFlipSwordDirections( bool on )
+	{
+		EnsureLoaded();
+		if ( _flipSwordDirections == on )
+			return;
+
+		_flipSwordDirections = on;
+		Save();
+	}
+
 	public static void SetGrappleAutoReel( GrappleAutoReelMode mode )
 	{
 		EnsureLoaded();
@@ -197,6 +223,7 @@ public static class CombatControlSettings
 			_showDamageInfo = data.ShowDamageInfo;
 			_chamberTraining = data.ChamberTraining;
 			_parryTraining = data.ParryTraining;
+			_flipSwordDirections = data.FlipSwordDirections;
 			_grappleAutoReel = Enum.IsDefined( typeof( GrappleAutoReelMode ), data.GrappleAutoReel ) ? (GrappleAutoReelMode)data.GrappleAutoReel : GrappleAutoReelMode.Scroll;
 		}
 		catch ( Exception ex )
@@ -210,7 +237,7 @@ public static class CombatControlSettings
 		try
 		{
 			var file = new SettingsFile { FluidBlock = _fluidBlock, Sensitivity = _sensitivity, ShowDamageInfo = _showDamageInfo, ChamberTraining = _chamberTraining,
-				ParryTraining = _parryTraining, GrappleAutoReel = (int)_grappleAutoReel };
+				ParryTraining = _parryTraining, GrappleAutoReel = (int)_grappleAutoReel, FlipSwordDirections = _flipSwordDirections };
 			FileSystem.Data.WriteAllText( FileName, JsonSerializer.Serialize( file, JsonOptions ) );
 		}
 		catch ( Exception ex )
@@ -229,5 +256,7 @@ public static class CombatControlSettings
 		public bool ChamberTraining { get; set; }
 		public bool ParryTraining { get; set; }
 		public int GrappleAutoReel { get; set; } = (int)GrappleAutoReelMode.Scroll;
+		/// <summary>A file saved before the setting existed reads as on, the new default.</summary>
+		public bool FlipSwordDirections { get; set; } = true;
 	}
 }

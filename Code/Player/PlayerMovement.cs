@@ -996,6 +996,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickAugmentJumpGates();
 		TickAugmentSlideMotion();
 		TickChargeMotion();   // Charge! run, and the miss root (PlayerMovement.Charge.cs)
+		TickSidestep();       // Block + Jump + a move key: the fast sidestep (PlayerMovement.Sidestep.cs)
 		TickDownwardStrike();
 		TickAcrobaticShot();
 		TickAugmentMoves();   // Ram Skull, Upward Slash, Jetblade, Flying Squirrel, and the aim-mode clicks (PlayerMovement.AugmentMoves.cs)

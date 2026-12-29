@@ -74,6 +74,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	/// <summary>The slider whose track was pressed and is still held (Attack1 down).</summary>
 	VolumeSlider _dragSlider;
 	Label _damageInfoLabel;
+	Label _flipSwordLabel;
 	Label _hintsLabel;
 	Label _hintsResetLabel;
 	ControlsMenuPage _controlsPage;
@@ -382,6 +383,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_damageInfoLabel = new Label { Parent = row, Text = "" };
 			UiStyle.ButtonLabel( _damageInfoLabel, UiButton.Default, CraftingMenuSection.ItemNameFontSize );
 
+			// Combat: which side the mouse picks (CombatControlSettings.FlipSwordDirections, on by default).
+			AddDevToolHint( column, "Combat: with flip on, moving the mouse right swings the right attack and left the left one. Off swaps them." ).Style.Set( "margin-top", "14px" );
+			_flipSwordLabel = AddGameSettingButton( column, "flip_sword_directions" );
+
 			// First-time hints (GameHintsHud, saved per player in hints.json): on / off, and show every card once more.
 			AddDevToolHint( column, "Hints: a tool's controls the first time it is out, and the getting-started tips after the pod." ).Style.Set( "margin-top", "14px" );
 			_hintsLabel = AddGameSettingButton( column, "hints_toggle" );
@@ -514,6 +519,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	void RefreshGameSettingLabels()
 	{
 		SetLabel( _damageInfoLabel, $"Show damage information: {OnOff( CombatControlSettings.ShowDamageInfo )}" );
+		SetLabel( _flipSwordLabel, $"Flip sword directions: {OnOff( CombatControlSettings.FlipSwordDirections )}" );
 		SetLabel( _hintsLabel, $"Show hints: {OnOff( GameHintsStore.Enabled )}" );
 		SetLabel( _hintsResetLabel, "Show all hints again" );
 	}
@@ -1445,6 +1451,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "damage_info":
 				CombatControlSettings.SetShowDamageInfo( !CombatControlSettings.ShowDamageInfo );
+				RefreshGameSettingLabels();
+				break;
+			case "flip_sword_directions":
+				CombatControlSettings.SetFlipSwordDirections( !CombatControlSettings.FlipSwordDirections );
 				RefreshGameSettingLabels();
 				break;
 			case "hints_toggle":

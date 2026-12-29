@@ -855,8 +855,10 @@ public partial class PlayerCombat : Component
 		_primaryEvidenceFrame = Time.Now;
 		var decay = SwingEvidenceDecayFactor( MathF.Max( 0f, Time.Delta ) );
 		_primarySwingEvidence = _primarySwingEvidence * decay + FilterSwingMouseEvidenceDelta( Input.MouseDelta );
+		// Flip sword directions (Game settings, on by default, Mark 2026-12-29): the mouse's side is the swing's side; off
+		// mirrors it as before (mouse right = the left attack). CombatControlSettings.FlipSwordDirections.
 		ApplyLiveSwingFromEvidence( _primarySwingEvidence, ref _primaryLiveSwingDir, ref _primaryLastFlipRealSeconds,
-			invertAttackLateral: true );
+			invertAttackLateral: !CombatControlSettings.FlipSwordDirections );
 	}
 
 	/// <summary>
