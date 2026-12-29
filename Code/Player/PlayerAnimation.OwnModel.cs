@@ -366,8 +366,11 @@ public sealed partial class PlayerAnimation
 				so.RenderingEnabled = false;
 		}
 
-		// in first person the owner sees the engine arms; our body only casts its shadow
-		_ownModel.RenderType = firstPerson ? ModelRenderer.ShadowRenderType.ShadowsOnly : ModelRenderer.ShadowRenderType.On;
+		// in first person the owner sees the engine arms; our body only casts its shadow - and so while the look-up hide holds
+		// it (PlayerAnimation.TickLookUpBodyHide). This runs after it each frame and used to put the body back On, so a camera
+		// pressed into the body saw it drawn, cut open by the near plane, with the grass behind showing through (Mark
+		// 2026-12-29: "I can still see through player models").
+		_ownModel.RenderType = firstPerson || LookUpBodyHidden ? ModelRenderer.ShadowRenderType.ShadowsOnly : ModelRenderer.ShadowRenderType.On;
 		if ( _ownHeldRenderer.IsValid() )
 			_ownHeldRenderer.RenderType = _ownModel.RenderType;
 		if ( _ownWorn is not null )

@@ -133,7 +133,11 @@ public static class BiomePopulationScatter
 
 				for ( var m = 0; m < members; m++ )
 				{
-					var slotKey = m == 0 ? $"{entry.EntityId}:g:{cx}:{cy}" : $"{entry.EntityId}:g:{cx}:{cy}:m{m}";
+					// Animal keys carry the grid's spacing (Mark 2026-12-29: "I dont see 3x the number of animals"): a saved world's
+					// creatures kept the old grid's keys, which took the same-numbered cells of the denser grid, so the places he had
+					// been kept their old count. Old-grid animal records are dropped on load (EntityChunkMemory.HostFileSaved).
+					var gridKey = entry.Species is not null ? $"{entry.EntityId}:s{(int)spacing}:g:{cx}:{cy}" : $"{entry.EntityId}:g:{cx}:{cy}";
+					var slotKey = m == 0 ? gridKey : $"{gridKey}:m{m}";
 					if ( !BiomePopulationRegistry.ShouldSpawnNow( slotKey ) )
 						continue;
 

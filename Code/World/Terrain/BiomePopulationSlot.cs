@@ -70,6 +70,10 @@ public sealed class BiomePopulationSlot : Component
 		// A camp guard keeps its camp's leash through the respawn (read from the brain, so a guard restored from
 		// EntityChunkMemory carries it too)
 		var brain = Components.Get<EntityBrain>();
+		// An animal comes back on its home (the cell point it was spawned on, kept through memory and the world save), not
+		// where it last stood: one that had wandered out of its biome respawned out there (Mark 2026-12-29, coyotes).
+		var home = Components.Get<AnimalBrain>()?.HomePosition ?? default;
+		var at = home != default ? home : _spawnWorldPos != default ? _spawnWorldPos : GameObject.WorldPosition;
 		BiomePopulationRespawnQueue.EnqueueFromSlot(
 			SlotKey,
 			PrefabPath,
@@ -77,7 +81,7 @@ public sealed class BiomePopulationSlot : Component
 			Tier,
 			Respawn,
 			RespawnDelaySeconds,
-			_spawnWorldPos != default ? _spawnWorldPos : GameObject.WorldPosition,
+			at,
 			_chunkRoot.IsValid() ? _chunkRoot : GameObject.Parent,
 			brain?.LeashCenter ?? default,
 			brain?.LeashWanderDistance ?? 0f,

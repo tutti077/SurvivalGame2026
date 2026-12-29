@@ -64,12 +64,10 @@ public sealed partial class PlayerAnimation : Component
 	[Property, Group( "Animation" ), Title( "Body hides at screen share (0–1)" ), Range( 0.05f, 1f ), Step( 0.01f )]
 	public float HideBodyScreenCoverageFull { get; set; } = 0.55f;
 
-	/// <summary>How long the hide / show takes: a screen-door dither (pixel_lit <c>TreeFade</c>), opaque the whole time.</summary>
-	[Property, Group( "Animation" ), Title( "Body fade duration (s)" ), Range( 0.1f, 3f ), Step( 0.1f )]
-	public float HideBodyFadeSeconds { get; set; } = 0.3f;
-
-	/// <summary>0 = fully visible, 1 = fully hidden; eased toward the look-up state each frame.</summary>
-	float _lookUpHideFade01;
+	/// <summary>The look-up hide right now: the body is shadow only (the own model reads it each frame, OwnModel.cs). No fade
+	/// in between since 2026-12-29 (Mark: "I can still see through player models"): the 0.3 s screen-door dither showed the
+	/// grass through the body on its way out and in.</summary>
+	internal bool LookUpBodyHidden { get; private set; }
 	bool _lookUpHideApplied;
 	/// <summary>Hysteresis state of the hide: true from the moment the body passes Full until it drops under Start.</summary>
 	bool _lookUpHideWanted;
@@ -298,29 +296,24 @@ public sealed partial class PlayerAnimation : Component
 			_lookUpHideWanted = false;
 		}
 
-		var fadeStep = Time.Delta / Math.Clamp( HideBodyFadeSeconds, 0.05f, 10f );
-		_lookUpHideFade01 = _lookUpHideFade01 < target
-			? Math.Min( target, _lookUpHideFade01 + fadeStep )
-			: Math.Max( target, _lookUpHideFade01 - fadeStep );
+		// Shown or hidden at once, never part way (Mark 2026-12-29: "I can still see through player models" - the dither of the
+		// old 0.3 s fade let the grass through on the way out and in).
+		LookUpBodyHidden = target >= 1f;
 
-		// Fully visible steady state: one restore pass, then idle.
-		if ( _lookUpHideFade01 <= 0f )
+		// Visible steady state: one restore pass, then idle.
+		if ( !LookUpBodyHidden )
 		{
 			if ( !_lookUpHideApplied )
 				return;
 
-			ApplyLookUpHideToRenderers( 1f, ModelRenderer.ShadowRenderType.On );
+			ApplyLookUpHideToRenderers( ModelRenderer.ShadowRenderType.On );
 			_lookUpHideApplied = false;
 			return;
 		}
 
-		// Mid-fade: screen-door dither; fully faded: shadow-only so the mesh stops rendering entirely
-		// (shadow stays). Re-asserted every frame so a held prop spawned mid-fade is caught too.
-		var alpha = 1f - _lookUpHideFade01;
-		var renderType = _lookUpHideFade01 >= 1f
-			? ModelRenderer.ShadowRenderType.ShadowsOnly
-			: ModelRenderer.ShadowRenderType.On;
-		ApplyLookUpHideToRenderers( alpha, renderType );
+		// Hidden: shadow only, so the mesh stops drawing and its shadow stays. Re-asserted every frame so a held prop spawned
+		// meanwhile is caught too.
+		ApplyLookUpHideToRenderers( ModelRenderer.ShadowRenderType.ShadowsOnly );
 		_lookUpHideApplied = true;
 	}
 
@@ -501,15 +494,13 @@ public sealed partial class PlayerAnimation : Component
 	}
 
 	/// <summary>
-	/// The fade as pixel_lit's screen-door dither (the <c>TreeFade</c> attribute: opaque, clipped per screen pixel in every
-	/// pass), never a tint alpha: a Tint alpha under 1 moves a renderer into the translucent pass, which writes no depth, so
-	/// the grass and every other later draw painted straight over the body (KNOWLEDGE [vfx] 2026-11-30, [building]
-	/// 2026-12-14). Shadow only once fully hidden, with the dither back at 1 so the shadow stays whole. Shaders other than
-	/// pixel_lit ignore the attribute and simply pop at the end of the fade.
+	/// Every renderer of the pawn to <paramref name="renderType"/>, whole and opaque: never a tint alpha (under 1 it moves a
+	/// renderer into the translucent pass, which writes no depth, so the grass painted straight over the body - KNOWLEDGE
+	/// [vfx] 2026-11-30, [building] 2026-12-14) and never a part dither (pixel_lit <c>TreeFade</c> held at 1, which also
+	/// clears one an older build left).
 	/// </summary>
-	void ApplyLookUpHideToRenderers( float alpha, ModelRenderer.ShadowRenderType renderType )
+	void ApplyLookUpHideToRenderers( ModelRenderer.ShadowRenderType renderType )
 	{
-		var dither = renderType == ModelRenderer.ShadowRenderType.ShadowsOnly ? 1f : Math.Clamp( alpha, 0f, 1f );
 		foreach ( var renderer in Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
 		{
 			if ( renderer is null || !renderer.IsValid() )
@@ -521,7 +512,7 @@ public sealed partial class PlayerAnimation : Component
 			// a body left part faded by an older build (or by the old alpha fade) goes back to opaque
 			if ( renderer.Tint.a < 0.999f )
 				renderer.Tint = renderer.Tint.WithAlpha( 1f );
-			renderer.Attributes.Set( "TreeFade", dither );
+			renderer.Attributes.Set( "TreeFade", 1f );
 		}
 	}
 

@@ -7,10 +7,11 @@ Writes 22050 Hz mono 16-bit WAVs and .sound events:
   Assets/sounds/ambient/leaves_loop.wav                             (seamless loop, played by WorldAmbienceSystem)
   Assets/sounds/animals/<species>_{call,alarm,hurt}.sound           (2 takes each; stingray and largemouth are silent)
 
-Run from the repo root:  python3 Tools/world_sounds/generate_world_sounds.py
+Run from the repo root:  python3 Tools/world_sounds/generate_world_sounds.py   (--leaves: only the leaves loop)
 """
 import json
 import os
+import sys
 import wave
 
 import numpy as np
@@ -228,19 +229,25 @@ def periodic_lfo(rng, n, harmonics, floor):
     return floor + (1 - floor) * out
 
 
-def leaves_loop(rng, dur=10.0):
+def leaves_loop(rng, dur=20.0):
+    """Wind in leaves: a soft, dark "shhh" that swells with slow gusts and flutters a little, and no crackle (Mark 2026-12-29,
+    Playtest notes: the old loop "sounds like ass ... too plastic bag soundy" - its 3-10 kHz crackle bursts were the crinkle).
+    Everything is periodic over the loop, so it repeats seamlessly; 20 s so the gusts do not read as a pattern."""
     n = secs(dur)
-    hiss_bed = norm(periodic_noise(rng, n, band(1800, 9000)))
-    bursts = np.zeros(n)
-    count = int(dur * 9)
-    for _ in range(count):
-        c = rng.integers(0, n)
-        m = secs(rng.uniform(0.04, 0.25))
-        idx = (c + np.arange(m)) % n  # wrap around so the loop stays seamless
-        bursts[idx] += rng.uniform(0.3, 1.0) * np.sin(np.pi * np.arange(m) / m) ** 2
-    crackle = norm(periodic_noise(rng, n, band(3000, 10000))) * bursts
-    sway = periodic_lfo(rng, n, 5, 0.3)
-    return (0.5 * hiss_bed * sway + 0.8 * norm(crackle)) * (0.7 + 0.3 * sway)
+    f = np.fft.rfftfreq(n, 1 / SR)
+
+    def tilt(lo, hi, soft):
+        b = band(lo, hi, soft)
+        return lambda freqs: b(freqs) / np.sqrt(np.maximum(freqs, 60) / 400)   # pink-ish: darker than white noise
+
+    low = norm(periodic_noise(rng, n, tilt(300, 3000, 0.8)))      # the body of the rustle
+    high = norm(periodic_noise(rng, n, tilt(1500, 6000, 0.8)))    # the leaf edge, only with the gusts
+    gust = periodic_lfo(rng, n, 7, 0.2) ** 1.6                      # slow swells, quiet between them
+    # leaf flutter: a smooth 3-12 Hz wobble on the high band (soft envelopes, no attack transients)
+    flutter = np.abs(periodic_noise(rng, n, band(3, 12, 0.6)))
+    flutter = 0.55 + 0.45 * norm(flutter) ** 1.5
+    out = low * (0.35 + 0.65 * gust) + 0.7 * high * gust * flutter
+    return norm(out)
 
 
 # ---------------------------------------------------------------- animals
@@ -466,6 +473,13 @@ def species_table():
 
 
 def main():
+    if "--leaves" in sys.argv:
+        # only the leaves loop (2026-12-29 rework): the footsteps and voices keep their hand-tuned events
+        out = os.path.join(ROOT, "ambient")
+        os.makedirs(out, exist_ok=True)
+        write_wav(os.path.join(out, "leaves_loop.wav"), leaves_loop(np.random.default_rng(20261229)), peak=0.6)
+        print("wrote the leaves loop")
+        return
     rng = np.random.default_rng(20261217)
 
     # footsteps

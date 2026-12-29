@@ -231,10 +231,29 @@ public sealed class EntityChunkMemory : GameObjectSystem
 	{
 		if ( record is null || string.IsNullOrWhiteSpace( record.PrefabPath ) )
 			return;
+		if ( IsOldGridWildAnimal( record ) )
+		{
+			DroppedOldGridAnimals++;
+			return;
+		}
 		record.FromSave = true;
 		NotifySlotRemembered( record );
 		File( record );
 	}
+
+	/// <summary>World load: wild animals saved under the old grid's slot keys, dropped (logged by the save loader's count).</summary>
+	public int DroppedOldGridAnimals { get; private set; }
+
+	/// <summary>
+	/// A wild (untamed) population animal saved before 2026-12-29, when its slot key had no grid spacing
+	/// (<c>coyote:g:cx:cy</c>, now <c>coyote:s150:g:cx:cy</c>, BiomePopulationScatter). Its key took a cell of the denser grid,
+	/// and it stood wherever it had wandered when the world was saved - a Clover coyote that followed a player into another
+	/// biome came back there (Mark 2026-12-29: "There should definitely be no coyote spawns in this biome"). Dropping it frees
+	/// the cell, so the population spawns it fresh on its own cell point. Tamed animals always stay.
+	/// </summary>
+	static bool IsOldGridWildAnimal( EntityMemoryRecord record ) =>
+		record.Species is not null && !record.Tamed && record.SlotKey is { } key
+		&& key.Contains( ":g:", StringComparison.Ordinal ) && !key.Contains( ":s", StringComparison.Ordinal );
 
 	/// <summary>
 	/// Host, biome population: a cell whose spot has no viewer within its kind's despawn range goes straight into

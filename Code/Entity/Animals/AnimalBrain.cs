@@ -538,6 +538,9 @@ public sealed partial class AnimalBrain : Component
 		EnterState( graze ? AnimalAiState.Graze : AnimalAiState.Idle );
 	}
 
+	/// <summary>An animal this far from home (or three wander radii, the larger) wanders back toward it (meters).</summary>
+	const float HomeTetherMeters = 40f;
+
 	void PickWanderGoal()
 	{
 		var origin = GameObject.WorldPosition;
@@ -547,6 +550,17 @@ public sealed partial class AnimalBrain : Component
 		else
 			facing = facing.Normal;
 
+		// Home tether (Mark 2026-12-29: "There should definitely be no coyote spawns in this biome"): each wander leg used to
+		// start wherever the animal stood, and a chase dragged it on, so animals drifted out of their biome for good (and were
+		// saved there). Past the tether every leg heads back toward home, within 40 degrees either side.
+		var spread = 150f;
+		var toHome = (_homePosition - origin).WithZ( 0f );
+		if ( _homePosition != default && toHome.Length > Math.Max( TerrainWorldUnits.MetersToEngine( HomeTetherMeters ), _behavior.WanderRadius * 3f ) )
+		{
+			facing = toHome.Normal;
+			spread = 40f;
+		}
+
 		var radius = Math.Max( MinWanderLegDistance * 2f, _behavior.WanderRadius );
 		Vector3 ideal = default;
 
@@ -554,7 +568,7 @@ public sealed partial class AnimalBrain : Component
 		// wander into a stand-still graze loop — demand a real walk when using nav.
 		for ( var attempt = 0; attempt < 5; attempt++ )
 		{
-			var dir = Rotation.FromYaw( Sandbox.Game.Random.Float( -150f, 150f ) ) * facing;
+			var dir = Rotation.FromYaw( Sandbox.Game.Random.Float( -spread, spread ) ) * facing;
 			ideal = origin + dir * radius;
 
 			if ( !IsAgentDriving() )

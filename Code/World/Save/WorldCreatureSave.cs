@@ -125,7 +125,8 @@ public static class WorldCreatureSave
 		_raid = file.Raid;
 		_stragglers = file.Stragglers ?? new();
 		_bosses = file.Bosses ?? new();
-		Log.Info( $"[WorldSave] creatures: {filed} back into entity memory, raid {(_raid is null ? "none" : $"'{_raid.Id}' with {_raid.Raiders?.Count ?? 0} raiders")}, {_stragglers.Count} stragglers, {_bosses.Count} bosses." );
+		// filed counts what was offered; wild animals from before the spacing-keyed grid are dropped (EntityChunkMemory)
+		Log.Info( $"[WorldSave] creatures: {filed} back into entity memory ({memory.DroppedOldGridAnimals} old-grid wild animals dropped), raid {(_raid is null ? "none" : $"'{_raid.Id}' with {_raid.Raiders?.Count ?? 0} raiders")}, {_stragglers.Count} stragglers, {_bosses.Count} bosses." );
 	}
 
 	/// <summary>Host / offline, end of the world load (after the bases, so a raid finds its beds): the raid and the bosses.</summary>
