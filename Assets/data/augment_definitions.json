@@ -14,6 +14,11 @@
   //   gearModel / gearMount / gearSided: the mechanical part an External augment shows on the body ("All the augments in
   //   the first 3 biomes will be mechanical external upgrades, so like the reduced fall damage one would have a kinda brace
   //   on the heel"); PlayerAnimation.AugmentGear.cs, models from Tools/item_models/augment_gear_models.py.
+  //   revive / carry: what a teammate with this augment in an active socket may do for a DOWNED player (PlayerVitals.Downed.cs,
+  //   tuning in data/downed_state.json). Mark 2026-12-28: "They can also be revived if teammates have certain augments and
+  //   carried if players have others." revive = hold E on them for 5 s, they stand up at 25% health; carry = hold E 1 s to
+  //   shoulder them (70% speed, no sprint or attacks), E again puts them down. Healing Fingers / Healing Touch revive (the medical
+  //   hands), Endurance Assist carries (the load-bearing thigh struts).
   //   kind / strataCost: what an activation spends from the strata charge (PlayerAugments.Strata.cs). Empty kind = from the
   //   activation (passive -> passive, trigger one-shot -> triggered, toggle or wheel -> utility); strataCost below 0 or left
   //   out = the kind's price in the "strata" block. kind "silly" is for cheap novelty augments (none of the six is one yet);
@@ -134,7 +139,7 @@
       "id": "augment_endurance_assist",
       "displayName": "Endurance Assist",
       "icon": "ui/items/augment_endurance_assist.png",
-      "description": "Strut braces on the thighs carry part of every step: all stamina costs are 10% lower, flat costs and drains alike.",
+      "description": "Strut braces on the thighs carry part of every step: all stamina costs are 10% lower, flat costs and drains alike. Strong enough to shoulder a downed teammate (hold E on them).",
       "school": "",
       "category": "Movement",
       "slots": [
@@ -150,6 +155,7 @@
       ],
       "ability": "EnduranceAssist",
       "effectScale": 0.9,
+      "carry": true,
       "implemented": true,
       "gearModel": "models/player/augment_gear/endurance_assist/endurance_assist.vmdl",
       "gearMount": "quad"
@@ -1075,7 +1081,7 @@
       "id": "augment_healing_touch",
       "displayName": "Healing Touch",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Switch on a healing charge in the palm: for 10 s, every hurt player you bump into is healed 15. Free to switch on, 20 strata a heal.",
+      "description": "Switch on a healing charge in the palm: for 10 s, every hurt player you bump into is healed 15. Free to switch on, 20 strata a heal. Also revives a downed teammate (hold E on them for 5 s).",
       "school": "Cyber",
       "category": "Combat",
       "slots": [
@@ -1089,6 +1095,7 @@
           "amount": 1
         }
       ],
+      "revive": true,
       "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 5,
@@ -1284,7 +1291,7 @@
       "id": "augment_healing_fingers",
       "displayName": "Healing Fingers",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Medical fingertips: standing up against a hurt player heals them 8 every 5 s, for 15 strata a heal.",
+      "description": "Medical fingertips: standing up against a hurt player heals them 8 every 5 s, for 15 strata a heal. Also revives a downed teammate (hold E on them for 5 s).",
       "school": "",
       "category": "Combat",
       "slots": [
@@ -1298,6 +1305,7 @@
           "amount": 1
         }
       ],
+      "revive": true,
       "implemented": true,
       "hidden": true,
       "ability": "HealingFingers",

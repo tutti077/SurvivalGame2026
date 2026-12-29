@@ -3442,7 +3442,8 @@ public sealed partial class EntityBrain : Component
 		if ( go.Components.Get<EntityBrain>() is not null )
 			return false;
 
-		if ( go.Components.Get<PlayerVitals>() is { } pv && pv.CurrentHealth <= 0.001f )
+		// A downed player (PlayerVitals.Downed.cs) stays a target for a few seconds, then ferals leave them for someone else.
+		if ( go.Components.Get<PlayerVitals>() is { } pv && (pv.IsDowned ? pv.HostFeralsLostInterest : pv.CurrentHealth <= 0.001f) )
 			return false;
 
 		return true;

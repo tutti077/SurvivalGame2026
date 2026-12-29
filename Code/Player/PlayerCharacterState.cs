@@ -60,6 +60,11 @@ public sealed class PlayerCharacterState
 	/// <summary>Below 0: not saved (the pawn keeps its spawn pools).</summary>
 	public float Health { get; set; } = -1f;
 	public float Stamina { get; set; } = -1f;
+	/// <summary>
+	/// Left while downed (PlayerVitals.Downed.cs): they come back downed, with a fresh bleed-out clock, so leaving is no way
+	/// out of a downing (Mark 2026-12-28 asked for the downed state; keeping it over a rejoin is the default picked here).
+	/// </summary>
+	public bool Downed { get; set; }
 	public List<Timed> Food { get; set; } = new();
 	public List<Timed> Status { get; set; } = new();
 
@@ -236,6 +241,7 @@ public sealed class PlayerCharacterState
 
 		file.Health = vitals.CurrentHealth;
 		file.Stamina = vitals.CurrentStamina;
+		file.Downed = vitals.IsDowned;
 		if ( withTimers && pawn.Components.Get<PlayerFood>() is { } food )
 		{
 			for ( var i = 0; i < PlayerFood.MaxFoodSlots; i++ )
@@ -322,6 +328,9 @@ public sealed class PlayerCharacterState
 		vitals.HostRecalculatePoolMaxes();
 		if ( Health >= 0f )
 			vitals.HostRestorePools( Health, Stamina >= 0f ? Stamina : vitals.CurrentStaminaMax );
+		// Downed when they left: downed again (with the setting still on), the clock from the start.
+		if ( Downed && DevToolsSettings.DownedState )
+			vitals.HostForceDowned();
 	}
 
 	static List<InventorySlot> Stacks( List<Slot> slots )

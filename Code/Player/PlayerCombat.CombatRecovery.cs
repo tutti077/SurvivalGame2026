@@ -64,7 +64,9 @@ public partial class PlayerCombat
 	/// Soft recoveries include swing return frames + short pistol.
 	/// </summary>
 	public bool IsCombatActionLocked => IsInCombatRecovery || IsHitReactionActive
-		|| Components.Get<PlayerAnimation>() is { IsRagdolled: true }; // nor from a limp body (PlayerAnimation.Ragdoll.cs)
+		|| Components.Get<PlayerAnimation>() is { IsRagdolled: true } // nor from a limp body (PlayerAnimation.Ragdoll.cs)
+		// nor while downed, carried or carrying someone (PlayerVitals.Downed.cs, Mark 2026-12-28)
+		|| Components.Get<PlayerVitals>() is { IsDowned: true } or { IsCarried: true } or { IsCarrying: true };
 
 	internal void ServerTickCombatRecovery()
 	{

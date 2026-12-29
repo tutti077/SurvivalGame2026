@@ -197,6 +197,7 @@ public sealed partial class PlayerAnimation : Component
 		TickLookAimLimits( advance: true );
 		TickWingsuitPose();
 		TickBedPose();
+		TickCarriedPose();   // a carried downed player lies over the carrier's shoulders (PlayerAnimation.Downed.cs)
 		PreBonesOwnModel();   // last: the player model's graph parameters for THIS frame's bones (PlayerAnimation.OwnModel.cs)
 	}
 
@@ -559,6 +560,7 @@ public sealed partial class PlayerAnimation : Component
 		TickLookAimLimits( advance: false );
 		TickWingsuitPose();
 		TickBedPose();
+		TickCarriedPose();
 		TickGrappleArmRelease();   // before every arm solve of this frame, so its clear costs them nothing
 		TickTwoHandGripRelease();
 		TickFirstPersonPresentation();   // the owner's first-person body and rest grip, before the sword is placed on it

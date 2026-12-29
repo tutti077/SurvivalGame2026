@@ -183,6 +183,10 @@ public sealed class VitalsAuthority : Component
 			if ( !HealthRegenEnabled || HealthRegenPerSecond <= 0f )
 				continue;
 
+			// Downed (PlayerVitals.Downed.cs): no health comes back until a teammate revives them.
+			if ( vitals.IsDowned )
+				continue;
+
 			if ( r.Health >= r.HealthMax - 1e-4f )
 				continue;
 
@@ -333,6 +337,18 @@ public sealed class VitalsAuthority : Component
 		if ( healthDelta < 0f && vitals.NoHealthLoss )
 			healthDelta = 0f;
 
+		// Downed (PlayerVitals.Downed.cs, Mark 2026-12-28): health stays at 0 - heals and regen wait for a revive, and a new
+		// hit counts toward the death instead of taking health that is not there.
+		if ( vitals.IsDowned )
+		{
+			if ( healthDelta < 0f )
+			{
+				vitals.HostNoteDamage( damageSource );
+				vitals.HostDownedTakeDamage( -healthDelta, damageSource );
+			}
+			healthDelta = 0f;
+		}
+
 		var healthBefore = r.Health;
 		var staminaBefore = r.Stamina;
 		r.Health = Math.Clamp( r.Health + healthDelta, 0f, r.HealthMax );
@@ -395,17 +411,24 @@ public sealed class VitalsAuthority : Component
 		_players[id] = r;
 
 		_vitalsByPlayerId[id] = vitals;
+		// 0 health with the downed state on (DevToolsSettings.DownedState): downed, not dead. Decided before the sync so the
+		// owner is sent the 0 (a death never sends it: the respawn's full pools follow at once).
+		var lethal = healthBefore > 0.001f && r.Health <= 0.001f;
+		var downedNow = lethal && vitals.HostTryEnterDowned( damageSource );
 		var snap = ToSnapshot( r );
 		vitals.ApplyFromAuthorityAndSync( snap );
 
 		if ( PlaytestLog.Enabled )
 			PlaytestLog.HostStaminaChanged( vitals, staminaBefore, r.Stamina );
 
-		if ( healthBefore > 0.001f && r.Health <= 0.001f )
+		if ( lethal && !downedNow )
 		{
 			PlaytestLog.HostPlayerDied( vitals );
 			vitals.HostExecuteDeathRespawnIfDead();
 		}
+
+		// A downed player hurt past the limit, after this delta is fully written (the death refills the pools).
+		vitals.HostRunPendingDownedDeath();
 
 		return true;
 	}
@@ -429,6 +452,31 @@ public sealed class VitalsAuthority : Component
 
 		r.Health = Math.Clamp( health, Math.Min( 1f, r.HealthMax ), r.HealthMax );
 		r.Stamina = Math.Clamp( stamina, 0f, r.StaminaMax );
+		_players[id] = r;
+		_vitalsByPlayerId[id] = vitals;
+		vitals.ApplyFromAuthorityAndSync( ToSnapshot( r ) );
+		return true;
+	}
+
+	/// <summary>
+	/// Host: set a pawn's health to <paramref name="health"/> (0 allowed) with nothing else: no damage log, no regen delay,
+	/// no death. The downed state's way to 0 when it does not come from a hit (<c>downed_self</c>, a downed player back from
+	/// a save) - <see cref="HostSetPools"/> never goes below 1.
+	/// </summary>
+	public bool HostForceHealth( PlayerVitals vitals, float health )
+	{
+		if ( !IsHostContext() || vitals is null || !vitals.GameObject.IsValid() )
+			return false;
+
+		var id = vitals.GameObject.Id;
+		if ( !_players.TryGetValue( id, out var r ) )
+		{
+			var hMax = Math.Max( 1f, vitals.CurrentHealthMax > 0f ? vitals.CurrentHealthMax : vitals.MaxHealth );
+			var sMax = Math.Max( 0f, vitals.CurrentStaminaMax > 0f ? vitals.CurrentStaminaMax : vitals.MaxStamina );
+			r = new VitalsRecord { Health = hMax, HealthMax = hMax, Stamina = Math.Clamp( vitals.CurrentStamina, 0f, sMax ), StaminaMax = sMax };
+		}
+
+		r.Health = Math.Clamp( health, 0f, r.HealthMax );
 		_players[id] = r;
 		_vitalsByPlayerId[id] = vitals;
 		vitals.ApplyFromAuthorityAndSync( ToSnapshot( r ) );

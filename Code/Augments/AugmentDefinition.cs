@@ -367,6 +367,20 @@ public sealed class AugmentDefinition
 	[JsonPropertyName( "strataPerSecond" )]
 	public float StrataPerSecond { get; set; }
 
+	/// <summary>
+	/// A teammate with this augment in an active socket may revive a DOWNED player: hold Use on them (Mark 2026-12-28: "They
+	/// can also be revived if teammates have certain augments"; <see cref="PlayerAugments.CanReviveDowned"/>, PlayerVitals.Downed.cs).
+	/// </summary>
+	[JsonPropertyName( "revive" )]
+	public bool Revive { get; set; }
+
+	/// <summary>
+	/// A player with this augment in an active socket may pick a DOWNED teammate up and carry them on the shoulder (Mark
+	/// 2026-12-28: "and carried if players have others"; <see cref="PlayerAugments.CanCarryDowned"/>).
+	/// </summary>
+	[JsonPropertyName( "carry" )]
+	public bool Carry { get; set; }
+
 	/// <summary>False = crafts and installs, but has no gameplay effect yet (shown in its info block).</summary>
 	[JsonPropertyName( "implemented" )]
 	public bool Implemented { get; set; } = true;

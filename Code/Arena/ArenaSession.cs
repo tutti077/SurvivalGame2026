@@ -944,6 +944,12 @@ public sealed class ArenaSession : Component
 	/// Called from <see cref="PlayerVitals"/> on the host death path. Returns true when the pawn
 	/// is an arena participant: no loot bag, no normal respawn — they ghost-spectate instead.
 	/// </summary>
+	/// <summary>Host: <paramref name="root"/> fights in the running match - its 0 health is the arena's death, never downed (PlayerVitals.Downed.cs).</summary>
+	public static bool HostIsInMatch( GameObject root ) =>
+		root is not null && Instance is { IsValid: true } session
+		&& session.Phase is (ArenaPhase.Countdown or ArenaPhase.Fighting or ArenaPhase.Finished)
+		&& session._participants.Exists( p => p.Root == root );
+
 	public static bool HostTryInterceptDeath( PlayerVitals vitals ) =>
 		Instance is { IsValid: true } session && session.HostInterceptDeath( vitals );
 

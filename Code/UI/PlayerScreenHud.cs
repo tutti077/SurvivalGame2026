@@ -174,6 +174,7 @@ public sealed class PlayerScreenHud : PanelComponent
 	QuestTrackerHud _questTracker;
 	DayBannerHud _dayBanner;
 	DeathScreenHud _deathScreen;
+	DownedHud _downedHud;
 	GrappleControlPromptPanel _grappleControlPrompt;
 	PlayerMovement _movement;
 	PlayerController _grapplePromptController;
@@ -323,6 +324,7 @@ public sealed class PlayerScreenHud : PanelComponent
 		TickStrataBar();
 		_dayBanner?.Tick();
 		_deathScreen?.Tick();
+		_downedHud?.Tick();
 		TickCharacterCreatorRequest();
 
 		// Passive readouts (Mark: HUD was the biggest player-mode cost; "static unless the player does
@@ -473,6 +475,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		_bossHealthBar?.Dispose();
 		_deathScreen?.Dispose();
 		_deathScreen = null;
+		_downedHud?.Dispose();
+		_downedHud = null;
 		_bossHealthBar = null;
 		_questTracker?.Dispose();
 		_questTracker = null;
@@ -568,6 +572,8 @@ public sealed class PlayerScreenHud : PanelComponent
 		_dayBanner.Build( Panel );
 		_deathScreen = new DeathScreenHud( _vitals );
 		_deathScreen.Build( Panel );
+		_downedHud = new DownedHud( _vitals );
+		_downedHud.Build( Panel );
 		BuildMinimap( Panel );
 		BuildGameMenu( Panel );
 		BuildPodBlackout( Panel );

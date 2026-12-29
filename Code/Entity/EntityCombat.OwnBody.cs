@@ -140,7 +140,7 @@ public sealed partial class EntityCombat
 
 	/// <summary>This body's bones that follow an engine ragdoll bone, each with the engine bones to try in order (the
 	/// citizen skeleton's names); every other bone follows the nearest of these above it.</summary>
-	static readonly Dictionary<string, string[]> OwnLimpAnchors = new( StringComparer.OrdinalIgnoreCase )
+	internal static readonly Dictionary<string, string[]> OwnLimpAnchors = new( StringComparer.OrdinalIgnoreCase )
 	{
 		["hips"] = new[] { "pelvis" },
 		["spine_01"] = new[] { "spine_0", "pelvis" },

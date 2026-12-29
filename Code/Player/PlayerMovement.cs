@@ -671,7 +671,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// Clear held Run for the bola walk-lock, the bow-aim walk cap and an overweight pawn. Airborne wish still
 	/// won't invent sprint accel (controller air control); takeoff speed is kept until land.
 	/// </summary>
-	bool ShouldSuppressSprintInput() => IsMeleeAttackWalkOnlyOnGround() || IsCombatWalkCapActive() || IsOverweight || IsAttackSprintBlocked();
+	bool ShouldSuppressSprintInput() => IsMeleeAttackWalkOnlyOnGround() || IsCombatWalkCapActive() || IsOverweight || IsAttackSprintBlocked() || IsCarryingDowned;
 
 	/// <summary>
 	/// A melee swing owns the legs from its windup through its recovery (Mark 2026-12-28: "Shouldnt be able to sprint while
@@ -741,6 +741,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( _controller is null )
 			return;
 
+		// Downed: walk, run and crouch are all the crawl (PlayerMovement.Downed.cs).
+		if ( ApplyDownedCrawlSpeed() )
+			return;
+
 		// Rope or wingsuit owns your speed up here. Walk/Run stay at 0 so held Shift cannot raise
 		// the air-control target and add swing speed — sprint is a walking thing, not a swinging one.
 		// A snare mutes the same way: zero wish so WASD cannot creep the pawn off the spot - and so does an overweight pawn
@@ -794,8 +798,9 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		var tow = ComputeTowSpeedScale();   // dragging a log on a taut rope slows the holder
 		// W / A / D / S direction and the combat footwork share. Overweight halves it (only with the carry weight limit on,
 		// PlayerMovement.CarryWeight.cs). On someone's grapple hook: HookedSpeedScale (PlayerMovement.GrapplePlayer.cs).
+		// Carrying a downed player: CarryDownedSpeedScale (PlayerMovement.Downed.cs).
 		var scale = ComputeBowAimSpeedScale() * tow * HookedSpeedScale() * GetDirectionalSpeedScale() * GetCombatFootworkScale()
-		            * ComputeCarryWeightSpeedScale() * SwimFinsSpeedScale();
+		            * ComputeCarryWeightSpeedScale() * SwimFinsSpeedScale() * CarryDownedSpeedScale();
 		// Walk toggle: the default move drops from the jog to the slow walk (0 / unset falls back to the jog).
 		var baseWalk = IsWalkToggled && WalkToggleMetersPerSecond > 0f
 			? WalkToggleMetersPerSecond * Math.Max( 1f, _controller.BodyHeight ) / 1.8f
@@ -803,7 +808,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		_controller.WalkSpeed = baseWalk * scale;
 		// An aimed bow, an overweight pawn or a melee swing (Mark 2026-12-28): Shift adds nothing — run is pulled down to walk.
 		// Quickstep (Feet / Ankle passive): Shift runs EffectScale x as fast (PlayerMovement.Augments.cs).
-		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight || IsAttackSprintBlocked() ? _controller.WalkSpeed
+		_controller.RunSpeed = IsCombatWalkCapActive() || IsOverweight || IsAttackSprintBlocked() || IsCarryingDowned ? _controller.WalkSpeed
 			: _designRunSpeed * scale * SprintRampMultiplier * QuickstepSprintScale();
 	}
 
@@ -889,6 +894,10 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		if ( !GameInput.Down( SneakInputAction ) || _vitals.IsStaminaExhausted( ExhaustedStaminaEpsilon ) )
 			return false;
 
+		// The downed crawl holds Duck for its crouch (PlayerMovement.Downed.cs): it costs no stamina.
+		if ( _vitals.IsDowned )
+			return false;
+
 		if ( GrappleAttached )
 			return false;
 
@@ -927,8 +936,13 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			return;
 		}
 
-		// A ragdolled body: the controller is stopped, only the camera moves (PlayerMovement.Ragdoll.cs).
+		// A ragdolled body: the controller is stopped, only the camera moves (PlayerMovement.Ragdoll.cs). A carried downed
+		// player is stopped the same way (PlayerMovement.Downed.cs).
 		if ( PreInputRagdoll() )
+			return;
+
+		// Downed: a crouched crawl, nothing else (PlayerMovement.Downed.cs).
+		if ( PreInputDowned() )
 			return;
 
 		// Lying in a bed: rest on the mattress; Use / Jump / a move key gets up (PlayerMovement.Bed.cs).
@@ -1259,6 +1273,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickControllerBodyRotationOff();
 		TickRemotePawnVehicleTag();
 		TickDeckRideProxyPlacement();   // another player's pawn carried by a deck: drawn on the deck (PlayerMovement.DeckRide.cs)
+		TickCarriedProxyCollider();   // a carried downed player's collider is off on every other machine (PlayerMovement.Downed.cs)
 
 		if ( !IsLocalMovementDriver() )
 			return;
@@ -1267,6 +1282,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 		TickSeatedPin();
 		TickDeckRideYaw();   // the look turns with the deck under the feet (PlayerMovement.DeckRide.cs)
 		PollCameraScrollZoom();
+		TickCarriedOwner();   // ride on the carrier, or be set down beside them (PlayerMovement.Downed.cs)
 		if ( _ragdollFrozen )
 			return;
 

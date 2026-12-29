@@ -78,7 +78,10 @@ public sealed partial class PlayerVitals
 		var auth = VitalsAuthority.Instance;
 		if ( auth is not null )
 		{
-			auth.TryApplyDeltas( GameObject, -amount, 0f, this, damageSource: source ?? this );
+			// A tick is not a hit: a downed player only dies of one over the kill damage (PlayerVitals.Downed.cs).
+			_hostInStatusTick = true;
+			try { auth.TryApplyDeltas( GameObject, -amount, 0f, this, damageSource: source ?? this ); }
+			finally { _hostInStatusTick = false; }
 			return;
 		}
 

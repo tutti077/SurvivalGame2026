@@ -263,6 +263,8 @@ public sealed partial class PlayerInventoryInteraction : Component
 			return;
 		}
 
+		// First: a downed teammate in reach takes Use from every prompt below (PlayerInventoryInteraction.Downed.cs).
+		TickDownedAllyAccess();
 		TickDevSupplyAccess();
 		TickBlueprintAccess();
 		TickContainerAccess();

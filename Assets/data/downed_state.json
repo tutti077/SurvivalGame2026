@@ -1,0 +1,31 @@
+{
+  "_comment": "Downed state (PlayerVitals.Downed.cs, DownedTuning). Mark 2026-12-28: \"Can you make it so that when players run out of health they are downed into a crawling state, and they either can die by waiting out the 60s timer, or by forcing death. They can also be revived if teammates have certain augments and carried if players have others.\" and \"add a setting so that during playtests they get downed when they reach 0 health, that should be the standard setting in full release mode btw\" (Settings > Dev tools > Downed state, console downed_state; playtest mode keeps it on). Which augments revive / carry: \"revive\" / \"carry\" flags in augment_definitions.json. downed_reload re-reads this file.",
+
+  "_bleedOut": "Seconds a downed player has before they die (Mark: \"waiting out the 60s timer\"). Keeps running while carried; holds still while a teammate is reviving them.",
+  "bleedOutSeconds": 60,
+
+  "_giveUp": "Hold the Give up key (Controls > Interact, default F - the shove key, which does nothing while downed) this long to die now (Mark: \"or by forcing death\").",
+  "giveUpHoldSeconds": 2,
+
+  "_crawl": "Crawl speed in m/s (crouched, no jump or sprint). Default picked, not from Mark.",
+  "crawlSpeedMeters": 1,
+
+  "_hits": "Hurt again while downed: dead after this many more hits from something (a creature, a player, a trap), or at once from any one hit over killDamage. Self damage under killDamage (a status tick, a short fall) does not count. Defaults picked, not from Mark.",
+  "hitsToKill": 2,
+  "killDamage": 25,
+
+  "_ferals": "Ferals keep going for a downed player this many seconds, then leave them for someone else. Default picked.",
+  "feralInterestSeconds": 3,
+
+  "_revive": "A teammate with a revive augment holds Use on the downed player this long; they get up with this share of their max health. Defaults picked (5 s, 25%).",
+  "reviveHoldSeconds": 5,
+  "reviveHealthShare": 0.25,
+
+  "_carry": "A teammate with a carry augment holds Use this long to pick the downed player up; Use again puts them down. The carrier walks at carrySpeedScale of their speed, cannot sprint or attack. Defaults picked (1 s, 70%).",
+  "carryPickupHoldSeconds": 1,
+  "carrySpeedScale": 0.7,
+
+  "_reach": "How close (m) and how square in front a helper must be to revive or pick up (dot of the look with the direction to the downed player).",
+  "reachMeters": 2.2,
+  "reachFacingDot": 0.3
+}

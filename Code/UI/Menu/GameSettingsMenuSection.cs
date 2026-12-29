@@ -94,6 +94,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _carryWeightLabel;
 	Label _fallDamageLabel;
 	Label _infiniteHealthLabel;
+	Label _downedStateLabel;
 	Label _slowMotionLabel;
 	Label _resyncLabel;
 	Label _clearBodiesLabel;
@@ -430,6 +431,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_dayLockLabel = AddDevToolButton( column, "dev_day_lock", out _dayLockButton );
 			_carryWeightLabel = AddDevToolButton( column, "dev_carry_weight", out _ );
 			_fallDamageLabel = AddDevToolButton( column, "dev_fall_damage", out _ );
+			// Downed state (Mark 2026-12-28: "the standard setting in full release mode"): on by default, forced on by playtest mode.
+			_downedStateLabel = AddDevToolButton( column, "dev_downed_state", out _ );
 			_slowMotionLabel = AddDevToolButton( column, "dev_slow_motion", out _ );
 			_characterCreatorLabel = AddDevToolButton( column, "dev_character_creator", out _ );
 			_scavDifficultyLabel = AddDevStepperRow( column, "dev_scav_easier", "dev_scav_harder", out _scavEasierLabel, out _scavHarderLabel );
@@ -1071,7 +1074,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _wingsuitLevelLabel, $"Wingsuit level: {wingsuit} {PlayerMovement.WingsuitLevelName( wingsuit )}{suffix}" );
 		var playtest = DevToolsSettings.PlaytestMode;
 		SetLabel( _playtestLabel, playtest
-			? $"Playtest mode: ON (stamina, map discovery, learnt recipes, build costs, carry weight){suffix}"
+			? $"Playtest mode: ON (stamina, map discovery, learnt recipes, build costs, carry weight, downed){suffix}"
 			: $"Playtest mode: OFF{suffix}" );
 		var byPlaytest = playtest ? "  (playtest)" : "";
 		SetLabel( _staminaLabel, $"Stamina drain: {OnOff( !DevToolsSettings.InfiniteStamina )}{byPlaytest}{suffix}" );
@@ -1079,6 +1082,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _carryWeightLabel, $"Carry weight limit ({PlayerMovement.DefaultMaxCarryWeight:0}): {OnOff( DevToolsSettings.CarryWeightLimit )}{byPlaytest}{suffix}" );
 		SetLabel( _infiniteHealthLabel, $"Infinite health: {OnOff( DevToolsSettings.InfiniteHealth )}{suffix}" );
 		SetLabel( _fallDamageLabel, $"Fall damage: {OnOff( !DevToolsSettings.NoFallDamage )}{suffix}" );
+		SetLabel( _downedStateLabel, $"Downed state: {OnOff( DevToolsSettings.DownedState )}{byPlaytest}{suffix}" );
 		SetLabel( _slowMotionLabel, DevToolsSettings.SlowMotion
 			? $"Slow motion: ON ({DevToolsSettings.SlowMotionScale:0.##}x){suffix}"
 			: $"Slow motion: OFF{suffix}" );
@@ -1104,7 +1108,7 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			_slowMotionLabel.Style.FontColor = tint;
 		if ( _characterCreatorLabel is not null && _characterCreatorLabel.IsValid() )
 			_characterCreatorLabel.Style.FontColor = tint;
-		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _fallDamageLabel, _infiniteHealthLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
+		foreach ( var label in new[] { _playtestLabel, _carryWeightLabel, _fallDamageLabel, _downedStateLabel, _infiniteHealthLabel, _scavDifficultyLabel, _scavEasierLabel, _scavHarderLabel, _allCraftingLabel, _showAllRecipesLabel,
 			_legacyWeaponsLabel, _wingsuitLevelLabel, _wingsuitLowerLabel, _wingsuitHigherLabel, _damageVolumesLabel, _blockVolumesLabel, _hitboxesLabel,
 			_mapFeralsLabel, _mapAnimalsLabel, _mapCampsLabel, _mapPoisLabel, _mapLeviteLabel } )
 		{
@@ -1342,6 +1346,10 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_fall_damage":
 				DevToolsSettings.HostSetNoFallDamage( !DevToolsSettings.NoFallDamage );
+				RefreshDevToolLabels();
+				break;
+			case "dev_downed_state":
+				DevToolsSettings.HostSetDownedState( !DevToolsSettings.SavedDownedState );
 				RefreshDevToolLabels();
 				break;
 			case "dev_character_creator":

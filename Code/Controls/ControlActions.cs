@@ -79,6 +79,9 @@ public static class ControlActions
 		// Interact + tools
 		new( "Use", "Use / interact", ControlGroup.Interact, "E", Engine: true ),
 		new( "HandHarvest", "Harvest by hand", ControlGroup.Interact, "E" ),
+		// Downed (Mark 2026-12-28: "they either can die by waiting out the 60s timer, or by forcing death"): hold to give up and
+		// die now. F like the shove, which a downed player cannot use (PlayerVitals.Downed.cs).
+		new( PlayerVitals.GiveUpAction, "Give up while downed (hold)", ControlGroup.Interact, "F" ),
 		new( "Flashlight", "Flashlight / hoe mode", ControlGroup.Interact, "L" ),
 		new( "BuildSnapPrev", "Build: previous snap", ControlGroup.Interact, "Q", Exclusive: "build_snap" ),
 		new( "BuildSnapNext", "Build: next snap", ControlGroup.Interact, "E", Exclusive: "build_snap" ),

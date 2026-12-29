@@ -176,6 +176,7 @@ public sealed partial class PlayerVitals : Component
 		if ( _pendingDeathRespawnHost )
 			TryRunHostDeathRespawn();
 
+		TickDowned();   // bleed-out, revive, carry, give up (PlayerVitals.Downed.cs)
 		MaintainInfiniteStaminaDisplay();
 		TickExhaustion();
 		TickStatusEffects( Time.Delta );
@@ -637,10 +638,11 @@ public sealed partial class PlayerVitals : Component
 	/// <summary>Called by <see cref="VitalsAuthority"/> on the host after mutating server state.</summary>
 	public void ApplyFromAuthorityAndSync( VitalsSnapshot snap )
 	{
-		// Respawn is handled explicitly after lethal authority deltas — never push 0 HP to the owner first.
+		// Respawn is handled explicitly after lethal authority deltas — never push 0 HP to the owner first. A downed pawn's
+		// 0 is real and lasts (PlayerVitals.Downed.cs), so it is sent.
 		ApplyLocalSnapshot( LessUnsyncedStaminaPreview( snap ), allowDeathRespawn: false );
 		if ( GameObject.Network is { Active: true } net1 && Networking.IsHost && net1.Owner is { } own
-		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && CurrentHealth > 0.001f )
+		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && (CurrentHealth > 0.001f || IsDowned) )
 			HostSendVitalsToOwner( force: false );
 	}
 
@@ -684,7 +686,7 @@ public sealed partial class PlayerVitals : Component
 		if ( !_vitalsSyncPending || Time.NowDouble - _sentVitalsAt < RegenSyncSeconds )
 			return;
 		if ( GameObject.Network is { Active: true } net && Networking.IsHost && net.Owner is { } own
-		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && CurrentHealth > 0.001f )
+		     && !ConnectionIdentity.SameClient( own, Connection.Local ) && (CurrentHealth > 0.001f || IsDowned) )
 			HostSendVitalsToOwner( force: true );
 		else
 			_vitalsSyncPending = false;
@@ -774,6 +776,10 @@ public sealed partial class PlayerVitals : Component
 		if ( LogDamageAppliedToConsole )
 			Log.Info( $"[Death] {GameObject.Name} died (death #{_deathCount})" );
 
+		// Out of the downed state for good: no more bleed-out, revive or carry, on either side of a carry (PlayerVitals.Downed.cs).
+		HostClearDownedState();
+		HostDropCarried();
+
 		_pendingDeathRespawnHost = false;
 		// Clearing the stack ends a snare too: it does not follow you to the spawn point, and neither does a vehicle seat or the bed you lay in.
 		HostClearStatusEffects();
@@ -782,6 +788,10 @@ public sealed partial class PlayerVitals : Component
 
 		// Death loot: droppable resources leave the pawn here, at the death spot (equipment stays).
 		DeathLootBag.HostSpawnForDeath( GameObject );
+
+		// The body stays where it fell, limp, for a minute (Mark 2026-12-28: "Players dont ragdoll when they die"):
+		// a copy of the pawn's look on its own ragdoll (PlayerCorpse.cs), before the pawn is moved to its spawn below.
+		PlayerCorpse.HostSpawnFor( this );
 
 		// The death screen on the owner's machine (PlayerVitals.DeathScreen.cs); the pawn is moved below, behind it.
 		RpcOwnerShowDeathScreen( HostDeathCause() );
@@ -1005,6 +1015,8 @@ public sealed partial class PlayerVitals : Component
 
 		// A limp body stands up before the teleport: its root follows the pelvis, which stays where it fell.
 		Components.Get<PlayerAnimation>()?.EndRagdollForRespawn();
+		// Died on a carrier's shoulder: off it before the teleport (PlayerMovement.Downed.cs).
+		Components.Get<PlayerMovement>()?.EndCarriedForRespawn();
 		ApplyRespawnTransform( worldPosition, worldRotation );
 		ApplyLocalSnapshot( new VitalsSnapshot( health, healthMax, stamina, staminaMax ), allowDeathRespawn: false );
 		LogVitalsNetwork( $"death respawn applied @ {worldPosition} HP={health:0.#}/{healthMax:0.#}" );

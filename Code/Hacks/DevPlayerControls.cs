@@ -179,7 +179,7 @@ public static class DevPlayerControls
 		return null;
 	}
 
-	static PlayerVitals ResolveForCommand( string command, string who )
+	internal static PlayerVitals ResolveForCommand( string command, string who )
 	{
 		var players = new List<PlayerVitals>();
 		CollectPlayers( players );

@@ -54,6 +54,7 @@ public static class DevToolsSettings
 		public bool CarryWeightLimit { get; set; }
 		public bool NoFallDamage { get; set; }
 		public bool InfiniteHealth { get; set; }
+		public bool DownedState { get; set; } = true;
 		public bool PlaytestMode { get; set; }
 		public bool LegacyWeapons { get; set; }
 		public bool MapFerals { get; set; }
@@ -173,6 +174,7 @@ public static class DevToolsSettings
 			CarryWeightLimit = _cached.CarryWeightLimit,
 			NoFallDamage = _cached.NoFallDamage,
 			InfiniteHealth = _cached.InfiniteHealth,
+			DownedState = _cached.DownedState,
 			PlaytestMode = _cached.PlaytestMode,
 			LegacyWeapons = _cached.LegacyWeapons,
 			MapFerals = _cached.MapFerals,
@@ -297,6 +299,18 @@ public static class DevToolsSettings
 	public static bool InfiniteHealth => Remote?.InfiniteHealth ?? Saved.InfiniteHealth;
 
 	/// <summary>
+	/// Downed state (Mark 2026-12-28: "Players dont ragdoll when they die, add a setting so that during playtests they get
+	/// downed when they reach 0 health, that should be the standard setting in full release mode btw"): on, a player at 0
+	/// health is downed - crawling, bleeding out, revivable by a teammate's augment (<c>PlayerVitals.Downed.cs</c>) - instead
+	/// of dying at once. On by default (the release behaviour) and always on in playtest mode; off, players die at 0 as before.
+	/// Host-wide like every dev setting, and saved.
+	/// </summary>
+	public static bool DownedState => PlaytestMode || SavedDownedState;
+
+	/// <summary>The downed switch itself, without playtest mode forcing it on (what the Dev tools row toggles).</summary>
+	internal static bool SavedDownedState => Remote?.DownedState ?? Saved.DownedState;
+
+	/// <summary>
 	/// Legacy weapons (Mark 2026-12-23, of the weapons he took off his Items sheet but left in the game - the Flint Spear and
 	/// the Scrap Knuckles: "Can you actually add a 'enable legacy weapons' button in dev tools that lets us toggle those crafting
 	/// recipes on/off. I want them disabled by default but I might want to test with them later on"). Off (the default), every
@@ -358,6 +372,8 @@ public static class DevToolsSettings
 	public static bool HostSetNoFallDamage( bool value ) => HostChange( s => Swap( ref s.NoFallDamage, value ) );
 
 	public static bool HostSetInfiniteHealth( bool value ) => HostChange( s => Swap( ref s.InfiniteHealth, value ) );
+
+	public static bool HostSetDownedState( bool value ) => HostChange( s => Swap( ref s.DownedState, value ) );
 
 	public static bool HostSetCharacterCreatorOnJoin( bool value ) => HostChange( s => Swap( ref s.CharacterCreatorOnJoin, value ) );
 
@@ -686,13 +702,23 @@ public static class DevToolsSettings
 		Log.Info( $"[DevTools] fall damage (everyone): {(NoFallDamage ? "off - landings hurt nobody" : "on")}" );
 	}
 
+	/// <summary><c>downed_state [1|0]</c>: 1 = players at 0 health are downed first (the default), 0 = they die at once; nothing flips it.</summary>
+	[ConCmd( "downed_state" )]
+	public static void ConCmdDownedState( string value = null )
+	{
+		var on = string.IsNullOrWhiteSpace( value ) ? !SavedDownedState : IsOn( value );
+		if ( !HostSetDownedState( on ) )
+			WarnHostOnly( "downed_state" );
+		Log.Info( $"[DevTools] downed state (everyone): {(DownedState ? "on - 0 health downs a player, 60 s to be revived" : "off - 0 health kills at once")}{(PlaytestMode ? " (playtest mode keeps it on)" : "")}" );
+	}
+
 	/// <summary><c>playtest_mode [on|off]</c>: stamina drain, map discovery, learnt recipes only, real build costs and the carry weight limit, in one switch.</summary>
 	[ConCmd( "playtest_mode" )]
 	public static void ConCmdPlaytestMode( string value = null )
 	{
 		if ( !string.IsNullOrWhiteSpace( value ) && !HostSetPlaytestMode( IsOn( value ) ) )
 			WarnHostOnly( "playtest_mode" );
-		Log.Info( $"[DevTools] playtest mode (everyone): {(PlaytestMode ? "on - stamina drains, map discovery, learnt recipes only, real build costs, carry weight limit" : "off")}" );
+		Log.Info( $"[DevTools] playtest mode (everyone): {(PlaytestMode ? "on - stamina drains, map discovery, learnt recipes only, real build costs, carry weight limit, downed state" : "off")}" );
 	}
 
 	[ConCmd( "day_lock" )]
@@ -763,6 +789,8 @@ public static class DevToolsSettings
 		public bool NoFallDamage;
 		/// <summary>No player loses health (every pawn as if in godmode). Off by default (Mark 2026-12-27).</summary>
 		public bool InfiniteHealth;
+		/// <summary>0 health downs a player before it kills them. On by default, the release behaviour (Mark 2026-12-28).</summary>
+		public bool DownedState = true;
 		/// <summary>Playtest mode: stamina, map discovery, learnt recipes, real build costs (Mark 2026-12-17). Off by default.</summary>
 		public bool PlaytestMode;
 		/// <summary>Legacy weapon recipes (<c>"legacy": true</c>) are listed and craftable. Off by default (Mark 2026-12-23).</summary>
