@@ -657,7 +657,7 @@ class Poser:
 		if sn != "r":
 			self.curl(sn, 1.0)
 			return
-		for name, q in grip_quats(self, self.grip_pose or GRIP_SETS["onehand_"]["pose"]).items():
+		for name, q in grip_quats(self, sn, self.grip_pose or GRIP_SETS["onehand_"]["pose"]).items():
 			self.pb[name].rotation_quaternion = q
 
 	def world(self, name):
@@ -1439,7 +1439,7 @@ def cock(rig, names):
 		move_l, move_h = ends[0][1] - was[light][1], ends[1][1] - was[hi][1]
 		ease = lambda x: x * x * (3.0 - 2.0 * x)
 		poser = Poser(rig)
-		last_q = None
+		last_q, rolled = None, 0.0
 		for f in range(guard, hi + 1):
 			if f <= light:
 				x = ease((f - guard) / max(1, light - guard))
@@ -1450,7 +1450,9 @@ def cock(rig, names):
 			basis = ik.bone.matrix_local.inverted() @ (was[f][0] @ turn)
 			pole.location = (pole.bone.matrix_local.inverted() @ Matrix.Translation(was[f][1] + move)).translation
 			if f not in (guard, light, hi):
-				basis = cock_roll(rig, poser, side, ik, basis, f)
+				basis, rolled = cock_roll(rig, poser, side, ik, basis, f, rolled)
+			else:
+				rolled = 0.0
 			q = basis.to_quaternion()
 			if last_q is not None and q.dot(last_q) < 0.0:
 				q.negate()
@@ -1464,11 +1466,12 @@ def cock(rig, names):
 			f"(light at {light}: {math.degrees(turn_l.to_quaternion().angle):0.0f} deg, heavy at {hi}: {math.degrees(turn_h.to_quaternion().angle):0.0f} deg)")
 
 
-def cock_roll(rig, poser, sn, ik, basis, f):
+def cock_roll(rig, poser, sn, ik, basis, f, last=0.0):
 	"""cock's in-between frames: the hand control mixed from on guard to the cocked frames can pass through a wrist
 	bent hard sideways or a forearm turned past its stop (dagger_wind_up: ulnar 54 halfway between the light's and the
 	heavy's cocked frames). The weapon keeps its line; only its roll about the blade changes, by the least that brings the
-	wrist back toward relaxed (wrist_cost, a degree of roll costing like 0.4 of a degree of wrist)."""
+	wrist back toward relaxed (wrist_cost, a degree of roll costing like 0.4 of a degree of wrist, and a degree off the last
+	frame's roll like 1.5, so the blade never pops between frames). Returns the basis and its roll."""
 	pb = rig.pose.bones
 	grip = pb[f"grip_{sn}"]
 	r = poser.rest
@@ -1489,8 +1492,8 @@ def cock_roll(rig, poser, sn, ik, basis, f):
 		return wrist_cost(fl, dv, tn), grip.matrix.copy()
 
 	base, gm = measure(basis)
-	best = (base, 0.0, basis)
-	if base > 1e-3:
+	best = (base + (1.5 * last) ** 2, 0.0, basis)
+	if base > 1e-3 or last:
 		axis, at = gm.to_3x3().col[1].normalized(), gm.translation
 		world = ik.bone.matrix_local @ basis
 		for deg in range(-70, 71, 5):
@@ -1498,11 +1501,11 @@ def cock_roll(rig, poser, sn, ik, basis, f):
 				continue
 			spin = Matrix.Translation(at) @ Matrix.Rotation(math.radians(deg), 4, axis) @ Matrix.Translation(-at)
 			b = ik.bone.matrix_local.inverted() @ (spin @ world)
-			c = measure(b)[0] + (0.4 * deg) ** 2
+			c = measure(b)[0] + (0.4 * deg) ** 2 + (1.5 * (deg - last)) ** 2
 			if c < best[0]:
 				best = (c, deg, b)
 	pole.location = pole_at
-	return best[2]
+	return best[2], best[1]
 
 
 def grip_set(name):
