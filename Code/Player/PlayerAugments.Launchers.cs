@@ -74,6 +74,28 @@ public sealed partial class PlayerAugments
 		p.Kind = "venom_dart";
 	}
 
+	// ── Revival Dart ────────────────────────────────────────────────────────────────────────
+
+	/// <summary>
+	/// Revival Dart (Hand / Fingers, sheet: "shoot a reviving-dart from their fingertips. Has surprisingly little physics drop
+	/// as it travels"): a downed player it strikes gets up as a held revive would leave them
+	/// (<see cref="PlayerVitals.HostReviveFromDart"/>); a hurt player standing is healed Damage.
+	/// </summary>
+	void HostRevivalDart( AugmentDefinition def )
+	{
+		var from = ChestWorldPosition() + HostAimFlatForward() * TerrainWorldUnits.MetersToEngine( 0.4f );
+		var dir = (HostAimPoint( AugmentAimRangeMeters, out _ ) - from).Normal;
+		var p = HostLaunchProjectile( from, dir * SpeedUnits( def, 50f ), 2.5f );
+		p.Gravity = DartGravity * 0.12f;
+		p.HealsPlayers = true;
+		p.RevivesDowned = true;
+		p.Heal = def.Damage > 0f ? def.Damage : 15f;
+		p.RadiusUnits = 3f;
+		p.Color = AugmentFxColor.Heal;
+		p.VisualSize = 1.2f;
+		p.Kind = "revival_dart";
+	}
+
 	// ── Spike Launcher ──────────────────────────────────────────────────────────────────────
 
 	void HostSpikeLauncher( AugmentDefinition def )

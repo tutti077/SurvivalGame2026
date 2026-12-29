@@ -1217,7 +1217,7 @@
       "id": "augment_revival_dart",
       "displayName": "Revival Dart",
       "icon": "ui/items/augment_placeholder.png",
-      "description": "Shoot a reviving dart from your fingertips. Surprisingly little drop.",
+      "description": "Shoot a reviving dart from your fingertips, with surprisingly little drop. A downed teammate it hits gets back up at once; a hurt one standing is healed 15. 25 strata.",
       "school": "",
       "category": "Combat",
       "slots": [
@@ -1231,10 +1231,39 @@
           "amount": 1
         }
       ],
-      "implemented": false,
+      "implemented": true,
       "mode": "oneshot",
       "cooldownSeconds": 10,
-      "hidden": true
+      "hidden": true,
+      "ability": "RevivalDart",
+      "strataCost": 25,
+      "damage": 15,
+      "speedMeters": 50
+    },
+    {
+      "id": "augment_gurney",
+      "displayName": "Gurney",
+      "icon": "ui/items/augment_placeholder.png",
+      "description": "A carrying frame on the back: pick up a downed teammate in a quarter second (hold E on them) and carry them to safety. You run 25% slower and reel your grapple in 25% slower while carrying.",
+      "school": "Melee",
+      "category": "Combat",
+      "slots": [
+        "TorsoBack"
+      ],
+      "activation": "passive",
+      "maxStack": 1,
+      "ingredients": [
+        {
+          "resourceId": "resource_woodBasic",
+          "amount": 1
+        }
+      ],
+      "implemented": true,
+      "hidden": true,
+      "ability": "Gurney",
+      "carry": true,
+      "effectSeconds": 0.25,
+      "effectScale": 0.75
     },
     {
       "id": "augment_cover_fire",

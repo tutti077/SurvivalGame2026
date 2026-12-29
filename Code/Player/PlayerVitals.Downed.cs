@@ -515,6 +515,15 @@ public sealed partial class PlayerVitals
 		HostDropCarried();
 	}
 
+	/// <summary>Host: a Revival Dart struck this downed pawn (PlayerAugments.Launchers.cs): it gets up as a held revive leaves it.</summary>
+	public bool HostReviveFromDart( PlayerVitals reviver )
+	{
+		if ( !IsHostOrOffline || !IsDowned )
+			return false;
+		HostRevive( reviver );
+		return true;
+	}
+
 	// ── dev ────────────────────────────────────────────────────────────────────────────────
 
 	/// <summary>Host / dev: stand a downed pawn up as a revive would (no augment, no hold).</summary>

@@ -36,8 +36,21 @@ public sealed partial class PlayerMovement
 	public bool IsCarryingDowned => _vitals is { IsCarrying: true };
 
 	/// <summary>The walk-speed share while carrying (1 otherwise).</summary>
-	float CarryDownedSpeedScale() =>
-		IsCarryingDowned ? Math.Clamp( DownedTuning.Current.CarrySpeedScale, 0.1f, 1f ) : 1f;
+	float CarryDownedSpeedScale()
+	{
+		if ( !IsCarryingDowned )
+			return 1f;
+		// Gurney (PlayerAugments.Downed.cs): the sheet's "run speed should be decreased by 25%".
+		if ( ResolveAugments() is { } augments && augments.TryGetGurney( out var gurney ) )
+			return Math.Clamp( gurney.EffectScale, 0.1f, 1f );
+		return Math.Clamp( DownedTuning.Current.CarrySpeedScale, 0.1f, 1f );
+	}
+
+	/// <summary>Gurney: the grapple reels in slower while a downed player rides on the shoulder ("grapple should feel slower").</summary>
+	float GurneyReelScale() =>
+		IsCarryingDowned && ResolveAugments() is { } augments && augments.TryGetGurney( out var gurney )
+			? Math.Clamp( gurney.EffectScale, 0.1f, 1f )
+			: 1f;
 
 	/// <summary>Owner input while downed (not carried): crouched, no jump / sprint / rope / wingsuit. True = nothing else runs.</summary>
 	bool PreInputDowned()

@@ -288,6 +288,8 @@ public sealed partial class PlayerAugments
 		/// <summary>Heals the first player it touches instead of damaging (Revival Dart).</summary>
 		public bool HealsPlayers;
 		public float Heal;
+		/// <summary>A downed player it strikes gets up (Revival Dart, PlayerVitals.Downed.cs).</summary>
+		public bool RevivesDowned;
 		/// <summary>Snares like a bola (Leglock).</summary>
 		public float SnareSeconds;
 		/// <summary>Blinds every enemy in the splash for this long (Flash Burst).</summary>
@@ -386,7 +388,15 @@ public sealed partial class PlayerAugments
 			// Revival Dart: the first player it touches is healed; anything else just stops it.
 			if ( struck is not null && BearTrap.TryResolveVictimRoot( struck, out var root, out var isPlayer, out _ ) && isPlayer
 			     && root.Components.Get<PlayerVitals>() is { } vitals )
-				HostHealPlayer( vitals, p.Heal );
+			{
+				if ( vitals.IsDowned )
+				{
+					if ( p.RevivesDowned )
+						vitals.HostReviveFromDart( Components.Get<PlayerVitals>() );
+				}
+				else
+					HostHealPlayer( vitals, p.Heal );
+			}
 			RpcAugmentFx( (byte)AugmentFxKind.Burst, (byte)p.Color, at, at, TerrainWorldUnits.MetersToEngine( 0.6f ), 0.35f );
 			return;
 		}

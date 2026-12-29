@@ -19,6 +19,9 @@ public sealed partial class PlayerAugments
 	/// <summary>An active augment lets this player pick up and carry a downed teammate.</summary>
 	public bool CanCarryDowned => HasActiveDownedCapability( static d => d.Carry );
 
+	/// <summary>Gurney in an active socket (it also carries the <c>carry</c> flag): its quick pick-up and carry speed.</summary>
+	public bool TryGetGurney( out AugmentDefinition definition ) => TryGetActiveDefinition( AugmentAbility.Gurney, out definition );
+
 	bool HasActiveDownedCapability( Func<AugmentDefinition, bool> grants )
 	{
 		if ( !HasStrataBattery || AugmentsNulled )

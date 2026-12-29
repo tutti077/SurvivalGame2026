@@ -1332,7 +1332,7 @@ partial class PlayerMovement
 
 		var deltaMeters = 0f;
 		// Grapple Drive augment: sprint held = faster winch.
-		var rate = Math.Max( 0.1f, RetractMetersPerSecond ) * GrappleDriveWinchScale();
+		var rate = Math.Max( 0.1f, RetractMetersPerSecond ) * GrappleDriveWinchScale() * GurneyReelScale();
 		if ( IsRetractingRope )
 			deltaMeters -= rate * dt;
 

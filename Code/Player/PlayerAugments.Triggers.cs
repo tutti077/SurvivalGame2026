@@ -569,7 +569,7 @@ public sealed partial class PlayerAugments
 			or AugmentAbility.StrataGenerator or AugmentAbility.CoverFire or AugmentAbility.SlipStream or AugmentAbility.Recall
 			or AugmentAbility.RamSkull or AugmentAbility.UpwardSlash or AugmentAbility.Jetblade or AugmentAbility.FlyingSquirrel
 			or AugmentAbility.ReelStrike or AugmentAbility.ChokeHold or AugmentAbility.Leglock or AugmentAbility.ArmCannon
-			or AugmentAbility.PowerDraw or AugmentAbility.HouseOfMirrors;
+			or AugmentAbility.PowerDraw or AugmentAbility.HouseOfMirrors or AugmentAbility.RevivalDart;
 
 	/// <summary>Owner-local one-shot effects. Host-side effects return true here and run on the host.</summary>
 	bool ApplyOwnerEffect( AugmentDefinition def )
@@ -812,6 +812,9 @@ public sealed partial class PlayerAugments
 				break;
 			case AugmentAbility.HouseOfMirrors:
 				HostHouseOfMirrors( def );
+				break;
+			case AugmentAbility.RevivalDart:
+				HostRevivalDart( def );
 				break;
 		}
 	}

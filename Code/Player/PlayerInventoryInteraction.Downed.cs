@@ -124,7 +124,10 @@ public sealed partial class PlayerInventoryInteraction
 
 		if ( carryMode )
 		{
-			var need = Math.Max( 0.05f, tuning.CarryPickupHoldSeconds );
+			// Gurney picks up quickly (sheet: "can quickly pick up downed but not dead players").
+			var need = Math.Max( 0.05f, augments is not null && augments.TryGetGurney( out var gurney ) && gurney.EffectSeconds > 0f
+				? gurney.EffectSeconds
+				: tuning.CarryPickupHoldSeconds );
 			DownedAllyPrompt = $"Picking up {name}...";
 			DownedAllyProgress = Math.Clamp( _downedHeldSeconds / need, 0f, 1f );
 			if ( !_downedPickupSent && _downedHeldSeconds >= need )

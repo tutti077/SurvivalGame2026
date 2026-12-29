@@ -173,6 +173,14 @@ public enum AugmentAbility
 	PerchGrip = 66,
 	/// <summary>Trigger (Head / Cranium): Count replicas of you that run and poof on any hit (<see cref="AugmentDecoy"/>).</summary>
 	HouseOfMirrors = 67,
+	/// <summary>Trigger (Hand / Fingers): a dart with little drop; a downed player it strikes gets up (the downed state's revive),
+	/// any other hurt player is healed Damage.</summary>
+	RevivalDart = 68,
+	/// <summary>
+	/// Passive (Torso / Back, the row carries <c>carry</c>): pick up a downed teammate in EffectSeconds instead of the downed
+	/// tuning's hold, carry them at EffectScale of the walk speed and reel the grapple in at EffectScale while carrying.
+	/// </summary>
+	Gurney = 69,
 }
 
 /// <summary>
