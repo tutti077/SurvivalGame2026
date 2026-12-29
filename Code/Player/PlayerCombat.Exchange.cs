@@ -32,8 +32,8 @@ public enum MeleeSwingPhase : byte
 /// (<see cref="MeleeWeaponClassCatalog"/>); this partial owns the rest:
 /// <list type="bullet">
 /// <item><b>Chaining</b> — a click at any point of a swing (windup, release or recovery; Mark 2026-12-16, it used to be
-/// only the last <see cref="ChainInputWindowSeconds"/> of the release onward) queues the next swing, which skips the recovery (Mark 2026-11-27: "if were chaining attacks we dont do the previous
-/// attack's recovery phase"): it winds up the moment the release ends (or at once on a click in the recovery), in
+/// only the last <see cref="ChainInputWindowSeconds"/> of the release onward) queues the next swing, which skips the rest of the recovery (Mark 2026-11-27: "if were chaining attacks we dont do the previous
+/// attack's recovery phase") once <see cref="MinAttackRecoverySeconds"/> of it has passed (Mark 2026-12-29: ".5s no matter what"): it winds up then (or at once on a later click in the recovery), in
 /// the same class windup as any swing. Nothing caps a chain and nothing changes with its length (Mark 2026-12-03: "remove the 3 hit combo
 /// slowdown and the subsequent attack speedup ... Players should be able to swing 100 times in a row if their stamina
 /// allows") - stamina is the only limit. A click held back for another reason (guard up, lockout, a charging heavy) is
@@ -224,9 +224,15 @@ public partial class PlayerCombat
 
 	double OwnerRecoveryEndAt => OwnerReleaseEndAt + RecoveryFor( OwnerTimings, _ownerSwingHeavy, OwnerSwingIsRiposte );
 
-	/// <summary>Recovery after a swing nothing chained out of: light / heavy (a light riposte: the class riposte recovery).</summary>
+	/// <summary>The least time between one attack's release ending and the next attack's windup starting, chained or not,
+	/// every weapon (Mark 2026-12-29 playtest: "There's like no recovery times between subsequent attacks, make sure that's
+	/// like .5s no matter what"). A chained click still cuts a longer recovery, but only down to this.</summary>
+	public const float MinAttackRecoverySeconds = 0.5f;
+
+	/// <summary>Recovery after a swing nothing chained out of: light / heavy (a light riposte: the class riposte recovery),
+	/// never under <see cref="MinAttackRecoverySeconds"/>.</summary>
 	internal static float RecoveryFor( in MeleeWeaponTimings t, bool heavy, bool riposte = false ) =>
-		heavy ? t.HeavyRecoverySeconds : riposte ? t.RiposteRecoverySeconds : t.RecoverySeconds;
+		MathF.Max( MinAttackRecoverySeconds, heavy ? t.HeavyRecoverySeconds : riposte ? t.RiposteRecoverySeconds : t.RecoverySeconds );
 
 	/// <summary>Where the owner's predicted swing is now (None when nothing is running).</summary>
 	internal MeleeSwingPhase OwnerSwingPhaseNow()
@@ -295,10 +301,13 @@ public partial class PlayerCombat
 			if ( phase is MeleeSwingPhase.Windup or MeleeSwingPhase.Release )
 				return;
 
-			// The release ended: chain into the next windup at once, the recovery is skipped (Mark 2026-11-27: "if were
-			// chaining attacks we dont do the previous attack's recovery phase") - unless the host cut the swing or put us
-			// in a lockout (blocked / chambered / stunned), then it is an ordinary buffered press.
+			// The release ended: chain into the next windup once MinAttackRecoverySeconds of the recovery has passed, the
+			// rest of a longer recovery is skipped (Mark 2026-11-27: "if were chaining attacks we dont do the previous
+			// attack's recovery phase"; 2026-12-29: at least .5 s between attacks "no matter what") - unless the host cut
+			// the swing or put us in a lockout (blocked / chambered / stunned), then it is an ordinary buffered press.
 			var sinceRecoveryEnd = now - OwnerRecoveryEndAt;
+			if ( phase == MeleeSwingPhase.Recovery && now < OwnerReleaseEndAt + MinAttackRecoverySeconds )
+				return;
 			var chainable = phase == MeleeSwingPhase.Recovery || (sinceRecoveryEnd >= -0.02 && sinceRecoveryEnd <= 0.1);
 			if ( !IsAttackLocked && chainable )
 			{
@@ -504,6 +513,10 @@ public partial class PlayerCombat
 	{
 		_hostLastRecoveryEndAt = recoveryEndedAt;
 		if ( !_hostHasPending || _hostPendingIntent.ComboStep <= 1 )
+			return false;
+
+		// at least MinAttackRecoverySeconds between the release ending and the chained windup (Mark 2026-12-29)
+		if ( Time.NowDouble < releaseEndedAt + MinAttackRecoverySeconds - 1e-4 )
 			return false;
 
 		var slack = Math.Max( 0f, HostLatencySlackSeconds );

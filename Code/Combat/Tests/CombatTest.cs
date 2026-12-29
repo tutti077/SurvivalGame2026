@@ -295,7 +295,8 @@ public sealed class CombatTest : Component
 		// Generous frame slack: the suite runs at whatever the editor frame rate is.
 		const float slack = 0.06f;
 		var light = _attacker.GetMeleeDamage();
-		var fullSwing = t.WindupSeconds + t.ActiveSeconds + t.RecoverySeconds;
+		var fullSwing = t.WindupSeconds + t.ActiveSeconds + PlayerCombat.RecoveryFor( t, false );
+		var recovery = PlayerCombat.RecoveryFor( t, false );
 
 		// 1. Hit on an open defender. The intent claims a 1 s hold: the host must still play the full windup.
 		await Reset( close, defenderFacesAttacker: true );
@@ -399,9 +400,9 @@ public sealed class CombatTest : Component
 				$"defender lost {hp - _defenderVitals.CurrentHealth:0.##} HP at {reach * 1.8f + 40f:0} u (reach {reach:0} u)" );
 		}
 
-		// 3. Chain: five swings chained (end of the release, then mid-recovery clicks) — each chained swing skips the
-		//    previous recovery (Mark 2026-11-27): it winds up the moment the release ends, or at once when clicked in the
-		//    recovery. Nothing caps the chain or changes with its length (Mark 2026-12-03: no 3-hit slowdown, no follow-up
+		// 3. Chain: five swings chained (end of the release, then mid-recovery clicks) — each chained swing skips the rest
+		//    of the previous recovery (Mark 2026-11-27) once PlayerCombat.MinAttackRecoverySeconds of it has passed (Mark
+		//    2026-12-29: ".5s no matter what"), or winds up at once on a click later in the recovery. Nothing caps the chain or changes with its length (Mark 2026-12-03: no 3-hit slowdown, no follow-up
 		//    speed-up): every swing winds up the class windup of its side and the last one recovers the normal recovery.
 		await Reset( reach * 1.8f + 40f, defenderFacesAttacker: true );
 		{
@@ -418,10 +419,10 @@ public sealed class CombatTest : Component
 				// Odd steps click at the end of the release, even ones halfway through the recovery: both chain.
 				var clickAt = step % 2 == 1
 					? windup + t.ActiveSeconds - _attacker.ChainInputWindowSeconds * 0.5f
-					: windup + t.ActiveSeconds + t.RecoverySeconds * 0.5f;
+					: windup + t.ActiveSeconds + recovery * 0.5f;
 				var from = startedAt;
 				await WaitUntil( () => Time.NowDouble - from >= clickAt, 2f );
-				var chainAt = Math.Max( (float)(Time.NowDouble - from), windup + t.ActiveSeconds );
+				var chainAt = Math.Max( (float)(Time.NowDouble - from), windup + t.ActiveSeconds + PlayerCombat.MinAttackRecoverySeconds );
 				Swing( dir: dirs[step], comboStep: (byte)(step + 1) );
 				await WaitUntil( () => _attacker.TestComboStep == step + 1, 2f );
 				var nextStart = (float)(Time.NowDouble - from);
@@ -433,7 +434,7 @@ public sealed class CombatTest : Component
 			}
 
 			Check( "five swings chain, past the old three-hit cap (end-of-release and mid-recovery clicks)", chainedOk, $"chain step {_attacker.TestComboStep} of {dirs.Length}" );
-			Check( "a chained swing skips the recovery (winds up at the release end, or on a click in the recovery)", gapOk, gapNote.Trim() );
+			Check( "a chained swing waits 0.5 s of recovery, then skips the rest (or winds up on a later click)", gapOk, gapNote.Trim() );
 			var windupsOk = windups.Count == dirs.Length;
 			var wantNote = "";
 			for ( var i = 0; i < windups.Count && i < dirs.Length; i++ )
@@ -450,8 +451,8 @@ public sealed class CombatTest : Component
 			var recoveryAt = Time.NowDouble;
 			await WaitUntil( () => _attacker.TestSwingPhase != MeleeSwingPhase.Recovery, 2f );
 			var rec = (float)(Time.NowDouble - recoveryAt);
-			Check( "the last swing of a chain recovers the normal recovery (no slowdown)", MathF.Abs( rec - t.RecoverySeconds ) <= slack,
-				$"recovery {rec:0.###} s, want {t.RecoverySeconds:0.###} s" );
+			Check( "the last swing of a chain recovers the normal recovery (no slowdown)", MathF.Abs( rec - recovery ) <= slack,
+				$"recovery {rec:0.###} s, want {recovery:0.###} s" );
 			await WaitSwingDone();
 		}
 
@@ -630,7 +631,7 @@ public sealed class CombatTest : Component
 			var hitFlagged = riposteHit.Equals( previousRiposteHit ) || riposteHit.WasRiposte;
 			Check( "a swing in the riposte window is flagged a riposte", flagged && hitFlagged,
 				$"runtime {_defender.TestSwingIsRiposte}, synced {_defender.RiposteSwingShown}, hit flagged {hitFlagged} (hit {!riposteHit.Equals( previousRiposteHit )})" );
-			Check( "a riposte recovers the riposte recovery", MathF.Abs( riposteRecovery - t.RiposteRecoverySeconds ) < 1e-3f,
+			Check( "a riposte recovers the riposte recovery", MathF.Abs( riposteRecovery - PlayerCombat.RecoveryFor( t, false, true ) ) < 1e-3f,
 				$"recovery {riposteRecovery:0.###} s, want {t.RiposteRecoverySeconds:0.###} s (class {t.RecoverySeconds:0.###} s)" );
 			// Spark colours (Mark 2026-11-25: chamber blue, parry yellow, riposte green).
 			var riposteLanded = !riposteHit.Equals( previousRiposteHit ) && !riposteHit.WasBlocked && !riposteHit.WasChambered;
@@ -733,7 +734,7 @@ public sealed class CombatTest : Component
 				await WaitUntil( () => !float.IsNaN( _defender.TestSwingRecoverySeconds ) || !_defender.ServerHasActiveMeleeAttackAction, 3f );
 				var lateRecovery = _defender.TestSwingRecoverySeconds;
 				Check( "a swing after the riposte window is a plain swing",
-					blocked && late.Accepted && !lateFlag && MathF.Abs( lateWindup - t.WindupSeconds ) < 1e-3f && MathF.Abs( lateRecovery - t.RecoverySeconds ) < 1e-3f,
+					blocked && late.Accepted && !lateFlag && MathF.Abs( lateWindup - t.WindupSeconds ) < 1e-3f && MathF.Abs( lateRecovery - PlayerCombat.RecoveryFor( t, false ) ) < 1e-3f,
 					$"blocked {blocked}, accepted {late.Accepted}, riposte {lateFlag}, windup {lateWindup:0.###} s / recovery {lateRecovery:0.###} s "
 					+ $"(want {t.WindupSeconds:0.###} / {t.RecoverySeconds:0.###}), swung {Time.NowDouble - blockedAt:0.###} s after the block" );
 			}

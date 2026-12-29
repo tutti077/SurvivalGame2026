@@ -759,9 +759,7 @@ public partial class PlayerCombat : Component
 		var frame = FilterSwingMouseEvidenceDelta( rawFrame );
 
 		// Primary: the live teardrop keeps following the mouse; each click locks its own direction.
-		_primarySwingEvidence = _primarySwingEvidence * decay + frame;
-		ApplyLiveSwingFromEvidence( _primarySwingEvidence, ref _primaryLiveSwingDir, ref _primaryLastFlipRealSeconds,
-			invertAttackLateral: true );
+		UpdatePrimarySwingEvidence();
 
 		// Block: rotate decayed evidence with view yaw so look spin does not flip L/R/U; morph only on teardrop intent.
 		var blockHeld = LocalBlockInputActive();
@@ -845,13 +843,33 @@ public partial class PlayerCombat : Component
 		return new Vector2( v.x * c - v.y * s, v.x * s + v.y * c );
 	}
 
+	/// <summary>The frame (Time.Now) whose mouse movement the primary evidence already holds.</summary>
+	float _primaryEvidenceFrame = float.NaN;
+
+	/// <summary>Owner, once a frame: this frame's mouse movement into the attack evidence, and the teardrop flips by its
+	/// commit rules (<see cref="ApplyLiveSwingFromEvidence"/>).</summary>
+	void UpdatePrimarySwingEvidence()
+	{
+		if ( _primaryEvidenceFrame == Time.Now )
+			return;
+		_primaryEvidenceFrame = Time.Now;
+		var decay = SwingEvidenceDecayFactor( MathF.Max( 0f, Time.Delta ) );
+		_primarySwingEvidence = _primarySwingEvidence * decay + FilterSwingMouseEvidenceDelta( Input.MouseDelta );
+		ApplyLiveSwingFromEvidence( _primarySwingEvidence, ref _primaryLiveSwingDir, ref _primaryLastFlipRealSeconds,
+			invertAttackLateral: true );
+	}
+
+	/// <summary>
+	/// The click swings exactly the side the teardrop shows (Mark 2026-12-29 playtest: John found the left / right /
+	/// overhead picks "slightly off"). The click used to re-classify the raw evidence on the spot with far lower gates
+	/// (0.9 px and no commit or hold) than the teardrop's flip (7 px, held 60 ms), so the small movement of a hand going
+	/// for the button could swing the other side from the one on screen. Now this frame's movement goes through the same
+	/// commit rules first (a flick that commits this frame counts), and the teardrop's side is the swing's.
+	/// </summary>
 	void LockPreparedPrimaryAttackDirection()
 	{
-		var dt = MathF.Max( 0f, Time.Delta );
-		var decay = SwingEvidenceDecayFactor( dt );
-		var e = _primarySwingEvidence * decay + FilterSwingMouseEvidenceDelta( Input.MouseDelta );
-		_primarySwingEvidence = e;
-		_lockedPrimaryAttackSwingDir = ClassifyAttackLiveSwingFrame( e, _primaryLiveSwingDir );
+		UpdatePrimarySwingEvidence();
+		_lockedPrimaryAttackSwingDir = _primaryLiveSwingDir;
 	}
 
 	/// <summary>
@@ -1358,9 +1376,6 @@ public partial class PlayerCombat : Component
 		currentDir = desire;
 		lastFlipRealSeconds = now;
 	}
-
-	byte ClassifyAttackLiveSwingFrame( Vector2 evidence, byte currentAttackDir ) =>
-		SwingDirs.MirrorLateral( ClassifyLiveSwingFrame( evidence, SwingDirs.MirrorLateral( currentAttackDir ) ) );
 
 	/// <summary>
 	/// Screen-space teardrop direction for the unified crosshair (<see cref="PlayerCrosshair"/>);

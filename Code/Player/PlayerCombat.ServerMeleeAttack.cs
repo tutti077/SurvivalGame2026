@@ -1559,8 +1559,8 @@ public partial class PlayerCombat
 			}
 
 			// Recovery (the follow-through): the swing still owns the pawn (no guard, footwork + turn rate). A chained click
-			// cuts it: the next swing winds up the moment the release ends, or the moment the click lands in the recovery
-			// (Mark 2026-11-27: "if were chaining attacks we dont do the previous attack's recovery phase").
+			// cuts it once MinAttackRecoverySeconds of it has passed (HostTryTakeChain; Mark 2026-12-29), or the moment a
+			// later click lands (Mark 2026-11-27: "if were chaining attacks we dont do the previous attack's recovery phase").
 			if ( !float.IsNaN( _releaseEndedElapsed ) )
 			{
 				var recoveryEnd = _releaseEndedElapsed + _recoverySeconds;
@@ -1625,7 +1625,7 @@ public partial class PlayerCombat
 
 				_recoverySeconds = RecoveryFor( t, _isHeavy, IsRiposte );
 				_pc.LogMeleePhaseEnter( "recovery", $"duration={_recoverySeconds:0.###}s step={_comboStep}{(IsRiposte ? " riposte" : "")}" );
-				// A chain already waiting takes over on this very tick (the recovery is skipped).
+				// A chain already waiting takes over once MinAttackRecoverySeconds of the recovery has passed.
 				if ( !_visualOnly && _pc.HostTryTakeChain( _startedAtSandbox + _releaseEndedElapsed, _startedAtSandbox + elapsed ) )
 					return false;
 				return elapsed < _releaseEndedElapsed + _recoverySeconds;
