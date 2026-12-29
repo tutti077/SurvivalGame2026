@@ -80,6 +80,7 @@ ELBOW_ROLL = 35.0
 # solver keeps every frame inside MAX (the blade gives way first), and Tools/arm_audit.py checks an export the same way.
 WRIST_EASY = {"flex": 35.0, "ext": 30.0, "radial": 10.0, "ulnar": 20.0, "pron": 60.0, "sup": 60.0}
 WRIST_MAX = {"flex": 70.0, "ext": 60.0, "radial": 20.0, "ulnar": 35.0, "pron": 85.0, "sup": 85.0}
+COCKED_FRAMES = 2.0         # a strike's frames up to this one are held as the wind-up's cocked pose (weapon_hand caps their ulnar bend)
 COCKED_WRIST_SLACK = 2.0     # degrees past WRIST_EASY ulnar a wind-up's cocked frames may hold the weapon wrist (wrist_check)
 # How far the upper arm swings across the front of the chest (degrees about the shoulder from straight out to the side,
 # 90 = straight ahead, 180 = straight across), as a person's does: about 130 with the arm level, more the more it points
@@ -450,6 +451,10 @@ class Poser:
 			flex, dev, turn = self.wrist_angles(sn, m.to_3x3(), w, elbow, out)
 			val = (wrist_cost(flex, dev, turn, T["aim"], T["wall"]) if T else wrist_cost(flex, dev, turn)) \
 				+ (hint_weight * math.degrees(out.angle(hint))) ** 2
+			if T and now <= COCKED_FRAMES and -dev > WRIST_EASY["ulnar"]:
+				# a strike's first frames are the wind-up's cocked pose (cock), held still on screen: the wrist stays inside
+				# WRIST_EASY toward the little finger and the blade gives way instead (wrist_check's cocked-wrist rule)
+				val += (T["wall"] * (-dev - WRIST_EASY["ulnar"])) ** 2
 			if chest is not None:
 				val += (SHOULDER_WALL * shoulder_across(chest, sh, elbow, sn)) ** 2
 			if wish0 is not None:
