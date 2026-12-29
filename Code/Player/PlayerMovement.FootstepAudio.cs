@@ -14,7 +14,8 @@ namespace Survival;
 /// instead for grass", ripped from his video, <c>footstep_grass</c>) or dirt (everything else). A surface whose event is
 /// missing plays dirt. Sneaking plays them at a third of the volume. The events are <c>Assets/sounds/footsteps/footstep_*.sound</c>:
 /// dirt, stone and water synthesised by <c>Tools/world_sounds/generate_world_sounds.py</c>, wood cut from Mark's
-/// recording by <c>Tools/sound_import/slice_recordings.py</c>. The water steps (wading and every swim stroke) are off
+/// recording by <c>Tools/sound_import/slice_recordings.py</c>, grass from his ripped grass walk by
+/// <c>Tools/sound_import/slice_grass_steps.py</c>. The water steps (wading and every swim stroke) are off
 /// since 2026-12-28 (Mark, playtest notes: "Water noise is horrific! Remove that for now"): <see cref="WaterStepSounds"/>,
 /// console <c>water_steps 1</c> brings them back; the event and its wavs are kept.
 /// </summary>
