@@ -65,8 +65,14 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	[Property, Group( "Camera" ), Title( "Keyboard zoom (+/-)" ), Description( "Equals/+ zooms in, Minus zooms out. Numpad +/- also work." )]
 	public bool CameraKeyboardZoomEnabled { get; set; } = true;
 
+	// Mark 2026-12-28: "Can you make it so the camera can zoom in a little closer and that it defaults to our current closest
+	// zoom level?" Closest was 96 (one 48 notch further in is now allowed); the prefab's CameraOffset.x (the start) is 96.
 	[Property, Group( "Camera" ), Title( "Zoom min distance" ), Range( 32f, 512f ), Step( 8f )]
-	public float CameraZoomMinDistance { get; set; } = 96f;
+	public float CameraZoomMinDistance { get; set; } = 48f;
+
+	[Property, Group( "Camera" ), Title( "Body clearance" ), Range( 0f, 64f ), Step( 2f ),
+	 Description( "Extra room kept between the third-person camera and the pawn's capsule (head, shoulders) at close zoom." )]
+	public float CameraBodyClearance { get; set; } = 14f;
 
 	[Property, Group( "Camera" ), Title( "Zoom max distance" ), Range( 64f, 1600f ), Step( 8f )]
 	public float CameraZoomMaxDistance { get; set; } = 800f;
@@ -1348,13 +1354,47 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			.Run();
 
 		if ( !tr.Hit || !tr.GameObject.IsValid() )
-		{
-			cam.WorldPosition = target;
-			return;
-		}
+			cam.WorldPosition = KeepCameraOutOfBody( target, rot );
+		else
+			// Keep a bit of air off the hit surface so we don't sit inside the occluder.
+			cam.WorldPosition = KeepCameraOutOfBody( tr.HitPosition + tr.Normal * Math.Max( 4f, radius ), rot );
+	}
 
-		// Keep a bit of air off the hit surface so we don't sit inside the occluder.
-		cam.WorldPosition = tr.HitPosition + tr.Normal * Math.Max( 4f, radius );
+	/// <summary>
+	/// Close zoom (48) looking up, or a wall pulling the camera in, can put the camera inside the pawn's own head or
+	/// shoulders. Within the capsule's height band, push it straight back (away from where the camera looks) until it
+	/// is the capsule radius plus <see cref="CameraBodyClearance"/> from the body axis; a trace keeps that push out of walls.
+	/// </summary>
+	Vector3 KeepCameraOutOfBody( Vector3 pos, Rotation camRot )
+	{
+		if ( _controller is null || CameraBodyClearance <= 0f )
+			return pos;
+
+		var feet = GameObject.WorldPosition;
+		var top = feet.z + _controller.BodyHeight + CameraBodyClearance;
+		if ( pos.z > top || pos.z < feet.z - CameraBodyClearance )
+			return pos;
+
+		var need = _controller.BodyRadius + CameraBodyClearance;
+		var flat = new Vector3( pos.x - feet.x, pos.y - feet.y, 0f );
+		var have = flat.Length;
+		if ( have >= need )
+			return pos;
+
+		// Push back along the flat look direction (behind the pawn), keeping any sideways part already there.
+		var back = camRot.Forward.WithZ( 0f );
+		back = back.Length > 0.01f ? -back.Normal : (have > 0.01f ? flat.Normal : Vector3.Backward);
+		var along = Vector3.Dot( flat, back );
+		var side = flat - back * along;
+		var sideLen = side.Length;
+		var alongNeeded = sideLen >= need ? along : MathF.Sqrt( need * need - sideLen * sideLen );
+		var wanted = new Vector3( feet.x, feet.y, pos.z ) + side + back * MathF.Max( along, alongNeeded );
+
+		var tr = Scene.Trace.Sphere( 4f, pos, wanted )
+			.IgnoreGameObjectHierarchy( GameObject.Root )
+			.WithoutTags( "player", "trigger" )
+			.Run();
+		return tr.Hit ? tr.HitPosition + tr.Normal * 4f : wanted;
 	}
 
 	void TickRunNoiseForEntities()

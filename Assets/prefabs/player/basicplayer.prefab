@@ -39,7 +39,7 @@
         "BodyRadius": 16,
         "BrakePower": 1,
         "CameraCollisionIgnore": "player",
-        "CameraOffset": "144,18,0",
+        "CameraOffset": "96,18,0",
         "CastShadowsInFirstPerson": true,
         "ColliderObject": {
           "_type": "gameobject",
@@ -458,7 +458,7 @@
         "CameraKeyboardZoomEnabled": true,
         "CameraScrollZoomEnabled": false,
         "CameraZoomMaxDistance": 800,
-        "CameraZoomMinDistance": 96,
+        "CameraZoomMinDistance": 48,
         "CameraZoomStep": 48,
         "CreatureSlideOffMetersPerSecond": 3.5,
         "CrosshairIdleHideSeconds": 10,
