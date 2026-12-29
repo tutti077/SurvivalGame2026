@@ -151,8 +151,10 @@ public sealed partial class PlayerAnimation
 		}
 		else
 		{
+			// A held heavy's further pull back gets the same tell (Mark 2026-12-28: "Keep the 80/20 rule going forward on
+			// all attack animations"): 80 % of the light -> heavy frame in the first 20 % of that time, then the creep.
 			var u = Math.Clamp( (elapsed - light) / Math.Max( 0.05f, _windHeavySeconds - light ), 0f, 1f );
-			share = OwnWindLight + (1f - OwnWindLight) * (1f - MathF.Pow( 1f - u, 1.5f ));
+			share = OwnWindLight + (1f - OwnWindLight) * (GameHacks.CombatFeelOn( CombatFeelPart.WindupTell ) ? WindupTellShape( u ) : 1f - MathF.Pow( 1f - u, 1.5f ));
 		}
 
 		_ownWind = Math.Max( _ownWind, share );
@@ -171,8 +173,9 @@ public sealed partial class PlayerAnimation
 	/// <see cref="WindupTellDrawShare"/> over the first <see cref="WindupTellTimeShare"/> (out of the carry at twice its own
 	/// average pace, arriving at the creep's pace, monotone), then one even creep to the cocked frame exactly when the light
 	/// strikes - so it never sits still (Mark 2026-12-03) and the windup's length, the strike and the host's timings do not
-	/// move. A light held past it goes on to the heavy's frame as before. Players' drawn model only; the engine human under it
-	/// and the ferals keep their draw.
+	/// move. A light held past it goes on to the heavy's frame with the same shape over its own time (Mark 2026-12-28: "Keep
+	/// the 80/20 rule going forward on all attack animations"), and the ferals' drawn bodies use it for their draw
+	/// (EntityCombat.OwnBody.cs). The hidden engine human keeps its draw.
 	/// </summary>
 	internal static float WindupTellShape( float t )
 	{
@@ -218,6 +221,7 @@ public sealed partial class PlayerAnimation
 		ApplyOwnSwingTilt();          // the swing's aim pitch on the upper body (PlayerAnimation.OwnModelTilt.cs)
 		ApplyOwnBolaArm();            // the right arm up over the head while a bola spins (PlayerAnimation.Bola.cs)
 		ApplyOwnGrappleArm();         // the left arm down the rope (same file)
+		ApplyOwnPunchArm();           // the F punch's left arm, pulled back then thrown (PlayerAnimation.PunchArm.cs)
 		PlaceOwnHeld( _ownHeldWanted, _ownHeldProfile );
 		PlaceOwnHeldOnDrawnGrip();
 		PlaceOwnHandWraps();          // Hand Wraps on both drawn fists (PlayerAnimation.WeaponMoves.cs)
@@ -641,7 +645,8 @@ public sealed partial class PlayerAnimation
 		// the F punch (shove) is a one-shot sequence on the engine body; here it is the left punch of the fist set, whatever
 		// the right hand holds (the held model stays in the right fist)
 		var held = weapon;
-		if ( weapon != 6 && !wingsuitOut && IsPlayingCombatSequence( CombatRecoveryAnims.MeleePunchLeft ) )
+		// With the punch tell on (combat_punch) only the left arm punches, over whatever the body shows (PlayerAnimation.PunchArm.cs)
+		if ( weapon != 6 && !wingsuitOut && !OwnPunchArmShown && IsPlayingCombatSequence( CombatRecoveryAnims.MeleePunchLeft ) )
 		{
 			weapon = 5;
 			pose = 3;

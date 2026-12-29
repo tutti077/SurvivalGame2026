@@ -29,9 +29,11 @@ public enum CombatFeelPart
 	SwingTail = 64,
 	/// <summary>A blocked or chambered swing bounces back off the guard on the drawn body (CombatBounce).</summary>
 	BlockBounce = 128,
-	/// <summary>A player's light windup draws 80 % of the way back in the first 20 % of its time, then creeps the rest (PlayerAnimation.OwnWindShare).</summary>
+	/// <summary>A drawn windup (a player's light, then a held heavy's further pull; a feral's) covers 80 % of the way back in the first 20 % of its time, then creeps the rest (PlayerAnimation.OwnWindShare, EntityCombat.OwnBodyCockedWind).</summary>
 	WindupTell = 256,
-	All = Master | HitStop | FeralTell | HitFx | CameraKick | SwingWeight | SwingTail | BlockBounce | WindupTell,
+	/// <summary>The F punch moves only the left arm on the player model: pulled back, then thrown (PlayerAnimation.PunchArm.cs).</summary>
+	PunchTell = 512,
+	All = Master | HitStop | FeralTell | HitFx | CameraKick | SwingWeight | SwingTail | BlockBounce | WindupTell | PunchTell,
 }
 
 /// <summary>
@@ -181,7 +183,7 @@ public static class GameHacks
 		string Part( string name, CombatFeelPart p ) => $"{name} {((bits & (int)p) != 0 ? "on" : "off")}";
 		return $"combat feel: {Part( "master", CombatFeelPart.Master )}, {Part( "hitstop", CombatFeelPart.HitStop )}, "
 		       + $"{Part( "tell", CombatFeelPart.FeralTell )}, {Part( "hitfx", CombatFeelPart.HitFx )}, {Part( "kick", CombatFeelPart.CameraKick )}, "
-		       + $"{Part( "swingweight", CombatFeelPart.SwingWeight )}, {Part( "tail", CombatFeelPart.SwingTail )}, {Part( "bounce", CombatFeelPart.BlockBounce )}, {Part( "windup", CombatFeelPart.WindupTell )}";
+		       + $"{Part( "swingweight", CombatFeelPart.SwingWeight )}, {Part( "tail", CombatFeelPart.SwingTail )}, {Part( "bounce", CombatFeelPart.BlockBounce )}, {Part( "windup", CombatFeelPart.WindupTell )}, {Part( "punch", CombatFeelPart.PunchTell )}";
 	}
 
 	/// <summary>Usage: <c>combat_feel [0|1]</c> - every combat feel part at once (each keeps its own switch underneath).</summary>
@@ -216,9 +218,13 @@ public static class GameHacks
 	[ConCmd( "combat_bounce" )]
 	public static void ConCmdCombatBounce( int on = -1 ) => SetCombatFeel( CombatFeelPart.BlockBounce, on, "combat_bounce" );
 
-	/// <summary>Usage: <c>combat_windup [0|1]</c> - a player's light windup draws most of the way back at once, then holds a slow tell.</summary>
+	/// <summary>Usage: <c>combat_windup [0|1]</c> - every drawn windup (players' light and heavy, ferals') covers most of the way back at once, then creeps.</summary>
 	[ConCmd( "combat_windup" )]
 	public static void ConCmdCombatWindup( int on = -1 ) => SetCombatFeel( CombatFeelPart.WindupTell, on, "combat_windup" );
+
+	/// <summary>Usage: <c>combat_punch [0|1]</c> - the F punch moves only the left arm: pulled back, then thrown.</summary>
+	[ConCmd( "combat_punch" )]
+	public static void ConCmdCombatPunch( int on = -1 ) => SetCombatFeel( CombatFeelPart.PunchTell, on, "combat_punch" );
 
 	/// <summary>Usage: <c>pod_arrivals 1</c> / <c>pod_arrivals 0</c>. No argument prints the state.</summary>
 	[ConCmd( "pod_arrivals" )]

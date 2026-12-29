@@ -659,7 +659,7 @@ class OneHand(Weapon):
 		# right, the right shoulder drawn back and up as the arm goes out to the side
 		# (Mark 2026-12-16, the held left: "the elbow sticking out further, in a more relaxed position, right now it's tight
 		# to the body"): the right shoulder comes forward less (it hunched over the fist) and the chest winds a little less
-		"l": (station(body_set(move=(0.04, 0.05, -0.04), hips=(-2, 14, 0), spine=(-4, 28, 4)), clav(14, 4), clav(8, 0)),          # sh (-0.10 -0.05 1.39), chest 33 left
+		"l": (station(body_set(move=(0.04, 0.05, -0.04), hips=(-2, 14, 0), spine=(-4, 28, 4)), clav(30, 2), clav(8, 0)),          # sh (-0.10 -0.05 1.39), chest 33 left
 			station(body_set(move=(-0.02, -0.12, -0.08), hips=(6, 4, 0), spine=(12, 10, -2)), clav(4, 0), clav(0, 0)),           # sh (-0.22 -0.21 1.28), leaning 17 deg
 			# the right shoulder blade drawn further back on the finish (Mark 2026-12-18: "so the players shoulder bone is kinda
 			# used there"; it was clav(-18, 8) and clav(-24, 10))
@@ -685,7 +685,17 @@ class OneHand(Weapon):
 	# ---- the weapon hand: (share of the active phase, grip, blade, elbow hint, edge). Tip azimuths for a 0.9 m blade
 	# (0 = ahead, + right) in the comments.
 	SWEEP = {
-		"l": [(0.00, (0.14, -0.36, 1.31), (0.50, 0.83, 0.24), (-0.55, -0.75, -0.35), None),    # fist in front of the left shoulder, the elbow out in front of the right side, blade back over the left shoulder: -131
+		# (Mark 2026-12-28, after a friend could not tell the attacks apart: "the left to right attack doesn't have enough of a
+		# telegraphed animation ... the heavy was read like a light ... imagine if the player T-posed and then tried to reach
+		# as far to the left side of their body as they can ... their waist would twist a little, their elbow would bend, and
+		# their upper arm would rotate"; then "lift the arm up a little more, pull it further to the left, tip the elbow down";
+		# then "It's the wrist!! ... it's bent the wrong way"): cocked, the upper arm swings across the chest at the shoulder,
+		# the fist up beside and past the left shoulder (it was (0.14, -0.36, 1.31) in front of it, the blade (0.50, 0.83,
+		# 0.24)), the elbow below the fist in front of the chest, the waist turned no more than before, the blade standing up
+		# and leaning back over the shoulder so the wrist sits nearly straight (laid back level it was 27 deg toward the
+		# little finger: wrist_check's cocked-wrist rule). The heavy reaches further across (HEAVY_BACK "l", HEAVY_ELBOW,
+		# HEAVY_COCK_SIDE).
+		"l": [(0.00, (0.34, -0.02, 1.40), (-0.25, 0.60, 0.76), (0.15, -0.55, -0.82), None),    # fist in front of the left shoulder, the elbow out in front of the right side, blade back over the left shoulder: -131
 			(0.25, (0.20, -0.42, 1.31), (0.76, 0.63, 0.14), (-0.5, -0.7, -0.4), None),          # the shoulder carries the arm round, the blade still back: -129
 			# (Mark 2026-12-16: the backhand finishes with the arm fully straight and raised, like a straight-armed salute,
 			# carried on behind by the swing instead of stopping dead at 180 deg; "before it was a good path, elbows and wrists
@@ -811,14 +821,14 @@ class OneHand(Weapon):
 	KEYED = {}
 	# the wind-up between on guard and the cocked frame (WIND_VIA_AT of the clip), side -> (grip, blade, elbow hint): the
 	# old forehand lifted the blade up beside the head before laying it back behind it
-	WIND_VIA = {"r": ((-0.44, -0.04, 1.46), (0.34, 0.70, 0.63), (-0.6, 0.0, 0.7))}                   # the forehand: the sword raised out beside the head, the blade leaning back, on the way to behind it; nearer the head the blade passed through it on frames 18-19 (now 6.2 cm clear at least, 2026-12-18)
+	WIND_VIA = {"l": ((0.10, -0.30, 1.45), (0.30, 0.40, 0.86), (-0.2, -0.8, 0.5)), "r": ((-0.44, -0.04, 1.46), (0.34, 0.70, 0.63), (-0.6, 0.0, 0.7))}                   # the forehand: the sword raised out beside the head, the blade leaning back, on the way to behind it; nearer the head the blade passed through it on frames 18-19 (now 6.2 cm clear at least, 2026-12-18)
 	WIND_VIA_AT = 0.62
 	# the heavy's cocked frame: the light's grip moved this much (m), the blade laid back to this direction
-	HEAVY_BACK = {"l": ((0.06, 0.0, 0.01), (0.40, 0.89, 0.22)), "r": ((0.0, 0.03, 0.0), (0.80, 0.50, -0.30)),
+	HEAVY_BACK = {"l": ((0.07, 0.07, 0.0), (-0.42, 0.56, 0.72)), "r": ((0.0, 0.03, 0.0), (0.80, 0.50, -0.30)),
 				"up": ((-0.01, 0.08, 0.02), (-0.18, 0.90, 0.40))}
 	# the empty left hand (wrist, before the hips' travel) at the four stations
 	OFF = {
-		"l": ((0.30, -0.10, 1.06), (0.32, -0.24, 1.12), (0.40, -0.06, 1.16), (0.46, 0.08, 1.18)),     # clear of the blade, then out to the left as the sword arm opens the other way
+		"l": ((0.40, 0.02, 1.08), (0.32, -0.24, 1.12), (0.40, -0.06, 1.16), (0.46, 0.08, 1.18)),     # clear of the blade, then out to the left as the sword arm opens the other way
 		"r": ((0.24, -0.44, 1.26), (0.34, -0.10, 1.14), (0.36, 0.06, 1.04), (0.36, 0.10, 1.02)),      # out in front, then whipped back past the hip under the sword arm
 		"up": ((0.22, -0.38, 1.36), (0.28, -0.18, 1.12), (0.36, 0.02, 1.06), (0.38, 0.10, 1.08)),     # up with the blade, then out of its way behind the left hip
 	}
@@ -831,10 +841,17 @@ class OneHand(Weapon):
 		"up": (((-0.30, -0.28, 1.68), (0.95, -0.20, 0.24), (-0.9, 0.3, 0.0)), (-4, -2, 2), clav(4, 20), None),
 	}
 
+	# a heavy's cocked trunk turn by side, where it differs from ONE_HEAVY_COCK (Mark 2026-12-28: the heavy backhand "should
+	# be even further pulled back ... the heavy was read like a light", the shoulder pivoting, the waist only a little):
+	# the backhand's heavy turns the waist a little further than ONE_HEAVY_COCK and reaches the arm further across
+	HEAVY_COCK_SIDE = {"l": 1.35}
+	# ... and its elbow hint there (with the light's the heavy's elbow flipped from over the shoulder to under the fist)
+	HEAVY_ELBOW = {"l": (0.3, -0.8, -0.5)}
+
 	# ---- stations -> body keys
-	def deep(self, s):
+	def deep(self, s, d=None):
 		"""A heavy's cocked station: wound further, the weight further back, the shoulder further round."""
-		k = ONE_HEAVY_COCK
+		k = self.HEAVY_COCK_SIDE.get(d, ONE_HEAVY_COCK)
 		st = s["set"]
 		cap = lambda v: max(-32.0, min(32.0, v))
 		return {"set": body_set(move=tuple(x * 1.3 for x in st["move"]), hips=tuple(x * k for x in st["hips"]),
@@ -858,14 +875,14 @@ class OneHand(Weapon):
 	def stations(self, d, heavy):
 		cock, contact, through, follow = self.SWEEP_BODY[d]
 		if heavy:
-			return self.deep(cock), self.harder(contact), self.harder(through), self.harder(follow)
+			return self.deep(cock, d), self.harder(contact), self.harder(through), self.harder(follow)
 		return cock, contact, through, follow
 
 	def cocked_row(self, d, heavy):
 		_, g, b, e, _ = self.SWEEP[d][0]
 		if heavy:
 			back, tilt = self.HEAVY_BACK[d]
-			return (tuple(Vector(g) + Vector(back)), tilt, e)
+			return (tuple(Vector(g) + Vector(back)), tilt, self.HEAVY_ELBOW.get(d, e))
 		return (g, b, e)
 
 	# ---- the clips

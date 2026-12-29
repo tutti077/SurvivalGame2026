@@ -80,6 +80,7 @@ ELBOW_ROLL = 35.0
 # solver keeps every frame inside MAX (the blade gives way first), and Tools/arm_audit.py checks an export the same way.
 WRIST_EASY = {"flex": 35.0, "ext": 30.0, "radial": 10.0, "ulnar": 20.0, "pron": 60.0, "sup": 60.0}
 WRIST_MAX = {"flex": 70.0, "ext": 60.0, "radial": 20.0, "ulnar": 35.0, "pron": 85.0, "sup": 85.0}
+COCKED_WRIST_SLACK = 2.0     # degrees past WRIST_EASY ulnar a wind-up's cocked frames may hold the weapon wrist (wrist_check)
 # How far the upper arm swings across the front of the chest (degrees about the shoulder from straight out to the side,
 # 90 = straight ahead, 180 = straight across), as a person's does: about 130 with the arm level, more the more it points
 # up or down (the past-the-limit degrees are weighted by how level the arm is). Mark 2026-12-18 on 0.8.3838 ("Elbow bends
@@ -1493,12 +1494,31 @@ def wrist_check(rig, action):
 	for (sn, k), (v, at) in sorted(worst.items()):
 		if v > WRIST_MAX[k] + 0.5:
 			over_by.append(f"{sn} {k} {v:0.0f} at frame {at:0.2f}")
-	ok = bad == 0 and jump[0] <= 15.0                       # 15 degrees in a 120th of a second: 1800 a second, a fast human forearm
+	# A wind-up's cocked frames hold still, so a wrist bent the wrong way there reads as broken even inside WRIST_MAX (Mark
+	# 2026-12-28 on the deeper backhand: "It's the wrist!! Look at it at the fully cocked position, it's bent the wrong
+	# way" - 27 deg toward the little finger, the blade tipped away from the forearm, every check passing): at the light's
+	# and the heavy's cocked frames the weapon wrist bends no further toward the little finger than WRIST_EASY ulnar
+	# (COCKED_WRIST_SLACK more); cocked toward the thumb (the blade laid back) it may go to WRIST_MAX radial.
+	cocked_bad = []
+	if "_wind_" in action.name and hi > lo:
+		for f in sorted({int(round(lo + (hi - lo) * tables.LIGHT_AT)), hi}):
+			bpy.context.scene.frame_set(f)
+			bpy.context.view_layer.update()
+			sn = "r"
+			sh, el, w = pb[f"upperarm_{sn}"].head, pb[f"forearm_{sn}"].head, pb[f"hand_{sn}"].head
+			fv = (w - el).normalized()
+			a = pb[f"upperarm_{sn}"].matrix.to_3x3() @ hinge[sn]
+			flex, dev, turn = poser.wrist_angles(sn, pb[f"hand_{sn}"].matrix.to_3x3(), w, el, fv.cross(a).normalized())
+			if -dev > WRIST_EASY["ulnar"] + COCKED_WRIST_SLACK or dev > WRIST_MAX["radial"]:
+				cocked_bad.append(f"{sn} {'ulnar' if dev < 0 else 'radial'} {abs(dev):0.0f} at cocked frame {f}")
+	ok = bad == 0 and jump[0] <= 15.0 and not cocked_bad    # 15 degrees in a 120th of a second: 1800 a second, a fast human forearm
 	print(f"[wrist-check] {action.name}: {'PASS' if ok else 'FAIL'} - {bad} of {total} arm samples past the limits; "
 		f"biggest forearm turn between quarter frames {jump[0]:0.0f} deg ({jump[1]} at {jump[2]}); hinge check {plane:0.1f} deg")
 	print("              worst: " + "  ".join(f"{sn} {k} {v:0.0f}" for (sn, k), (v, _) in sorted(worst.items())))
 	if over_by:
 		print("              past the limit: " + "; ".join(over_by))
+	if cocked_bad:
+		print("              cocked wrist bent sideways: " + "; ".join(cocked_bad))
 	if not ok:
 		_WRIST["fails"].append(action.name)
 

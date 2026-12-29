@@ -55,6 +55,23 @@ public sealed partial class EntityCombat
 	const float OwnBodyStrikeOutSeconds = 0.28f;
 	const float OwnBodyWindLight = 0.75f;
 
+	/// <summary>
+	/// The drawn body's wind-up playhead while a swing is cocked. With the windup tell on (combat_windup, Mark 2026-12-28:
+	/// "Keep the 80/20 rule going forward on all attack animations") it draws like a player's light
+	/// (<see cref="PlayerAnimation.WindupTellShape"/>): 80 % of the way to the light's cocked frame in the first 20 % of
+	/// the swing's windup, then the creep, there exactly when the windup ends, so a feral's tell (the amber glint and the
+	/// pause after it, EntityCombat.FeralTell.cs) still comes on a fully drawn pose. Off, the engine body's draw clamped
+	/// to the light frame, as before.
+	/// </summary>
+	float OwnBodyCockedWind( double now )
+	{
+		if ( !GameHacks.CombatFeelOn( CombatFeelPart.WindupTell ) )
+			return Math.Clamp( _appliedWind, 0f, OwnBodyWindLight );
+		var from = Math.Clamp( _windFrom, 0f, OwnBodyWindLight );
+		var t = (float)((now - _cockShownAt) / Math.Max( 0.05f, SwingWindupSeconds ));
+		return from + (OwnBodyWindLight - from) * PlayerAnimation.WindupTellShape( t );
+	}
+
 	GameObject _ownBodyObject;
 	SkinnedModelRenderer _ownBody;
 	EnemyType? _ownBodyType;
@@ -398,9 +415,10 @@ public sealed partial class EntityCombat
 
 		model.Set( "weapon", _ownBodySet );
 		model.Set( "pose", pose );
-		model.Set( "wind", striking ? OwnBodyWindLight : cocked ? Math.Clamp( _appliedWind, 0f, OwnBodyWindLight ) : _ownBodyWindShown );
+		var cockedWind = OwnBodyCockedWind( now );
+		model.Set( "wind", striking ? OwnBodyWindLight : cocked ? cockedWind : _ownBodyWindShown );
 		if ( cocked )
-			_ownBodyWindShown = Math.Clamp( _appliedWind, 0f, OwnBodyWindLight );
+			_ownBodyWindShown = cockedWind;
 		else if ( striking )
 			_ownBodyWindShown = OwnBodyWindLight;
 		var warming = _ownBodyAttackShown == 0 && upcoming != 0;
