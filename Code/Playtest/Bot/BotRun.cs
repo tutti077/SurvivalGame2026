@@ -318,6 +318,44 @@ sealed class BotWorld
 		return tr.Hit ? tr.HitPosition.z : GroundZ( enginePos, enginePos.z );
 	}
 
+	/// <summary>
+	/// The terrain (or rock / tree) height under a point, looking through build pieces and blueprints: where a new piece's
+	/// bottom has to sit for the structural ground probe to find its anchor (a trace that stopped on the next wall's top read
+	/// the hut's height, not the ground's).
+	/// </summary>
+	public float TraceTerrainZ( Vector3 enginePos, GameObject ignore, float upUnits = 400f )
+	{
+		var top = enginePos.z + upUnits;
+		var bottom = enginePos.z - 800f;
+		for ( var i = 0; i < 6 && top > bottom; i++ )
+		{
+			var tr = _scene.Trace.Ray( enginePos.WithZ( top ), enginePos.WithZ( bottom ) )
+				.IgnoreGameObjectHierarchy( ignore )
+				.WithoutTags( "player", "trigger", ShelterProbe.BuildPieceTag, BuildPiece.BlueprintTag, "buildpreview" )
+				.Run();
+			if ( !tr.Hit )
+				break;
+
+			if ( !IsBuildPieceHit( tr.GameObject ) )
+				return tr.HitPosition.z;
+
+			top = tr.HitPosition.z - 1f;
+		}
+
+		return GroundZ( enginePos, enginePos.z );
+	}
+
+	static bool IsBuildPieceHit( GameObject hit )
+	{
+		for ( var current = hit; current is not null && current.IsValid(); current = current.Parent )
+		{
+			if ( current.Components.Get<BuildPiece>() is not null )
+				return true;
+		}
+
+		return false;
+	}
+
 	/// <summary>Every <paramref name="stepMeters"/> along the straight line is walkable.</summary>
 	public bool IsLineWalkable( Vector3 from, Vector3 to, float stepMeters = 20f )
 	{

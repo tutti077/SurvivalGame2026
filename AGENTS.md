@@ -939,6 +939,14 @@ header says which rules ran).
 - **Home**: a 4 x 4 m hut at the flattest dry patch near where it first needs a bench: seven 2 m walls with a door gap on the south,
   four floor pieces as the roof, bench and bed inside, campfire and drying rack in front, the skiff yard 16 m out. Explore legs take
   the skiff once it is built (every third leg, or when the way is water).
+- **First run** (PC, 2026-12-30, 0.8.3986, 37.8 min, seed 1337, report in the project's `playtest/bot_first_run_20261230.md`):
+  compiled as written; 2 quests, then stuck on the hut. Fixed in 0.8.3987: each wall's bottom sits on the LOWEST terrain under
+  its two ends and middle (`BotPlanner.WallPosition`, through `BotWorld.TraceTerrainZ`, which looks through build pieces), roof
+  pieces lie on the tallest wall they rest on (`RoofPosition`); the old shared height sank every wall 10 cm, so the structural
+  ground probe (from 4 units above a bottom corner) started inside the terrain and the walls collapsed as floating. Creatures
+  are counted by their `BiomePopulationSlot.SlotKey` (`BotCensus.CreatureIdentity`), since calm animals leave at 100 m and come
+  back as a NEW object within 90 m; a flee that ended under 6 s ago with the threat still close fights back instead of starting
+  another flee (it fled 60 times in six seconds at home); the journal drops the same line repeated within 5 s.
 
 ### Local object pool (2026-12-15, Mark: "check object pooling for frequently spawned objects")
 - **What s&box gives**: no GameObject pool API that we found (engine docs and the Facepunch repos searched 2026-12-15); spawning is `new GameObject` / `prefab.Clone()` and `Destroy()`. So the project has its own, `Code/Vfx/LocalObjectPool.cs`: a `GameObjectSystem` (one per scene, goes with it) holding an idle stack per **kind** (a string key). Only **local** objects (`NetworkMode.Never`, `NotSaved | NotNetworked`) are pooled: a networked object's network identity cannot be reused, so world drops, arrows, stuck arrows and creatures are not.

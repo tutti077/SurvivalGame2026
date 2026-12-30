@@ -47,9 +47,19 @@ sealed class BotCensus
 	public CensusEntry Get( string category, string type ) =>
 		_entries.TryGetValue( category + "|" + type, out var e ) ? e : null;
 
-	/// <summary>A creature (unique by object id).</summary>
-	public void SeeCreature( string category, string type, Guid id, Vector3 pos, float distanceMeters ) =>
-		See( category, type, $"{category}|{type}|{id}", distanceMeters );
+	/// <summary>
+	/// A creature, unique by its population slot. Calm animals leave the world past 100 m and come back as a new object
+	/// within 90 m (<see cref="EntityChunkMemory"/>), so the object id alone counted one fox again every time it came back.
+	/// The slot key stays with the animal through that; a creature with no slot falls back to its object id.
+	/// </summary>
+	public void SeeCreature( string category, string type, GameObject creature, float distanceMeters ) =>
+		See( category, type, $"{category}|{type}|{CreatureIdentity( creature )}", distanceMeters );
+
+	public static string CreatureIdentity( GameObject creature )
+	{
+		var slot = creature.Components.Get<BiomePopulationSlot>();
+		return slot is not null && !string.IsNullOrWhiteSpace( slot.SlotKey ) ? "slot:" + slot.SlotKey : "obj:" + creature.Id;
+	}
 
 	/// <summary>A place or a static thing (unique by type + position).</summary>
 	public void SeePlace( string category, string type, Vector3 pos, float distanceMeters, float keyMeters = 4f )
@@ -138,6 +148,9 @@ sealed class BotJournal
 	public void Note( string kind, string text )
 	{
 		var t = _run is null ? 0 : (_run.StartedAt > 0 ? _run.Elapsed : 0);
+		// The same line again within 5 s adds nothing (the first run logged one flee line 60 times in six seconds).
+		if ( _lines.Count > 0 && _lines[^1].Kind == kind && _lines[^1].Text == text && t - _lines[^1].At < 5 )
+			return;
 		_lines.Add( new Line { At = t, Kind = kind, Text = text } );
 		if ( _lines.Count > MaxLines )
 			_lines.RemoveAt( 0 );

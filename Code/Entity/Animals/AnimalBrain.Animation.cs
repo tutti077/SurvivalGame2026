@@ -191,6 +191,12 @@ public sealed partial class AnimalBrain
 	/// </summary>
 	bool PlaySequence( string name, bool looping, float rate, string fallback = "" )
 	{
+		// A renderer whose scene model is not built yet (a fresh clone, or one coming back from memory) threw a null
+		// reference here on Sequence.Time over and over (playtest bot run 2026-12-30). Nothing is recorded, so the clip
+		// plays on the next call once the model exists.
+		if ( _animRenderer is null || !_animRenderer.IsValid() || _animRenderer.SceneModel is null )
+			return false;
+
 		if ( fallback != "" && _animMissing.Contains( name ) )
 		{
 			if ( fallback is null )

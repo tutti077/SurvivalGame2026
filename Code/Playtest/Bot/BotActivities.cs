@@ -604,7 +604,9 @@ sealed class FleeActivity : BotActivity
 		var away = (pos - _from).WithZ( 0f );
 		if ( away.Length < 1f )
 			away = Vector3.Forward;
-		_to = run.Memory.Home ?? pos + away.Normal * M( 45f );
+		// Home only when it is somewhere to run to: already standing at home, run straight away from the threat instead.
+		var home = run.Memory.Home;
+		_to = home.HasValue && Meters( pos, home.Value ) > 15f ? home.Value : pos + away.Normal * M( 45f );
 		run.Journal.Note( "flee", $"health {run.Body.Health01:P0}" );
 	}
 

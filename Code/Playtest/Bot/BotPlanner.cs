@@ -85,9 +85,13 @@ sealed class BotPlanner
 
 	void EndCurrent()
 	{
+		if ( _current is FleeActivity )
+			_fleeEndedAt = _run.Now;
 		_current?.End( _run );
 		_current = null;
 	}
+
+	double _fleeEndedAt = -100;
 
 	void Switch( BotActivity next )
 	{
@@ -97,6 +101,8 @@ sealed class BotPlanner
 		if ( _current is not null && !_current.Finished && string.Equals( _current.Key, next.Key, StringComparison.Ordinal ) )
 			return;
 
+		if ( _current is FleeActivity )
+			_fleeEndedAt = _run.Now;
 		_current?.End( _run );
 		_current = next;
 		_current.StartedAt = _run.Now;
@@ -223,7 +229,15 @@ sealed class BotPlanner
 			return _current is FleeActivity { Finished: false } ? _current : null;
 
 		if ( body.Health01 < 0.35f )
-			return _current is FleeActivity { Finished: false } ? _current : new FleeActivity( threat.WorldPosition );
+		{
+			if ( _current is FleeActivity { Finished: false } )
+				return _current;
+
+			// Cornered: the last run had nowhere to go (it fled to the home it stood in), so it started a new flee every tick,
+			// 60 in six seconds, until it went down. A flee that ended under 6 s ago with the threat still this close fights back.
+			if ( now - _fleeEndedAt > 6.0 )
+				return new FleeActivity( threat.WorldPosition );
+		}
 
 		if ( _current is FightActivity fight && !fight.Finished )
 			return fight;
@@ -626,6 +640,46 @@ sealed class BotProgress
 		return p.WithZ( ground + BuildModuleDimensions.GetGroundSitHalfExtent( pieceId, rot ) );
 	}
 
+	/// <summary>Which walls each roof piece rests on (the door gap leaves the south-east piece one).</summary>
+	static readonly Dictionary<string, string[]> RoofRestsOn = new()
+	{
+		["roof_1"] = new[] { "wall_s1", "wall_w1" },
+		["roof_2"] = new[] { "wall_e1" },
+		["roof_3"] = new[] { "wall_n1", "wall_w2" },
+		["roof_4"] = new[] { "wall_n2", "wall_e2" },
+	};
+
+	/// <summary>
+	/// Where one hut wall stands: its bottom on the LOWEST ground under its two ends and its middle, plus the hammer's contact
+	/// bias, the way the hammer drops a piece onto the ground. The first run put every wall at the site's lowest corner sunk
+	/// 10 cm, so each bottom corner started inside the terrain, the structural ground probe (a ray from 4 units above the
+	/// corner) never found it, and the walls collapsed as floating (46 collapses, wall_n2 never stood). A wall on a slope now
+	/// stands on its low end and runs into the ground at the high end, which the probe reads as grounded.
+	/// </summary>
+	Vector3 WallPosition( string slot )
+	{
+		var (_, piece, x, y, yaw, _) = Layout.First( l => l.Slot == slot );
+		var rot = Rotation.FromYaw( _homeYaw + yaw );
+		var along = Rotation.FromYaw( _homeYaw ) * (Rotation.FromYaw( yaw ) * Vector3.Forward);
+		var center = HomePoint( x, y );
+		var halfLen = M( BuildModuleDimensions.WallSizeMeters.x * 0.5f - 0.1f );
+		var bottom = float.MaxValue;
+		foreach ( var t in new[] { -1f, 0f, 1f } )
+			bottom = Math.Min( bottom, _run.World.TraceTerrainZ( center + along * (halfLen * t), Body.Pawn ) );
+		return center.WithZ( bottom + BuildModuleDimensions.GetGroundSitHalfExtent( piece, rot ) );
+	}
+
+	/// <summary>Top of a hut wall as <see cref="WallPosition"/> puts it.</summary>
+	float WallTopZ( string slot ) => WallPosition( slot ).z + M( BuildModuleDimensions.WallSizeMeters.z * 0.5f );
+
+	/// <summary>A roof piece lies on the tallest wall it rests on (never inside a wall, which would refuse it).</summary>
+	Vector3 RoofPosition( string slot )
+	{
+		var (_, _, x, y, _, _) = Layout.First( l => l.Slot == slot );
+		var top = RoofRestsOn[slot].Max( WallTopZ );
+		return HomePoint( x, y ).WithZ( top + M( BuildModuleDimensions.FloorSizeMeters.z * 0.5f ) );
+	}
+
 	Vector3 DoorOutside() => HomePoint( 1f, -3.5f );
 
 	Vector3 DoorInside() => HomePoint( 1f, -0.9f );
@@ -788,11 +842,11 @@ sealed class BotProgress
 					stand = HomePoint( -1f, -2.6f );
 					break;
 				case "wall":
-					pos = HomePoint( x, y, BuildModuleDimensions.WallSizeMeters.z * 0.5f - 0.1f );
+					pos = WallPosition( slot );
 					stand = HomePoint( x * 2.2f, y * 2.2f );
 					break;
 				default:
-					pos = HomePoint( x, y, BuildModuleDimensions.WallSizeMeters.z - 0.1f + BuildModuleDimensions.FloorSizeMeters.z * 0.5f );
+					pos = RoofPosition( slot );
 					stand = HomePoint( x * 3f, y * 3f );
 					break;
 			}

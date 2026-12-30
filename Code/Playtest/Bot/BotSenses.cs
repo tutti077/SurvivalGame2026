@@ -116,7 +116,7 @@ sealed class BotSenses
 				continue;
 
 			var label = AnimalBrain.AnimalSpeciesLabel( animal.Species );
-			_run.Census.SeeCreature( "Animal", label, animal.GameObject.Id, animal.WorldPosition, dist );
+			_run.Census.SeeCreature( "Animal", label, animal.GameObject, dist );
 			_run.Memory.Note( "animal:" + animal.Species.ToString().ToLowerInvariant(), animal.WorldPosition, animal.GameObject, 60f );
 			VisibleAnimals.Add( animal );
 		}
@@ -131,7 +131,7 @@ sealed class BotSenses
 
 			var label = FeralLabel( vitals );
 			var kind = EntityArchetype.Get( vitals.EnemyType ).Kind;
-			_run.Census.SeeCreature( kind == EntityKind.Feral ? "Feral" : kind.ToString(), label, vitals.GameObject.Id, vitals.WorldPosition, dist );
+			_run.Census.SeeCreature( kind == EntityKind.Feral ? "Feral" : kind.ToString(), label, vitals.GameObject, dist );
 			_run.Memory.Note( "feral:" + vitals.EnemyType.ToString().ToLowerInvariant(), vitals.WorldPosition, vitals.GameObject, 60f );
 			VisibleFerals.Add( vitals );
 		}
@@ -148,7 +148,7 @@ sealed class BotSenses
 				continue;
 
 			var name = string.IsNullOrWhiteSpace( boss.DisplayName ) ? boss.BossId : boss.DisplayName;
-			_run.Census.SeeCreature( "Boss", name, boss.GameObject.Id, boss.WorldPosition, dist );
+			_run.Census.SeeCreature( "Boss", name, boss.GameObject, dist );
 			_run.Memory.Note( "boss:" + boss.BossId, boss.WorldPosition, boss.GameObject, 80f );
 		}
 
