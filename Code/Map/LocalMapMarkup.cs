@@ -44,6 +44,8 @@ public static class LocalMapMarkup
 
 	public static bool ShareLocation => Current.ShareLocation;
 
+	public static bool ShareLocationWithAll => Current.ShareLocationWithAll;
+
 	public static IReadOnlyList<MapPinData> Pins => Current.Pins;
 
 	public static IReadOnlyList<MapStrokeData> Strokes => Current.Strokes;
@@ -178,6 +180,16 @@ public static class LocalMapMarkup
 			return;
 
 		Current.ShareLocation = share;
+		Commit();
+	}
+
+	/// <summary>Show this player to everyone in the game, not only the crew (Mark 2026-12-30). Saved like the crew switch.</summary>
+	public static void SetShareLocationWithAll( bool share )
+	{
+		if ( Current.ShareLocationWithAll == share )
+			return;
+
+		Current.ShareLocationWithAll = share;
 		Commit();
 	}
 

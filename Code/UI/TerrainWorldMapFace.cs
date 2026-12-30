@@ -81,7 +81,11 @@ public sealed class TerrainWorldMapFace
 	readonly List<Panel> _strokePanels = new();
 	readonly List<(Panel Ring, double StartedAt)> _pingPanels = new();
 	readonly List<PlayerCrew> _crewMates = new();
-	readonly Dictionary<Guid, Panel> _crewMarkers = new();
+	/// <summary>Players drawn on this face because they share their location with the viewer (crew or everyone).</summary>
+	readonly List<PlayerCrew> _sharedPlayers = new();
+	/// <summary>This machine's own pawn's crew component, found once per <see cref="UpdateMarkup"/>.</summary>
+	PlayerCrew _localCrew;
+	readonly Dictionary<Guid, SharedPlayerMarker> _crewMarkers = new();
 	readonly Dictionary<Guid, Panel> _vehicleMarkers = new();
 	readonly List<Guid> _staleVehicleKeys = new();
 	readonly Dictionary<Guid, Panel> _corpseBagMarkers = new();
@@ -815,7 +819,8 @@ public sealed class TerrainWorldMapFace
 		                      || _builtMarkupRadarMode != _radarMode;
 
 		var scene = Sandbox.Game.ActiveScene;
-		CrewMapShare.CollectCrewMates( scene, CrewMapShare.FindLocalCrew( scene ), _crewMates );
+		_localCrew = CrewMapShare.FindLocalCrew( scene );
+		CrewMapShare.CollectCrewMates( scene, _localCrew, _crewMates );
 		var remoteKey = RemotePinKey();
 
 		if ( version != _builtMarkupVersion || geometryChanged || showPins != _builtShowPins || remoteKey != _builtRemotePinKey )
@@ -1152,58 +1157,213 @@ public sealed class TerrainWorldMapFace
 		label.Style.Set( "pointer-events", "none" );
 	}
 
-	/// <summary>Crew mates who share their location: a coloured dot that follows their pawn every tick.</summary>
+	/// <summary>One shared player on the map: a coloured dot, a facing arrow, a red pulse ring while downed, a name on the Map page.</summary>
+	sealed class SharedPlayerMarker
+	{
+		public Panel Root;
+		public Panel Dot;
+		public Panel Arrow;
+		public Panel Ring;
+		public Label Name;
+		public string NameText;
+		public Color Color;
+		public int ArrowDeg = int.MinValue;
+		public bool ArrowShown = true;
+		public bool Downed;
+		public int PulseStep = -1;
+	}
+
+	const float SharedDotPixels = 14f;
+	const float SharedArrowPixels = 11f;
+	/// <summary>Downed pulse: the red ring grows from the dot to this many times its size and fades, once per period.</summary>
+	const float DownedPulseMaxScale = 2.4f;
+	const float DownedPulseSeconds = 1.1f;
+	static readonly Color DownedMarkerColor = new( 1f, 0.16f, 0.12f );
+
+	/// <summary>
+	/// Players who share their location with this viewer (<see cref="CrewMapShare.CollectSharedPlayers"/>:
+	/// crew mates showing it to the crew, anyone showing it to everyone - Mark 2026-12-30): a coloured dot that
+	/// follows their pawn every tick with an arrow for the way they face. A downed player (<see cref="PlayerVitals.IsDowned"/>)
+	/// turns red and pulses so teammates can find them. Outside the face the marker is simply clipped, like
+	/// every other map marker. Turning sharing off drops the marker on the next tick of the synced flag.
+	/// </summary>
 	void UpdateCrewMarkers()
 	{
 		if ( _crewLayer is null || !_crewLayer.IsValid() )
 			return;
 
+		CrewMapShare.CollectSharedPlayers( Sandbox.Game.ActiveScene, _localCrew, _crewMates, _sharedPlayers );
+
 		_staleCrewKeys.Clear();
 		foreach ( var key in _crewMarkers.Keys )
 			_staleCrewKeys.Add( key );
 
-		const float dotSize = 14f;
-		for ( var i = 0; i < _crewMates.Count; i++ )
+		for ( var i = 0; i < _sharedPlayers.Count; i++ )
 		{
-			var mate = _crewMates[i];
-			if ( mate is null || !mate.IsValid() || !mate.ShareLocation )
+			var mate = _sharedPlayers[i];
+			if ( mate is null || !mate.IsValid() )
 				continue;
 
 			var key = mate.PlayerKey;
-			_staleCrewKeys.Remove( key );
+			if ( !_staleCrewKeys.Remove( key ) && _crewMarkers.ContainsKey( key ) )
+				continue;   // two pawns on one key (should not happen): draw the first
 
-			if ( !_crewMarkers.TryGetValue( key, out var dot ) || dot is null || !dot.IsValid() )
+			if ( !_crewMarkers.TryGetValue( key, out var marker ) || marker?.Root is null || !marker.Root.IsValid() )
 			{
-				dot = new Panel { Parent = _crewLayer };
-				dot.Style.Set( "position", "absolute" );
-				dot.Style.Width = Length.Pixels( dotSize );
-				dot.Style.Height = Length.Pixels( dotSize );
-				dot.Style.Set( "border-radius", "50%" );
-				dot.Style.Set( "border-width", "2px" );
-				dot.Style.Set( "border-color", "#111111" );
-				dot.Style.BackgroundColor = CrewMapShare.ColorFor( key );
-				dot.Style.Set( "overflow", "visible" );
-				dot.Style.Set( "pointer-events", "none" );
-				if ( _showPinNames )
-					AddMarkerLabel( dot, CrewRegistry.ResolvePawnDisplayName( mate.GameObject ), dotSize + 1f, CrewMapShare.ColorFor( key ) );
-				_crewMarkers[key] = dot;
+				marker = CreateSharedPlayerMarker( CrewMapShare.ColorFor( key ) );
+				_crewMarkers[key] = marker;
 			}
+
+			var vitals = mate.Components.Get<PlayerVitals>();
+			ApplySharedPlayerState( marker, vitals is not null && vitals.IsValid() && vitals.IsDowned,
+				CrewRegistry.ResolvePawnDisplayName( mate.GameObject ) );
+			ApplySharedPlayerFacing( marker, mate.GameObject );
 
 			var meters = TerrainWorldUnits.EngineToMeters( mate.GameObject.WorldPosition );
 			var uv = WorldToLayerUv( new Vector2( meters.x, meters.y ) );
-			PlaceCenter( dot, uv, -dotSize * 0.5f, -dotSize * 0.5f );
+			PlaceCenter( marker.Root, uv, -SharedDotPixels * 0.5f, -SharedDotPixels * 0.5f );
 		}
 
 		for ( var i = 0; i < _staleCrewKeys.Count; i++ )
 		{
-			if ( _crewMarkers.TryGetValue( _staleCrewKeys[i], out var dot ) )
+			if ( _crewMarkers.TryGetValue( _staleCrewKeys[i], out var marker ) && marker?.Root is not null )
 			{
-				if ( dot is not null )
-					_placed.Remove( dot );
-				dot?.Delete( true );
+				_placed.Remove( marker.Root );
+				marker.Root.Delete( true );
 			}
 			_crewMarkers.Remove( _staleCrewKeys[i] );
 		}
+	}
+
+	/// <summary>
+	/// Borderless root at the player's spot (children place against it, not against a border box): the dot fills it,
+	/// the arrow stands on its centre and turns about its foot, the ring sits behind the dot.
+	/// </summary>
+	SharedPlayerMarker CreateSharedPlayerMarker( Color color )
+	{
+		var marker = new SharedPlayerMarker { Color = color };
+		var root = new Panel { Parent = _crewLayer };
+		root.Style.Set( "position", "absolute" );
+		root.Style.Width = Length.Pixels( SharedDotPixels );
+		root.Style.Height = Length.Pixels( SharedDotPixels );
+		root.Style.Set( "overflow", "visible" );
+		root.Style.Set( "pointer-events", "none" );
+		marker.Root = root;
+
+		var ring = new Panel { Parent = root };
+		FillAbsolute( ring );
+		ring.Style.Set( "border-radius", "50%" );
+		ring.Style.Set( "border-width", "2px" );
+		ring.Style.Set( "border-color", UiStyle.Css( DownedMarkerColor ) );
+		ring.Style.BackgroundColor = DownedMarkerColor.WithAlpha( 0.25f );
+		ring.Style.Set( "pointer-events", "none" );
+		ring.Style.Set( "display", "none" );
+		marker.Ring = ring;
+
+		var arrow = new Panel { Parent = root };
+		arrow.Style.Set( "position", "absolute" );
+		arrow.Style.Width = Length.Pixels( 2f );
+		arrow.Style.Height = Length.Pixels( SharedArrowPixels );
+		arrow.Style.Set( "left", $"{SharedDotPixels * 0.5f - 1f:0.##}px" );
+		arrow.Style.Set( "top", $"{SharedDotPixels * 0.5f - SharedArrowPixels:0.##}px" );
+		arrow.Style.Set( "transform-origin", "center bottom" );
+		arrow.Style.BackgroundColor = color;
+		arrow.Style.Set( "pointer-events", "none" );
+		marker.Arrow = arrow;
+
+		var dot = new Panel { Parent = root };
+		FillAbsolute( dot );
+		dot.Style.Set( "border-radius", "50%" );
+		dot.Style.Set( "border-width", "2px" );
+		dot.Style.Set( "border-color", "#111111" );
+		dot.Style.BackgroundColor = color;
+		dot.Style.Set( "pointer-events", "none" );
+		marker.Dot = dot;
+
+		if ( _showPinNames )
+		{
+			var label = new Label { Parent = root, Text = "" };
+			label.Style.Set( "position", "absolute" );
+			label.Style.Set( "top", $"{SharedDotPixels + 1f:0.##}px" );
+			label.Style.Set( "left", $"{-(PinLabelWidth - SharedDotPixels) * 0.5f:0.##}px" );
+			label.Style.Width = Length.Pixels( PinLabelWidth );
+			label.Style.Set( "justify-content", "center" );
+			label.Style.Set( "text-align", "center" );
+			UiStyle.Text( label, UiText.Hud, 14f );
+			label.Style.FontColor = color;
+			label.Style.Set( "white-space", "nowrap" );
+			label.Style.Set( "pointer-events", "none" );
+			marker.Name = label;
+		}
+
+		return marker;
+	}
+
+	/// <summary>Name, downed colour and the downed pulse (restyled only when a step changes).</summary>
+	void ApplySharedPlayerState( SharedPlayerMarker marker, bool downed, string name )
+	{
+		if ( marker.Name is not null && marker.Name.IsValid() )
+		{
+			var text = downed ? $"{name} (downed)" : name;
+			if ( !string.Equals( text, marker.NameText, StringComparison.Ordinal ) )
+			{
+				marker.NameText = text;
+				marker.Name.Text = text;
+			}
+		}
+
+		if ( downed != marker.Downed )
+		{
+			marker.Downed = downed;
+			var color = downed ? DownedMarkerColor : marker.Color;
+			marker.Dot.Style.BackgroundColor = color;
+			marker.Arrow.Style.BackgroundColor = color;
+			if ( marker.Name is not null && marker.Name.IsValid() )
+				marker.Name.Style.FontColor = color;
+			marker.Ring.Style.Set( "display", downed ? "flex" : "none" );
+			marker.PulseStep = -1;
+		}
+
+		if ( !downed )
+			return;
+
+		// 20 steps a pulse: the ring grows out of the dot and fades, so a downed mate reads from across the map.
+		const int steps = 20;
+		var t = (float)(Time.NowDouble % DownedPulseSeconds / DownedPulseSeconds);
+		var step = Math.Clamp( (int)(t * steps), 0, steps - 1 );
+		if ( step == marker.PulseStep )
+			return;
+
+		marker.PulseStep = step;
+		var share = step / (float)(steps - 1);
+		var scale = 1f + (DownedPulseMaxScale - 1f) * share;
+		marker.Ring.Style.Set( "transform", $"scale({scale.ToString( "0.###", System.Globalization.CultureInfo.InvariantCulture )})" );
+		marker.Ring.Style.Opacity = 1f - share;
+	}
+
+	/// <summary>Arrow along the pawn's synced look yaw (<see cref="PlayerController.EyeAngles"/>, else the body), mirrored like the viewer's own heading.</summary>
+	static void ApplySharedPlayerFacing( SharedPlayerMarker marker, GameObject pawn )
+	{
+		var controller = pawn.Components.Get<PlayerController>( FindMode.EverythingInSelf );
+		var yaw = controller is not null ? controller.EyeAngles.yaw : pawn.WorldRotation.Angles().yaw;
+		var dir = TerrainBiomeMapCoordinates.WorldForwardToPreviewMapDirection( Rotation.FromYaw( yaw ).Forward );
+		var show = dir.LengthSquared > 1e-8f;
+		if ( show != marker.ArrowShown )
+		{
+			marker.ArrowShown = show;
+			marker.Arrow.Style.Set( "display", show ? "flex" : "none" );
+		}
+
+		if ( !show )
+			return;
+
+		dir = dir.Normal;
+		var deg = (int)MathF.Round( MathF.Atan2( dir.x, -dir.y ) * (180f / MathF.PI) );
+		if ( deg == marker.ArrowDeg )
+			return;
+
+		marker.ArrowDeg = deg;
+		marker.Arrow.Style.Set( "transform", $"rotate({deg}deg)" );
 	}
 
 	/// <summary>

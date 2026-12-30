@@ -157,6 +157,64 @@ public static class CrewMapShare
 		}
 	}
 
+	/// <summary>
+	/// Every other live pawn this viewer may draw on their map: crew mates who show their location to the
+	/// crew (<see cref="PlayerCrew.ShareLocation"/>), and anyone in the game who shares it with everyone
+	/// (<see cref="PlayerCrew.ShareLocationWithAll"/>; Mark 2026-12-30: "share where they are on the map ...
+	/// automatically put them on the map of any other players in game"). Never the viewer's own pawn, which
+	/// already has the cross and heading. <paramref name="crewMates"/> is the list
+	/// <see cref="CollectCrewMates"/> just filled.
+	/// </summary>
+	public static void CollectSharedPlayers( Scene scene, PlayerCrew local, List<PlayerCrew> crewMates, List<PlayerCrew> into )
+	{
+		into.Clear();
+		if ( scene is null || !scene.IsValid() )
+			return;
+
+		foreach ( var crew in scene.GetAllComponents<PlayerCrew>() )
+		{
+			if ( crew is null || !crew.IsValid() || crew == local )
+				continue;
+
+			// No local pawn yet (pod, menus): still never draw the pawn this machine drives.
+			if ( local is null && crew.Components.Get<PlayerVitals>() is { } vitals && vitals.IsLocalInputOwnedPawn() )
+				continue;
+
+			if ( crew.ShareLocationWithAll || (crew.ShareLocation && crewMates is not null && crewMates.Contains( crew )) )
+				into.Add( crew );
+		}
+	}
+
+	/// <summary>
+	/// Console: <c>share_location [0|1]</c> — show this player's location to everyone in the game (the
+	/// "Show location to everyone" switch on the Map page). No argument flips it. Saved with the
+	/// player's map file for this world, off by default (Mark 2026-12-30).
+	/// </summary>
+	[ConCmd( "share_location" )]
+	public static void ConCmdShareLocation( string value = "" )
+	{
+		switch ( (value ?? string.Empty).Trim().ToLowerInvariant() )
+		{
+			case "1":
+			case "on":
+			case "true":
+				LocalMapMarkup.SetShareLocationWithAll( true );
+				break;
+			case "0":
+			case "off":
+			case "false":
+				LocalMapMarkup.SetShareLocationWithAll( false );
+				break;
+			default:
+				LocalMapMarkup.SetShareLocationWithAll( !LocalMapMarkup.ShareLocationWithAll );
+				break;
+		}
+
+		Log.Info( LocalMapMarkup.ShareLocationWithAll
+			? "[Map] Sharing your location with everyone in the game: you show on their map and minimap."
+			: "[Map] Your location is no longer shared with everyone (crew mates still see you while \"Show location to crew\" is on)." );
+	}
+
 	static readonly Color[] MarkerPalette =
 	{
 		new( 0.25f, 0.85f, 1f ),

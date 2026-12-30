@@ -19,6 +19,13 @@ public sealed class MapMarkupSaveFile
 	/// <summary>"Show location to crew" toggle on the map page — crew mates may draw this player on their maps.</summary>
 	public bool ShareLocation { get; set; } = true;
 
+	/// <summary>
+	/// "Show location to everyone" toggle on the map page (console <c>share_location</c>) — every other player
+	/// in the game draws this player on their map and minimap. Off by default: in a survival game it gives
+	/// your position away (Mark 2026-12-30: "add a way for players to share where they are on the map").
+	/// </summary>
+	public bool ShareLocationWithAll { get; set; }
+
 	public List<MapPinData> Pins { get; set; } = new();
 	public List<MapStrokeData> Strokes { get; set; } = new();
 }

@@ -57,6 +57,7 @@ public sealed class MapMenuSection : IPlayerMenuSection
 	Panel _zoomInButton;
 	Panel _zoomOutButton;
 	Radio _shareLocationRadio;
+	Radio _shareLocationAllRadio;
 	Panel _crewPinsBox;
 	string _crewPinsKey;
 	double _nextCrewRefreshAt;
@@ -291,7 +292,7 @@ public sealed class MapMenuSection : IPlayerMenuSection
 		_dungeonLine.Style.Set( "white-space", "nowrap" );
 		_dungeonLine.Style.Set( "pointer-events", "none" );
 
-		// Coop sharing: my location to the crew, and which crew mates' pins land on my map.
+		// Coop sharing: my location to the crew (or everyone), and which crew mates' pins land on my map.
 		var sharingHeader = AddSectionHeader( column, "Sharing" );
 		sharingHeader.Style.MarginTop = Length.Pixels( ToolHeaderGap );
 
@@ -301,6 +302,18 @@ public sealed class MapMenuSection : IPlayerMenuSection
 		_shareTargets.Add( (shareRow, () =>
 		{
 			LocalMapMarkup.SetShareLocation( !LocalMapMarkup.ShareLocation );
+			RefreshToolHighlights();
+		}) );
+
+		// Mark 2026-12-30: "add a way for players to share where they are on the map? It'll automatically put
+		// them on the map of any other players in game". Off by default (it gives your position away to
+		// strangers too); saved per player per world with the rest of the map file. Console: share_location.
+		var shareAllRow = MakeRadioRow( column, "Show location to everyone", out _shareLocationAllRadio );
+		shareAllRow.Style.MarginTop = Length.Pixels( 4f );
+		UiStyle.Surface( shareAllRow, UiSurface.Sunken );
+		_shareTargets.Add( (shareAllRow, () =>
+		{
+			LocalMapMarkup.SetShareLocationWithAll( !LocalMapMarkup.ShareLocationWithAll );
 			RefreshToolHighlights();
 		}) );
 
@@ -900,6 +913,7 @@ public sealed class MapMenuSection : IPlayerMenuSection
 		StyleZoomButton( _zoomOutButton, TerrainMinimapZoom.Level > TerrainMinimapZoom.Min + 0.001f );
 
 		StyleRadio( _shareLocationRadio, LocalMapMarkup.ShareLocation, crossWhenOff: true );
+		StyleRadio( _shareLocationAllRadio, LocalMapMarkup.ShareLocationWithAll, crossWhenOff: true );
 		for ( var i = 0; i < _crewPinRadios.Count; i++ )
 			StyleRadio( _crewPinRadios[i].Radio, CrewMapShare.IsShowingPinsOf( _crewPinRadios[i].Key ), crossWhenOff: false );
 	}

@@ -6,13 +6,22 @@ namespace Survival;
 
 /// <summary>
 /// Coop map sharing (see <see cref="CrewMapShare"/>): the owner mirrors its "show my location"
-/// setting and its pins onto two <c>[Sync]</c> properties every half second when they changed, so
-/// crew mates can draw this player and their pins on their own maps.
+/// settings (to the crew, to everyone) and its pins onto <c>[Sync]</c> properties every half second
+/// when they changed, so crew mates (or everyone) can draw this player and crew mates their pins.
 /// </summary>
 public sealed partial class PlayerCrew
 {
 	/// <summary>Owner → everyone: crew mates may draw this pawn on their maps.</summary>
 	[Sync] public bool ShareLocation { get; set; } = true;
+
+	/// <summary>
+	/// Owner → everyone: every player in the game (crew or not) may draw this pawn on their map and minimap.
+	/// Off unless the owner turns on "Show location to everyone" / <c>share_location 1</c> (Mark 2026-12-30:
+	/// "It'll automatically put them on the map of any other players in game"). Only the flag travels: the
+	/// position is the pawn transform every peer already gets (player pawns are not range-culled, only
+	/// creatures are, <see cref="EntityNetworkVisibility"/>), and facing is the synced controller yaw.
+	/// </summary>
+	[Sync] public bool ShareLocationWithAll { get; set; }
 
 	/// <summary>Owner → everyone: this player's pins (<see cref="CrewMapShare.EncodePins"/>).</summary>
 	[Sync] public string SharedPinsBlob { get; set; } = string.Empty;
@@ -56,6 +65,10 @@ public sealed partial class PlayerCrew
 		var share = LocalMapMarkup.ShareLocation;
 		if ( ShareLocation != share )
 			ShareLocation = share;
+
+		var shareAll = LocalMapMarkup.ShareLocationWithAll;
+		if ( ShareLocationWithAll != shareAll )
+			ShareLocationWithAll = shareAll;
 
 		if ( _pushedMarkupVersion == LocalMapMarkup.Version )
 			return;
