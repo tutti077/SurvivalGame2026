@@ -100,6 +100,19 @@ sealed class BotRun
 	public BotJournal Journal { get; }
 	public BotWorld World { get; }
 
+	/// <summary>The job list being tested (<c>bot_jobs</c> / <c>bot_resume</c>); null on the full quest run.</summary>
+	public BotJobRunner Jobs { get; set; }
+
+	/// <summary>Saves the world when the bot is stuck, and lists the saves for <c>bot_resume</c>.</summary>
+	public BotStuck Stuck { get; }
+
+	/// <summary>The one biome the bot keeps to (Mark 2026-12-30: "For now make them stay only in the clover hills biome"); null = anywhere.</summary>
+	public TerrainPreviewBiomeId? StayIn
+	{
+		get => World.StayIn;
+		set => World.StayIn = value;
+	}
+
 	public double StartedAt { get; }
 	public string Stamp { get; }
 
@@ -134,6 +147,7 @@ sealed class BotRun
 		Motor = new BotMotor( this );
 		Senses = new BotSenses( this );
 		Planner = new BotPlanner( this );
+		Stuck = new BotStuck( this );
 		StartedAt = Now;
 		Stamp = DateTime.Now.ToString( "yyyyMMdd_HHmmss" );
 		_lastTickAt = Now;
@@ -191,7 +205,8 @@ sealed class BotRun
 	public string StatusLine()
 	{
 		var mins = Elapsed / 60.0;
-		return $"running {mins:0.0} min · {Planner.CurrentLabel} · biome {CurrentBiome} · seen {Census.DistinctTotal} things · remembers {Memory.SpotCount} spots · walked {DistanceMeters:0} m";
+		var jobs = Jobs is null ? "" : $"{Jobs.StatusLine} · ";
+		return $"running {mins:0.0} min · {jobs}{Planner.CurrentLabel} · biome {CurrentBiome} · seen {Census.DistinctTotal} things · remembers {Memory.SpotCount} spots · walked {DistanceMeters:0} m";
 	}
 
 	public void WriteReport( string reason )
@@ -208,6 +223,8 @@ sealed class BotRun
 	{
 		Motor.StopAll();
 		Journal.Note( "stop", StatusLine() );
+		if ( Jobs is { Resuming: true, Finished: false } )
+			BotStuck.MarkResolved( WorldSessionState.ActiveWorldName, Jobs.Results.Where( r => r.Status == "passed" ).Select( r => r.Id ) );
 		WriteReport( "stop" );
 		Journal.Detach();
 	}
@@ -222,6 +239,41 @@ sealed class BotWorld
 	bool _searched;
 
 	public BotWorld( Scene scene ) => _scene = scene;
+
+	public TerrainPreviewBiomeId? StayIn { get; set; }
+
+	readonly Dictionary<(int, int), TerrainPreviewBiomeId> _biomeCells = new();
+
+	/// <summary><see cref="BiomeAt"/> on a 16 m grid, cached: memory and the spiral ask it for thousands of points.</summary>
+	public TerrainPreviewBiomeId BiomeAtCached( Vector3 enginePos )
+	{
+		var m = TerrainWorldUnits.EngineToMeters( enginePos );
+		var cell = ((int)MathF.Floor( m.x / 16f ), (int)MathF.Floor( m.y / 16f ));
+		if ( _biomeCells.TryGetValue( cell, out var biome ) )
+			return biome;
+		biome = BiomeAt( enginePos );
+		if ( _biomeCells.Count > 200000 )
+			_biomeCells.Clear();
+		_biomeCells[cell] = biome;
+		return biome;
+	}
+
+	/// <summary>Inside the biome the bot keeps to (water and unknown ground count as inside: rivers and lakes run through it).</summary>
+	public bool InStayBiome( Vector3 enginePos )
+	{
+		if ( StayIn is not { } stay )
+			return true;
+		var biome = BiomeAtCached( enginePos );
+		return biome == stay || biome is TerrainPreviewBiomeId.None or TerrainPreviewBiomeId.Water;
+	}
+
+	/// <summary>Dry land inside the kept biome (a spiral or explore point must be that, not a lake in the middle of it).</summary>
+	public bool OnStayLand( Vector3 enginePos )
+	{
+		if ( StayIn is not { } stay )
+			return IsWalkable( enginePos );
+		return BiomeAtCached( enginePos ) == stay && IsWalkable( enginePos );
+	}
 
 	public TerrainWorldManager Manager
 	{

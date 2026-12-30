@@ -51,7 +51,20 @@ sealed class BotPlanner
 		if ( first && (!_blockedWhy.TryGetValue( key, out var old ) || old != why) )
 			_run.Journal.Note( "blocked", $"{key}: {why}" );
 		_blockedWhy[key] = why;
+
+		// The full run (not a job list) saves the world the fourth time a quest or a home piece is held up for a reason that is
+		// not just waiting, so a resumed run (bot_resume) starts right where it got stuck.
+		if ( first && _run.Jobs is null && (key.StartsWith( "quest:", StringComparison.Ordinal ) || key.StartsWith( "build:", StringComparison.Ordinal ))
+		     && why is not null && !why.StartsWith( "waiting", StringComparison.OrdinalIgnoreCase ) )
+		{
+			var count = _blockCounts[key] = _blockCounts.GetValueOrDefault( key ) + 1;
+			if ( count == StuckBlockCount )
+				_run.Stuck.Save( key, why );
+		}
 	}
+
+	const int StuckBlockCount = 4;
+	readonly Dictionary<string, int> _blockCounts = new( StringComparer.Ordinal );
 
 	public void Tick( double now, float dt )
 	{
@@ -181,11 +194,11 @@ sealed class BotPlanner
 		// A job already under way (a build, a craft, a hunt) is not cut off by the next decision unless something above wins.
 		if ( _current is not null && !_current.Finished && _current is not ExploreActivity && _current is not WaitActivity )
 		{
-			var next = Progress.Next();
+			var next = Progress.NextWork();
 			return next is not null && next.Key == _current.Key ? _current : next ?? _current;
 		}
 
-		return Progress.Next() ?? new ExploreActivity( null, "exploring" );
+		return Progress.NextWork() ?? new ExploreActivity( null, "exploring" );
 	}
 
 	/// <summary>A feral close by, or something just hurt the bot: fight it while healthy, run while not.</summary>
@@ -280,7 +293,7 @@ sealed class BotPlanner
 /// sleep, mark the map, grapple, ride, go to a biome — and every job asks for what it needs first (materials, a sheltered
 /// workbench, a lit fire), down to walking to the nearest remembered bush.
 /// </summary>
-sealed class BotProgress
+sealed partial class BotProgress
 {
 	const int MaxDepth = 7;
 
@@ -419,6 +432,13 @@ sealed class BotProgress
 				if ( biome == TerrainPreviewBiomeId.None || biome is null )
 				{
 					why = $"unknown biome '{obj.Match}'";
+					return null;
+				}
+
+				// Mark 2026-12-30: "For now make them stay only in the clover hills biome".
+				if ( _run.StayIn is { } stay && biome != stay )
+				{
+					why = $"staying in {stay} for now (bot_biome any lets it travel)";
 					return null;
 				}
 

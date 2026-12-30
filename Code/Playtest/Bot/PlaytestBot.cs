@@ -1,5 +1,7 @@
 #nullable disable
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Sandbox;
 
 namespace Survival;
@@ -62,6 +64,110 @@ public static class PlaytestBot
 		_run.WriteReport( "manual" );
 	}
 
+	/// <summary>The biome a new run keeps to (Mark 2026-12-30: "For now make them stay only in the clover hills biome"); null = anywhere.</summary>
+	public static TerrainPreviewBiomeId? StayBiome { get; private set; } = TerrainPreviewBiomeId.CloverHills;
+
+	/// <summary>Usage: <c>bot_biome [CloverHills | any]</c> — the biome the bot keeps to (CloverHills by default); no argument prints it.</summary>
+	[ConCmd( "bot_biome" )]
+	public static void ConCmdBiome( string biome = "" )
+	{
+		if ( !string.IsNullOrWhiteSpace( biome ) )
+		{
+			if ( string.Equals( biome, "any", StringComparison.OrdinalIgnoreCase ) )
+				StayBiome = null;
+			else if ( Enum.TryParse<TerrainPreviewBiomeId>( biome, true, out var b ) && b is not TerrainPreviewBiomeId.None and not TerrainPreviewBiomeId.Water )
+				StayBiome = b;
+			else
+			{
+				Log.Warning( $"{LogTag} unknown biome '{biome}': use a biome name such as CloverHills, or any." );
+				return;
+			}
+
+			if ( _run is not null )
+				_run.StayIn = StayBiome;
+		}
+
+		Log.Info( $"{LogTag} keeps to: {StayBiome?.ToString() ?? "any biome"}" );
+	}
+
+	/// <summary>
+	/// Usage: <c>bot_jobs [job,job,...]</c> — tests the jobs one at a time (all of them, in order, with no argument):
+	/// wood, stone, fiber, club, hammer, hut, fire, bed, hunt, rack, leather, armor, grapple, pin, sleep, skiff, ride, explore.
+	/// Each passes or is stuck past its time limit; a stuck one saves the world and the player (a manual save) and the list moves on.
+	/// </summary>
+	[ConCmd( "bot_jobs" )]
+	public static void ConCmdJobs( string jobs = "" )
+	{
+		var ids = string.IsNullOrWhiteSpace( jobs )
+			? BotProgress.JobOrder
+			: jobs.Split( new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries ).Select( j => j.Trim().ToLowerInvariant() ).ToArray();
+		StartJobs( ids, null );
+	}
+
+	/// <summary>Usage: <c>bot_job &lt;job&gt;</c> — one job by itself (see <c>bot_jobs</c> for the names).</summary>
+	[ConCmd( "bot_job" )]
+	public static void ConCmdJob( string job )
+	{
+		if ( string.IsNullOrWhiteSpace( job ) )
+		{
+			Log.Info( $"{LogTag} jobs: {string.Join( ", ", BotProgress.JobOrder )}" );
+			return;
+		}
+
+		StartJobs( new[] { job.Trim().ToLowerInvariant() }, null );
+	}
+
+	/// <summary>
+	/// Usage: <c>bot_resume</c> — after loading a save the bot wrote when it was stuck: picks its home back up and tries every
+	/// stuck job of this world again, then marks the ones that pass as resolved in <c>stuck_&lt;world&gt;.json</c>.
+	/// </summary>
+	[ConCmd( "bot_resume" )]
+	public static void ConCmdResume()
+	{
+		var world = WorldSessionState.ActiveWorldName;
+		var open = BotStuck.Open( world );
+		if ( open.Count == 0 )
+		{
+			Log.Info( $"{LogTag} nothing stuck in world '{world}' ({BotStuck.PathFor( world )})." );
+			return;
+		}
+
+		var ids = open.Select( e => e.Job ).Distinct().ToArray();
+		Log.Info( $"{LogTag} resuming {ids.Length} stuck job(s) in '{world}': {string.Join( ", ", ids )}" );
+		StartJobs( ids, open[^1] );
+	}
+
+	static void StartJobs( IReadOnlyList<string> ids, BotStuck.Entry resumeFrom )
+	{
+		var list = new List<BotJob>();
+		foreach ( var id in ids )
+		{
+			var job = BotProgress.Job( id );
+			if ( job is null )
+				Log.Warning( $"{LogTag} no job named '{id}' (jobs: {string.Join( ", ", BotProgress.JobOrder )})" );
+			else
+				list.Add( job );
+		}
+
+		if ( list.Count == 0 )
+			return;
+
+		if ( _run is not null )
+		{
+			Log.Info( $"{LogTag} stopping the running bot to start the job list." );
+			Stop();
+		}
+
+		Start();
+		if ( _run is null )
+			return;
+
+		if ( resumeFrom is not null )
+			_run.Planner.Progress.AdoptHome( resumeFrom );
+		_run.Jobs = new BotJobRunner( _run, list ) { Resuming = resumeFrom is not null };
+		Log.Info( $"{LogTag} job list: {string.Join( ", ", list.Select( j => j.Id ) )}" );
+	}
+
 	/// <summary>Usage: <c>bot_memory [kind filter]</c> — what the bot remembers and where.</summary>
 	[ConCmd( "bot_memory" )]
 	public static void ConCmdMemory( string filter = null )
@@ -106,7 +212,7 @@ public static class PlaytestBot
 			return;
 		}
 
-		_run = new BotRun( scene, vitals.GameObject );
+		_run = new BotRun( scene, vitals.GameObject ) { StayIn = StayBiome };
 		Log.Info( $"{LogTag} started on {vitals.GameObject.Name}. Report folder: {BotReport.Folder}" );
 	}
 

@@ -32,6 +32,23 @@ static class BotReport
 		("Nature", "Wild beehive"), ("Nature", "Bird nest"),
 	};
 
+	/// <summary>
+	/// What lives in Clover Hills (data/biome_population.json, enemy_camps.json, boss_sites.json, pois.json, pipe_systems.json,
+	/// the beehive scatter): the "not seen yet" list while the bot keeps to that biome, so the bear, lynx and spider of the other
+	/// biomes are not listed as missed.
+	/// </summary>
+	static readonly (string Category, string Type)[] ExpectedCloverHills =
+	{
+		("Animal", "Badger"), ("Animal", "Blue Jay"), ("Animal", "Coyote"), ("Animal", "Fox"), ("Animal", "Otter"), ("Animal", "Whitetail Deer"),
+		("Feral", "Scav"), ("Feral", "Boneback"),
+		("Camp", "Scav Camp"),
+		("POI", "Abandoned structure"), ("POI", "Crashed stasis pod"), ("POI", "Pipe system"), ("POI", "Underground loot room"),
+		("Nature", "Wild beehive"), ("Nature", "Bird nest"),
+	};
+
+	static (string Category, string Type)[] ExpectedFor( BotRun run ) =>
+		run.StayIn == TerrainPreviewBiomeId.CloverHills ? ExpectedCloverHills : Expected;
+
 	sealed class EntryDto
 	{
 		public string Category { get; set; }
@@ -64,6 +81,11 @@ static class BotReport
 		public Dictionary<string, int> Problems { get; set; }
 		public Dictionary<string, string> Blocked { get; set; }
 		public Dictionary<string, int> MemorySpots { get; set; }
+		public string StayIn { get; set; }
+		public List<BotJobResult> Jobs { get; set; }
+		public List<BotStuck.Entry> StuckSaves { get; set; }
+		public int SpiralLoops { get; set; }
+		public double SpiralRadiusMeters { get; set; }
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -104,7 +126,7 @@ static class BotReport
 				DistinctByBiome = new Dictionary<string, int>( e.DistinctByBiome ),
 			} ).ToList();
 
-		var never = Expected
+		var never = ExpectedFor( run )
 			.Where( x => !run.Census.Entries.Any( e => e.Category == x.Category && Matches( e.Type, x.Type ) ) )
 			.Select( x => $"{x.Category}: {x.Type}" ).ToList();
 
@@ -135,6 +157,11 @@ static class BotReport
 			Problems = new Dictionary<string, int>( run.Journal.Problems ),
 			Blocked = run.Planner.BlockedReasons.ToDictionary( p => p.Key, p => p.Value ),
 			MemorySpots = run.Memory.KindCounts().ToDictionary( k => k.Kind, k => k.Spots ),
+			StayIn = run.StayIn?.ToString() ?? "any",
+			Jobs = run.Jobs?.Results.ToList(),
+			StuckSaves = run.Stuck.SavedThisRun.ToList(),
+			SpiralLoops = run.Memory.SpiralLoops,
+			SpiralRadiusMeters = Math.Round( run.Memory.SpiralRadiusMeters, 0 ),
 		};
 	}
 
@@ -166,6 +193,29 @@ static class BotReport
 		sb.Append( $"Build {r.Build} · world seed {r.WorldSeed} · {r.Minutes.ToString( "0.0", c )} min played · {r.DistanceMeters:0} m travelled · {r.Deaths} death(s) · written on {r.Reason}\n\n" );
 		sb.Append( $"Rules: playtest mode {(r.PlaytestMode ? "on" : "off")}, free build {(r.FreeBuild ? "on (building cost nothing)" : "off (real costs)")}. " );
 		sb.Append( "The bot only counts what came into its sight (within 90 m for creatures, 170 m for camps and structures, 45 m for resources, with a clear line of sight).\n\n" );
+		sb.Append( r.StayIn == "any" ? "Biomes: anywhere. " : $"Biomes: kept to {r.StayIn} (what stands outside it is not counted). " );
+		sb.Append( $"Search: spiral round home, {r.SpiralLoops} loop(s) finished, now at {r.SpiralRadiusMeters:0} m out.\n\n" );
+
+		if ( r.Jobs is { Count: > 0 } )
+		{
+			var passed = r.Jobs.Count( j => j.Status == "passed" );
+			sb.Append( $"## Jobs, one at a time ({passed} of {r.Jobs.Count} passed)\n\n" );
+			sb.Append( "| Job | Result | Minutes | Detail | Save |\n|---|---|---:|---|---|\n" );
+			foreach ( var j in r.Jobs )
+				sb.Append( $"| {j.Id}: {j.Label} | {j.Status} | {j.Minutes.ToString( "0.0", c )} | {j.Detail} | {j.SaveFile ?? ""} |\n" );
+			if ( run.Jobs?.Current is { } now )
+				sb.Append( $"| {now.Id}: {now.Label} | running | | | |\n" );
+			sb.Append( '\n' );
+		}
+
+		if ( r.StuckSaves is { Count: > 0 } )
+		{
+			sb.Append( "## Saved when stuck\n\n" );
+			sb.Append( "Load the save on the main menu's Load page, then run bot_resume: it picks the home back up and tries these again.\n\n" );
+			foreach ( var e in r.StuckSaves )
+				sb.Append( $"- {e.RunMinutes.ToString( "0.0", c )} min · {e.Job}: {e.Reason} · world {e.World} · {e.SaveFile}\n" );
+			sb.Append( '\n' );
+		}
 
 		if ( r.MinutesInBiome.Count > 0 )
 		{

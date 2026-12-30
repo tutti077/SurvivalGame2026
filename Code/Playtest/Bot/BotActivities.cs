@@ -1684,6 +1684,17 @@ sealed class ExploreActivity : BotActivity
 	Vector3? PickTarget( BotRun run )
 	{
 		var from = run.Body.Position;
+
+		// Plain searching walks the spiral round home (Mark 2026-12-30: "goes out in a direction and slowly wraps around and
+		// loops back so it's not just going east then west back home"); looking for another biome keeps the frontier pick below.
+		if ( !_prefer.HasValue )
+		{
+			var hasBoat = run.Memory.Skiff.IsValid() && !run.Memory.Skiff.IsUnderConstruction;
+			var next = run.Memory.NextSpiralPoint( from, p => run.World.IsInsideWorld( p ) && (run.World.OnStayLand( p ) || (hasBoat && run.World.InStayBiome( p ))) );
+			if ( next.HasValue )
+				return next.Value.WithZ( run.World.GroundZ( next.Value, from.z ) );
+		}
+
 		var skiff = run.Memory.Skiff;
 		var hasSkiff = skiff.IsValid() && !skiff.IsUnderConstruction;
 		Vector3? best = null;
@@ -1695,6 +1706,9 @@ sealed class ExploreActivity : BotActivity
 				var yaw = i * 22.5f + (float)_rng.NextDouble() * 10f;
 				var p = from + Rotation.FromYaw( yaw ).Forward * M( distance );
 				if ( !run.World.IsInsideWorld( p ) )
+					continue;
+
+				if ( !run.World.InStayBiome( p ) )
 					continue;
 
 				var walkable = run.World.IsWalkable( p );

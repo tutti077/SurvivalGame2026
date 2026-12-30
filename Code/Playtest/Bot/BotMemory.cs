@@ -53,6 +53,68 @@ sealed class BotMemory
 	public Vehicle Skiff;
 	public Vector3? DeathSpot;
 
+	// ---- Spiral search (Mark 2026-12-30: "goes out in a direction and slowly wraps around and loops back so it's not just going
+	// east then west back home ... so it covers more ground") ---------------------------------------------------------------
+
+	/// <summary>Metres between one turn of the spiral and the next: under twice the 90 m creature sight, so each turn's view
+	/// overlaps the last one's and nothing between them goes unseen.</summary>
+	public const float SpiralGapMeters = 150f;
+
+	/// <summary>Past this radius the spiral starts again from the middle, turned a golden angle, so the next loop crosses new ground.</summary>
+	public const float SpiralMaxRadiusMeters = 1600f;
+
+	const float SpiralStepMeters = 55f;
+	const float SpiralStartRadiusMeters = 60f;
+
+	public Vector3? SpiralCenter;
+	public float SpiralTheta;
+	public float SpiralYaw;
+	public int SpiralLoops;
+
+	public float SpiralRadiusMeters => SpiralStartRadiusMeters + SpiralGapMeters * SpiralTheta / (2f * MathF.PI);
+
+	/// <summary>
+	/// The next point along the outward spiral round home (or where the run started), skipping points that fail
+	/// <paramref name="usable"/> (water, outside the world, another biome). Null when no point on a whole loop is usable.
+	/// The spiral keeps its place between calls, so a trip home for chores picks the search up where it left off.
+	/// </summary>
+	public Vector3? NextSpiralPoint( Vector3 from, Func<Vector3, bool> usable )
+	{
+		var center = SpiralCenter ??= Home ?? from;
+		if ( Home.HasValue && (Home.Value - center).WithZ( 0f ).Length > TerrainWorldUnits.MetersToEngine( 30f ) && SpiralTheta <= 0f )
+			center = (SpiralCenter = Home).Value;
+
+		var misses = 0;
+		for ( var guard = 0; guard < 600; guard++ )
+		{
+			var r = SpiralRadiusMeters;
+			SpiralTheta += Math.Clamp( SpiralStepMeters / Math.Max( r, 1f ), 0.04f, 0.9f );
+			r = SpiralRadiusMeters;
+			if ( r > SpiralMaxRadiusMeters || misses > 140 )
+			{
+				SpiralLoops++;
+				SpiralTheta = 0f;
+				SpiralYaw += 137.5f;
+				SpiralCenter = Home ?? center;
+				center = SpiralCenter.Value;
+				_run.Journal.Note( "explore", $"spiral loop {SpiralLoops} done, starting the next from home" );
+				if ( misses > 140 && SpiralLoops > 6 )
+					return null;
+				misses = 0;
+				continue;
+			}
+
+			var yaw = SpiralYaw + SpiralTheta.RadianToDegree();
+			var p = center + Rotation.FromYaw( yaw ).Forward * TerrainWorldUnits.MetersToEngine( r );
+			if ( usable( p ) )
+				return p;
+
+			misses++;
+		}
+
+		return null;
+	}
+
 	// ---- Spots ------------------------------------------------------------------------------------------------------
 
 	/// <summary>
@@ -61,6 +123,10 @@ sealed class BotMemory
 	/// </summary>
 	public MemorySpot Note( string kind, Vector3 pos, GameObject obj, float mergeMeters )
 	{
+		// Kept to one biome, it does not remember what it saw across the border: nothing would send it there.
+		if ( !_run.World.InStayBiome( pos ) )
+			return null;
+
 		var now = _run.Now;
 		if ( !_byKind.TryGetValue( kind, out var list ) )
 			_byKind[kind] = list = new List<MemorySpot>();

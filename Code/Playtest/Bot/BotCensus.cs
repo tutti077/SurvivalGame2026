@@ -52,8 +52,13 @@ sealed class BotCensus
 	/// within 90 m (<see cref="EntityChunkMemory"/>), so the object id alone counted one fox again every time it came back.
 	/// The slot key stays with the animal through that; a creature with no slot falls back to its object id.
 	/// </summary>
-	public void SeeCreature( string category, string type, GameObject creature, float distanceMeters ) =>
+	public void SeeCreature( string category, string type, GameObject creature, float distanceMeters )
+	{
+		// Kept to one biome, what stands across the border is not counted (Mark: "they shouldn't see bear lynx spider etc.").
+		if ( !_run.World.InStayBiome( creature.WorldPosition ) )
+			return;
 		See( category, type, $"{category}|{type}|{CreatureIdentity( creature )}", distanceMeters );
+	}
 
 	public static string CreatureIdentity( GameObject creature )
 	{
@@ -64,6 +69,8 @@ sealed class BotCensus
 	/// <summary>A place or a static thing (unique by type + position).</summary>
 	public void SeePlace( string category, string type, Vector3 pos, float distanceMeters, float keyMeters = 4f )
 	{
+		if ( !_run.World.InStayBiome( pos ) )
+			return;
 		var m = TerrainWorldUnits.EngineToMeters( pos );
 		var k = Math.Max( 1f, keyMeters );
 		var key = $"{category}|{type}|{MathF.Round( m.x / k )}|{MathF.Round( m.y / k )}";

@@ -947,6 +947,20 @@ header says which rules ran).
   are counted by their `BiomePopulationSlot.SlotKey` (`BotCensus.CreatureIdentity`), since calm animals leave at 100 m and come
   back as a NEW object within 90 m; a flee that ended under 6 s ago with the threat still close fights back instead of starting
   another flee (it fled 60 times in six seconds at home); the journal drops the same line repeated within 5 s.
+- **Clover Hills only, spiral search, job tests, stuck saves** (0.8.3988; Mark 2026-12-30: "For now make them stay only in the
+  clover hills biome ... Make it so when it searches for things it goes out in a direction and slowly wraps around and loops back
+  ... make sure the bot can do all these tasks individually and then saves its world/player if it hits issues, so when we resume
+  we can see if it was resolved"). `PlaytestBot.StayBiome` (default CloverHills, `bot_biome [name|any]`) → `BotWorld.StayIn`: the
+  census and memory skip whatever stands outside it, explore points must be on its land, biome quests elsewhere are held up, and
+  the report's "not seen yet" list is the Clover Hills one (`BotReport.ExpectedCloverHills`). Plain exploring walks an outward
+  Archimedean spiral round home (`BotMemory.NextSpiralPoint`: 150 m between turns, 55 m steps, back to the middle turned 137.5°
+  past 1.6 km), which keeps its place across trips home. `bot_jobs [ids]` / `bot_job <id>` run `BotJobRunner` over
+  `BotProgress.JobOrder` (18 jobs, each with a time limit; a job with no step and a reason that is not "waiting..." for 3 min is
+  stuck early); after the list the full quest run carries on. Stuck (a job, or in the full run the fourth hold-up of the same
+  quest / home piece) → `BotStuck.Save`: `WorldSave.HostSaveNow(..., Manual)` (world + every player) and an entry in
+  `data/2Tgames/playtest/bot/stuck_<world>.json` with the home (centre, yaw, ground). `bot_resume` after loading that save adopts
+  the standing home pieces (`BotProgress.AdoptHome`) and runs the open entries as jobs (`quest:<id>` and `build:<slot>` map to
+  jobs), marking the ones that pass resolved.
 
 ### Local object pool (2026-12-15, Mark: "check object pooling for frequently spawned objects")
 - **What s&box gives**: no GameObject pool API that we found (engine docs and the Facepunch repos searched 2026-12-15); spawning is `new GameObject` / `prefab.Clone()` and `Destroy()`. So the project has its own, `Code/Vfx/LocalObjectPool.cs`: a `GameObjectSystem` (one per scene, goes with it) holding an idle stack per **kind** (a string key). Only **local** objects (`NetworkMode.Never`, `NotSaved | NotNetworked`) are pooled: a networked object's network identity cannot be reused, so world drops, arrows, stuck arrows and creatures are not.

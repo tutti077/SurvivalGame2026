@@ -307,6 +307,10 @@ public static class ConsoleHelp
 		new( "Playtest", "bot_status", "", "One line on what the bot is doing: activity, biome, how many things it has seen and how many places it remembers.", "bot_status" ),
 		new( "Playtest", "bot_report", "", "Writes the bot's report now (it also writes every 5 minutes and on stop): data/2Tgames/playtest/bot/bot_<date_time>_v<build>.md + .json - every animal, feral, camp, POI and resource it saw (distinct, encounters, per hour, first seen, biome), quests, firsts, time spent, what held it up.", "bot_report" ),
 		new( "Playtest", "bot_memory", "[filter]", "What the bot remembers and where: home, bench, bed, skiff and every kind of spot (node:resource_woodBasic, tree, animal:whitetail, feral:scav, camp, poi, loot …) with the nearest three.", "bot_memory animal" ),
+		new( "Playtest", "bot_biome", "[CloverHills|any]", "The biome the bot keeps to (Clover Hills by default): it explores, remembers and counts only inside it. No argument prints it.", "bot_biome any" ),
+		new( "Playtest", "bot_jobs", "[job,job,...]", "Tests the bot's jobs one at a time (all 18 in order with no argument: wood, stone, fiber, club, hammer, hut, fire, bed, hunt, rack, leather, armor, grapple, pin, sleep, skiff, ride, explore). A job stuck past its time limit saves the world and the player and the list moves on; the report has a Jobs table.", "bot_jobs hut,bed,skiff" ),
+		new( "Playtest", "bot_job", "<job>", "One bot job by itself (names as bot_jobs). No argument lists them.", "bot_job hut" ),
+		new( "Playtest", "bot_resume", "", "After loading a save the bot wrote when it was stuck: picks its home back up and tries this world's stuck jobs again, marking the ones that pass as resolved.", "bot_resume" ),
 	];
 
 	[ConCmd( "help" )]
