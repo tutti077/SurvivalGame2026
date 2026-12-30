@@ -302,6 +302,11 @@ public static class ConsoleHelp
 		// ---- playtest logger
 		new( "Playtest", "playtest_log", "[0|1]", "Host: the playtest logger on (a new <steam name>_<date_time>_v<build>.jsonl under data/2Tgames/playtest/) or off. Hits, kills with time-to-kill and the killer's pools, player damage and deaths, stamina empties, 2 s vitals samples, blocks, grapple attach / detach with speed and distance, crafts, builds, item gains, pawn positions, joins / leaves, each client's fps and menu time. No argument prints the state. Tools/playtest_report.py reads the file.", "playtest_log 1" ),
 		new( "Playtest", "playtest_mark", "<text>", "Drop a marker line in the running playtest log; quote more than one word.", "playtest_mark \"toys unlocked\"" ),
+		new( "Playtest", "bot_start", "", "Host / offline: the playtest bot takes over YOUR pawn and plays like a person (keys and the view, E on what is under the reticule): gathers, builds a hut with a bench and a bed, crafts up to the leather armor, does the quests in order, sleeps at night, builds and rides the skiff, explores. It only knows what it has seen and goes back to places it remembers. Run it on the test character with playtest mode on. Also on the Dev tools page.", "bot_start" ),
+		new( "Playtest", "bot_stop", "", "Stops the playtest bot and writes its report.", "bot_stop" ),
+		new( "Playtest", "bot_status", "", "One line on what the bot is doing: activity, biome, how many things it has seen and how many places it remembers.", "bot_status" ),
+		new( "Playtest", "bot_report", "", "Writes the bot's report now (it also writes every 5 minutes and on stop): data/2Tgames/playtest/bot/bot_<date_time>_v<build>.md + .json - every animal, feral, camp, POI and resource it saw (distinct, encounters, per hour, first seen, biome), quests, firsts, time spent, what held it up.", "bot_report" ),
+		new( "Playtest", "bot_memory", "[filter]", "What the bot remembers and where: home, bench, bed, skiff and every kind of spot (node:resource_woodBasic, tree, animal:whitetail, feral:scav, camp, poi, loot …) with the nearest three.", "bot_memory animal" ),
 	];
 
 	[ConCmd( "help" )]

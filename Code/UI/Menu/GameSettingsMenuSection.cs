@@ -99,6 +99,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _slowMotionLabel;
 	Label _resyncLabel;
 	Label _clearBodiesLabel;
+	Label _botLabel;
+	Label _botReportLabel;
 	/// <summary>The root page's Save button: "Save", then what the last click did until the menu opens again.</summary>
 	Label _saveLabel;
 	Label _scavDifficultyLabel;
@@ -448,6 +450,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			// Killed bodies lie a minute (CorpseSystem, Mark 2026-12-27); this removes them all now. Anyone asks, the host does it.
 			AddDevToolHint( column, $"Killed enemies and animals lie {CorpseSystem.BodySeconds:0} s (at most {CorpseSystem.MaxBodies}). Remove them all now:" ).Style.Set( "margin-top", "14px" );
 			_clearBodiesLabel = AddDevToolButton( column, "dev_clear_bodies", out _ );
+
+			// The playtest bot (Mark 2026-12-30): plays this pawn and counts what it finds. It waits while this menu is open.
+			AddDevToolHint( column, "Playtest bot: plays your pawn and writes a report of what it saw (use the test character):" ).Style.Set( "margin-top", "14px" );
+			_botLabel = AddDevToolButton( column, "dev_bot_toggle", out _ );
+			_botReportLabel = AddDevToolButton( column, "dev_bot_report", out _ );
 			RefreshDevToolLabels();
 		}
 		else if ( string.Equals( pageId, "dev_items", StringComparison.OrdinalIgnoreCase ) )
@@ -1095,6 +1102,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _characterCreatorLabel, $"Character creator on first join: {OnOff( DevToolsSettings.CharacterCreatorOnJoin )}{suffix}" );
 		SetLabel( _resyncLabel, "Resync players" );
 		SetLabel( _clearBodiesLabel, "Clear dead bodies" );
+		SetLabel( _botLabel, PlaytestBot.Running ? "Playtest bot: ON (click to stop)" : "Playtest bot: OFF (click to start)" );
+		SetLabel( _botReportLabel, "Write the bot's report now" );
 		SetLabel( _damageVolumesLabel, $"Weapon damage volumes: {OnOff( DevToolsSettings.ShowDamageVolumes )}{suffix}" );
 		SetLabel( _blockVolumesLabel, $"Block volumes: {OnOff( DevToolsSettings.ShowBlockVolumes )}{suffix}" );
 		SetLabel( _hitboxesLabel, $"Player hitboxes: {OnOff( DevToolsSettings.ShowHitboxes )}{suffix}" );
@@ -1399,6 +1408,13 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_clear_bodies":
 				CorpseSystem.RequestClearAll();
+				break;
+			case "dev_bot_toggle":
+				PlaytestBot.Toggle();
+				RefreshDevToolLabels();
+				break;
+			case "dev_bot_report":
+				PlaytestBot.WriteReportNow();
 				break;
 			case "dev_wingsuit_lower":
 				DevToolsSettings.HostSetWingsuitLevel( Math.Min( DevToolsSettings.WingsuitLevel - 1, PlayerMovement.WingsuitMenuLevelCount ) );

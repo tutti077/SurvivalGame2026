@@ -1,0 +1,363 @@
+#nullable disable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Game;
+using Sandbox;
+
+namespace Survival;
+
+/// <summary>The components of the pawn the bot plays, looked up once and again whenever one goes missing.</summary>
+sealed class BotBody
+{
+	public GameObject Pawn { get; private set; }
+	public PlayerController Controller { get; private set; }
+	public PlayerVitals Vitals { get; private set; }
+	public PlayerMovement Movement { get; private set; }
+	public PlayerInventory Inventory { get; private set; }
+	public PlayerHotbar Hotbar { get; private set; }
+	public PlayerEquipment Equipment { get; private set; }
+	public PlayerInventoryInteraction Interaction { get; private set; }
+	public PlayerHandHarvest Harvest { get; private set; }
+	public PlayerQuests Quests { get; private set; }
+	public PlayerGameMenuController Menu { get; private set; }
+
+	public BotBody( GameObject pawn )
+	{
+		Pawn = pawn;
+		Resolve();
+	}
+
+	public bool IsAlive => Pawn is not null && Pawn.IsValid() && Controller is not null && Controller.IsValid();
+
+	public void Resolve()
+	{
+		if ( Pawn is null || !Pawn.IsValid() )
+			return;
+
+		Controller = Pawn.Components.Get<PlayerController>();
+		Vitals = Pawn.Components.Get<PlayerVitals>();
+		Movement = Pawn.Components.Get<PlayerMovement>();
+		Inventory = Pawn.Components.Get<PlayerInventory>();
+		Hotbar = Pawn.Components.Get<PlayerHotbar>();
+		Equipment = Pawn.Components.Get<PlayerEquipment>();
+		Interaction = Pawn.Components.Get<PlayerInventoryInteraction>();
+		Harvest = Pawn.Components.Get<PlayerHandHarvest>( FindMode.EverythingInSelfAndDescendants );
+		Quests = Pawn.Components.Get<PlayerQuests>();
+		Menu = Pawn.Components.Get<PlayerGameMenuController>( FindMode.EverythingInSelfAndDescendants );
+	}
+
+	public Vector3 Position => Pawn.WorldPosition;
+
+	public Vector3 Eye => Controller is not null ? Controller.EyePosition : Pawn.WorldPosition + Vector3.Up * 64f;
+
+	public int Count( string resourceId ) => Inventory is null ? 0 : Inventory.CountResource( resourceId );
+
+	public float Health01 => Vitals is null || Vitals.CurrentHealthMax <= 0f ? 1f : Vitals.CurrentHealth / Vitals.CurrentHealthMax;
+
+	public bool MenuOpen => Menu is not null && Menu.IsMenuOpen;
+
+	public bool IsSeated => Movement is not null && Movement.IsSeated;
+
+	public bool InBed => Movement is not null && Movement.IsInBed;
+
+	public bool InPod => Movement is not null && Movement.PodLocked;
+
+	public bool Downed => Vitals is not null && Vitals.IsDowned;
+
+	PlayerScreenHud _hud;
+
+	/// <summary>The death screen is open (its Respawn button / E brings the pawn back).</summary>
+	public bool DeathScreenUp
+	{
+		get
+		{
+			if ( _hud is null || !_hud.IsValid() )
+				_hud = Pawn?.Components.Get<PlayerScreenHud>( FindMode.EverythingInSelfAndDescendants )
+				       ?? Pawn?.Scene?.GetAllComponents<PlayerScreenHud>().FirstOrDefault();
+
+			return _hud is not null && _hud.IsValid() && _hud.DeathScreenOpen;
+		}
+	}
+}
+
+/// <summary>One bot session: the pawn, its motor, senses, memory, census, planner and journal.</summary>
+sealed class BotRun
+{
+	/// <summary>Seconds between automatic report writes.</summary>
+	public const double ReportIntervalSeconds = 300.0;
+
+	/// <summary>Seconds between biome samples at the bot's own position.</summary>
+	const double BiomeSampleSeconds = 1.0;
+
+	public Scene Scene { get; }
+	public BotBody Body { get; }
+	public BotMotor Motor { get; }
+	public BotMemory Memory { get; }
+	public BotCensus Census { get; }
+	public BotSenses Senses { get; }
+	public BotPlanner Planner { get; }
+	public BotJournal Journal { get; }
+	public BotWorld World { get; }
+
+	public double StartedAt { get; }
+	public string Stamp { get; }
+
+	public double Now => RealTime.GlobalNow;
+	public double Elapsed => Now - StartedAt;
+
+	/// <summary>The biome the bot is standing in (sampled once a second).</summary>
+	public TerrainPreviewBiomeId CurrentBiome { get; private set; } = TerrainPreviewBiomeId.None;
+
+	/// <summary>Seconds the bot spent in each biome (for per-hour rates in the report).</summary>
+	public Dictionary<string, double> SecondsInBiome { get; } = new();
+
+	/// <summary>Exceptions caught in the tick (the bot stops past 200).</summary>
+	public int Errors { get; set; }
+
+	/// <summary>Meters walked / ridden, horizontal.</summary>
+	public double DistanceMeters { get; private set; }
+
+	double _nextBiomeSampleAt;
+	double _nextReportAt;
+	double _lastTickAt;
+	Vector3 _lastPos;
+
+	public BotRun( Scene scene, GameObject pawn )
+	{
+		Scene = scene;
+		Body = new BotBody( pawn );
+		World = new BotWorld( scene );
+		Journal = new BotJournal( this );
+		Memory = new BotMemory( this );
+		Census = new BotCensus( this );
+		Motor = new BotMotor( this );
+		Senses = new BotSenses( this );
+		Planner = new BotPlanner( this );
+		StartedAt = Now;
+		Stamp = DateTime.Now.ToString( "yyyyMMdd_HHmmss" );
+		_lastTickAt = Now;
+		_lastPos = Body.Position;
+		_nextReportAt = Now + ReportIntervalSeconds;
+		Journal.Note( "start", $"build {GameBuildLabel.Display}, playtest mode {(DevToolsSettings.PlaytestMode ? "on" : "off")}, free build {(BuildSettings.FreeBuild ? "on" : "off")}" );
+	}
+
+	public void Tick()
+	{
+		var now = Now;
+		var dt = (float)Math.Clamp( now - _lastTickAt, 0.0, 0.25 );
+		_lastTickAt = now;
+
+		if ( Body.Controller is null || !Body.Controller.IsValid() || Body.Inventory is null )
+			Body.Resolve();
+
+		var pos = Body.Position;
+		var step = (pos - _lastPos).WithZ( 0f ).Length;
+		// A respawn or a teleport is not distance travelled.
+		if ( step < TerrainWorldUnits.MetersToEngine( 30f ) )
+			DistanceMeters += TerrainWorldUnits.EngineToMeters( step );
+		_lastPos = pos;
+
+		if ( now >= _nextBiomeSampleAt )
+		{
+			_nextBiomeSampleAt = now + BiomeSampleSeconds;
+			var biome = World.BiomeAt( pos );
+			if ( biome != TerrainPreviewBiomeId.None )
+			{
+				if ( biome != CurrentBiome )
+					Journal.Note( "biome", $"entered {biome}" );
+				CurrentBiome = biome;
+			}
+		}
+
+		if ( CurrentBiome != TerrainPreviewBiomeId.None )
+		{
+			var key = CurrentBiome.ToString();
+			SecondsInBiome[key] = SecondsInBiome.GetValueOrDefault( key ) + dt;
+		}
+
+		Senses.Tick( now );
+		Planner.Tick( now, dt );
+		Motor.Tick( dt );
+		Journal.Tick( now );
+
+		if ( now >= _nextReportAt )
+		{
+			_nextReportAt = now + ReportIntervalSeconds;
+			WriteReport( "auto" );
+		}
+	}
+
+	public string StatusLine()
+	{
+		var mins = Elapsed / 60.0;
+		return $"running {mins:0.0} min · {Planner.CurrentLabel} · biome {CurrentBiome} · seen {Census.DistinctTotal} things · remembers {Memory.SpotCount} spots · walked {DistanceMeters:0} m";
+	}
+
+	public void WriteReport( string reason )
+	{
+		var path = BotReport.Write( this, reason );
+		if ( !string.IsNullOrEmpty( path ) )
+		{
+			PlaytestBot.LastReportPath = path;
+			Log.Info( $"{PlaytestBot.LogTag} report ({reason}) → {path}" );
+		}
+	}
+
+	public void Shutdown()
+	{
+		Motor.StopAll();
+		Journal.Note( "stop", StatusLine() );
+		WriteReport( "stop" );
+		Journal.Detach();
+	}
+}
+
+/// <summary>World lookups the bot is allowed: the ground and water under a point (what a player sees), never spawn plans.</summary>
+sealed class BotWorld
+{
+	readonly Scene _scene;
+	TerrainWorldManager _manager;
+	TerrainPreviewSettings _settings;
+	bool _searched;
+
+	public BotWorld( Scene scene ) => _scene = scene;
+
+	public TerrainWorldManager Manager
+	{
+		get
+		{
+			if ( _manager is not null && _manager.IsValid() )
+				return _manager;
+
+			if ( _searched && _manager is null )
+				return null;
+
+			_searched = true;
+			_manager = _scene?.GetAllComponents<TerrainWorldManager>().FirstOrDefault();
+			return _manager;
+		}
+	}
+
+	public int Seed => Manager?.WorldSeed ?? 0;
+
+	TerrainPreviewSettings Settings
+	{
+		get
+		{
+			if ( _settings is not null )
+				return _settings;
+
+			var manager = Manager;
+			if ( manager is null || !manager.IsValid() )
+				return null;
+
+			_settings = manager.BuildGenerationSettings();
+			return _settings;
+		}
+	}
+
+	bool TrySample( Vector3 enginePos, out TerrainPreviewSample sample, out float xM, out float yM )
+	{
+		sample = default;
+		xM = TerrainWorldUnits.EngineToMeters( enginePos.x );
+		yM = TerrainWorldUnits.EngineToMeters( enginePos.y );
+		var settings = Settings;
+		if ( settings is null )
+			return false;
+
+		var backend = TerrainPreviewBackendRegistry.Active;
+		sample = backend is not null ? backend.Sample( settings, xM, yM ) : TerrainPreviewPipeline.Sample( settings, xM, yM );
+		return true;
+	}
+
+	/// <summary>The biome under a point, the same way the quest biome poll reads it (Water over shore-coloured water).</summary>
+	public TerrainPreviewBiomeId BiomeAt( Vector3 enginePos )
+	{
+		if ( !TrySample( enginePos, out var sample, out var xM, out var yM ) || !sample.IsInsideWorld )
+			return TerrainPreviewBiomeId.None;
+
+		var settings = Settings;
+		if ( TerrainShorelineDisplay.IsDisplayWaterColor( settings, xM, yM ) )
+			return TerrainPreviewBiomeId.Water;
+
+		return TerrainPreviewBiomeResolver.ResolveLandOverlay( settings, sample, xM, yM ).BiomeId;
+	}
+
+	/// <summary>Dry land a pawn can walk on at this point (inside the world, on land, not shore water).</summary>
+	public bool IsWalkable( Vector3 enginePos )
+	{
+		if ( !TrySample( enginePos, out var sample, out var xM, out var yM ) )
+			return true;
+
+		if ( !sample.IsInsideWorld || !sample.IsOnLand )
+			return false;
+
+		return !TerrainShorelineDisplay.IsDisplayWaterColor( Settings, xM, yM );
+	}
+
+	public bool IsInsideWorld( Vector3 enginePos ) => !TrySample( enginePos, out var sample, out _, out _ ) || sample.IsInsideWorld;
+
+	/// <summary>Ground height (engine units) under a point; <paramref name="fallbackZ"/> when there is no terrain sample.</summary>
+	public float GroundZ( Vector3 enginePos, float fallbackZ )
+	{
+		if ( !TrySample( enginePos, out var sample, out _, out _ ) || !sample.IsInsideWorld )
+			return fallbackZ;
+
+		return TerrainWorldUnits.MetersToEngine( sample.HeightMeters );
+	}
+
+	/// <summary>The ground under a point as the world has it now (a trace down, past players and triggers), the terrain sample when nothing is hit.</summary>
+	public float TraceGroundZ( Vector3 enginePos, GameObject ignore, float upUnits = 400f )
+	{
+		var from = enginePos.WithZ( enginePos.z + upUnits );
+		var tr = _scene.Trace.Ray( from, enginePos.WithZ( enginePos.z - 800f ) )
+			.IgnoreGameObjectHierarchy( ignore )
+			.WithoutTags( "player", "trigger" )
+			.Run();
+		return tr.Hit ? tr.HitPosition.z : GroundZ( enginePos, enginePos.z );
+	}
+
+	/// <summary>Every <paramref name="stepMeters"/> along the straight line is walkable.</summary>
+	public bool IsLineWalkable( Vector3 from, Vector3 to, float stepMeters = 20f )
+	{
+		var flat = (to - from).WithZ( 0f );
+		var lengthM = TerrainWorldUnits.EngineToMeters( flat.Length );
+		var steps = Math.Max( 1, (int)MathF.Ceiling( lengthM / Math.Max( 2f, stepMeters ) ) );
+		for ( var i = 1; i <= steps; i++ )
+		{
+			if ( !IsWalkable( from + flat * (i / (float)steps) ) )
+				return false;
+		}
+
+		return true;
+	}
+
+	/// <summary>A clear line of sight from <paramref name="eye"/> to <paramref name="target"/>: nothing but the target (or within 1 m of it) in between.</summary>
+	public bool CanSee( GameObject viewer, Vector3 eye, Vector3 target, GameObject targetRoot )
+	{
+		var tr = _scene.Trace.Ray( eye, target ).IgnoreGameObjectHierarchy( viewer ).Run();
+		if ( !tr.Hit )
+			return true;
+
+		if ( IsUnder( tr.GameObject, targetRoot ) )
+			return true;
+
+		return Vector3.DistanceBetween( tr.HitPosition, target ) <= TerrainWorldUnits.MetersToEngine( 1f );
+	}
+
+	/// <summary><paramref name="child"/> is <paramref name="root"/> or sits somewhere under it.</summary>
+	public static bool IsUnder( GameObject child, GameObject root )
+	{
+		if ( root is null || !root.IsValid() )
+			return false;
+
+		for ( var go = child; go is not null && go.IsValid(); go = go.Parent )
+		{
+			if ( ReferenceEquals( go, root ) )
+				return true;
+		}
+
+		return false;
+	}
+}

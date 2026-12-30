@@ -424,6 +424,7 @@ Code/
   Audio/           AudioVolumeSettings (music / sound effects sliders), BackgroundMusic (one looping track on a scene object), BiomeMusic (data/biome_music.json: the camera biome's track, BiomeMusicSystem)
   Hacks/           GameHacks, ConsoleHelp, DevToolsSettings (host-wide dev flags), DevPlayerControls (dev tools: bring / go to / respawn players)
   Playtest/        PlaytestLog (playtest_log / playtest_mark host telemetry → data/2Tgames/playtest/*.jsonl; Tools/playtest_report.py reads it)
+                   Bot/ (the playtest bot: bot_start / bot_stop / bot_report, Dev tools > Playtest bot; plays the local pawn like a person, counts what it sees, report → data/2Tgames/playtest/bot/; AGENTS "Playtest bot")
   BugReports/      BugReports (settings bug icon form → host → data/2Tgames/bugReports/*.json; editor host also copies to bugReports/ at the root with a host log tail, Editor/BugReportProjectMirror.cs)
   UI/              PlayerScreenHud, HUDs, Menu/ sections, Circuits/, Theme/ (UiTheme + UiStyle + UiThemeStyleSheet; themes in data/ui_themes.json; docs/UI_THEME.md)
   Networking/      host spawn, synced UI content, connection identity

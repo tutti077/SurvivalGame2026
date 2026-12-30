@@ -174,6 +174,9 @@ public sealed class PlayerScreenHud : PanelComponent
 	QuestTrackerHud _questTracker;
 	DayBannerHud _dayBanner;
 	DeathScreenHud _deathScreen;
+
+	/// <summary>The death screen is up on this HUD (the playtest bot presses E to respawn, as its button says).</summary>
+	public bool DeathScreenOpen => _deathScreen is not null && _deathScreen.IsOpen;
 	DownedHud _downedHud;
 	GrappleControlPromptPanel _grappleControlPrompt;
 	PlayerMovement _movement;

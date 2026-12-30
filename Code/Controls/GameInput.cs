@@ -118,6 +118,26 @@ public static class GameInput
 		hold.Serial++;
 	}
 
+	/// <summary>
+	/// The playtest bot: keep the action held for at least <paramref name="seconds"/> more. Unlike <see cref="Simulate"/> a hold
+	/// that is still running is only extended, never pressed again, so a key held every frame reads as one long press (one
+	/// Pressed edge), the way a held W does.
+	/// </summary>
+	public static void SimulateHeld( string action, float seconds )
+	{
+		if ( string.IsNullOrWhiteSpace( action ) )
+			return;
+
+		if ( !_simulated.TryGetValue( action, out var hold ) )
+			_simulated[action] = hold = new SimulatedHold();
+
+		var now = RealTime.GlobalNow;
+		if ( now >= hold.UntilGlobal )
+			hold.Serial++;
+
+		hold.UntilGlobal = Math.Max( hold.UntilGlobal, now + Math.Max( 0.01f, seconds ) );
+	}
+
 	/// <summary>Lets go of a <see cref="Simulate"/>d hold early.</summary>
 	public static void StopSimulating( string action )
 	{

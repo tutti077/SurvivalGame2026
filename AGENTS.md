@@ -907,6 +907,39 @@ the grapple travel accumulator over pawns whose rope is attached, plus a 2 s `vi
 (`PlaytestLogSystem`, a GameObjectSystem - no scene or prefab component needed). Entity labels: animal species, else
 `EntityVitals` display name + tier; players by connection display name (`player_join` carries the Steam id).
 
+### Playtest bot (Mark 2026-12-30: "a bot that plays our game and gives us data on how frequently it finds given things"; "it should have to search for them too ... takes mental note on where to look ... can go back there later")
+
+`Code/Playtest/Bot/` — `bot_start` (or Dev tools > Playtest bot) on the host / offline hands the LOCAL pawn to the bot; it
+plays like a person and writes `FileSystem.Data/2Tgames/playtest/bot/bot_<yyyyMMdd_HHmmss>_v<build>.md` + `.json` every
+5 minutes and on `bot_stop` / `bot_report`. Run it on the test character with playtest mode on (real costs; the report
+header says which rules ran).
+- **Hands**: keys through `GameInput.Simulate` (taps) and `GameInput.SimulateHeld` (a held key that stays ONE press while it is
+  extended every frame - `Simulate` makes every call a fresh press), the mouse as `PlayerController.EyeAngles` turned at a
+  mouse-like rate (`BotMotor`). E is pressed only once the interaction component has the target in focus
+  (`PlayerInventoryInteraction.Focused*`, `PlayerHandHarvest.FocusedNode / FocusedDrop`); after a few seconds without focus it
+  calls the host method that E's RPC calls. Menu steps call what the menu calls (`PlayerInventory.OwnerTryCraftRecipe`, the grid
+  hosts' shift-click moves in `BotHands`, `LocalMapMarkup.AddPin` + the quest report). Building: hammer in hand,
+  `PlayerEquipment.OwnerRequestPlacePiece(..., blueprint: true)`, then E on the blueprint (`TryBuildBlueprint` charges the costs).
+- **Eyes and memory**: `BotSenses` counts only what is within sight range (creatures 90 m, camps / structures 170 m,
+  resources 45 m, pipes 80 m) with a clear trace from the eye: animals, ferals (variant body + tier), bosses, camps, POI pieces,
+  the crashed pod's smoke, pipes, underground loot chests, beehives, nests, hand nodes, trees, mineable rocks, drops. Each
+  sighting goes to `BotCensus` (the report: distinct, encounters, per hour, first seen, biome) and to `BotMemory` (spots by kind:
+  `node:<yield id>`, `tree`, `rock:<stone id>`, `animal:<species>`, `feral:<type>`, `camp`, `poi`, `loot`, `boss:<id>`; a visit
+  that finds nothing marks the spot empty for a while). The planner only routes to remembered spots or explores; it never reads
+  spawn tables or site plans.
+- **Planner** (`BotPlanner` / `BotProgress`), twice a second: pod / death screen (E) / downed (give up); danger (fight a feral
+  within 16 m or whatever is biting, run home under 35 % health); eat under 50 %; sleep at night when it has a bed; pick up drops
+  in sight; home chores (drying rack, fire); then every ACTIVE quest in catalog order, each objective mapped to a job
+  (item_crafted → craft the cheapest option, piece_built → build at home / the skiff, resource_collected → gather, entity_killed →
+  hunt, grapple, map pin, sleep, armor set → leather head + chest + legs, biome_entered → explore toward it); otherwise stock wood,
+  hunt deer for hides, loot, explore. Every job asks for what it needs first (`Obtain` → materials, recipe known, sheltered bench,
+  lit fire), down to the nearest remembered bush. Known gaps (reported under "What held it up"): augments (the station needs
+  `resource_leather`, dungeon-only), wingsuit deploy (no climb to a jumping point), cooking (the roasting spit), biomes that are not
+  `TerrainPreviewBiomeId` values, a full bag.
+- **Home**: a 4 x 4 m hut at the flattest dry patch near where it first needs a bench: seven 2 m walls with a door gap on the south,
+  four floor pieces as the roof, bench and bed inside, campfire and drying rack in front, the skiff yard 16 m out. Explore legs take
+  the skiff once it is built (every third leg, or when the way is water).
+
 ### Local object pool (2026-12-15, Mark: "check object pooling for frequently spawned objects")
 - **What s&box gives**: no GameObject pool API that we found (engine docs and the Facepunch repos searched 2026-12-15); spawning is `new GameObject` / `prefab.Clone()` and `Destroy()`. So the project has its own, `Code/Vfx/LocalObjectPool.cs`: a `GameObjectSystem` (one per scene, goes with it) holding an idle stack per **kind** (a string key). Only **local** objects (`NetworkMode.Never`, `NotSaved | NotNetworked`) are pooled: a networked object's network identity cannot be reused, so world drops, arrows, stuck arrows and creatures are not.
 - **Contract**: `LocalObjectPool.Take( scene, key, maxIdle, create, reset )` hands back a DISABLED object parented to the scene (reused, or new from `create`, which builds it disabled with all its components; the pool adds a `LocalPoolMember` marker). The caller sets transform and per-use values, then enables it. `LocalObjectPool.ReturnOrDestroy( go )` ends a use: a member is switched off, `reset` runs and it is parked (destroyed when its kind already parks `maxIdle`); anything the pool did not make is destroyed, so a component shared with non-pooled objects can always call it. `reset` must clear every per-use field - a component's `OnStart` runs once per lifetime, so per-use setup goes in `OnEnabled` or a lazy first-tick arm (`ChopDebris` arms its lifetime on its first fixed step for this reason). Nothing may keep a reference to a pooled object past the end of its use (`ArrowProjectile.EndTrail` drops its trail).

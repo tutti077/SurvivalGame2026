@@ -1,0 +1,279 @@
+#nullable disable
+using System;
+using System.Collections.Generic;
+using Sandbox;
+
+namespace Survival;
+
+/// <summary>
+/// The inventory moves a player makes with the mouse, done the way the inventory screen does them: pick a stack up off one
+/// grid, put it into the first slot another grid offers (<see cref="IInventoryGridHost.TryFindQuickMoveTarget"/>), and put
+/// back whatever did not fit — the same steps as <c>PlayerInventoryInteraction.TryCrossGridQuickMove</c> (shift-click).
+/// Plus picking a hotbar slot (the number keys' path) and the item lists the planner chooses from.
+/// </summary>
+static class BotHands
+{
+	/// <summary>Melee weapons the bot prefers, best first; anything else with a melee action comes after these.</summary>
+	static readonly string[] WeaponPreference =
+	{
+		"sword_scrap", "sword_bone", "spear_flint", "greatclub_wood", "axe_scrap", "club_wood", "axe_stone", "dagger_wood",
+		"fist_scrap", "handwraps_leather",
+	};
+
+	static readonly string[] AxePreference = { "axe_reforged", "axe_scrap", "axe_stone" };
+
+	static readonly string[] PickaxePreference = { "pickaxe_titanium", "pickaxe_steel", "pickaxe_iron", "pickaxe_reforged", "pickaxe_scrap" };
+
+	public static string BestOwned( BotBody body, IReadOnlyList<string> ids )
+	{
+		foreach ( var id in ids )
+		{
+			if ( body.Count( id ) > 0 )
+				return id;
+		}
+
+		return null;
+	}
+
+	public static string BestAxe( BotBody body ) => BestOwned( body, AxePreference );
+
+	public static string BestPickaxe( BotBody body ) => BestOwned( body, PickaxePreference );
+
+	public static string BestWeapon( BotBody body )
+	{
+		var preferred = BestOwned( body, WeaponPreference );
+		if ( preferred is not null )
+			return preferred;
+
+		foreach ( var slot in AllCarried( body ) )
+		{
+			if ( EquipmentCatalog.TryGet( slot, out var profile ) && HasAction( profile, "PrimaryMelee" ) )
+				return slot;
+		}
+
+		return null;
+	}
+
+	public static bool HasAction( EquipmentProfileData profile, string action )
+	{
+		if ( profile?.Actions is null )
+			return false;
+
+		foreach ( var a in profile.Actions )
+		{
+			if ( string.Equals( a, action, StringComparison.OrdinalIgnoreCase ) )
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>Every item id in the bag and on the hotbar (hotbar first).</summary>
+	public static List<string> AllCarried( BotBody body )
+	{
+		var ids = new List<string>();
+		var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		if ( body.Hotbar is not null )
+		{
+			for ( var i = 0; i < PlayerHotbar.SlotCount; i++ )
+			{
+				var slot = body.Hotbar.GetSlot( i );
+				if ( !slot.IsEmpty && seen.Add( slot.ResourceId ) )
+					ids.Add( slot.ResourceId );
+			}
+		}
+
+		if ( body.Inventory is not null )
+		{
+			var slots = body.Inventory.Slots;
+			for ( var i = 0; i < slots.Length; i++ )
+			{
+				if ( !slots[i].IsEmpty && seen.Add( slots[i].ResourceId ) )
+					ids.Add( slots[i].ResourceId );
+			}
+		}
+
+		return ids;
+	}
+
+	/// <summary>The id in hand right now (the hotbar's primary selection), or null.</summary>
+	public static string InHand( BotBody body )
+	{
+		if ( body.Hotbar is null )
+			return null;
+
+		var index = body.Hotbar.PrimarySlotIndex;
+		if ( index < 0 || index >= PlayerHotbar.SlotCount )
+			return null;
+
+		var slot = body.Hotbar.GetSlot( index );
+		return slot.IsEmpty ? null : slot.ResourceId;
+	}
+
+	/// <summary>
+	/// Put <paramref name="resourceId"/> in the main hand: select its hotbar slot (the number key path), moving it from the
+	/// bag to the hotbar first when it is only in the bag. True once it is the primary selection.
+	/// </summary>
+	public static bool Equip( BotBody body, string resourceId )
+	{
+		if ( body.Hotbar is null || body.Equipment is null || string.IsNullOrWhiteSpace( resourceId ) )
+			return false;
+
+		if ( string.Equals( InHand( body ), resourceId, StringComparison.OrdinalIgnoreCase ) )
+			return true;
+
+		var index = FindHotbarSlot( body, resourceId );
+		if ( index < 0 )
+		{
+			if ( !MoveFromBag( body, resourceId, new PlayerHotbarGridHost( body.Hotbar ) ) )
+				return false;
+
+			index = FindHotbarSlot( body, resourceId );
+			if ( index < 0 )
+				return false;
+		}
+
+		// The number key path: leave build mode first, select (never toggle), equip from the hotbar.
+		body.Equipment.GetActiveTool<ToolBuildHammer>()?.ClearSelectedPiece();
+		body.Hotbar.SetActiveSlot( index );
+		body.Equipment.SyncEquipFromActiveHotbar();
+		return true;
+	}
+
+	public static int FindHotbarSlot( BotBody body, string resourceId )
+	{
+		for ( var i = 0; i < PlayerHotbar.SlotCount; i++ )
+		{
+			var slot = body.Hotbar.GetSlot( i );
+			if ( !slot.IsEmpty && string.Equals( slot.ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) )
+				return i;
+		}
+
+		return -1;
+	}
+
+	/// <summary>Wear / fit an item from the bag or hotbar onto the paperdoll (armor, grapple hook, wingsuit): a shift-click.</summary>
+	public static bool Wear( BotBody body, string resourceId )
+	{
+		if ( body.Equipment is null || body.Inventory is null )
+			return false;
+
+		var paperdoll = new PlayerEquipmentPaperdollGridHost( body.Equipment, body.Inventory );
+		if ( MoveFromBag( body, resourceId, paperdoll ) )
+			return true;
+
+		var hotbarIndex = body.Hotbar is null ? -1 : FindHotbarSlot( body, resourceId );
+		return hotbarIndex >= 0 && QuickMove( body, new PlayerHotbarGridHost( body.Hotbar ), hotbarIndex, paperdoll );
+	}
+
+	public static bool IsWorn( BotBody body, EquipmentSlot slot, string resourceId )
+	{
+		if ( body.Equipment is null )
+			return false;
+
+		var worn = body.Equipment.GetSlot( slot );
+		return !worn.IsEmpty && string.Equals( worn.ResourceId, resourceId, StringComparison.OrdinalIgnoreCase );
+	}
+
+	static bool MoveFromBag( BotBody body, string resourceId, IInventoryGridHost to )
+	{
+		if ( body.Inventory is null )
+			return false;
+
+		var bag = new PlayerInventoryGridHost( "player", body.Inventory );
+		var slots = body.Inventory.Slots;
+		for ( var i = 0; i < slots.Length; i++ )
+		{
+			if ( slots[i].IsEmpty || !string.Equals( slots[i].ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) )
+				continue;
+
+			return QuickMove( body, bag, i, to );
+		}
+
+		return false;
+	}
+
+	/// <summary>Take everything out of a container (a loot chest, a camp basket, a corpse bag) into the bag / hotbar.</summary>
+	public static int LootAll( BotBody body, ContainerInventory container )
+	{
+		if ( container is null || !container.IsValid() || body.Inventory is null )
+			return 0;
+
+		var from = new ContainerInventoryGridHost { Container = container };
+		var to = new PlayerInventoryGridHost( "player", body.Inventory );
+		var moved = 0;
+		for ( var i = 0; i < container.SlotCount; i++ )
+		{
+			var slot = container.GetSlot( i );
+			if ( slot.IsEmpty )
+				continue;
+
+			if ( QuickMove( body, from, i, to ) )
+				moved += slot.Count;
+		}
+
+		return moved;
+	}
+
+	/// <summary>Shift-click <paramref name="fromIndex"/> of <paramref name="from"/> into <paramref name="to"/>; leftovers go back.</summary>
+	public static bool QuickMove( BotBody body, IInventoryGridHost from, int fromIndex, IInventoryGridHost to )
+	{
+		var source = from.GetSlot( fromIndex );
+		if ( source.IsEmpty || !to.TryFindQuickMoveTarget( source, -1, out _ ) )
+			return false;
+
+		if ( !from.OwnerTryPickupAll( fromIndex, out var picked ) || picked.IsEmpty )
+			return false;
+
+		var held = new InventoryCursorStack();
+		held.Set( picked.ResourceId, picked.Count, picked.Wear, picked.CrafterName, picked.Tier );
+		var movedAny = false;
+		for ( var guard = 0; guard <= to.SlotCount && !held.IsEmpty; guard++ )
+		{
+			var probe = new InventorySlot { ResourceId = held.ResourceId, Count = held.Count };
+			if ( !to.TryFindQuickMoveTarget( probe, -1, out var target ) )
+				break;
+
+			var before = held.Count;
+			if ( !to.OwnerTryPlaceHeld( target, ref held ) )
+				break;
+
+			if ( !held.IsEmpty && held.Count >= before )
+				break;
+
+			movedAny = true;
+		}
+
+		if ( !held.IsEmpty )
+			from.OwnerTryPlaceHeld( fromIndex, ref held );
+
+		if ( !held.IsEmpty )
+			body.Inventory?.OwnerTryAbsorbCursorStackIntoBag( ref held );
+
+		if ( !held.IsEmpty )
+			HeldStackWorldDrop.TryDropAtPlayer( body.Pawn, ref held );
+
+		return movedAny;
+	}
+
+	/// <summary>An edible item the bot carries (raw meat last), or null.</summary>
+	public static string BestFood( BotBody body )
+	{
+		string raw = null;
+		foreach ( var id in AllCarried( body ) )
+		{
+			if ( !FoodCatalog.IsEdible( id ) )
+				continue;
+
+			if ( id.StartsWith( "rawmeat", StringComparison.OrdinalIgnoreCase ) || id.StartsWith( "resource_raw", StringComparison.OrdinalIgnoreCase ) )
+			{
+				raw ??= id;
+				continue;
+			}
+
+			return id;
+		}
+
+		return raw;
+	}
+}
