@@ -159,6 +159,7 @@ sealed class BotJournal
 		if ( _lines.Count > 0 && _lines[^1].Kind == kind && _lines[^1].Text == text && t - _lines[^1].At < 5 )
 			return;
 		_lines.Add( new Line { At = t, Kind = kind, Text = text } );
+		_run?.Telemetry?.JournalLine( kind, text );
 		if ( _lines.Count > MaxLines )
 			_lines.RemoveAt( 0 );
 

@@ -213,6 +213,11 @@ public static class PlaytestBot
 		}
 
 		_run = new BotRun( scene, vitals.GameObject ) { StayIn = StayBiome };
+		_run.Telemetry.Open( _run.Stamp );
+		_run.Rules.Apply( _run.Body );
+		_run.Journal.Note( "start", _run.Rules.Changed.Count == 0
+			? "rules: already as released (playtest mode on, no dev conveniences)"
+			: $"rules set for the run: {string.Join( ", ", _run.Rules.Changed )} (put back on stop)" );
 		Log.Info( $"{LogTag} started on {vitals.GameObject.Name}. Report folder: {BotReport.Folder}" );
 	}
 

@@ -961,6 +961,16 @@ header says which rules ran).
   `data/2Tgames/playtest/bot/stuck_<world>.json` with the home (centre, yaw, ground). `bot_resume` after loading that save adopts
   the standing home pieces (`BotProgress.AdoptHome`) and runs the open entries as jobs (`quest:<id>` and `build:<slot>` map to
   jobs), marking the ones that pass resolved.
+- **Release rules and telemetry** (0.8.3989; Mark 2026-12-30: "Make sure that all the playtest flags are set too, health, stamina
+  etc. I want this bot playing the game as it was intended. It should record as much info about the game as it can so you can
+  parse and learn what's broken"). `BotRules.Apply` on start notes and switches every dev convenience to the release behaviour
+  (playtest mode on; infinite health, the no-fall-damage switch, the locked day, slow motion, free build, dev supply, all
+  augments, thermal view and the pawn's god mode off) and `Restore` puts them back on stop (a crash mid-run leaves them as the
+  bot set them). `BotTelemetry` writes `bot_<stamp>_v<build>_telemetry.jsonl` beside the report (appended every 10 s): a sample
+  every 5 s (position, biome, activity, job, health, stamina, armor, frame times, creatures in sight, distance, memory size) and
+  events (`hurt` with the nearest creature within 8 m as the likely source, `exhausted`, `hitch` at 100 ms+, `activity` with how
+  each ended - done / failed / timeout / cut off - and its outcome, every journal line). The report's "Game health" section has
+  frame times, hitches, stamina outs, damage by source and a per-activity table with fail rates and the top failure reasons.
 
 ### Local object pool (2026-12-15, Mark: "check object pooling for frequently spawned objects")
 - **What s&box gives**: no GameObject pool API that we found (engine docs and the Facepunch repos searched 2026-12-15); spawning is `new GameObject` / `prefab.Clone()` and `Destroy()`. So the project has its own, `Code/Vfx/LocalObjectPool.cs`: a `GameObjectSystem` (one per scene, goes with it) holding an idle stack per **kind** (a string key). Only **local** objects (`NetworkMode.Never`, `NotSaved | NotNetworked`) are pooled: a networked object's network identity cannot be reused, so world drops, arrows, stuck arrows and creatures are not.

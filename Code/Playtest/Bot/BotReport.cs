@@ -86,6 +86,15 @@ static class BotReport
 		public List<BotStuck.Entry> StuckSaves { get; set; }
 		public int SpiralLoops { get; set; }
 		public double SpiralRadiusMeters { get; set; }
+		public List<string> RulesChanged { get; set; }
+		public string TelemetryFile { get; set; }
+		public double FrameMsAverage { get; set; }
+		public double FrameMsP95 { get; set; }
+		public double FrameMsWorst { get; set; }
+		public int Hitches { get; set; }
+		public int Exhaustions { get; set; }
+		public Dictionary<string, double> DamageTakenBySource { get; set; }
+		public List<BotTelemetry.ActivityStat> Activities { get; set; }
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -162,6 +171,15 @@ static class BotReport
 			StuckSaves = run.Stuck.SavedThisRun.ToList(),
 			SpiralLoops = run.Memory.SpiralLoops,
 			SpiralRadiusMeters = Math.Round( run.Memory.SpiralRadiusMeters, 0 ),
+			RulesChanged = run.Rules.Changed.ToList(),
+			TelemetryFile = run.Telemetry.FileName,
+			FrameMsAverage = run.Telemetry.Frames == 0 ? 0 : Math.Round( run.Telemetry.FrameMsTotal / run.Telemetry.Frames, 1 ),
+			FrameMsP95 = Math.Round( run.Telemetry.FrameMsPercentile( 0.95 ), 1 ),
+			FrameMsWorst = Math.Round( run.Telemetry.WorstFrameMs, 0 ),
+			Hitches = run.Telemetry.Hitches,
+			Exhaustions = run.Telemetry.Exhaustions,
+			DamageTakenBySource = run.Telemetry.DamageBySource.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => Math.Round( (double)p.Value, 0 ) ),
+			Activities = run.Telemetry.Activities.Values.OrderByDescending( a => a.Seconds ).ToList(),
 		};
 	}
 
@@ -195,6 +213,27 @@ static class BotReport
 		sb.Append( "The bot only counts what came into its sight (within 90 m for creatures, 170 m for camps and structures, 45 m for resources, with a clear line of sight).\n\n" );
 		sb.Append( r.StayIn == "any" ? "Biomes: anywhere. " : $"Biomes: kept to {r.StayIn} (what stands outside it is not counted). " );
 		sb.Append( $"Search: spiral round home, {r.SpiralLoops} loop(s) finished, now at {r.SpiralRadiusMeters:0} m out.\n\n" );
+
+		if ( r.RulesChanged is { Count: > 0 } )
+			sb.Append( $"Switched for this run (put back on stop): {string.Join( ", ", r.RulesChanged )}.\n\n" );
+
+		sb.Append( "## Game health\n\n" );
+		sb.Append( $"- **Frames:** {r.FrameMsAverage.ToString( "0.0", c )} ms average, {r.FrameMsP95.ToString( "0.0", c )} ms at the 95th percentile, worst {r.FrameMsWorst:0} ms, {r.Hitches} hitch(es) of 100 ms or more.\n" );
+		sb.Append( $"- **Stamina:** ran out {r.Exhaustions} time(s).\n" );
+		if ( r.DamageTakenBySource is { Count: > 0 } )
+			sb.Append( $"- **Damage taken:** {string.Join( ", ", r.DamageTakenBySource.Select( p => $"{p.Key} {p.Value:0}" ) )}.\n" );
+		if ( r.TelemetryFile is not null )
+			sb.Append( $"- **Telemetry:** {r.TelemetryFile} (a sample every 5 s and every event, one JSON object a line).\n" );
+		if ( r.Activities is { Count: > 0 } )
+		{
+			sb.Append( "\n| Activity | Started | Done | Failed | Timed out | Cut off | Minutes | Top failure reasons |\n|---|---:|---:|---:|---:|---:|---:|---|\n" );
+			foreach ( var a in r.Activities )
+			{
+				var reasons = string.Join( "; ", a.Reasons.OrderByDescending( p => p.Value ).Take( 3 ).Select( p => $"{p.Key} x{p.Value}" ) );
+				sb.Append( $"| {a.Kind} | {a.Started} | {a.Done} | {a.Failed} | {a.TimedOut} | {a.CutOff} | {(a.Seconds / 60.0).ToString( "0.0", c )} | {reasons} |\n" );
+			}
+		}
+		sb.Append( '\n' );
 
 		if ( r.Jobs is { Count: > 0 } )
 		{

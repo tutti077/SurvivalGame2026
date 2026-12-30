@@ -106,6 +106,12 @@ sealed class BotRun
 	/// <summary>Saves the world when the bot is stuck, and lists the saves for <c>bot_resume</c>.</summary>
 	public BotStuck Stuck { get; }
 
+	/// <summary>The release rules for the run (playtest mode, no god mode ...), put back on stop.</summary>
+	public BotRules Rules { get; } = new();
+
+	/// <summary>Samples and events for finding what is broken (the telemetry .jsonl beside the report).</summary>
+	public BotTelemetry Telemetry { get; }
+
 	/// <summary>The one biome the bot keeps to (Mark 2026-12-30: "For now make them stay only in the clover hills biome"); null = anywhere.</summary>
 	public TerrainPreviewBiomeId? StayIn
 	{
@@ -148,6 +154,7 @@ sealed class BotRun
 		Senses = new BotSenses( this );
 		Planner = new BotPlanner( this );
 		Stuck = new BotStuck( this );
+		Telemetry = new BotTelemetry( this );
 		StartedAt = Now;
 		Stamp = DateTime.Now.ToString( "yyyyMMdd_HHmmss" );
 		_lastTickAt = Now;
@@ -159,8 +166,10 @@ sealed class BotRun
 	public void Tick()
 	{
 		var now = Now;
-		var dt = (float)Math.Clamp( now - _lastTickAt, 0.0, 0.25 );
+		var realDt = (float)Math.Max( 0.0, now - _lastTickAt );
+		var dt = Math.Clamp( realDt, 0f, 0.25f );
 		_lastTickAt = now;
+		Telemetry.Tick( now, realDt );
 
 		if ( Body.Controller is null || !Body.Controller.IsValid() || Body.Inventory is null )
 			Body.Resolve();
@@ -226,7 +235,9 @@ sealed class BotRun
 		if ( Jobs is { Resuming: true, Finished: false } )
 			BotStuck.MarkResolved( WorldSessionState.ActiveWorldName, Jobs.Results.Where( r => r.Status == "passed" ).Select( r => r.Id ) );
 		WriteReport( "stop" );
+		Telemetry.Flush();
 		Journal.Detach();
+		Rules.Restore( Body );
 	}
 }
 

@@ -86,12 +86,14 @@ sealed class BotPlanner
 		{
 			_run.Journal.Problem( "timeout", _current.Label );
 			Block( _current.Key, 120, "took too long last time" );
+			_run.Telemetry.ActivityEnded( _current, "timeout" );
 			EndCurrent();
 		}
 		else if ( _current.Finished )
 		{
 			if ( _current.Failed )
 				Block( _current.Key, 45, _current.Outcome ?? "failed" );
+			_run.Telemetry.ActivityEnded( _current, _current.Failed ? "failed" : "done" );
 			EndCurrent();
 		}
 	}
@@ -116,6 +118,8 @@ sealed class BotPlanner
 
 		if ( _current is FleeActivity )
 			_fleeEndedAt = _run.Now;
+		if ( _current is not null )
+			_run.Telemetry.ActivityEnded( _current, _current.Finished ? (_current.Failed ? "failed" : "done") : "cut off" );
 		_current?.End( _run );
 		_current = next;
 		_current.StartedAt = _run.Now;
