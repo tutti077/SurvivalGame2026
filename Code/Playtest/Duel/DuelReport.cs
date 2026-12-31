@@ -147,7 +147,7 @@ static class DuelReport
 		var sb = new StringBuilder();
 		sb.AppendLine( "# Duel bots report" );
 		sb.AppendLine();
-		sb.AppendLine( $"Build {GameBuildLabel.Display} · mode {rec.Mode} · {rec.Rounds.Count} round(s) · {rec.Swings.Count} swings · {rec.Reads.Count} reads. " );
+		sb.AppendLine( $"Build {(global::Game.GameBuildLabel.Display)} · mode {rec.Mode} · {rec.Rounds.Count} round(s) · {rec.Swings.Count} swings · {rec.Reads.Count} reads. " );
 		sb.AppendLine( $"Rules: {rec.Rules}." );
 		var people = string.Join( ", ", DuelBotCatalog.AllHumans.Select( h => $"{h.Name} {new DuelHuman( h, 1 ).MeanSideRead:0.000} s" ) );
 		sb.AppendLine( $"People (mean time from the red marker to a guard press reaching the game): {people}." );

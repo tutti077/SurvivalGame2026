@@ -137,8 +137,8 @@ sealed class DuelRecorder
 	public List<string> Notes { get; } = new();
 	public Dictionary<string, int> PressRejects { get; } = new();
 
-	public string JsonlPath => $"{Folder}/duel_{Stamp}_v{GameBuildLabel.Display}.jsonl";
-	public string ReportPath => $"{Folder}/duel_{Stamp}_v{GameBuildLabel.Display}.md";
+	public string JsonlPath => $"{Folder}/duel_{Stamp}_v{(global::Game.GameBuildLabel.Display)}.jsonl";
+	public string ReportPath => $"{Folder}/duel_{Stamp}_v{(global::Game.GameBuildLabel.Display)}.md";
 
 	readonly StringBuilder _pending = new();
 	readonly DuelSide[] _sides = new DuelSide[2];
