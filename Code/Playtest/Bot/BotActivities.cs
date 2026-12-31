@@ -158,14 +158,20 @@ sealed class PickupActivity : BotActivity
 	readonly Action<WorldDroppedResource> _onGiveUp;
 	double _nextTapAt;
 
+	readonly string _key;
+	readonly string _label;
+
 	public PickupActivity( WorldDroppedResource drop, Action<WorldDroppedResource> onGiveUp )
 	{
 		_drop = drop;
 		_onGiveUp = onGiveUp;
+		// Read once: the pickup destroys the drop, and a key read after that threw every tick (PC run 2026-12-30).
+		_key = "pickup:" + drop.GameObject.Id;
+		_label = $"picking up {BotSenses.ResourceName( drop.ResourceId )}";
 	}
 
-	public override string Key => "pickup:" + _drop.GameObject.Id;
-	public override string Label => $"picking up {BotSenses.ResourceName( _drop.ResourceId )}";
+	public override string Key => _key;
+	public override string Label => _label;
 	public override string Group => "gathering";
 	public override double TimeoutSeconds => 10.0;
 
@@ -517,7 +523,13 @@ sealed class FightActivity : BotActivity
 		return vitals is not null && vitals.IsValid() ? BotSenses.FeralLabel( vitals ) : target.Name;
 	}
 
-	public override void Begin( BotRun run ) => _lastHitAt = run.Now;
+	float _startMeters = -1;
+
+	public override void Begin( BotRun run )
+	{
+		_lastHitAt = run.Now;
+		_startMeters = Meters( run.Body.Position, _target.WorldPosition );
+	}
 
 	public override void Tick( BotRun run, float dt )
 	{
@@ -538,7 +550,11 @@ sealed class FightActivity : BotActivity
 		_lastHealth = _vitals.CurrentHealth;
 
 		var dist = Meters( run.Body.Position, _target.WorldPosition );
-		if ( dist > 70f || run.Now - _lastHitAt > 45.0 )
+		// Lost: 20 m further than where the chase began (or past 100 m). A plain 70 m cut failed every fight that started on a
+		// deer seen 70-90 m away the same tick, and the hunt started the next one: 28,310 "chase_lost" in the second run.
+		if ( _startMeters < 0 )
+			_startMeters = dist;
+		if ( dist > Math.Min( 100f, Math.Max( 70f, _startMeters + 20f ) ) || run.Now - _lastHitAt > 45.0 )
 		{
 			run.Journal.Problem( "chase_lost", Describe( _target, _vitals ) );
 			Fail( "lost it" );
@@ -1489,6 +1505,8 @@ sealed class HuntActivity : BotActivity
 	BotActivity _sub;
 	MemorySpot _spot;
 
+	readonly HashSet<Guid> _gaveUp = new();
+
 	public HuntActivity( string kind, string what )
 	{
 		_kind = kind;
@@ -1496,7 +1514,7 @@ sealed class HuntActivity : BotActivity
 	}
 
 	public override string Key => "hunt:" + _kind;
-	public override string Label => _sub is FightActivity f ? f.Label : $"hunting {_what}" + (_sub is ExploreActivity ? " (searching)" : "");
+	public override string Label => _sub is FightActivity or StalkActivity ? _sub.Label : $"hunting {_what}" + (_sub is ExploreActivity ? " (searching)" : "");
 	public override string Group => "fighting";
 	public override double TimeoutSeconds => 600.0;
 
@@ -1520,11 +1538,32 @@ sealed class HuntActivity : BotActivity
 				return;
 		}
 
+		if ( _sub is StalkActivity stalk )
+		{
+			stalk.Tick( run, dt );
+			if ( !stalk.Finished )
+				return;
+			var killed = stalk.Outcome == "killed";
+			if ( !killed && stalk.TargetId is { } lost )
+				_gaveUp.Add( lost );
+			stalk.End( run );
+			_sub = null;
+			if ( killed )
+			{
+				Done( "killed" );
+				return;
+			}
+		}
+
 		var target = FindVisible( run, out var vitals );
-		if ( target is not null )
+		if ( target is not null && !_gaveUp.Contains( target.Id ) )
 		{
 			_sub?.End( run );
-			_sub = new FightActivity( target, vitals ) { StartedAt = run.Now };
+			// Prey that runs (a deer outruns a player, 8.5 m/s against 5.85): circle behind it, sneak in and throw a bola first.
+			var brain = target.Components.Get<AnimalBrain>( FindMode.EverythingInSelfAndAncestors );
+			_sub = brain is not null && brain.IsCalm && StalkActivity.IsPrey( brain )
+				? new StalkActivity( brain, vitals ) { StartedAt = run.Now }
+				: new FightActivity( target, vitals ) { StartedAt = run.Now };
 			_sub.Begin( run );
 			return;
 		}
@@ -1891,6 +1930,230 @@ sealed class GatherActivity : BotActivity
 	public override void End( BotRun run )
 	{
 		_sub?.End( run );
+		base.End( run );
+	}
+}
+
+/// <summary>
+/// Hunting prey that outruns a player, the way a person does it (second run, 2026-12-30: 96 straight chases at deer and not one
+/// kill). Circle wide (65 m, outside its sight and hearing) to a spot behind it, then crouch in from behind (crouched it hears a
+/// player at 35 % of its 50 m), throw a bola from about 10 m (hold the
+/// attack, aim at the legs, let go), then club it while it is snared. It gives up when the animal bolts.
+/// </summary>
+sealed class StalkActivity : BotActivity
+{
+	enum Phase { Circle, Sneak, Throw, Strike }
+
+	/// <summary>Outside a deer's 60 m sight and its 50 m hearing of a walking player (data/animal_behaviors.json).</summary>
+	const float CircleBehindMeters = 65f;
+	const float ThrowFromMeters = 10f;
+
+	readonly AnimalBrain _animal;
+	readonly EntityVitals _vitals;
+	Phase _phase;
+	double _phaseAt;
+	double _throwHeldAt = -1;
+	double _turnedAt = -1;
+	float _throwSeconds;
+	int _throws;
+	FightActivity _fight;
+
+	public StalkActivity( AnimalBrain animal, EntityVitals vitals )
+	{
+		_animal = animal;
+		_vitals = vitals;
+		TargetId = animal.GameObject.Id;
+		_key = "stalk:" + animal.GameObject.Id;
+		_what = AnimalBrain.AnimalSpeciesLabel( animal.Species );
+	}
+
+	readonly string _key;
+	readonly string _what;
+
+	public Guid? TargetId { get; }
+
+	public override string Key => _key;
+	public override string Label => $"stalking {_what} ({_phase.ToString().ToLowerInvariant()})";
+	public override string Group => "fighting";
+	public override double TimeoutSeconds => 240.0;
+
+	/// <summary>Animals that run from a player rather than bite: worth a stalk.</summary>
+	public static bool IsPrey( AnimalBrain brain ) => brain.Species is AnimalSpecies.Whitetail;
+
+	public override void Begin( BotRun run )
+	{
+		run.Motor.Quiet = true;
+		_phase = Phase.Circle;
+		_phaseAt = run.Now;
+	}
+
+	void Go( BotRun run, Phase phase )
+	{
+		_phase = phase;
+		_phaseAt = run.Now;
+		run.Journal.Note( "hunt", $"{_what}: {phase.ToString().ToLowerInvariant()} at {Meters( run.Body.Position, _animal.WorldPosition ):0} m" );
+	}
+
+	public override void Tick( BotRun run, float dt )
+	{
+		if ( _animal is null || !_animal.IsValid() || _vitals is null || !_vitals.IsValid() || _vitals.IsDead )
+		{
+			if ( _vitals is not null && (!_vitals.IsValid() || _vitals.IsDead) )
+			{
+				run.Journal.First( $"killed a {_what}" );
+				Done( "killed" );
+			}
+			else
+				Done( "gone" );
+			return;
+		}
+
+		var pos = run.Body.Position;
+		var at = _animal.WorldPosition;
+		var dist = Meters( pos, at );
+		var snared = StatusEffects.Has( _animal.GameObject, StatusEffectCatalog.SnaredId );
+		var fleeing = _animal.CurrentState == AnimalAiState.Fleeing;
+
+		if ( _phase != Phase.Strike && fleeing && !snared )
+		{
+			run.Journal.Problem( "prey_bolted", $"{_what} ran at {dist:0} m while {_phase.ToString().ToLowerInvariant()}" );
+			Fail( "it ran" );
+			return;
+		}
+
+		switch ( _phase )
+		{
+			case Phase.Circle:
+			{
+				var behind = at - _animal.WorldRotation.Forward.WithZ( 0f ).Normal * M( CircleBehindMeters );
+				// Keep the stand-off on the way round: steer to a point on the ring nearer the bot first.
+				var fromAnimal = (pos - at).WithZ( 0f );
+				var ring = at + fromAnimal.Normal * M( CircleBehindMeters );
+				var target = (ring - behind).Length > M( 12f ) ? at + ((ring - at) + (behind - at)).WithZ( 0f ).Normal * M( CircleBehindMeters ) : behind;
+				var status = run.Motor.MoveTo( target, 4f );
+				if ( InRearCone( run ) && dist < CircleBehindMeters + 8f )
+				{
+					Go( run, Phase.Sneak );
+					return;
+				}
+
+				if ( status == BotMoveStatus.Failed || run.Now - _phaseAt > 120 )
+				{
+					Fail( "could not get behind it" );
+					return;
+				}
+
+				return;
+			}
+
+			case Phase.Sneak:
+			{
+				run.Motor.Hold( "Duck", 0.25f );
+				if ( !InRearCone( run ) && dist < 25f )
+				{
+					// It turned: hold still and wait for it to look away again, rather than walk into its view.
+					run.Motor.Stop();
+					if ( _turnedAt < 0 )
+						_turnedAt = run.Now;
+					if ( run.Now - _turnedAt > 20 )
+					{
+						_turnedAt = -1;
+						Go( run, Phase.Circle );
+					}
+					return;
+				}
+
+				_turnedAt = -1;
+
+				if ( dist <= ThrowFromMeters )
+				{
+					run.Motor.Stop();
+					Go( run, BotHands.AllCarried( run.Body ).Contains( "bola_basic" ) && _throws < 2 ? Phase.Throw : Phase.Strike );
+					return;
+				}
+
+				if ( run.Motor.MoveTo( at, ThrowFromMeters - 1f ) == BotMoveStatus.Failed )
+					Fail( "unreachable" );
+				return;
+			}
+
+			case Phase.Throw:
+			{
+				run.Motor.Hold( "Duck", 0.25f );
+				run.Motor.Stop();
+				if ( _throwHeldAt < 0 )
+				{
+					if ( !BotHands.Equip( run.Body, "bola_basic" ) )
+					{
+						Go( run, Phase.Strike );
+						return;
+					}
+
+					// Range grows from 4 m at 1 s of spin to 12 m at 3 s (PlayerCombat.Bola).
+					_throwSeconds = Math.Clamp( 1f + (dist - 4f) / 8f * 2f + 0.15f, 1.1f, 3f );
+					_throwHeldAt = run.Now;
+					_throws++;
+				}
+
+				run.Motor.Look( at + Vector3.Up * M( 0.25f ) );
+				if ( run.Now - _throwHeldAt < _throwSeconds )
+				{
+					run.Motor.Hold( "Attack1", 0.2f );
+					return;
+				}
+
+				run.Motor.Release( "Attack1" );
+				if ( run.Now - _throwHeldAt < _throwSeconds + 1.2 )
+					return;
+
+				run.Journal.Note( "hunt", snared ? $"{_what}: snared by the bola" : $"{_what}: the bola missed" );
+				if ( snared )
+					run.Journal.First( $"snared a {_what} with a bola" );
+				_throwHeldAt = -1;
+				Go( run, Phase.Strike );
+				return;
+			}
+
+			default:
+			{
+				run.Motor.Quiet = false;
+				if ( _fight is null )
+				{
+					_fight = new FightActivity( _animal.GameObject, _vitals ) { StartedAt = run.Now };
+					_fight.Begin( run );
+				}
+
+				_fight.Tick( run, dt );
+				if ( _fight.Finished )
+				{
+					if ( _fight.Outcome == "killed" )
+					{
+						Done( "killed" );
+						return;
+					}
+
+					Fail( _fight.Outcome ?? "lost it" );
+				}
+
+				return;
+			}
+		}
+	}
+
+	/// <summary>The bot stands within 25° of straight behind the animal: a deer sees 300° round, so only the last 60° are blind.</summary>
+	bool InRearCone( BotRun run )
+	{
+		var forward = _animal.WorldRotation.Forward.WithZ( 0f ).Normal;
+		var toBot = (run.Body.Position - _animal.WorldPosition).WithZ( 0f ).Normal;
+		return Vector3.Dot( forward, toBot ) < -0.906f;
+	}
+
+	public override void End( BotRun run )
+	{
+		run.Motor.Quiet = false;
+		run.Motor.Release( "Duck" );
+		run.Motor.Release( "Attack1" );
+		_fight?.End( run );
 		base.End( run );
 	}
 }

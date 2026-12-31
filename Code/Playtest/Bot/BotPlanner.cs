@@ -187,6 +187,12 @@ sealed class BotPlanner
 			}
 		}
 
+		// Hurt with nothing to eat: pick berries before going back to the job (the second run went straight back into fights
+		// at a third of its health, 35 deaths in an hour).
+		if ( body.Health01 < 0.45f && BotHands.BestFood( body ) is null && !IsBlocked( "gather:food_blueberry" )
+		     && Progress.Obtain( "food_blueberry", 6, 0, out var berries, out _ ) && berries is not null )
+			return berries;
+
 		var sleep = Progress.Sleep();
 		if ( sleep is not null )
 			return sleep;
@@ -245,7 +251,7 @@ sealed class BotPlanner
 		if ( threat is null )
 			return _current is FleeActivity { Finished: false } ? _current : null;
 
-		if ( body.Health01 < 0.35f )
+		if ( body.Health01 < 0.45f )
 		{
 			if ( _current is FleeActivity { Finished: false } )
 				return _current;
@@ -523,6 +529,13 @@ sealed partial class BotProgress
 			return false;
 		}
 
+		// Hides come from deer: bolas first (Obtain on the bola itself never comes back here).
+		if ( string.Equals( id, "resource_hide", StringComparison.OrdinalIgnoreCase ) && depth < MaxDepth && BolasFirst() is { } bolas )
+		{
+			act = bolas;
+			return true;
+		}
+
 		act = new GatherActivity( id, count );
 		return true;
 	}
@@ -547,7 +560,8 @@ sealed partial class BotProgress
 		if ( !Knows( recipe.Id ) )
 		{
 			why = $"recipe {recipe.Id} not discovered yet";
-			return false;
+			act = Discover( recipe.Id, depth, ref why );
+			return act is not null;
 		}
 
 		if ( string.Equals( recipe.RequiredStation, "campfire", StringComparison.OrdinalIgnoreCase ) )
@@ -595,6 +609,9 @@ sealed partial class BotProgress
 				why = "waiting for full health before the boss";
 				continue;
 			}
+
+			if ( kind == "animal:whitetail" && BolasFirst() is { } bolas )
+				return bolas;
 
 			var act = new HuntActivity( kind, what );
 			if ( !_planner.IsBlocked( act.Key ) )
@@ -787,7 +804,8 @@ sealed partial class BotProgress
 		if ( !Knows( pieceId ) )
 		{
 			why = $"{pieceId} not discovered yet";
-			return false;
+			act = Discover( pieceId, 1, ref why );
+			return act is not null;
 		}
 
 		if ( !Costs( pieceId, out act, out why ) )
@@ -1028,7 +1046,8 @@ sealed partial class BotProgress
 				if ( act is not null )
 					return true;
 				why = "drying rack not discovered yet";
-				return false;
+				act = Discover( "drying_rack", 1, ref why );
+				return act is not null;
 			}
 
 			return BuildHomePiece( "rack", "drying_rack", Sit( "drying_rack", -3f, -5f, Rotation.FromYaw( _homeYaw ) ), Rotation.FromYaw( _homeYaw ), HomePoint( -3f, -7f ),
@@ -1151,7 +1170,7 @@ sealed partial class BotProgress
 			if ( !Knows( "vehicle_skiff" ) )
 			{
 				why = "the skiff blueprint is not discovered yet";
-				return null;
+				return Discover( "vehicle_skiff", 1, ref why );
 			}
 
 			if ( !Obtain( "build_hammer", 1, 1, out var hammer, out why ) )
@@ -1256,7 +1275,7 @@ sealed partial class BotProgress
 
 		// Hides are the long pole of the armor: keep hunting deer whenever the rack has room.
 		if ( Memory.HomeRack.IsValid() && Body.Count( "crafted_leather" ) < 15 && Memory.Knows( "animal:whitetail" ) && !_planner.IsBlocked( "hunt:animal:whitetail" ) )
-			return new HuntActivity( "animal:whitetail", "whitetail deer" );
+			return BolasFirst() ?? new HuntActivity( "animal:whitetail", "whitetail deer" );
 
 		var loot = Memory.Nearest( "loot", Body.Position, 250f );
 		if ( loot is not null && !_planner.IsBlocked( "loot:" + (loot.LastObject?.Id.ToString() ?? loot.Position.ToString()) ) )

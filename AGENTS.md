@@ -971,6 +971,16 @@ header says which rules ran).
   events (`hurt` with the nearest creature within 8 m as the likely source, `exhausted`, `hitch` at 100 ms+, `activity` with how
   each ended - done / failed / timeout / cut off - and its outcome, every journal line). The report's "Game health" section has
   frame times, hitches, stamina outs, damage by source and a per-activity table with fail rates and the top failure reasons.
+- **Second run** (PC 2026-12-30, 0.8.3989, 59 min, report in the project's `playtest/bot_second_run_20261230.md`): 7 of 10 jobs
+  passed (wood to fire, the hut in 1.2 min with no collapse); stuck on the bed, the deer hunt and the rack; 35 deaths, no deer
+  killed. Fixed in 0.8.3991: `BotTelemetry` file name (`global::` inside an interpolation hole needs parentheses) and
+  `PickupActivity` reading its key from a destroyed drop (both found and patched on the PC first); a recipe it does not know is
+  learnt the player's way (`BotProgress.Discover`: hold an item of its recipe_discovery group, else do the quest that awards it
+  and the quests before it; the bed is Woodchuck's reward); `FightActivity` is lost only 20 m past where the chase began (a fixed
+  70 m cut failed every fight on a deer seen 70-90 m away the same tick, 28,310 chase_lost); deer are stalked (`StalkActivity`:
+  circle to 65 m behind it, crouch in within 25° of straight behind, bola from about 10 m, club while snared; `BotMotor.Quiet`
+  stops sprinting) with two bolas made first (`BolasFirst`, also before hides); it flees at 45 % health and picks berries when
+  hurt with no food.
 
 ### Human-like duel bots (Mark 2026-12-30: "make some bots that mimic how humans play the game so we can put them against each other and find gaps in the combat system. I want to see if the game feels too spammy, if humans general reaction speed is too fast for certain combat aspects")
 

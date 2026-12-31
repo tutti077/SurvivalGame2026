@@ -409,10 +409,24 @@ sealed partial class BotProgress
 		if ( BotHands.BestWeapon( Body ) is null && Obtain( "club_wood", 1, 0, out var club, out var clubWhy ) )
 			return (false, club, clubWhy);
 
+		if ( BolasFirst() is { } bolas )
+			return (false, bolas, "making bolas for the deer");
+
 		if ( Memory.Knows( "animal:whitetail" ) && !_planner.IsBlocked( "hunt:animal:whitetail" ) )
 			return (false, new HuntActivity( "animal:whitetail", "whitetail deer" ), null);
 
 		return (false, null, "no deer remembered yet, searching");
+	}
+
+	/// <summary>Two bolas in the bag before a deer hunt (a deer outruns a player; the bola roots it). Null when it has them or cannot make them.</summary>
+	public BotActivity BolasFirst()
+	{
+		if ( Body.Count( "bola_basic" ) >= 2 || _planner.IsBlocked( "bolas" ) )
+			return null;
+		if ( Obtain( "bola_basic", 3, 0, out var act, out var why ) && act is not null )
+			return act;
+		_planner.Block( "bolas", 300, why ?? "could not make bolas" );
+		return null;
 	}
 
 	(bool, BotActivity, string) JobRack()
@@ -518,6 +532,83 @@ sealed partial class BotProgress
 			return chore;
 
 		return jobs.Step( this ) ?? (jobs.Finished ? Next() : new ExploreActivity( null, "searching" ));
+	}
+
+	// ---- Learning a recipe -----------------------------------------------------------------------------------------------
+
+	/// <summary>
+	/// A recipe it does not know yet, the way a player learns it: hold an item that reveals its discovery group
+	/// (data/recipe_discovery.json "foundAny"), or do the quest that awards it, and the quests before that one. The second run
+	/// stood still on "bed not discovered yet" because the bed is the reward of Woodchuck, two quests on. Null when neither
+	/// way is open (<paramref name="why"/> says so).
+	/// </summary>
+	BotActivity Discover( string recipeId, int depth, ref string why )
+	{
+		if ( depth > MaxDepth )
+			return null;
+
+		var groups = RecipeDiscoveryCatalog.Groups.Where( g => g.Recipes.Contains( recipeId ) ).ToList();
+		foreach ( var group in groups )
+		{
+			foreach ( var item in group.FoundAny )
+			{
+				if ( string.IsNullOrWhiteSpace( item ) || item == recipeId )
+					continue;
+				if ( Obtain( item, 1, depth + 1, out var act, out _ ) && act is not null )
+				{
+					why = $"{recipeId}: getting {item} to discover it";
+					return act;
+				}
+			}
+		}
+
+		var ids = new HashSet<string>( groups.Select( g => g.Id ) ) { recipeId };
+		var quest = QuestCatalog.All.FirstOrDefault( q => q is not null && !q.Disabled && q.Rewards.Any( r => r.IsRecipe && ids.Contains( r.Recipe ) ) );
+		if ( quest is null )
+		{
+			why = $"{recipeId} not discovered yet, and no item or quest found that teaches it";
+			return null;
+		}
+
+		var step = QuestChainStep( quest, 0, out var questWhy );
+		why = step is null ? $"{recipeId} comes from the quest {quest.DisplayName}: {questWhy}" : $"{recipeId}: doing the quest {quest.DisplayName} that teaches it";
+		return step;
+	}
+
+	/// <summary>The next step toward finishing <paramref name="quest"/>: its own objectives once active, else the first quest it waits on.</summary>
+	BotActivity QuestChainStep( QuestDefinition quest, int depth, out string why )
+	{
+		why = null;
+		if ( depth > 12 )
+		{
+			why = "quest chain too long";
+			return null;
+		}
+
+		var state = QuestTracker.GetState( quest.Id );
+		if ( state == QuestState.Completed )
+		{
+			why = "already completed";
+			return null;
+		}
+
+		if ( state == QuestState.Active )
+			return ForQuest( quest, out why );
+
+		foreach ( var reqId in quest.Requires )
+		{
+			var req = QuestCatalog.All.FirstOrDefault( q => q is not null && q.Id == reqId );
+			if ( req is null || QuestTracker.GetState( req.Id ) == QuestState.Completed )
+				continue;
+			var act = QuestChainStep( req, depth + 1, out why );
+			if ( act is not null )
+				return act;
+			why = $"{req.DisplayName}: {why}";
+			return null;
+		}
+
+		why = "the quest is not active yet";
+		return null;
 	}
 
 	// ---- Home, saved and picked back up -----------------------------------------------------------------------------------

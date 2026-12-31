@@ -59,6 +59,9 @@ sealed class BotMotor
 
 	public void ClearLook() => _look = null;
 
+	/// <summary>Walk, never sprint (stalking prey: a sprint is loud).</summary>
+	public bool Quiet { get; set; }
+
 	/// <summary>
 	/// Walk (or drive, when seated) to <paramref name="target"/> until within <paramref name="arriveMeters"/> horizontally.
 	/// Calling it again with about the same target keeps the stuck counters, so a planner can call it every tick.
@@ -211,7 +214,7 @@ sealed class BotMotor
 
 		Hold( "Forward", 0.25f );
 		var stamina01 = Body.Vitals is null || Body.Vitals.CurrentStaminaMax <= 0f ? 1f : Body.Vitals.CurrentStamina / Body.Vitals.CurrentStaminaMax;
-		_sprint = DistanceLeftMeters > SprintAboveMeters && stamina01 > 0.35f;
+		_sprint = !Quiet && DistanceLeftMeters > SprintAboveMeters && stamina01 > 0.35f;
 		if ( _sprint )
 			Hold( "Run", 0.25f );
 		else

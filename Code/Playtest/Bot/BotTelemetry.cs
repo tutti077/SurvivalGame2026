@@ -149,7 +149,7 @@ sealed class BotTelemetry
 		try
 		{
 			FileSystem.Data.CreateDirectory( BotReport.Folder );
-			_path = $"{BotReport.Folder}/bot_{stamp}_v{global::Game.GameBuildLabel.Display}_telemetry.jsonl";
+			_path = $"{BotReport.Folder}/bot_{stamp}_v{(global::Game.GameBuildLabel.Display)}_telemetry.jsonl";
 			FileSystem.Data.WriteAllText( _path, "" );
 		}
 		catch ( Exception ex )
