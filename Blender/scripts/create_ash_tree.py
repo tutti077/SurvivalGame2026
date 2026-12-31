@@ -13,7 +13,7 @@ then re-bake the far cards (they now include the ash):
 
 Everything but the look comes from create_elm_tree.py (skeleton, space colonisation, wood mesh, bark UVs, branch
 cards, LODs, far vmdl, stump / log felling pieces, prefabs): this script points that module at its own folder, names
-and VERSION, swaps in ash profiles, an ash bark texture and an ash leaf card, and runs the elm main(). The elm files
+and VERSION, swaps in ash profiles, its own bark texture (straight ridges) and ash leaves on the elm's card kit, and runs the elm main(). The elm files
 are never touched (own folder, own remove_old_versions).
 
 Real ash (Forestry Commission / Woodland Trust / RHS): grows 25-35 m, a long straight clear bole and a tall, open,
@@ -30,6 +30,7 @@ Files (models and materials together, as the elm):
 Chopping: the elm's felling (elm_felling.py: tree HP, stump, falling log, halves) and the same wood item, since the
 prefabs' ChopableTree keeps its default WoodResourceId (resource_woodBasic) as the elm does.
 """
+import colorsys
 import glob
 import math
 import os
@@ -40,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import create_elm_tree as elm   # guarded main(): importing builds nothing
 
-VERSION = 1
+VERSION = 2
 SPECIES_DIR = os.path.join("cloverHills", "trees", "ash")
 MODEL_DIR = os.path.join(elm.ROOT, "Assets", "models", "environment", SPECIES_DIR)
 ASSET_DIR = "models/environment/cloverHills/trees/ash"
@@ -96,135 +97,93 @@ VARIANTS = [
 ]
 
 
-# ---------------------------------------------------------------------------- bark: pale grey, long diamonds
+# ---------------------------------------------------------------------------- bark: warm grey, straight ridges
 
-# 7-step ramp, cool pale greys (crack bottoms .. ridge crests); the elm's is grey-brown and darker.
-ASH_BARK_RAMP = [(70, 72, 70), (96, 98, 95), (122, 124, 120), (146, 148, 143), (168, 170, 165), (186, 188, 183),
-				 (204, 205, 200)]
+# v2 (Mark 2026-12-30/31): the v1 bark was the elm's crossing crack net in a pale grey that read near white; he kept a
+# warm medium grey ("color seemed good") but wanted the zig-zags gone so the ash reads apart from the elm, and picked
+# "straight ridges" of three patterns ("Do number 2, it looks awesome"). 7-step ramp, furrow bottoms .. ridge crests.
+ASH_BARK_RAMP = [(44, 43, 38), (60, 60, 53), (78, 76, 69), (94, 91, 83), (107, 105, 96), (120, 117, 107),
+				 (132, 129, 120)]
 ASH_BARK = dict(
 	BARK_RAMP=ASH_BARK_RAMP,
-	BARK_LINES=44,            # fissures per family per 3.2 m tile (~7 cm ridges, narrower than the elm's 9 cm plates)
-	BARK_LEAN_K=10,           # steeper crossing (~13 deg off vertical each way): long, narrow diamonds
-	BARK_DRIFT=0.8,           # more even spacing than the elm: ash ridges read as a regular net
-	BARK_TIES=12,             # few cross-cracks; the diamonds carry the pattern
-	BARK_BREAK=0.15,          # fissures run longer before a gap
-	BARK_CRACK_W=((0.3, 0.6), (0.7, 1.2), (1.3, 1.9)),
-	BARK_GROOVE_DEPTH=0.5,
-	BARK_RIDGE_AMP=0.15,      # flatter ridges than the elm's rolling plates
-	BARK_WARM=0.0,            # no warm / cool drift: ash bark is a neutral grey
 	STEM_RGB=ASH_BARK_RAMP[2],
 )
+ASH_FURROW_GAP = (7, 16)      # px between furrows on the 256 px / 3.2 m tile: ridges 9-20 cm wide
+ASH_FURROW_W = (1.0, 2.4)     # furrow half width, px
+ASH_CROSS_CRACKS = 30         # short slanted cracks across a ridge, per tile
 
 
-# ---------------------------------------------------------------------------- leaves: feathery, tufted at the tips
+def make_ash_bark_texture():
+	"""Ash bark: raised vertical ridges of varied width between straight furrows, no lean and no crossing net (the
+	elm's pattern). Each furrow wobbles gently (tile-periodic), runs deep for long stretches and shallow where two
+	ridges run together, each ridge carries its own tone, and a few short slanted cracks cross a ridge. The edge right
+	of a furrow is lit and the left shaded, like the elm's plate lips. Returns (rgba, height) as elm.make_bark_texture
+	does, so the normal and roughness maps come from the same height field."""
+	T = elm.BARK_TEX
+	rng = random.Random(31)
+	X, Y = np.meshgrid(np.arange(T) + 0.5, np.arange(T) + 0.5)
+	x, y = X / T, Y / T
+	h = 0.72 + 0.05 * elm.tile_noise(x * 8, y, rng, 12, 30)
+	depth = np.zeros((T, T))
+	cols, c = [], 0.0
+	while True:
+		c += rng.uniform(*ASH_FURROW_GAP)
+		if c > T - 5:
+			break
+		cols.append(c)
+	ridge_tone = np.zeros((T, T))
+	for i, c in enumerate(cols):
+		k = rng.randint(1, 2)
+		ph = rng.uniform(0, 6.28)
+		cx = c + rng.uniform(1.0, 2.5) * np.sin(2 * math.pi * k * Y[:, 0] / T + ph)
+		d = np.abs((X - cx[:, None] + T / 2) % T - T / 2)
+		s = np.clip(0.55 + 0.45 * elm.tile_noise(np.zeros(T), np.arange(T) / T, rng, 5, 4), 0.15, 1.0)
+		w = rng.uniform(*ASH_FURROW_W)
+		depth = np.maximum(depth, np.clip(1 - d / (w + 0.6), 0, 1) * s[:, None])
+		nxt = cols[(i + 1) % len(cols)] + (T if i == len(cols) - 1 else 0)
+		ridge_tone[:, np.arange(int(c), int(nxt)) % T] = rng.uniform(-0.06, 0.06)
+	for _ in range(ASH_CROSS_CRACKS):
+		a = cols[rng.randrange(len(cols))]
+		yy = rng.randrange(T)
+		for k in range(rng.randint(4, 9)):
+			r_, c_ = (yy + k // 3) % T, int(a + k) % T
+			depth[r_, c_] = max(depth[r_, c_], 0.5)
+	h = h + 1.6 * ridge_tone - 1.0 * depth
+	lit = np.clip(np.roll(depth, 1, 1) - depth, 0, 1)
+	shade = np.clip(np.roll(depth, -1, 1) - depth, 0, 1)
+	h = h + 0.2 * lit - 0.1 * shade
+	h = (h - h.min()) / (h.max() - h.min() + 1e-6)
+	idx = np.clip(np.round(0.5 + h * 5.5), 0, 6).astype(int)
+	rgb = np.array(ASH_BARK_RAMP, float)[idx]
+	print(f"ash bark: {len(cols)} furrows per tile")
+	return np.dstack([rgb, np.full((T, T), 255)]).astype(np.uint8), h
 
-# The elm's ramp turned 20 deg toward yellow, a touch lighter (+0.02) and fuller (+0.06 saturation): a fresh yellow-green
-# that still sits in the grove (Mark 2026-12-20: "I kinda want it to blend in, just barely be a bit different"; the
-# first ash ramp was only ~11 deg off the elm and did not read as different).
-ASH_LEAF_RAMP = [(37, 53, 25), (51, 72, 32), (66, 93, 41), (84, 114, 51), (106, 135, 62), (128, 155, 77), (155, 173, 99)]
-ASH_LEAF_LEN = (0.016, 0.024)       # leaflet length in card units (~6-9 cm on a 9 m card at 256 px: 2-3 texels)
-ASH_LEAF_BACK = (42000, 1.3, (1, 2, 2))
-ASH_LEAF_FRONT = (30000, 0.85, (3, 4, 4, 5))
+
+# ---------------------------------------------------------------------------- leaves: the elm's painted card kit, ash leaflets
+
+# v2 (Mark 2026-12-29 playtest notes: "The ash trees look really bad, like theyre trees stacked on top of each other"):
+# v1 drew its own single card, a stem with opposite side shoots narrowing to the top, on ~50 large cards: every card
+# read as a little tree of its own. The ash now paints the elm's v79 card kit (spray, inner, round clump, tuft) and
+# is sculpted the same way (~100 cards and limb sprays per tree); only the leaves differ: narrow, even leaflets in
+# opposite pairs, a little smaller than the elm's leaves, in the elm's paint turned toward yellow.
+
+def _toward_yellow(rgb, hue_deg=20.0, light=0.02, sat=0.06):
+	"""The elm's leaf colour turned hue_deg toward yellow, a touch lighter and fuller (Mark 2026-12-20: "I kinda want
+	it to blend in, just barely be a bit different"; ~11 deg off the elm did not read as different, 20 did)."""
+	h, l, s = colorsys.rgb_to_hls(*(c / 255 for c in rgb))
+	h = (h - hue_deg / 360) % 1.0
+	r, g, b = colorsys.hls_to_rgb(h, min(1.0, l + light), min(1.0, s + sat))
+	return tuple(int(round(c * 255)) for c in (r, g, b))
 
 
-def make_ash_leaf_texture():
-	"""Ash branch card: a short grey stem, a main shoot up the middle and side shoots leaving it in OPPOSITE pairs
-	(ash branches opposite, the elm alternate), each with a pair of opposite sub-shoots. The inner part of every
-	shoot is bare grey twig (a one-texel line) and the leaves sit on the outer part and in a tuft at its tip, as ash
-	leaves cluster toward the shoot ends; leaflets are narrower than the elm's leaves. Leaves read as a mass, no
-	outlines and no baked light (Mark's elm rule, v69). About the elm card's cover (both ~32 % opaque) but in narrower
-	sleeves with ragged gaps, so the crown reads feathery. Everything not connected to the stem is erased. Drawn in
-	card space like the elm."""
-	rng = random.Random(23)
-	W, H = elm.LEAF_TEX_W, elm.LEAF_TEX_H
-	aspect = elm.CARD_ASPECT
-	pu, pv = np.meshgrid((np.arange(W) + 0.5) / W, 1.0 - (np.arange(H) + 0.5) / H)
-	px = (pu - 0.5) * aspect
-	tone = np.full((H, W), -1)
-	stem = np.zeros((H, W), bool)
-
-	def line(a, b, w=0.003):
-		(ax, ay), (bx, by) = a, b
-		dx, dy = bx - ax, by - ay
-		t = np.clip(((px - ax) * dx + (pv - ay) * dy) / (dx * dx + dy * dy + 1e-9), 0, 1)
-		stem[np.hypot(px - (ax + t * dx), pv - (ay + t * dy)) < w] = True
-
-	segs = []      # leafy segments: (a, b, half width)
-	leaves = []
-
-	def shoot(p, ang, length, level):
-		"""One shoot: a short bare twig at its base, then a narrow sleeve of leaves out to a tuft past its tip, with an
-		opposite pair of sub-shoots swept forward from ~55 % of its length."""
-		for _ in range(6):                        # stay inside the card
-			e = (p[0] + math.sin(ang) * length, p[1] + math.cos(ang) * length)
-			if abs(e[0]) < 0.30 and e[1] < 0.9:
-				break
-			length *= 0.75
-		if length < 0.04:
-			return
-		m = (p[0] + (e[0] - p[0]) * 0.25, p[1] + (e[1] - p[1]) * 0.25)
-		line(p, m)
-		line(m, e, 0.0025)                        # the rachis under the leaves keeps every leaf joined to the stem
-		segs.append((m, e, 0.019 - 0.003 * level))
-		segs.append((e, (e[0] + math.sin(ang) * 0.03, e[1] + math.cos(ang) * 0.03), 0.036 - 0.005 * level))
-		if level >= 1:
-			return
-		q = (p[0] + (e[0] - p[0]) * 0.55, p[1] + (e[1] - p[1]) * 0.55)
-		for side in (-1, 1):                      # opposite pair, swept forward
-			shoot(q, ang + side * math.radians(rng.uniform(34, 46)), length * rng.uniform(0.4, 0.55), level + 1)
-
-	# short grey stem, then the main shoot up the middle: bare low down, leafy from ~40 % of the card
-	line((0.0, 0.02), (0.0, 0.16), 0.0035)
-	axis = [(0.0, 0.16)]
-	while axis[-1][1] < 0.86:
-		x, y = axis[-1]
-		axis.append((x + rng.uniform(-0.02, 0.02), y + 0.14))
-	for a, b in zip(axis, axis[1:]):
-		line(a, b, 0.0035 if a[1] < 0.4 else 0.003)
-		if b[1] > 0.4:
-			segs.append((a, b, 0.02))
-	segs.append((axis[-1], (axis[-1][0], axis[-1][1] + 0.04), 0.038))
-	# opposite pairs of side shoots at every node, long and flatter low down, shorter and steeper higher up
-	for i, (x, y) in enumerate(axis[:-1]):
-		t = i / max(1, len(axis) - 2)
-		length = (0.30 - 0.15 * t) * rng.uniform(0.85, 1.1)
-		for side in (-1, 1):
-			ang = side * math.radians(66 - 28 * t + rng.uniform(-7, 7))
-			shoot((x, y + rng.uniform(0.0, 0.03)), ang, length * rng.uniform(0.9, 1.05), 0)
-
-	def scatter(density, spread, tones):
-		for (ax, ay), (bx, by), half_w in segs:
-			L = math.hypot(bx - ax, by - ay)
-			nx, ny = -(by - ay) / (L + 1e-9), (bx - ax) / (L + 1e-9)
-			for _ in range(int(L * half_w * density)):
-				t = rng.random()
-				off = rng.gauss(0, 0.5) * half_w
-				if abs(off) > half_w * spread:
-					continue
-				x, y = ax + (bx - ax) * t + nx * off, ay + (by - ay) * t + ny * off
-				ang = math.atan2(ny, nx) * (1 if off > 0 else -1) + rng.uniform(-1.0, 1.0)
-				leaves.append((x, y, ang, rng.uniform(*ASH_LEAF_LEN), rng.choice(tones)))
-
-	scatter(*ASH_LEAF_BACK)       # darker back layer, then the lighter front layer over it
-	scatter(*ASH_LEAF_FRONT)
-	for lx, ly, ang, length, base in leaves:
-		d = np.array([math.cos(ang), math.sin(ang)])
-		rx_, ry_ = px - lx, pv - ly
-		a = (rx_ * d[0] + ry_ * d[1]) / length
-		b = (-rx_ * d[1] + ry_ * d[0]) / (length * 0.3)     # narrow, lance-shaped leaflets (elm: 0.4)
-		prof = np.clip(a, 0, 1) ** 0.5 * np.clip(1 - a, 0, 1) ** 0.7 / (0.4 ** 0.5 * 0.6 ** 0.7)
-		inside = (a > 0) & (a < 1) & (np.abs(b) < prof)
-		tone[inside] = base
-	tone[(pv > 0.97) | (np.abs(px) > aspect * 0.5 - 0.02)] = -1
-	stem[(pv > 0.97) | (np.abs(px) > aspect * 0.5 - 0.02)] = False
-	alpha = elm.connected_to((tone >= 0) | stem, stem)
-	tone[~alpha] = -1
-	ramp = np.array(ASH_LEAF_RAMP, float)
-	rgb = ramp[np.clip(tone, 0, 6)]
-	rgb[stem & (tone < 0)] = ASH_BARK_RAMP[2]
-	rgb[~alpha] = ramp[3]              # bleed colour under the cutout, never black
-	print(f"ash leaf texture: {len(leaves)} leaves, {alpha.mean() * 100:.0f} % opaque")
-	return np.dstack([rgb, np.where(alpha, 255, 0)]).astype(np.uint8)
+ASH_LEAVES = dict(
+	LEAF_PAINT=[_toward_yellow(c) for c in elm.LEAF_PAINT],
+	LEAF_SIZE=(0.030, 0.040),   # leaflets a little shorter than the elm's leaves (0.038-0.050)
+	LEAF_SPACING=0.014,         # one pair per node, so the nodes sit further apart than the elm's alternate leaves
+	LEAF_HALF_W=0.15,           # narrow, lance-shaped leaflets (elm 0.24)
+	LEAF_LOPSIDE=1.0,           # even base (the elm's is lopsided)
+	LEAF_PAIRS=True,            # opposite pairs along the rachis
+)
 
 
 # ---------------------------------------------------------------------------- pointing the elm pipeline at the ash
@@ -278,9 +237,9 @@ def configure():
 	elm.LOG = f"environment_ash_log_v{VERSION}"
 	elm.HALF = f"environment_ash_loghalf_v{VERSION}"
 	elm.VARIANTS = VARIANTS
-	for k, v in ASH_BARK.items():
+	for k, v in {**ASH_BARK, **ASH_LEAVES}.items():
 		setattr(elm, k, v)
-	elm.make_leaf_texture = make_ash_leaf_texture
+	elm.make_bark_texture = make_ash_bark_texture
 	elm.remove_old_versions = remove_old_versions
 	elm.render_pieces = render_pieces
 	# the elm's material and model text, pointed at the ash folder (and the ash's taller wind height)

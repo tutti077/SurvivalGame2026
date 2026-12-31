@@ -1200,10 +1200,10 @@
         "matureHeightMeters": 0.9,
         "stageModels": [ "models/farming/crops/crop_sown.vmdl", "models/farming/crops/crop_sprout.vmdl", "models/farming/crops/ash_whip.vmdl", "models/farming/crops/ash_whip.vmdl" ],
         "growsIntoPrefabs": [
-          "prefabs/environment/cloverHills/trees/ash/environment_ash1_v1.prefab",
-          "prefabs/environment/cloverHills/trees/ash/environment_ash2_v1.prefab",
-          "prefabs/environment/cloverHills/trees/ash/environment_ash3_v1.prefab",
-          "prefabs/environment/cloverHills/trees/ash/environment_ash4_v1.prefab"
+          "prefabs/environment/cloverHills/trees/ash/environment_ash1_v2.prefab",
+          "prefabs/environment/cloverHills/trees/ash/environment_ash2_v2.prefab",
+          "prefabs/environment/cloverHills/trees/ash/environment_ash3_v2.prefab",
+          "prefabs/environment/cloverHills/trees/ash/environment_ash4_v2.prefab"
         ]
       }
     },

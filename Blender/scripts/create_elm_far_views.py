@@ -38,7 +38,7 @@ ELM = os.path.join(ROOT, 'Assets', 'models', 'environment', 'cloverHills', 'tree
 ASH = os.path.join(ROOT, 'Assets', 'models', 'environment', 'cloverHills', 'trees', 'ash')
 OUT = os.path.join(ROOT, 'Assets', 'materials', 'environment', 'cloverHills', 'trees')
 VERSION = 'v79'
-ASH_VERSION = 'v1'
+ASH_VERSION = 'v2'
 # (folder, model name, texture prefix, version) per card variant, in the order TerrainWorldManager.FarImpostors.cs maps
 # them: elm1-6 = 0-5, ash1-4 = 6-9
 TREES = ([(ELM, f'environment_elm{i}_{VERSION}', 'elm', VERSION) for i in range(1, 7)]

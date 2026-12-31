@@ -219,10 +219,10 @@ public sealed partial class TerrainWorldManager : Component
 	[Property, Group( "Vegetation" ), Title( "Clover — Ash Prefabs" ), Description( "Ash trees that stand in for a share of the Clover elms (Clover — Ash Chance)." )]
 	public List<string> VegetationCloverAshPrefabs { get; set; } =
 	[
-		"prefabs/environment/cloverHills/trees/ash/environment_ash1_v1.prefab",
-		"prefabs/environment/cloverHills/trees/ash/environment_ash2_v1.prefab",
-		"prefabs/environment/cloverHills/trees/ash/environment_ash3_v1.prefab",
-		"prefabs/environment/cloverHills/trees/ash/environment_ash4_v1.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash1_v2.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash2_v2.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash3_v2.prefab",
+		"prefabs/environment/cloverHills/trees/ash/environment_ash4_v2.prefab",
 	];
 
 	[Property, Group( "Vegetation" ), Title( "Clover — Ash Chance (0–1)" ), Range( 0f, 1f ), Step( 0.01f ), Description( "Share of Clover large trees that are ash instead of elm (Mark: 3 %, then 2026-12-22 twice as frequent: 6 %)." )]

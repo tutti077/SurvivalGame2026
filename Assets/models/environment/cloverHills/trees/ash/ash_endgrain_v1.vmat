@@ -1,7 +1,0 @@
-Layer0
-{
-	shader "shaders/pixel_lit.shader"
-
-	PixelRoughness "0.900"
-	TextureColor "models/environment/cloverHills/trees/ash/ash_endgrain_v1.png"
-}

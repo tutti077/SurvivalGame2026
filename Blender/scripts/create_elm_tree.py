@@ -265,6 +265,11 @@ LEAF_PAINT = [(22, 40, 30), (30, 56, 36), (40, 74, 40), (54, 94, 44), (72, 114, 
 # midrib, rim) - a turning yellow leaf, a pale young one, a russet one
 LEAF_ACCENT_SHARE = 0.06
 LEAF_ACCENTS = [(196, 182, 74), (172, 196, 108), (168, 120, 58), (150, 82, 46), (124, 148, 56)]
+# leaf shape: half width at the widest (in leaf lengths), the elm's lopsided base (narrower left half near the stalk) and
+# alternate leaves along a twig; create_ash_tree.py sets narrow, even leaflets in opposite pairs
+LEAF_HALF_W = 0.24
+LEAF_LOPSIDE = 0.8
+LEAF_PAIRS = False
 
 
 def make_bark_texture():
@@ -551,6 +556,8 @@ def _paint_leaf_card(inner=False, kind=None):
 			# leaves further out along the twig are in the light, near the axis in the spray's shade
 			layer = 0 if t < 0.3 else (1 if t < 0.75 or rng.random() < 0.5 else 2)
 			leaves.append(leaf_along(q, ang_t + sgn * spread, layer))
+			if LEAF_PAIRS:                                # opposite pairs (ash): the other side of the same node
+				leaves.append(leaf_along(q, ang_t - sgn * math.radians(rng.uniform(38, 62)), layer))
 			for _ in range(0 if inner and rng.random() < 0.6 else (2 if rng.random() < 0.4 else 1)):   # back leaves tucked behind, filling the spray
 				leaves.append(leaf_along(q, ang_t - sgn * math.radians(rng.uniform(15, 80)), 0))
 	for (ex, ey), ang_e, level in ends:
@@ -579,17 +586,18 @@ def _paint_leaf_card(inner=False, kind=None):
 		a = (sx * d[0] + sy * d[1]) / L                   # 0 base .. 1 tip
 		b = (sx * d[1] - sy * d[0]) / L                   # across, + = right of the leaf
 		# a pointed oval, fullest below the middle; elm leaves are lopsided at the base
-		half = 0.24 * np.clip(a, 0, 1) ** 0.55 * np.clip(1 - a, 0, 1) ** 0.85 / (0.39 ** 0.55 * 0.61 ** 0.85)
-		half = half * np.where(b > 0, 1.0, np.where(a < 0.25, 0.8, 1.0))
+		half = LEAF_HALF_W * np.clip(a, 0, 1) ** 0.55 * np.clip(1 - a, 0, 1) ** 0.85 / (0.39 ** 0.55 * 0.61 ** 0.85)
+		half = half * np.where(b > 0, 1.0, np.where(a < 0.25, LEAF_LOPSIDE, 1.0))
 		inside = (a > 0) & (a < 1) & (np.abs(b) < half)
 		if not inside.any():
 			continue
 		base = rng.choice(layer_base[layer])
 		t = np.full(a.shape, base)
-		t = t + (b > 0.015)                                # the upper half catches more light
+		k_w = LEAF_HALF_W / 0.24                           # midrib and rim scale with the leaf's width
+		t = t + (b > 0.015 * k_w)                          # the upper half catches more light
 		t = t + (a > 0.72)                                 # bright tip
-		t = t - ((np.abs(b) < 0.018) & (a > 0.08) & (a < 0.85))   # midrib
-		t = t - (np.abs(b) > half - 0.045)                 # dark rim: overlapping leaves read apart
+		t = t - ((np.abs(b) < 0.018 * k_w) & (a > 0.08) & (a < 0.85))   # midrib
+		t = t - (np.abs(b) > half - 0.045 * k_w)           # dark rim: overlapping leaves read apart
 		t = np.clip(t, 0, len(LEAF_PAINT) - 1)
 		region = tone[r0:r1, c0:c1]
 		region[inside] = t[inside]
