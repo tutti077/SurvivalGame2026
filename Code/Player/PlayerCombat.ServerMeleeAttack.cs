@@ -1398,6 +1398,9 @@ public partial class PlayerCombat
 		/// </summary>
 		internal bool CanFeint => !_visualOnly && IsInWindupPhase;
 
+		/// <summary>The turn damage scale of this tick's hit check (<see cref="TurnScaleSoFar"/>).</summary>
+		float _tickTurnScale = 1f;
+
 		/// <summary>
 		/// Turn damage scale for a hit now (<see cref="PlayerCombat.TurnDamageScale"/>): the body's average turn speed
 		/// and its average sideways speed over the release so far (in the release's first frame: its turn this frame, no
@@ -1405,6 +1408,7 @@ public partial class PlayerCombat
 		/// </summary>
 		float TurnScaleSoFar( float elapsed )
 		{
+			_tickTurnScale = 1f;
 			if ( float.IsNaN( _releaseBodyYaw0 ) )
 				return 1f;
 
@@ -1419,8 +1423,10 @@ public partial class PlayerCombat
 			else
 				rate = _pc.Components.Get<PlayerMovement>( FindMode.EverythingInSelf )?.BodyTurnRateDegreesPerSecond ?? 0f;
 
-			_pc.LastTurnDamageScale = _pc.TurnDamageScale( _attackType, rate, leftSpeed );
-			return _pc.LastTurnDamageScale;
+			// Kept per tick; a landed hit publishes it (OnHit). A cleaving swing keeps ticking after its first hit, and
+			// those later ticks must not overwrite the scale that hit was dealt with.
+			_tickTurnScale = _pc.TurnDamageScale( _attackType, rate, leftSpeed );
+			return _tickTurnScale;
 		}
 
 		internal float GetActiveArcProgress01()
@@ -1749,6 +1755,7 @@ public partial class PlayerCombat
 			_anyHit = true;
 			_totalDamageDealt += hit.DamageApplied;
 			_pc.LastMeleeHitResult = hit;
+			_pc.LastTurnDamageScale = _tickTurnScale;
 			if ( hit.WasBlocked )
 				_wasBlocked = true;
 			if ( hit.WasChambered )

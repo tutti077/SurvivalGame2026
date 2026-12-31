@@ -2053,7 +2053,8 @@ public sealed class CombatTest : Component
 			await WaitSwingDone();
 		}
 
-		// The flurry: five chained jabs, each one windup + release after the last.
+		// The flurry: five chained jabs, each one windup + release + the 0.5 s minimum recovery after the last
+		// (PlayerCombat.MinAttackRecoverySeconds, Mark 2026-12-29: chains included).
 		await Reset( close, defenderFacesAttacker: true );
 		equipment.BeginAugmentHand( PlayerCombat.WristBladeResourceId, def.EffectSeconds );   // a fresh window for the flurry
 		{
@@ -2075,10 +2076,10 @@ public sealed class CombatTest : Component
 			}
 
 			var gap = (float)(startedAt - firstAt) / (jabs - 1);
-			var wantGap = bt.WindupSeconds * SideScale( SwingDirs.Right ) + bt.ActiveSeconds;
+			var wantGap = bt.WindupSeconds * SideScale( SwingDirs.Right ) + bt.ActiveSeconds + PlayerCombat.MinAttackRecoverySeconds;
 			Check( "blade jabs chain", chained && _attacker.TestComboStep == jabs,
 				$"chain step {_attacker.TestComboStep} of {jabs}" );
-			Check( "a jab every windup + release", gap <= wantGap + slack * 2f,
+			Check( "a jab every windup + release + minimum recovery", gap <= wantGap + slack * 2f,
 				$"{gap:0.###} s between jabs, want ≤ {wantGap + slack * 2f:0.###} s" );
 			await WaitSwingDone();
 		}

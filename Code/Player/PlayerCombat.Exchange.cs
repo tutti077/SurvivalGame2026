@@ -934,7 +934,7 @@ public partial class PlayerCombat
 			: 1f + share * (1f - Math.Clamp( TurnDamageMinScale, 0f, 1f ));
 	}
 
-	/// <summary>Host: the turn damage scale the last hit tick of this pawn's swing used (combat_test).</summary>
+	/// <summary>Host: the turn damage scale the last landed hit of this pawn's swing was dealt with (combat_test).</summary>
 	internal float LastTurnDamageScale { get; set; } = 1f;
 
 	/// <summary>Unwrapped body yaw of this pawn (its swing basis turns with it); NaN for pawns without one (scavs).</summary>
