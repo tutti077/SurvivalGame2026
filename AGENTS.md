@@ -992,7 +992,7 @@ header says which rules ran).
 - **Fourth run** (PC 2026-12-31, 0.8.3995, 59.5 min clean run): 8 of 10 jobs passed, the bed in 1 min; hunt and rack stuck, 18
   bola "throws" in six volleys, none snared; 8 deaths. A first try was thrown away: the test character kept a worn-out club and
   axe from run three, the game will not put a broken tool in the hand, and the bot fought and chopped bare-handed. Fixed in
-  0.8.3996: `BotHands.CountUsable` (a broken tool does not count as owned; `BestOwned`, `Obtain`, the Have jobs, hotbar / bag
+  0.8.3997: `BotHands.CountUsable` (a broken tool does not count as owned; `BestOwned`, `Obtain`, the Have jobs, hotbar / bag
   picks skip it); the bola throw waits until `PlayerEquippedItem` has the Bola action before the button goes down (the spin starts
   only on the press frame), presses again when no spin shows, logs whether it spun and was thrown (`BolaThrowCounter`) and bolas
   used, and sneaks back in when the deer is past 10 m instead of throwing from 23 m; started eats and fire fuelling finish (they
