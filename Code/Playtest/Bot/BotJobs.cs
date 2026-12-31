@@ -98,7 +98,12 @@ sealed class BotJobRunner
 			if ( step.Act is not null )
 				_lastAct = step.Act;
 
-			if ( now - _currentStartedAt > _current.LimitMinutes * 60.0 )
+			// A job working through the quests that teach its recipe gets up to three times its limit (the third run ran out
+			// of time on the bed at 15 minutes, and Woodchuck finished at 44.7).
+			var limit = _current.LimitMinutes * 60.0;
+			if ( _lastWhy is not null && _lastWhy.Contains( "doing the quest", StringComparison.Ordinal ) )
+				limit *= 3;
+			if ( now - _currentStartedAt > limit )
 			{
 				Finish( "stuck", $"not done after {_current.LimitMinutes:0} min: {_lastWhy ?? _lastAct?.Label ?? "no step found"}" );
 				continue;
@@ -324,8 +329,8 @@ sealed partial class BotProgress
 			case "hammer": return Have( id, "craft the build hammer", "build_hammer", 1, 8 );
 			case "hut": return new BotJob { Id = id, Label = "build the hut: workbench, walls and roof, bench sheltered", LimitMinutes = 20, Step = p => p.JobHut() };
 			case "fire": return new BotJob { Id = id, Label = "build and fuel the campfire", LimitMinutes = 12, Step = p => p.JobFire() };
-			case "bed": return new BotJob { Id = id, Label = "build and claim a bed in the hut", LimitMinutes = 15, Step = p => p.JobBed() };
-			case "hunt": return new BotJob { Id = id, Label = "find and kill a whitetail deer for its hide", LimitMinutes = 15, Step = p => p.JobHunt() };
+			case "bed": return new BotJob { Id = id, Label = "build and claim a bed in the hut (the Woodchuck quest teaches it)", LimitMinutes = 40, Step = p => p.JobBed() };
+			case "hunt": return new BotJob { Id = id, Label = "find and kill a whitetail deer for its hide", LimitMinutes = 25, Step = p => p.JobHunt() };
 			case "rack": return new BotJob { Id = id, Label = "build the drying rack", LimitMinutes = 15, Step = p => p.JobRack() };
 			case "leather": return Have( id, "dry 2 leather on the rack", "crafted_leather", 2, 30 );
 			case "armor": return new BotJob { Id = id, Label = "craft and wear the leather head, chest and legs", LimitMinutes = 45, Step = p => p.JobArmor() };
@@ -423,7 +428,7 @@ sealed partial class BotProgress
 	{
 		if ( Body.Count( "bola_basic" ) >= 2 || _planner.IsBlocked( "bolas" ) )
 			return null;
-		if ( Obtain( "bola_basic", 3, 0, out var act, out var why ) && act is not null )
+		if ( Obtain( "bola_basic", 2, 0, out var act, out var why ) && act is not null )
 			return act;
 		_planner.Block( "bolas", 300, why ?? "could not make bolas" );
 		return null;

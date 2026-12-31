@@ -981,6 +981,14 @@ header says which rules ran).
   circle to 65 m behind it, crouch in within 25° of straight behind, bola from about 10 m, club while snared; `BotMotor.Quiet`
   stops sprinting) with two bolas made first (`BolasFirst`, also before hides); it flees at 45 % health and picks berries when
   hurt with no food.
+- **Third run** (PC 2026-12-31, 0.8.3991, 60 min): 7 jobs passed again, A Sharper Edge done at 12.5 min, Woodchuck at 44.7; stuck
+  on the bed (its 15 min ran out first), the hunt (two bolas thrown, both missed) and the rack ("gathering Wood 0/20",
+  chop_no_effect x16); 12 deaths (35 before). Fixed in 0.8.3995: a job working through the quests that teach its recipe gets up
+  to 3x its limit (bed limit 40 min, hunt 25); the bola is aimed by its own ballistics (`StalkActivity.BolaAimPoint`: the launch
+  speed `ComputeBolaSpeedForRange` gives, the angle through the legs, less the 4° lift), thrown from 8 m, up to three throws while
+  the deer stays calm; `ChopActivity` walks out and picks up the felled crown's wood (it lands 15-30 m off, past the planner's
+  15 m pickup sight), counts a swing as no effect only while the tree's health does not drop, steps closer and changes aim
+  height, and logs the tree, health, distance and held item when it gives up.
 
 ### Human-like duel bots (Mark 2026-12-30: "make some bots that mimic how humans play the game so we can put them against each other and find gaps in the combat system. I want to see if the game feels too spammy, if humans general reaction speed is too fast for certain combat aspects")
 

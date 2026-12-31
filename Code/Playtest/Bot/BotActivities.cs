@@ -327,16 +327,88 @@ sealed class ChopActivity : BotActivity
 	ChopableTree _tree;
 	double _nextSwingAt;
 	int _swings;
+	int _swingsSinceProgress;
+	float _lastTreeHealth = -1;
+	Vector3 _felledAt;
+	double _collectUntil = -1;
+	PickupActivity _pickup;
+	readonly HashSet<Guid> _skipDrops = new();
+	double _nextScanAt;
 
 	public ChopActivity( MemorySpot spot ) => _spot = spot;
 
 	public override string Key => "chop";
-	public override string Label => "chopping a tree";
+	public override string Label => _collectUntil > 0 ? "collecting the wood from a felled tree" : "chopping a tree";
 	public override string Group => "gathering";
-	public override double TimeoutSeconds => 90.0;
+	public override double TimeoutSeconds => 120.0;
+
+	/// <summary>
+	/// A felled tree drops its wood where the crown lands, often 15-30 m from the stump, past the 15 m the planner's pickup sees
+	/// (third run, 2026-12-30: "gathering Wood (0/20)" for 15 minutes with trees felled). So after the fall it walks the crown's
+	/// side and picks up every drop within 40 m for up to 25 s.
+	/// </summary>
+	bool Collect( BotRun run, float dt )
+	{
+		if ( _collectUntil < 0 || run.Now > _collectUntil )
+			return false;
+
+		if ( _pickup is not null )
+		{
+			_pickup.Tick( run, dt );
+			if ( !_pickup.Finished )
+				return true;
+			_pickup.End( run );
+			_pickup = null;
+		}
+
+		if ( run.Now < _nextScanAt )
+		{
+			run.Motor.MoveTo( _felledAt, 4f );
+			return true;
+		}
+		_nextScanAt = run.Now + 0.5;
+
+		WorldDroppedResource best = null;
+		var bestSq = float.MaxValue;
+		var reach = M( 40f );
+		foreach ( var drop in run.Scene.GetAllComponents<WorldDroppedResource>() )
+		{
+			if ( drop is null || !drop.IsValid() || !drop.IsAvailable || _skipDrops.Contains( drop.GameObject.Id ) )
+				continue;
+			if ( (drop.WorldPosition - _felledAt).WithZ( 0f ).LengthSquared > reach * reach )
+				continue;
+			var sq = (drop.WorldPosition - run.Body.Position).LengthSquared;
+			if ( sq < bestSq )
+			{
+				best = drop;
+				bestSq = sq;
+			}
+		}
+
+		if ( best is null )
+		{
+			// Nothing on the ground yet (the crown still falling) or all picked up: walk toward where it fell, then finish.
+			if ( run.Now > _collectUntil - 18 )
+				return false;
+			run.Motor.MoveTo( _felledAt, 4f );
+			return true;
+		}
+
+		_skipDrops.Add( best.GameObject.Id );
+		_pickup = new PickupActivity( best, null ) { StartedAt = run.Now };
+		_pickup.Begin( run );
+		return true;
+	}
 
 	public override void Tick( BotRun run, float dt )
 	{
+		if ( _collectUntil > 0 )
+		{
+			if ( !Collect( run, dt ) )
+				Done( "felled and collected" );
+			return;
+		}
+
 		var axe = BotHands.BestAxe( run.Body );
 		if ( axe is null )
 		{
@@ -349,7 +421,11 @@ sealed class ChopActivity : BotActivity
 			if ( _tree is not null )
 			{
 				run.Journal.First( "felled a tree" );
-				Done( "felled" );
+				// The crown falls away from the chopper: the wood lands on the far side of the stump.
+				var away = (_tree.IsValid() ? _tree.WorldPosition : _felledAt) - run.Body.Position;
+				var stump = _tree.IsValid() ? _tree.WorldPosition : _felledAt;
+				_felledAt = stump + away.WithZ( 0f ).Normal * M( 12f );
+				_collectUntil = run.Now + 25;
 				return;
 			}
 
@@ -369,10 +445,16 @@ sealed class ChopActivity : BotActivity
 
 				return;
 			}
+
+			_felledAt = _tree.WorldPosition;
+			_lastTreeHealth = _tree.CurrentHealth;
+			_swingsSinceProgress = 0;
 		}
 
 		BotHands.Equip( run.Body, axe );
-		var status = run.Motor.MoveTo( _tree.WorldPosition, 1.4f );
+		// Closer after swings that did nothing: a thick trunk can keep the swing's reach short of the bark.
+		var arrive = _swingsSinceProgress >= 6 ? 0.9f : 1.4f;
+		var status = run.Motor.MoveTo( _tree.WorldPosition, arrive );
 		if ( status == BotMoveStatus.Failed )
 		{
 			run.Memory.MarkEmpty( _spot, 900 );
@@ -380,24 +462,40 @@ sealed class ChopActivity : BotActivity
 			return;
 		}
 
-		if ( status != BotMoveStatus.Arrived )
+		if ( status != BotMoveStatus.Arrived && _swingsSinceProgress < 6 )
 			return;
 
-		var trunk = _tree.WorldPosition + Vector3.Up * M( 1.0f );
+		if ( _tree.CurrentHealth < _lastTreeHealth - 0.01f )
+		{
+			_swingsSinceProgress = 0;
+			_lastTreeHealth = _tree.CurrentHealth;
+		}
+
+		// Aim height cycles 1.0 / 0.6 / 1.4 m while swings land nothing.
+		var height = (_swingsSinceProgress / 4 % 3) switch { 1 => 0.6f, 2 => 1.4f, _ => 1.0f };
+		var trunk = _tree.WorldPosition + Vector3.Up * M( height );
 		run.Motor.Look( trunk );
 		if ( run.Now >= _nextSwingAt && run.Motor.IsLookingAt( trunk, 10f ) )
 		{
 			_nextSwingAt = run.Now + 1.15;
 			run.Motor.Tap( "Attack1", 0.08f );
 			_swings++;
+			_swingsSinceProgress++;
 		}
 
-		if ( _swings > 40 )
+		if ( _swingsSinceProgress > 16 )
 		{
-			run.Journal.Problem( "chop_no_effect", $"tree at {_tree.WorldPosition}" );
+			var held = run.Body.Equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? "?";
+			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, _tree.WorldPosition ):0.0} m away, holding {held}" );
 			_tree = null;
 			Fail( "no effect" );
 		}
+	}
+
+	public override void End( BotRun run )
+	{
+		_pickup?.End( run );
+		base.End( run );
 	}
 
 	ChopableTree FindTree( BotRun run )
@@ -1946,7 +2044,7 @@ sealed class StalkActivity : BotActivity
 
 	/// <summary>Outside a deer's 60 m sight and its 50 m hearing of a walking player (data/animal_behaviors.json).</summary>
 	const float CircleBehindMeters = 65f;
-	const float ThrowFromMeters = 10f;
+	const float ThrowFromMeters = 8f;
 
 	readonly AnimalBrain _animal;
 	readonly EntityVitals _vitals;
@@ -2068,7 +2166,7 @@ sealed class StalkActivity : BotActivity
 				if ( dist <= ThrowFromMeters )
 				{
 					run.Motor.Stop();
-					Go( run, BotHands.AllCarried( run.Body ).Contains( "bola_basic" ) && _throws < 2 ? Phase.Throw : Phase.Strike );
+					Go( run, BotHands.AllCarried( run.Body ).Contains( "bola_basic" ) && _throws < 3 ? Phase.Throw : Phase.Strike );
 					return;
 				}
 
@@ -2095,7 +2193,10 @@ sealed class StalkActivity : BotActivity
 					_throws++;
 				}
 
-				run.Motor.Look( at + Vector3.Up * M( 0.25f ) );
+				// Aim by the throw's own ballistics: the game launches at the speed that carries a LEVEL throw to the charged
+				// range from hand height, 4° above the view. Looking at the legs (the third run) dips the view about 8° at
+				// 10 m and every throw fell short or long ("the bola missed" twice).
+				run.Motor.Look( BolaAimPoint( run, at, _throwSeconds ) );
 				if ( run.Now - _throwHeldAt < _throwSeconds )
 				{
 					run.Motor.Hold( "Attack1", 0.2f );
@@ -2106,11 +2207,13 @@ sealed class StalkActivity : BotActivity
 				if ( run.Now - _throwHeldAt < _throwSeconds + 1.2 )
 					return;
 
-				run.Journal.Note( "hunt", snared ? $"{_what}: snared by the bola" : $"{_what}: the bola missed" );
+				run.Journal.Note( "hunt", snared ? $"{_what}: snared by the bola" : $"{_what}: the bola missed ({dist:0.0} m, {_throwSeconds:0.0} s spin, {_animal.CurrentState})" );
 				if ( snared )
 					run.Journal.First( $"snared a {_what} with a bola" );
 				_throwHeldAt = -1;
-				Go( run, Phase.Strike );
+				// A miss that did not spook it: throw again while bolas last.
+				var again = !snared && !fleeing && _throws < 3 && BotHands.AllCarried( run.Body ).Contains( "bola_basic" );
+				Go( run, again ? Phase.Throw : Phase.Strike );
 				return;
 			}
 
@@ -2138,6 +2241,55 @@ sealed class StalkActivity : BotActivity
 				return;
 			}
 		}
+	}
+
+	/// <summary>
+	/// Where to look so a bola let go after <paramref name="holdSeconds"/> lands on the legs at <paramref name="feet"/>: the
+	/// launch speed exactly as <c>PlayerCombat.ComputeBolaSpeedForRange</c> works it out (units per metre from the body height,
+	/// hand at 55 % of it, scene gravity), then the launch angle that passes through the legs, found by halving, less the 4°
+	/// launch lift, as a point straight out along that view.
+	/// </summary>
+	static Vector3 BolaAimPoint( BotRun run, Vector3 feet, float holdSeconds )
+	{
+		var controller = run.Body.Controller;
+		var bodyHeight = controller is not null && controller.IsValid() ? Math.Max( 24f, controller.BodyHeight ) : 72f;
+		var unitsPerMeter = bodyHeight / 1.8f;
+		var charge01 = Math.Clamp( (holdSeconds - 1f) / 2f, 0f, 1f );
+		var rangeUnits = (4f + 8f * charge01) * unitsPerMeter;
+		var g = Math.Abs( run.Scene?.PhysicsWorld?.Gravity.z ?? -800f );
+		if ( g < 1f )
+			g = 800f;
+		var handHeight = bodyHeight * 0.55f;
+		var speed = Math.Max( 60f, rangeUnits / Math.Max( 0.05f, MathF.Sqrt( 2f * Math.Max( 8f, handHeight ) / g ) ) );
+
+		var origin = run.Body.Position + Vector3.Up * (bodyHeight * 0.75f);
+		var legs = feet + Vector3.Up * (unitsPerMeter * 0.3f);
+		var flat = (legs - origin).WithZ( 0f );
+		var dx = Math.Max( 1f, flat.Length );
+		var dz = legs.z - origin.z;
+
+		float HeightAt( float angle )
+		{
+			var vx = speed * MathF.Cos( angle );
+			var vz = speed * MathF.Sin( angle );
+			var t = dx / Math.Max( 1f, vx );
+			return vz * t - 0.5f * g * t * t;
+		}
+
+		var lo = -0.8f;
+		var hi = 0.7f;
+		for ( var i = 0; i < 30; i++ )
+		{
+			var mid = (lo + hi) * 0.5f;
+			if ( HeightAt( mid ) < dz )
+				lo = mid;
+			else
+				hi = mid;
+		}
+
+		const float liftRadians = 4f * MathF.PI / 180f;
+		var view = (lo + hi) * 0.5f - liftRadians;
+		return origin + flat.Normal * dx + Vector3.Up * (MathF.Tan( view ) * dx);
 	}
 
 	/// <summary>The bot stands within 25° of straight behind the animal: a deer sees 300° round, so only the last 60° are blind.</summary>
