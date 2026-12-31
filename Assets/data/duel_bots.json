@@ -1,0 +1,70 @@
+{
+  // Human-like duel bots (Code/Playtest/Duel, Mark 2026-12-30: "bots that mimic how humans play the game so we can put
+  // them against each other and find gaps in the combat system ... if the game feels too spammy, if humans general
+  // reaction speed is too fast for certain combat aspects"). Read by DuelBotCatalog (duel_reload) and by
+  // Tools/combat_duel/reactability.py, so the game and the offline numbers use the same people.
+  //
+  // humans: how fast a person sees, decides and moves. Seconds are wall clock.
+  //   rtMuSeconds / rtSigmaSeconds / rtTauSeconds  simple visual reaction time as an ex-Gaussian (a normal mu / sigma plus an
+  //                         exponential tail tau: real reaction times are skewed right, mean = mu + tau). Lab simple
+  //                         visual RT averages about 0.19-0.20 s for young adults (Wikipedia "Mental chronometry",
+  //                         Blur Busters "Human reflex"); the online Human Benchmark median is about 0.27 s with the
+  //                         screen and mouse lag included; fighting game players treat ~0.265 s (16 frames at 60 fps) as
+  //                         the limit for one expected change and anything faster as a guess (Infil, "On reaction times").
+  //   hickSecondsPerBit     extra time per bit of choice (Hick's law: RT grows with log2 of the alternatives). The guard
+  //                         read is a 3-way choice (left / right / overhead) shown by the red marker, a well-practised
+  //                         mapping, so the slope is small (0.04-0.07 s per bit; log2 3 = 1.58 bits).
+  //   motorSeconds          moving the mouse to the side and pressing (the guard side is read from the mouse while the
+  //                         button is held).
+  //   systemLagSeconds      frame + display + mouse polling between the game showing a swing and the press reaching it.
+  //   wrongSideBase         share of reads answered on the wrong side even with time to spare.
+  //   wrongSidePressure     extra wrong-side share when the read is rushed (scaled by how far into the person's own
+  //                         reaction spread the deadline falls: speed-accuracy trade-off).
+  //   lapseChance           share of swings the person simply does not notice in time (looking away, busy with the mouse).
+  //   guardReleaseMin/MaxSeconds  how long after a swing is over the guard button comes up again.
+  //   anticipateChance      share of reads answered by a guess before the tell (pre-blocking a side); right a third of the time.
+  "humans": [
+    { "name": "casual",      "rtMuSeconds": 0.23, "rtSigmaSeconds": 0.03, "rtTauSeconds": 0.06, "hickSecondsPerBit": 0.07, "motorSeconds": 0.07, "systemLagSeconds": 0.03, "wrongSideBase": 0.06, "wrongSidePressure": 0.25, "lapseChance": 0.06, "guardReleaseMinSeconds": 0.15, "guardReleaseMaxSeconds": 0.35, "anticipateChance": 0.03 },
+    { "name": "average",     "rtMuSeconds": 0.20, "rtSigmaSeconds": 0.025, "rtTauSeconds": 0.045, "hickSecondsPerBit": 0.06, "motorSeconds": 0.06, "systemLagSeconds": 0.025, "wrongSideBase": 0.04, "wrongSidePressure": 0.2, "lapseChance": 0.04, "guardReleaseMinSeconds": 0.12, "guardReleaseMaxSeconds": 0.28, "anticipateChance": 0.05 },
+    { "name": "experienced", "rtMuSeconds": 0.175, "rtSigmaSeconds": 0.02, "rtTauSeconds": 0.035, "hickSecondsPerBit": 0.045, "motorSeconds": 0.05, "systemLagSeconds": 0.02, "wrongSideBase": 0.025, "wrongSidePressure": 0.15, "lapseChance": 0.02, "guardReleaseMinSeconds": 0.1, "guardReleaseMaxSeconds": 0.22, "anticipateChance": 0.08 }
+  ],
+
+  // styles: how a person chooses to fight. Chances are 0-1, seconds wall clock, meters meters.
+  //   guardChance           a swing it has seen is answered with the guard (else it trades, chambers or steps back)
+  //   chamberChance         a seen light is answered with a same-side swing timed to meet it (only when its own windup
+  //                         still fits after the reaction)
+  //   backstepChance        a seen swing it does not guard is answered by stepping back out of reach
+  //   riposteChance         after its guard stops a light it swings back at once (the riposte window)
+  //   punishWhiffChance     after the opponent's swing ends without touching it, it swings in
+  //   openerPauseMin/MaxSeconds  thinking time between its own attack sequences
+  //   chainChance           each further swing of a sequence is clicked (spam = 1)
+  //   maxChain              longest sequence it throws
+  //   heavyChance           an opener is held into a heavy
+  //   heavyHoldExtraMin/MaxSeconds  how long past the heavy's glint it keeps holding (a person waits for the glint, then lets go)
+  //   morphChance           a held heavy is morphed to another side before the release
+  //   feintChance           an opener is feinted in its windup and thrown again from another side
+  //   rangeShare            preferred distance as a share of its own reach
+  //   backoffAfterSwingChance / backoffMeters  after a sequence it steps back out of reach
+  //   idleGuardChance       between its own swings it holds the guard up on the side last attacked
+  "styles": [
+    { "name": "spammer", "guardChance": 0.15, "chamberChance": 0.0, "backstepChance": 0.0, "riposteChance": 0.2, "punishWhiffChance": 0.6, "openerPauseMinSeconds": 0.05, "openerPauseMaxSeconds": 0.25, "chainChance": 1.0, "maxChain": 99, "heavyChance": 0.05, "heavyHoldExtraMinSeconds": 0.05, "heavyHoldExtraMaxSeconds": 0.2, "morphChance": 0.0, "feintChance": 0.0, "rangeShare": 0.6, "backoffAfterSwingChance": 0.0, "backoffMeters": 0.0, "idleGuardChance": 0.0 },
+    { "name": "blocker", "guardChance": 0.92, "chamberChance": 0.0, "backstepChance": 0.3, "riposteChance": 0.35, "punishWhiffChance": 0.4, "openerPauseMinSeconds": 1.2, "openerPauseMaxSeconds": 2.6, "chainChance": 0.15, "maxChain": 2, "heavyChance": 0.1, "heavyHoldExtraMinSeconds": 0.1, "heavyHoldExtraMaxSeconds": 0.3, "morphChance": 0.0, "feintChance": 0.0, "rangeShare": 0.95, "backoffAfterSwingChance": 0.6, "backoffMeters": 0.8, "idleGuardChance": 0.5 },
+    { "name": "counter", "guardChance": 0.85, "chamberChance": 0.1, "backstepChance": 0.4, "riposteChance": 0.85, "punishWhiffChance": 0.85, "openerPauseMinSeconds": 0.8, "openerPauseMaxSeconds": 1.8, "chainChance": 0.3, "maxChain": 2, "heavyChance": 0.15, "heavyHoldExtraMinSeconds": 0.05, "heavyHoldExtraMaxSeconds": 0.25, "morphChance": 0.35, "feintChance": 0.12, "rangeShare": 0.85, "backoffAfterSwingChance": 0.35, "backoffMeters": 0.6, "idleGuardChance": 0.2 },
+    { "name": "mixed",   "guardChance": 0.6, "chamberChance": 0.03, "backstepChance": 0.2, "riposteChance": 0.5, "punishWhiffChance": 0.6, "openerPauseMinSeconds": 0.5, "openerPauseMaxSeconds": 1.4, "chainChance": 0.5, "maxChain": 4, "heavyChance": 0.12, "heavyHoldExtraMinSeconds": 0.05, "heavyHoldExtraMaxSeconds": 0.3, "morphChance": 0.15, "feintChance": 0.06, "rangeShare": 0.8, "backoffAfterSwingChance": 0.2, "backoffMeters": 0.5, "idleGuardChance": 0.1 }
+  ],
+
+  // Offline only (Tools/combat_duel/reactability.py): numbers the script cannot read from the game. The duel run
+  // measures the real ones (the strike clip's contact time, the guard rise) and its report uses those.
+  "offline": {
+    "contactLeadSeconds": 0.08,  // release start -> blade at the body (PlayerCombat.ChamberContactLeadSeconds fallback)
+    "guardRiseSeconds": 0.15,    // PlayerCombat.BlockActivationSeconds
+    "guardSwitchSeconds": 0.15,  // PlayerCombat.BlockSwitchSeconds
+    "lightBlockReactionSeconds": 0.1,
+    "riposteWindowSeconds": 0.5,
+    "feintRecoverySeconds": 0.15,
+    "morphSettleSeconds": 0.15,
+    "morphRearmSeconds": 0.25,
+    "minRecoverySeconds": 0.5,
+    "staggerTempo": 1.2
+  }
+}

@@ -101,6 +101,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 	Label _clearBodiesLabel;
 	Label _botLabel;
 	Label _botReportLabel;
+	Label _duelMatrixLabel;
+	Label _duelFeralLabel;
 	/// <summary>The root page's Save button: "Save", then what the last click did until the menu opens again.</summary>
 	Label _saveLabel;
 	Label _scavDifficultyLabel;
@@ -455,6 +457,11 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 			AddDevToolHint( column, "Playtest bot: plays your pawn and writes a report of what it saw (use the test character):" ).Style.Set( "margin-top", "14px" );
 			_botLabel = AddDevToolButton( column, "dev_bot_toggle", out _ );
 			_botReportLabel = AddDevToolButton( column, "dev_bot_report", out _ );
+
+			// Human-like duel bots (Mark 2026-12-30): two bots with human reaction times fight to find gaps in the combat.
+			AddDevToolHint( column, "Duel bots: human-like fighters, report on spam and reaction gaps (data/2Tgames/playtest/duel):" ).Style.Set( "margin-top", "14px" );
+			_duelMatrixLabel = AddDevToolButton( column, "dev_duel_matrix", out _ );
+			_duelFeralLabel = AddDevToolButton( column, "dev_duel_feral", out _ );
 			RefreshDevToolLabels();
 		}
 		else if ( string.Equals( pageId, "dev_items", StringComparison.OrdinalIgnoreCase ) )
@@ -1104,6 +1111,8 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 		SetLabel( _clearBodiesLabel, "Clear dead bodies" );
 		SetLabel( _botLabel, PlaytestBot.Running ? "Playtest bot: ON (click to stop)" : "Playtest bot: OFF (click to start)" );
 		SetLabel( _botReportLabel, "Write the bot's report now" );
+		SetLabel( _duelMatrixLabel, DuelArena.Running ? "Duel bots: running (click to stop)" : "Duel bots: every style vs every style" );
+		SetLabel( _duelFeralLabel, DuelArena.Running ? "Duel bots: running (click to stop)" : "Duel bots: a bot vs a feral, 30 m ahead" );
 		SetLabel( _damageVolumesLabel, $"Weapon damage volumes: {OnOff( DevToolsSettings.ShowDamageVolumes )}{suffix}" );
 		SetLabel( _blockVolumesLabel, $"Block volumes: {OnOff( DevToolsSettings.ShowBlockVolumes )}{suffix}" );
 		SetLabel( _hitboxesLabel, $"Player hitboxes: {OnOff( DevToolsSettings.ShowHitboxes )}{suffix}" );
@@ -1415,6 +1424,14 @@ public sealed class GameSettingsMenuSection : IPlayerMenuSection
 				break;
 			case "dev_bot_report":
 				PlaytestBot.WriteReportNow();
+				break;
+			case "dev_duel_matrix":
+				DuelArena.ToggleMatrix();
+				RefreshDevToolLabels();
+				break;
+			case "dev_duel_feral":
+				DuelArena.ToggleFeral();
+				RefreshDevToolLabels();
 				break;
 			case "dev_wingsuit_lower":
 				DevToolsSettings.HostSetWingsuitLevel( Math.Min( DevToolsSettings.WingsuitLevel - 1, PlayerMovement.WingsuitMenuLevelCount ) );

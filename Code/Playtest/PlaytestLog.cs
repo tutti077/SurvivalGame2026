@@ -357,6 +357,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="VitalsAuthority.TryApplyDeltas"/>): health left the pool.</summary>
 	internal static void HostPlayerDamaged( PlayerVitals vitals, Component source, float removed, float hpAfter, float hpMax )
 	{
+		DuelTap.PlayerDamaged( vitals, source, removed );
 		if ( !Enabled || vitals is null || !vitals.GameObject.IsValid() )
 			return;
 
@@ -444,6 +445,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="EntityVitals.ApplyDamage"/>): an entity lost health.</summary>
 	internal static void HostEntityDamaged( EntityVitals victim, Component attacker, float dealt )
 	{
+		DuelTap.EntityDamaged( victim, attacker, dealt );
 		if ( !Enabled || victim is null || !victim.GameObject.IsValid() )
 			return;
 
@@ -518,6 +520,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="PlayerCombat"/> block outcome): the defender's guard took a swing.</summary>
 	internal static void HostBlocked( PlayerCombat defender, Component attacker, in MeleeBlockOutcome outcome )
 	{
+		DuelTap.Blocked( defender, attacker, in outcome );
 		if ( !Enabled || defender is null || !defender.GameObject.IsValid() )
 			return;
 
@@ -541,6 +544,7 @@ public static class PlaytestLog
 	/// </summary>
 	internal static void HostGuardMiss( PlayerCombat defender, Component attacker, double hitSandbox, MeleeBlockRejectReason reason, byte incomingSide )
 	{
+		DuelTap.GuardMiss( defender, attacker, reason );
 		if ( !Enabled || defender is null || !defender.GameObject.IsValid() )
 			return;
 

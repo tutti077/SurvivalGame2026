@@ -972,6 +972,41 @@ header says which rules ran).
   each ended - done / failed / timeout / cut off - and its outcome, every journal line). The report's "Game health" section has
   frame times, hitches, stamina outs, damage by source and a per-activity table with fail rates and the top failure reasons.
 
+### Human-like duel bots (Mark 2026-12-30: "make some bots that mimic how humans play the game so we can put them against each other and find gaps in the combat system. I want to see if the game feels too spammy, if humans general reaction speed is too fast for certain combat aspects")
+
+`Code/Playtest/Duel/` — host / offline, play mode. `duel_bots [styleA] [styleB] [rounds] [humanA] [humanB] [weapon] [stamina 0|1]`,
+`duel_matrix [rounds] [human]` (every style against every style), `duel_people [style] [rounds]` (casual / average / experienced
+against each other), `duel_feral [style] [rounds] [human] [level]`, `duel_stop`, `duel_report`, `duel_reload`; Dev tools has
+two buttons (matrix, feral). Writes `FileSystem.Data/2Tgames/playtest/duel/duel_<stamp>_v<build>.md` + `.jsonl`.
+- **Pawns**: bot vs bot = two `basicplayer` clones stripped like `combat_test`'s (`CombatTest.MakeScripted`) 300 m up at (4000, 4000,
+  30000), on a line, fresh pawns every round; bot vs feral = one clone on the ground 30 m in front of the host's pawn and a
+  `scavT1` 6 m beyond it on its normal brain at `EntityCombat.DifficultyLevel`. A pawn carrying `DuelFighter` is a valid target
+  for ferals (`DuelFighter.IsDuelPawn`, in `EntityBrain.IsValidPlayerTarget` and `OnDamaged`: its controller is off).
+- **Hands**: everything goes through the host intake a remote player's input takes - clicks as `AttackReleaseIntent` into
+  `CombatAuthority.ValidateAndApplyPrimaryMelee` (lights let go at once, heavies held to the glint + a hold, chains sent at the
+  release end with the next `ComboStep`), guards through `TestSubmitBlockIntent` (held: the host raises it when a lock or its own
+  swing ends) or `HostSubmitGuard` in its own windup (a feint), morphs through `HostTryHeavyMorph`. The playtest bot's
+  `GameInput.Simulate` hands cannot pick a side (the guard and swing side come from `Input.MouseDelta`), hence the host path.
+- **The person** (`DuelHuman`, `Assets/data/duel_bots.json` `humans`): sees a swing only when the red marker would (its windup
+  start, `TryGetLatchedIncomingSide`, or a heavy morph's side change) and answers after an ex-Gaussian simple reaction time +
+  Hick's law for the 3-way side read + mouse + system lag (mean marker-to-press: casual 0.50, average 0.43, experienced 0.35 s);
+  a wrong side more often when rushed (under 0.15 s of slack), lapses, a few guesses. Ripostes and punishes wait one click
+  reaction. Sources in the JSON's comments.
+- **Styles** (`styles`): spammer (chains forever, rarely guards), blocker (guards 92 %, turtles), counter (guards, ripostes 85 %,
+  punishes whiffs, feints and morphs), mixed. Every field documented in the JSON.
+- **Recorder / report** (`DuelRecorder`, `DuelReport`): every press (and the host's refusals), read (tell, reaction, decision, side,
+  press, guard standing), swing (kind, plan, outcome, contact, time to press, true combo = the defender's stun or lock ends too
+  late for any guard), hit, block, guard miss (the playtest log runs during a duel so `MeleeBlockResolution` reports them) and
+  round. Hits / blocks arrive through `DuelTap`, called first thing in `PlaytestLog`'s host hooks. The report answers first: does
+  the spammer win, which kinds of swing cannot be reacted to (block share under 30 % of the person's ceiling, or a true combo),
+  which are trivial (95 %), then matchups, styles, every swing kind against every person, chains, measured windows
+  (release-to-contact, press-to-guard), misses and decisions.
+- **Rules**: the playtest bot's release rules for combat - playtest mode on, infinite health off, slow motion off, all put back at
+  the end. Player swings cost no stamina as shipped (Mark 2026-12-17); `stamina 1` makes the duel pawns pay like scavs.
+- **Offline** (`Tools/combat_duel/reactability.py [--all]`): the same people against the tuned timings in `combat_timings.csv`,
+  no game needed - first numbers in `KNOWLEDGE.md` `[combat][duel]`. `Tools/combat_duel/duel_report.py <files|folder>` sums duel runs.
+- Written without an editor (2026-12-31): compile-checked against stubs only, not played yet.
+
 ### Local object pool (2026-12-15, Mark: "check object pooling for frequently spawned objects")
 - **What s&box gives**: no GameObject pool API that we found (engine docs and the Facepunch repos searched 2026-12-15); spawning is `new GameObject` / `prefab.Clone()` and `Destroy()`. So the project has its own, `Code/Vfx/LocalObjectPool.cs`: a `GameObjectSystem` (one per scene, goes with it) holding an idle stack per **kind** (a string key). Only **local** objects (`NetworkMode.Never`, `NotSaved | NotNetworked`) are pooled: a networked object's network identity cannot be reused, so world drops, arrows, stuck arrows and creatures are not.
 - **Contract**: `LocalObjectPool.Take( scene, key, maxIdle, create, reset )` hands back a DISABLED object parented to the scene (reused, or new from `create`, which builds it disabled with all its components; the pool adds a `LocalPoolMember` marker). The caller sets transform and per-use values, then enables it. `LocalObjectPool.ReturnOrDestroy( go )` ends a use: a member is switched off, `reset` runs and it is parked (destroyed when its kind already parks `maxIdle`); anything the pool did not make is destroyed, so a component shared with non-pooled objects can always call it. `reset` must clear every per-use field - a component's `OnStart` runs once per lifetime, so per-use setup goes in `OnEnabled` or a lazy first-tick arm (`ChopDebris` arms its lifetime on its first fixed step for this reason). Nothing may keep a reference to a pooled object past the end of its use (`ArrowProjectile.EndTrail` drops its trail).

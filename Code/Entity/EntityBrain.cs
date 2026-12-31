@@ -601,7 +601,7 @@ public sealed partial class EntityBrain : Component
 		if ( attacker is null || !attacker.GameObject.IsValid() )
 			return;
 
-		if ( attacker.Components.Get<PlayerController>() is null )
+		if ( attacker.Components.Get<PlayerController>() is null && !DuelFighter.IsDuelPawn( attacker.GameObject ) )
 		{
 			// A brawl foe's hit changes no state; it still steps back from it.
 			if ( BrawlTeam != 0 )
@@ -3432,7 +3432,8 @@ public sealed partial class EntityBrain : Component
 		if ( go.Components.Get<AugmentDecoy>() is not null )
 			return !IsBlind;
 
-		if ( go.Components.Get<PlayerController>() is null )
+		// A duel bot's scripted pawn (Code/Playtest/Duel) has its controller switched off and is fought like a player.
+		if ( go.Components.Get<PlayerController>() is null && !DuelFighter.IsDuelPawn( go ) )
 			return false;
 
 		// Flash Burst blinded it, or Cloak / Smoke Vent hides this player (EntityBrain.Augments.cs).
