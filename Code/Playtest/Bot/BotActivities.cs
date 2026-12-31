@@ -2051,6 +2051,11 @@ sealed class StalkActivity : BotActivity
 	Phase _phase;
 	double _phaseAt;
 	double _throwHeldAt = -1;
+	double _equippedAt = -1;
+	int _throwCounterBefore;
+	int _bolasBefore;
+	bool _spinSeen;
+	int _spinRetries;
 	double _turnedAt = -1;
 	float _throwSeconds;
 	int _throws;
@@ -2179,17 +2184,44 @@ sealed class StalkActivity : BotActivity
 			{
 				run.Motor.Hold( "Duck", 0.25f );
 				run.Motor.Stop();
+				var combat = run.Body.Pawn.Components.Get<PlayerCombat>();
 				if ( _throwHeldAt < 0 )
 				{
+					// Out of reach since the last throw: sneak back in rather than throw from 23 m (fourth run).
+					if ( dist > ThrowFromMeters + 2f )
+					{
+						Go( run, Phase.Sneak );
+						return;
+					}
+
 					if ( !BotHands.Equip( run.Body, "bola_basic" ) )
 					{
 						Go( run, Phase.Strike );
 						return;
 					}
 
+					// The bola must be in the hand before the button goes down: the spin starts only on the frame the press
+					// lands, and an equip in that same tick is not there yet (fourth run: 18 "misses" from 3 bolas, none spun).
+					var equipped = run.Body.Pawn.Components.Get<PlayerEquippedItem>();
+					if ( _equippedAt < 0 )
+						_equippedAt = run.Now;
+					if ( equipped is null || !equipped.HasAction( EquippedItemActions.Bola ) || run.Now - _equippedAt < 0.35 )
+					{
+						run.Motor.Look( BolaAimPoint( run, at, 2f ) );
+						if ( run.Now - _equippedAt > 4 )
+						{
+							run.Journal.Problem( "bola_not_in_hand", $"main hand {run.Body.Equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? "empty"}" );
+							Go( run, Phase.Strike );
+						}
+						return;
+					}
+
 					// Range grows from 4 m at 1 s of spin to 12 m at 3 s (PlayerCombat.Bola).
 					_throwSeconds = Math.Clamp( 1f + (dist - 4f) / 8f * 2f + 0.15f, 1.1f, 3f );
 					_throwHeldAt = run.Now;
+					_throwCounterBefore = combat?.BolaThrowCounter ?? 0;
+					_bolasBefore = BotHands.CountUsable( run.Body, "bola_basic" );
+					_spinSeen = false;
 					_throws++;
 				}
 
@@ -2197,9 +2229,19 @@ sealed class StalkActivity : BotActivity
 				// range from hand height, 4° above the view. Looking at the legs (the third run) dips the view about 8° at
 				// 10 m and every throw fell short or long ("the bola missed" twice).
 				run.Motor.Look( BolaAimPoint( run, at, _throwSeconds ) );
+				if ( combat is not null && combat.IsBolaCharging )
+					_spinSeen = true;
 				if ( run.Now - _throwHeldAt < _throwSeconds )
 				{
 					run.Motor.Hold( "Attack1", 0.2f );
+					// No spin after half a second of holding: let go and press again (a fresh press next tick).
+					if ( !_spinSeen && run.Now - _throwHeldAt > 0.5 && _spinRetries < 3 )
+					{
+						_spinRetries++;
+						run.Motor.Release( "Attack1" );
+						_throwHeldAt = -1;
+						_throws--;
+					}
 					return;
 				}
 
@@ -2207,13 +2249,21 @@ sealed class StalkActivity : BotActivity
 				if ( run.Now - _throwHeldAt < _throwSeconds + 1.2 )
 					return;
 
-				run.Journal.Note( "hunt", snared ? $"{_what}: snared by the bola" : $"{_what}: the bola missed ({dist:0.0} m, {_throwSeconds:0.0} s spin, {_animal.CurrentState})" );
+				var thrown = combat is not null && combat.BolaThrowCounter > _throwCounterBefore;
+				var used = _bolasBefore - BotHands.CountUsable( run.Body, "bola_basic" );
+				run.Journal.Note( "hunt", snared
+					? $"{_what}: snared by the bola"
+					: $"{_what}: the bola missed ({dist:0.0} m, {_throwSeconds:0.0} s spin, {_animal.CurrentState}, spun {(_spinSeen ? "yes" : "no")}, thrown {(thrown ? "yes" : "no")}, bolas used {used})" );
+				if ( !thrown )
+					run.Journal.Problem( "bola_not_thrown", $"spun {(_spinSeen ? "yes" : "no")}, held {_throwSeconds:0.0} s" );
 				if ( snared )
 					run.Journal.First( $"snared a {_what} with a bola" );
 				_throwHeldAt = -1;
-				// A miss that did not spook it: throw again while bolas last.
-				var again = !snared && !fleeing && _throws < 3 && BotHands.AllCarried( run.Body ).Contains( "bola_basic" );
-				Go( run, again ? Phase.Throw : Phase.Strike );
+				_equippedAt = -1;
+				_spinRetries = 0;
+				// A miss that did not spook it: throw again while bolas last and it is still in reach.
+				var again = !snared && !fleeing && _throws < 3 && dist <= ThrowFromMeters + 2f && BotHands.CountUsable( run.Body, "bola_basic" ) > 0;
+				Go( run, again ? Phase.Throw : snared ? Phase.Strike : Phase.Sneak );
 				return;
 			}
 

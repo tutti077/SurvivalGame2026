@@ -318,6 +318,7 @@ public static class ConsoleHelp
 		new( "Playtest", "bot_jobs", "[job,job,...]", "Tests the bot's jobs one at a time (all 18 in order with no argument: wood, stone, fiber, club, hammer, hut, fire, bed, hunt, rack, leather, armor, grapple, pin, sleep, skiff, ride, explore). A job stuck past its time limit saves the world and the player and the list moves on; the report has a Jobs table.", "bot_jobs hut,bed,skiff" ),
 		new( "Playtest", "bot_job", "<job>", "One bot job by itself (names as bot_jobs). No argument lists them.", "bot_job hut" ),
 		new( "Playtest", "bot_resume", "", "After loading a save the bot wrote when it was stuck: picks its home back up and tries this world's stuck jobs again, marking the ones that pass as resolved.", "bot_resume" ),
+		new( "Playtest", "bot_fresh", "", "At the main menu with the test character on: a brand-new test character for the next bot run. Its files move to an archive folder beside it and its quests and learnt recipes are wiped.", "bot_fresh" ),
 	];
 
 	[ConCmd( "help" )]

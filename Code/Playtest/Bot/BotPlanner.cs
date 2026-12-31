@@ -177,6 +177,11 @@ sealed class BotPlanner
 		if ( danger is not null )
 			return danger;
 
+		// Short chores finish once started: the fourth run began eating 13 times and fuelling the fire 18 times and finished
+		// none, because the next decision half a second later picked something else before the click landed.
+		if ( _current is EatActivity or FuelFireActivity && !_current.Finished )
+			return _current;
+
 		if ( body.Health01 < 0.5f && now >= _nextEatAt )
 		{
 			var food = BotHands.BestFood( body );
@@ -501,7 +506,7 @@ sealed partial class BotProgress
 	{
 		act = null;
 		why = null;
-		if ( Body.Count( id ) >= count )
+		if ( BotHands.CountUsable( Body, id ) >= count )
 			return true;
 
 		if ( depth > MaxDepth )

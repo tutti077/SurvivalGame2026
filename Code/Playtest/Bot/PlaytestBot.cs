@@ -168,6 +168,65 @@ public static class PlaytestBot
 		Log.Info( $"{LogTag} job list: {string.Join( ", ", list.Select( j => j.Id ) )}" );
 	}
 
+	/// <summary>
+	/// Usage: <c>bot_fresh</c>, at the main menu with the test character on — a brand-new test character for the next run
+	/// (fourth run, 2026-12-31: the test character kept its worn-out club and axe and its finished quests from the run before,
+	/// and moving its files by hand left the quests finished, because they are also held in memory). Every file of the test
+	/// character's folder moves to <c>players/test_&lt;id&gt;_archive_&lt;stamp&gt;/</c> (nothing is deleted for good), then the quests
+	/// and the learnt recipes are wiped in memory too. Refused for the real character and inside a world.
+	/// </summary>
+	[ConCmd( "bot_fresh" )]
+	public static void ConCmdFresh()
+	{
+		if ( !TestCharacter.On )
+		{
+			Log.Warning( $"{LogTag} bot_fresh only resets the test character: run test_character 1 first." );
+			return;
+		}
+
+		if ( _run is not null || (Sandbox.Game.ActiveScene is { IsValid: true } scene && scene.GetAllComponents<WorldPlayerSpawn>().Any()) )
+		{
+			Log.Warning( $"{LogTag} bot_fresh runs at the main menu: quit the world first." );
+			return;
+		}
+
+		var folder = QuestSaveStore.GetPlayerFolder( CharacterRoster.LocalKey );
+		var name = folder[(folder.LastIndexOf( '/' ) + 1)..];
+		if ( !name.StartsWith( TestCharacter.FolderPrefix, StringComparison.Ordinal ) )
+		{
+			Log.Warning( $"{LogTag} bot_fresh: '{folder}' is not a test character's folder, nothing changed." );
+			return;
+		}
+
+		var archive = $"{folder}_archive_{DateTime.Now:yyyyMMdd_HHmmss}";
+		var moved = 0;
+		try
+		{
+			if ( FileSystem.Data.DirectoryExists( folder ) )
+			{
+				FileSystem.Data.CreateDirectory( archive );
+				foreach ( var file in FileSystem.Data.FindFile( folder, "*" ).ToList() )
+				{
+					var fileName = file.Replace( '\\', '/' );
+					fileName = fileName[(fileName.LastIndexOf( '/' ) + 1)..];
+					var from = $"{folder}/{fileName}";
+					FileSystem.Data.WriteAllText( $"{archive}/{fileName}", FileSystem.Data.ReadAllText( from ) );
+					FileSystem.Data.DeleteFile( from );
+					moved++;
+				}
+			}
+		}
+		catch ( Exception ex )
+		{
+			Log.Warning( $"{LogTag} bot_fresh stopped after {moved} file(s): {ex.Message}" );
+			return;
+		}
+
+		QuestTracker.ResetAll();
+		RecipeKnowledge.ResetAll();
+		Log.Info( $"{LogTag} fresh test character: {moved} file(s) moved to {archive}, quests and recipes wiped. Start a new world, then bot_jobs." );
+	}
+
 	/// <summary>Usage: <c>bot_memory [kind filter]</c> — what the bot remembers and where.</summary>
 	[ConCmd( "bot_memory" )]
 	public static void ConCmdMemory( string filter = null )

@@ -368,7 +368,7 @@ sealed partial class BotProgress
 		LimitMinutes = minutes,
 		Step = p =>
 		{
-			if ( p.Body.Count( item ) >= count || (count == 1 && BotHands.AllCarried( p.Body ).Contains( item )) )
+			if ( BotHands.CountUsable( p.Body, item ) >= count )
 				return (true, null, $"has {count} {item}");
 			var ok = p.Obtain( item, count, 0, out var act, out var why );
 			return (false, ok ? act : null, why);

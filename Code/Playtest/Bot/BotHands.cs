@@ -28,11 +28,47 @@ static class BotHands
 	{
 		foreach ( var id in ids )
 		{
-			if ( body.Count( id ) > 0 )
+			if ( CountUsable( body, id ) > 0 )
 				return id;
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// How many of <paramref name="resourceId"/> it carries that still work: a tool worn to its limit does not count (fourth
+	/// run, 2026-12-31: the test character kept a worn-out club and stone axe from the run before, the game will not put a
+	/// broken tool in the hand, and the bot fought and chopped bare-handed, 12 deaths and no wood in 32 minutes).
+	/// </summary>
+	public static int CountUsable( BotBody body, string resourceId )
+	{
+		if ( string.IsNullOrWhiteSpace( resourceId ) )
+			return 0;
+		if ( !ToolDurability.HasDurability( resourceId ) )
+			return body.Count( resourceId );
+
+		var n = 0;
+		if ( body.Hotbar is not null )
+		{
+			for ( var i = 0; i < PlayerHotbar.SlotCount; i++ )
+			{
+				var slot = body.Hotbar.GetSlot( i );
+				if ( !slot.IsEmpty && string.Equals( slot.ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) && !ToolDurability.IsBroken( slot ) )
+					n += Math.Max( 1, slot.Count );
+			}
+		}
+
+		if ( body.Inventory is not null )
+		{
+			var slots = body.Inventory.Slots;
+			for ( var i = 0; i < slots.Length; i++ )
+			{
+				if ( !slots[i].IsEmpty && string.Equals( slots[i].ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) && !ToolDurability.IsBroken( slots[i] ) )
+					n += Math.Max( 1, slots[i].Count );
+			}
+		}
+
+		return n;
 	}
 
 	public static string BestAxe( BotBody body ) => BestOwned( body, AxePreference );
@@ -119,7 +155,10 @@ static class BotHands
 		if ( body.Hotbar is null || body.Equipment is null || string.IsNullOrWhiteSpace( resourceId ) )
 			return false;
 
-		if ( string.Equals( InHand( body ), resourceId, StringComparison.OrdinalIgnoreCase ) )
+		// Already selected, and not worn out (the game leaves a broken tool's slot selected with an empty hand).
+		if ( string.Equals( InHand( body ), resourceId, StringComparison.OrdinalIgnoreCase )
+		     && body.Hotbar.PrimarySlotIndex is var primary and >= 0 && primary < PlayerHotbar.SlotCount
+		     && !ToolDurability.IsBroken( body.Hotbar.GetSlot( primary ) ) )
 			return true;
 
 		var index = FindHotbarSlot( body, resourceId );
@@ -137,6 +176,7 @@ static class BotHands
 		body.Equipment.GetActiveTool<ToolBuildHammer>()?.ClearSelectedPiece();
 		body.Hotbar.SetActiveSlot( index );
 		body.Equipment.SyncEquipFromActiveHotbar();
+
 		return true;
 	}
 
@@ -145,7 +185,7 @@ static class BotHands
 		for ( var i = 0; i < PlayerHotbar.SlotCount; i++ )
 		{
 			var slot = body.Hotbar.GetSlot( i );
-			if ( !slot.IsEmpty && string.Equals( slot.ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) )
+			if ( !slot.IsEmpty && string.Equals( slot.ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) && !ToolDurability.IsBroken( slot ) )
 				return i;
 		}
 
@@ -184,7 +224,7 @@ static class BotHands
 		var slots = body.Inventory.Slots;
 		for ( var i = 0; i < slots.Length; i++ )
 		{
-			if ( slots[i].IsEmpty || !string.Equals( slots[i].ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) )
+			if ( slots[i].IsEmpty || !string.Equals( slots[i].ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) || ToolDurability.IsBroken( slots[i] ) )
 				continue;
 
 			return QuickMove( body, bag, i, to );
