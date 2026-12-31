@@ -18,6 +18,9 @@
   // 2026-11-17 (Mark: a scav counter after its block always landed - "from the moment the player knows the attack is coming
   // to when it can damage me is just simply too fast"): recoveryBlockedSeconds x0.55 and the counter (riposte) windup x1.5, so the
   // blocked attacker is free ~0.35 s before the counter lands and initiative can be traded back.
+  // 2026-12-31 (Mark, after the duel bots found spam won most rounds): a blocked or chambered light can't swing again
+  // for recoveryBlockedSeconds x PlayerCombat "Blocked swing: attack lock" (2, so one-handed 0.4 s); the guard is free at
+  // recoveryBlockedSeconds as above and the feet keep moving at PlayerMovement "Blocked swing" (x0.6).
   // Square set 2026-11-17 (Mark: "everything should be nice and square so we can add different equipment later on"):
   // one-handed is the table in AGENTS.md *Square timing set*; every other class keeps its original ratio to it, per field,
   // rounded to 0.05.

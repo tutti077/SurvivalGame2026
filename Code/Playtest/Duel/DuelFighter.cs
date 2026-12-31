@@ -457,7 +457,7 @@ public sealed class DuelFighter : Component
 		if ( _idleGuard && _threat is null && now >= _nextOpenerAt )
 			LowerGuard();
 
-		if ( now < _nextOpenerAt || _wantGuard || _threat is { Decided: false } || Combat.IsCombatActionLocked )
+		if ( now < _nextOpenerAt || _wantGuard || _threat is { Decided: false } || Combat.IsAttackLocked )
 			return;
 		if ( Me.MetersTo( Foe ) > ReachMeters * 1.02f )
 			return;

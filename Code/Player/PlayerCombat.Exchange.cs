@@ -15,6 +15,8 @@ public enum CombatFootworkState : byte
 	Blocking = 6,
 	/// <summary>The hit reaction's lock: the pawn was just hit (a stun, PlayerAnimation.HitReaction.cs).</summary>
 	Stunned = 7,
+	/// <summary>Mark 2026-12-31: a blocked or chambered light can't swing again for a while, but the feet still move, slower.</summary>
+	BlockedSwing = 8,
 }
 
 /// <summary>Swing phase as one machine sees it (the host runtime, the client replay or the owner's prediction).</summary>
@@ -840,6 +842,7 @@ public partial class PlayerCombat
 		_riposteWindowUntilSandbox = 0;
 		_riposteWindowIsCounter = false;
 		_stunFootworkUntilSandbox = 0;
+		_blockedSwingFootworkUntilSandbox = 0;
 		_lastHardStunAtSandbox = double.NegativeInfinity;
 		_guardRecoveryUntilSandbox = double.NegativeInfinity;
 		HostSetStagger( 0f );
@@ -891,6 +894,9 @@ public partial class PlayerCombat
 		{
 			if ( IsHitReactionActive || Time.NowDouble < _stunFootworkUntilSandbox )
 				return CombatFootworkState.Stunned;
+
+			if ( Time.NowDouble < _blockedSwingFootworkUntilSandbox )
+				return CombatFootworkState.BlockedSwing;
 
 			if ( IsGuardShown )
 				return CombatFootworkState.Blocking;

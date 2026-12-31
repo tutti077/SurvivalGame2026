@@ -223,6 +223,15 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	[Property, Group( "Combat Footwork" ), Title( "Stunned (x)" ), Description( "Ground speed through the hit reaction's lock (the stun right after a hit)." ), Range( 0.1f, 1f ), Step( 0.05f )]
 	public float FootworkStunnedScale { get; set; } = 0.4f;
 
+	const float FootworkBlockedSwingScaleDefault = 0.6f;
+
+	/// <summary>
+	/// Mark 2026-12-31: after a blocked light the swinger "can move their feet. Albeit slower" while it can't swing again
+	/// (<see cref="PlayerCombat.BlockedSwingAttackLockScale"/>).
+	/// </summary>
+	[Property, Group( "Combat Footwork" ), Title( "Blocked swing (x)" ), Description( "Ground speed while a blocked swing keeps you from attacking again (you can still walk out of the way)." ), Range( 0.1f, 1f ), Step( 0.05f )]
+	public float FootworkBlockedSwingScale { get; set; } = FootworkBlockedSwingScaleDefault;
+
 	const float FootworkStaggeredScaleDefault = 0.8f;
 
 	/// <summary>
@@ -253,6 +262,7 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 			CombatFootworkState.HeavyWindup => FootworkHeavyWindupScale,
 			CombatFootworkState.HeavyRelease => FootworkHeavyReleaseScale,
 			CombatFootworkState.Stunned => FootworkStunnedScale,
+			CombatFootworkState.BlockedSwing => FootworkBlockedSwingScale > 1e-3f ? FootworkBlockedSwingScale : FootworkBlockedSwingScaleDefault,
 			_ => 1f
 		});
 	}
@@ -681,7 +691,8 @@ public sealed partial class PlayerMovement : Component, PlayerController.IEvents
 	/// </summary>
 	bool IsAttackSprintBlocked() => Components.Get<PlayerCombat>() is { Enabled: true } combat
 		&& combat.CurrentFootworkState is CombatFootworkState.LightWindup or CombatFootworkState.LightRelease
-			or CombatFootworkState.HeavyWindup or CombatFootworkState.HeavyRelease or CombatFootworkState.Recovery;
+			or CombatFootworkState.HeavyWindup or CombatFootworkState.HeavyRelease or CombatFootworkState.Recovery
+			or CombatFootworkState.BlockedSwing;
 
 	bool IsMeleeAttackWalkOnlyOnGround()
 	{

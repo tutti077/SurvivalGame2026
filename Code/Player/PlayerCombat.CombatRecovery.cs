@@ -22,6 +22,30 @@ public partial class PlayerCombat
 	[Property, Group( "Combat — Timings" ), Title( "Attacker shove combat lock (s)" ), Description( "After a punch: no sword, block or punch for this long (the punch pose itself may play on; a swing or a raised guard cuts it)." ), Range( 0.05f, 2f ), Step( 0.05f )]
 	public float RecoveryShoveCombatLockSeconds { get; set; } = 0.2f;
 
+	const float BlockedSwingAttackLockScaleDefault = 2f;
+
+	/// <summary>
+	/// Mark 2026-12-31 (the duel bots found spam won most rounds: a blocked light cost its swinger only 0.2 s, so the next
+	/// click beat the blocker's riposte): "longer pause after a block, but I don't want their player to be locked in place so
+	/// they can walk out of way. They just can't keep attacking ... they can move their feet. Albeit slower." After a
+	/// blocked or chambered light the swinger can't start a new swing for this many times the class
+	/// <c>recoveryBlockedSeconds</c> (one-handed 0.2 -> 0.4 s). The full lock (no guard either) stays the class time, so
+	/// guarding the riposte is as before; the legs walk at <see cref="PlayerMovement.FootworkBlockedSwingScale"/> meanwhile.
+	/// A blocked heavy keeps its own short recovery and the initiative.
+	/// </summary>
+	[Property, Group( "Combat — Timings" ), Title( "Blocked swing: attack lock (x blocked recovery)" ), Description( "After a blocked or chambered light, no new swing for this many times the weapon's blocked recovery (one-handed 0.2 s -> 0.4 s). The guard comes back after the weapon's time as before, and the feet keep moving, slower." ), Range( 1f, 4f ), Step( 0.05f )]
+	public float BlockedSwingAttackLockScale { get; set; } = BlockedSwingAttackLockScaleDefault;
+
+	/// <summary>The blocked-swing attack lock scale, or its default where a prefab saved before the property loads 0.</summary>
+	internal float BlockedSwingAttackLockScaleOrDefault =>
+		BlockedSwingAttackLockScale >= 1f ? BlockedSwingAttackLockScale : BlockedSwingAttackLockScaleDefault;
+
+	/// <summary>The legs walk at the blocked-swing share until then (host + owner).</summary>
+	double _blockedSwingFootworkUntilSandbox;
+
+	/// <summary>combat_test / duel bots: seconds left of the attack lock after a blocked swing (0 when none).</summary>
+	internal float BlockedSwingLockRemaining => (float)Math.Max( 0, _blockedSwingFootworkUntilSandbox - Time.NowDouble );
+
 	float _combatRecoveryRemaining;
 	CombatRecoveryAnim _combatRecoveryAnim = CombatRecoveryAnim.None;
 	/// <summary>Soft pistol pose waiting for the melee attack clip to finish return frames.</summary>
@@ -452,8 +476,13 @@ public partial class PlayerCombat
 
 		var t = GetMeleeWeaponTimings();
 		HostResetExchange();
-		var seconds = outcome.IsHeavy && !outcome.WasChambered ? t.RecoveryBlockedHeavySeconds : t.RecoveryBlockedSeconds;
+		var blockedHeavy = outcome.IsHeavy && !outcome.WasChambered;
+		var seconds = blockedHeavy ? t.RecoveryBlockedHeavySeconds : t.RecoveryBlockedSeconds;
 		ServerBeginCombatRecovery( seconds, CombatRecoveryAnim.Rpg2hAttackMoving );
+
+		// Mark 2026-12-31: a blocked light can't swing again for longer, the feet still move (slower) - the guard is free at
+		// the class time above. A blocked heavy keeps the initiative (its short recovery only).
+		var attackLock = blockedHeavy ? 0f : seconds * BlockedSwingAttackLockScaleOrDefault;
 
 		// The strike stops where it met the guard on every screen (Mark 2026-12-14: cut the blocked strike on contact, "When
 		// the player is hit the sword should follow through though" - a landed hit never comes here).
@@ -463,14 +492,29 @@ public partial class PlayerCombat
 		// (CanStartBlock / IsOwnerSwingHoldingGuard). Stopped on contact, that prediction is wrong: the lockout above is all
 		// there is. Left running, a HELD guard came up ~0.7 s after the block - after the blocker's riposte had landed
 		// (Mark 2026-11-17: "Scav uses its initiative, i hold block and it goes right through and hits me anyway").
+		ApplyBlockedSwingLockLocal( attackLock );
 		if ( GameObject.Network is { Active: true } && !IsLocalCombatDriver() )
-			RpcOwnerSwingStoppedOnContact();
+			RpcOwnerSwingStoppedOnContact( attackLock );
 		else
 			OwnerOnSwingStoppedOnContact();
 	}
 
 	[Rpc.Owner( NetFlags.Reliable )]
-	void RpcOwnerSwingStoppedOnContact() => OwnerOnSwingStoppedOnContact();
+	void RpcOwnerSwingStoppedOnContact( float attackLockSeconds )
+	{
+		if ( !Networking.IsHost )
+			ApplyBlockedSwingLockLocal( attackLockSeconds );
+		OwnerOnSwingStoppedOnContact();
+	}
+
+	/// <summary>Host + owner: no new swing and slower legs for <paramref name="seconds"/> after a blocked light.</summary>
+	void ApplyBlockedSwingLockLocal( float seconds )
+	{
+		if ( seconds <= 1e-4f )
+			return;
+		ApplyAttackLock( seconds );
+		_blockedSwingFootworkUntilSandbox = Math.Max( _blockedSwingFootworkUntilSandbox, Time.NowDouble + seconds );
+	}
 
 	/// <summary>
 	/// Owner: the host stopped this pawn's swing on a block / chamber - drop the predicted release and recovery. Only the

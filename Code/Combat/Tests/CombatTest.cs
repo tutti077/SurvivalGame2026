@@ -613,6 +613,23 @@ public sealed class CombatTest : Component
 				$"guard up {Time.NowDouble - recoveryFrom:0.###} s into a {recoveryUntil - recoveryFrom:0.###} s recovery" );
 			await AssertLockout( "blocked", t.RecoveryBlockedSeconds, endedAt, slack );
 
+			// Mark 2026-12-31: the blocked swinger can't swing again for longer than the full lock, its feet still move (slower).
+			var wantAttackLock = t.RecoveryBlockedSeconds * _attacker.BlockedSwingAttackLockScaleOrDefault;
+			if ( wantAttackLock > t.RecoveryBlockedSeconds + slack )
+			{
+				Check( "a blocked light keeps its swinger from attacking after the guard is free",
+					_attacker.IsAttackLocked && !_attacker.IsCombatActionLocked && _attacker.CurrentFootworkState == CombatFootworkState.BlockedSwing,
+					$"attack-locked {_attacker.IsAttackLocked}, fully locked {_attacker.IsCombatActionLocked}, footwork {_attacker.CurrentFootworkState} {Time.NowDouble - endedAt:0.###} s after the block" );
+				var walkScale = _attackerGo.Components.Get<PlayerMovement>( FindMode.EverythingInSelf )?.GetCombatFootworkScale() ?? 1f;
+				Check( "the blocked swinger walks slower but is not rooted", walkScale is > 0.05f and < 0.95f,
+					$"footwork scale {walkScale:0.###}" );
+				await WaitUntil( () => !_attacker.IsAttackLocked, 2f );
+				var attackLocked = (float)(Time.NowDouble - endedAt);
+				Check( "the blocked-swing attack lock lasts blocked recovery x the scale",
+					attackLocked <= wantAttackLock + slack && attackLocked >= wantAttackLock - 2f * slack,
+					$"attacks locked {attackLocked:0.###} s, want {wantAttackLock:0.###} s" );
+			}
+
 			// Riposte (Mark 2026-11-25): the blocker drops the guard and ripostes inside the riposte window - the riposte
 			// windup, the riposte recovery, flagged for effects on every peer. The guard recovery does not lock attacks.
 			LowerBlock();
