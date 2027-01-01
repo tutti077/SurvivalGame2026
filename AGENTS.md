@@ -1044,6 +1044,14 @@ header says which rules ran).
   overflow" in `Borealis.Backend.GrowingTable.Move` (870 in 3 s at world load, run 8) is inside the engine and nothing in our
   code names it; next run captures the full stack and repeats the load with `far_trees 0` to see whether the far-tree ring's
   instanced draws set it off.
+- **Ninth run** (PC 2027-01-01, 0.8.4003, 89 min): 9 of 9 jobs reached passed (wood to hunt), 14 deaths (badger 9), rack at 2
+  of 4 hides at the stop. The bot hit badgers 0 of 72 times (scavs 20 of 131), three snared deer got away, and 11 logs went
+  unchopped, 5 of them from 5-10 m away. Cause in common: `FightActivity` swung from 3 m (the club reaches about 2) and aimed
+  0.7 m up, over a 0.3 m badger; `ChopActivity` swung from anywhere after 6 misses. Fixed in 0.8.4006: swings only within 2 m
+  of a creature and 1.8 m of a lying log's nearest side (a log it cannot get that close to in 20 s is given up); low targets
+  (bounds under 0.9 m) are aimed at their bounds centre with the bot crouched; a fight of 6+ swings with none on its target
+  logs `melee_no_hit` with what the host's sweeps met (`PlayerCombat.LastMeleeSweepSummary`), and `chop_no_effect` adds the
+  last swing's first hit.
 - **Full run logging and run history** (0.8.4000; Mark 2027-01-01: "you definitely need to be logging as much information from
   these runs as you possibly can. Just so you can compare now and in 6 months, and report on any gameplay gaps or bugs"). Until
   then damage sources were guessed (the nearest creature within 8 m, else "fall or other") and a death recorded only "died in X

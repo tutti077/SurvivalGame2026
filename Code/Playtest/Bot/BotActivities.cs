@@ -484,6 +484,27 @@ sealed class ChopActivity : BotActivity
 		if ( status != BotMoveStatus.Arrived && _swingsSinceProgress < 6 )
 			return;
 
+		// Never swing from out of reach: the ninth run gave up on logs from 5-10 m away, every swing short of the bark.
+		if ( lying && Meters( run.Body.Position, target ) > 1.8f )
+		{
+			if ( run.Now - _outOfReachSince > 20 && _outOfReachSince > 0 )
+			{
+				run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name}: could not get within reach in 20 s ({Meters( run.Body.Position, target ):0.0} m from its nearest side)" );
+				GaveUpOn.Add( _tree.GameObject.Id );
+				_tree = null;
+				_outOfReachSince = -1;
+				Fail( "out of reach" );
+				return;
+			}
+
+			if ( _outOfReachSince < 0 )
+				_outOfReachSince = run.Now;
+			run.Motor.MoveTo( target, 0.6f );
+			return;
+		}
+
+		_outOfReachSince = -1;
+
 		if ( _tree.CurrentHealth < _lastTreeHealth - 0.01f )
 		{
 			_swingsSinceProgress = 0;
@@ -523,7 +544,9 @@ sealed class ChopActivity : BotActivity
 					: $"ray hits nothing in {TerrainWorldUnits.EngineToMeters( AttackCombatConstants.DefaultMeleeRange ):0.00} m";
 			}
 
-			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, _tree.WorldPosition ):0.0} m away, {(lying ? "lying" : "standing")}, holding {held}, {seen}" );
+			var sweep = run.Body.Pawn.Components.Get<PlayerCombat>()?.LastMeleeSweepSummary ?? default;
+			var sweepHit = sweep.AnyHit ? run.Scene.Directory.FindByGuid( sweep.FirstHitTargetId )?.Name ?? "something" : "nothing";
+			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, target ):0.0} m from its nearest side, {(lying ? "lying" : "standing")}, holding {held}, {seen}, last swing hit {sweepHit}" );
 			GaveUpOn.Add( _tree.GameObject.Id );
 			_tree = null;
 			Fail( "no effect" );
@@ -536,6 +559,8 @@ sealed class ChopActivity : BotActivity
 		run.Motor.Release( "Duck" );
 		base.End( run );
 	}
+
+	double _outOfReachSince = -1;
 
 	/// <summary>Trees and logs 16 swings did nothing to this run: not picked again.</summary>
 	public static readonly HashSet<Guid> GaveUpOn = new();
@@ -708,11 +733,17 @@ sealed class FightActivity : BotActivity
 		if ( weapon is not null )
 			BotHands.Equip( run.Body, weapon );
 
-		var chest = _target.WorldPosition + Vector3.Up * M( 0.7f );
-		if ( dist > 1.9f )
+		TrackSweeps( run );
+
+		// Aim at the middle of what is there, and crouch for anything low: the hit is the weapon's own arc, which follows the
+		// view's pitch, and a standing swing at "0.7 m up" passed over every badger (ninth run: 72 swings, 0 hits).
+		var bounds = _target.GetBounds();
+		var low = bounds.Size.z < M( 0.9f );
+		var chest = low ? bounds.Center : _target.WorldPosition + Vector3.Up * Math.Min( M( 0.7f ), Math.Max( M( 0.3f ), bounds.Size.z * 0.6f ) );
+		if ( dist > 1.5f )
 		{
 			run.Motor.Rush = Rush;
-			var status = run.Motor.MoveTo( _target.WorldPosition, 1.6f );
+			var status = run.Motor.MoveTo( _target.WorldPosition, 1.2f );
 			run.Motor.Rush = false;
 			// Creep up on animals that have not bolted yet (never on one a bola holds: its root lasts 5 s).
 			if ( Rush )
@@ -725,26 +756,82 @@ sealed class FightActivity : BotActivity
 				return;
 			}
 
-			if ( dist > 3f )
+			// Swing only inside the weapon's reach (about 2 m): from 3 m every swing fell short of a moving badger.
+			if ( dist > 2.0f )
+			{
+				run.Motor.Look( chest );
 				return;
+			}
 		}
 		else
 		{
 			run.Motor.Stop();
 		}
 
+		if ( low )
+			run.Motor.Hold( "Duck", 0.25f );
 		run.Motor.Look( chest );
 		if ( run.Now >= _nextSwingAt && run.Motor.IsLookingAt( chest, 14f ) )
 		{
 			_nextSwingAt = run.Now + 0.95;
 			run.Motor.Tap( "Attack1", 0.08f );
 			run.Telemetry.Swung( Describe( _target, _vitals ) );
+			_swings++;
+		}
+
+		_lastLow = low;
+		_lastDist = dist;
+	}
+
+	int _swings;
+	int _sweepsOnTarget;
+	int _sweepsOther;
+	int _sweepsNothing;
+	string _otherHit;
+	int _lastSweepSeq = -1;
+	bool _lastLow;
+	float _lastDist;
+
+	/// <summary>Count what each of the bot's swings met, from the host's sweep summary (<see cref="PlayerCombat.LastMeleeSweepSummary"/>).</summary>
+	void TrackSweeps( BotRun run )
+	{
+		var combat = run.Body.Pawn.Components.Get<PlayerCombat>();
+		if ( combat is null )
+			return;
+
+		var summary = combat.LastMeleeSweepSummary;
+		if ( _lastSweepSeq < 0 )
+		{
+			_lastSweepSeq = summary.IntentSequence;
+			return;
+		}
+
+		if ( summary.IntentSequence == _lastSweepSeq )
+			return;
+
+		_lastSweepSeq = summary.IntentSequence;
+		if ( !summary.AnyHit )
+		{
+			_sweepsNothing++;
+			return;
+		}
+
+		var hit = run.Scene.Directory.FindByGuid( summary.FirstHitTargetId );
+		if ( hit is not null && hit.IsValid() && (hit == _target || hit.Root == _target.Root) )
+			_sweepsOnTarget++;
+		else
+		{
+			_sweepsOther++;
+			_otherHit = hit is not null && hit.IsValid() ? hit.Name : "something";
 		}
 	}
 
 	public override void End( BotRun run )
 	{
 		run.Motor.Release( "Duck" );
+		// A fight of 6+ swings that landed none on its target says what the swings met instead.
+		if ( _swings >= 6 && _sweepsOnTarget == 0 )
+			run.Journal.Problem( "melee_no_hit", $"{Describe( _target, _vitals )}: {_swings} swings, sweeps hit nothing {_sweepsNothing}, something else {_sweepsOther}{(_otherHit is null ? "" : $" ({_otherHit})")}, last at {_lastDist:0.0} m, {(_lastLow ? "crouched at a low target" : "standing")}, holding {run.Body.Equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? "hands"}" );
 		base.End( run );
 	}
 }
