@@ -704,6 +704,7 @@ public sealed partial class PlayerAnimation : Component
 
 		if ( _equippedItem is not null && _equippedItem.IsValid()
 		     && _equippedItem.HasAction( EquippedItemActions.PrimaryMelee )
+		     && !_equippedItem.IsBareHands
 		     && PlayMeleeSwingAnimation )
 			return HoldPose.MeleeTwoHand;
 

@@ -266,7 +266,7 @@ public sealed class BlockDemo : Component
 		if ( hotbar is null || equipment is null )
 			return false;
 
-		if ( go.Components.Get<PlayerEquippedItem>() is { } already && already.HasAction( EquippedItemActions.PrimaryMelee ) )
+		if ( go.Components.Get<PlayerEquippedItem>() is { } already && already.HasEquippedItem && already.HasAction( EquippedItemActions.PrimaryMelee ) )
 			return true;
 
 		hotbar.SetBinding( 0, weaponId );
@@ -275,7 +275,7 @@ public sealed class BlockDemo : Component
 			return false;
 
 		equipment.EquipFromHotbarSlot( 0 );
-		return go.Components.Get<PlayerEquippedItem>() is { } held && held.HasAction( EquippedItemActions.PrimaryMelee );
+		return go.Components.Get<PlayerEquippedItem>() is { } held && held.HasEquippedItem && held.HasAction( EquippedItemActions.PrimaryMelee );
 	}
 
 	async System.Threading.Tasks.Task WaitUntil( Func<bool> condition, float timeoutSeconds )

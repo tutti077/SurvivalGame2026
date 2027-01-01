@@ -23,6 +23,14 @@ public sealed class PlayerEquippedItem : Component
 
 	public bool HasEquippedItem => !string.IsNullOrWhiteSpace( _equippedResourceId );
 
+	/// <summary>
+	/// Nothing in the main hand and an empty hotbar slot selected (not food, a bola or a worn-out tool): the fists. Bare hands
+	/// carry <see cref="EquippedItemActions.PrimaryMelee"/> (Mark 2027-01-01: "make it that punch stuff we had before, still
+	/// left right overhead but just bare handed"), so the left / right / overhead swings run with the fist set
+	/// (PlayerAnimation.OwnModel weapon 5) for <see cref="PlayerCombat.MeleeWeaponBaseDamage"/>.
+	/// </summary>
+	public bool IsBareHands => string.IsNullOrWhiteSpace( _equippedResourceId ) && string.IsNullOrWhiteSpace( _activeHotbarResourceId );
+
 	public event Action EquippedChanged;
 
 	public bool HasAction( EquippedItemActions action ) =>
@@ -85,6 +93,8 @@ public sealed class PlayerEquippedItem : Component
 		{
 			_equippedResourceId = _equipment.GetSlotResourceId( EquipmentSlot.MainHand );
 			_equippedActions = _equipment.MainHandActions;
+			if ( IsBareHands )
+				_equippedActions = EquippedItemActions.PrimaryMelee;
 		}
 
 		if ( string.Equals( previousId, _equippedResourceId, StringComparison.OrdinalIgnoreCase )

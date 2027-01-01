@@ -221,7 +221,7 @@ public sealed class AnimTest : Component
 		if ( hotbar is null || equipment is null )
 			return false;
 
-		if ( _pawn.Components.Get<PlayerEquippedItem>() is { } already && already.HasAction( EquippedItemActions.PrimaryMelee ) )
+		if ( _pawn.Components.Get<PlayerEquippedItem>() is { } already && already.HasEquippedItem && already.HasAction( EquippedItemActions.PrimaryMelee ) )
 		{
 			_body = _anim.BodyRendererForTests;
 			return _body is not null && _anim.MeleeHeldPropForTests is { } prop && prop.IsValid();

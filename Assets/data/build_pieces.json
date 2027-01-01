@@ -392,7 +392,8 @@
       "halfDepth": 37.2,
       "costs": [
         { "resourceId": "resource_woodBasic", "amount": 20 },
-        { "resourceId": "resource_hide", "amount": 4 }
+        // Mark 2027-01-01: "Drying rack should work with 1 hide not just 4" (was 4: the bot's rack job needed four deer).
+        { "resourceId": "resource_hide", "amount": 1 }
       ]
     },
     {

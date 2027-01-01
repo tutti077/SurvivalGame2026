@@ -2100,11 +2100,15 @@ sealed class GatherActivity : BotActivity
 /// </summary>
 sealed class StalkActivity : BotActivity
 {
-	enum Phase { Circle, Sneak, Throw, Strike }
+	enum Phase { Circle, Sneak, Throw, Shoot, Strike }
 
 	/// <summary>Outside a deer's 60 m sight and its 50 m hearing of a walking player (data/animal_behaviors.json).</summary>
 	const float CircleBehindMeters = 65f;
 	const float ThrowFromMeters = 8f;
+	/// <summary>Bow shots from here: inside a deer's 17.5 m crouched hearing, well inside the bow's 30 m level range.</summary>
+	const float ShootFromMeters = 16f;
+	/// <summary>A deer that runs is shot at while it is still this close.</summary>
+	const float ShootMaxMeters = 28f;
 
 	readonly AnimalBrain _animal;
 	readonly EntityVitals _vitals;
@@ -2120,6 +2124,15 @@ sealed class StalkActivity : BotActivity
 	float _throwSeconds;
 	int _throws;
 	FightActivity _fight;
+	double _drawStartedAt = -1;
+	float _aimLift;
+	int _shots;
+	int _shotCounterBefore;
+	double _releasedAt = -1;
+
+	/// <summary>A bow that is not worn out and arrows for it (Mark 2027-01-01: "Make it so the bot uses the bow to kill deer").</summary>
+	static bool HasBow( BotRun run ) =>
+		BotHands.CountUsable( run.Body, "basic_bow" ) > 0 && BotHands.CountUsable( run.Body, "arrow_wood" ) > 0;
 
 	public StalkActivity( AnimalBrain animal, EntityVitals vitals )
 	{
@@ -2177,7 +2190,13 @@ sealed class StalkActivity : BotActivity
 		var snared = StatusEffects.Has( _animal.GameObject, StatusEffectCatalog.SnaredId );
 		var fleeing = _animal.CurrentState == AnimalAiState.Fleeing;
 
-		if ( _phase != Phase.Strike && fleeing && !snared )
+		// With a bow a deer that bolts is still a target while it is in range: shoot after it.
+		if ( fleeing && !snared && HasBow( run ) && dist <= ShootMaxMeters && _phase is Phase.Shoot or Phase.Throw or Phase.Sneak )
+		{
+			if ( _phase != Phase.Shoot )
+				Go( run, Phase.Shoot );
+		}
+		else if ( _phase != Phase.Strike && _phase != Phase.Shoot && fleeing && !snared )
 		{
 			run.Journal.Problem( "prey_bolted", $"{_what} ran at {dist:0} m while {_phase.ToString().ToLowerInvariant()}" );
 			if ( _phase == Phase.Throw && _throwHeldAt >= 0 )
@@ -2229,6 +2248,13 @@ sealed class StalkActivity : BotActivity
 				}
 
 				_turnedAt = -1;
+
+				if ( HasBow( run ) && dist <= ShootFromMeters )
+				{
+					run.Motor.Stop();
+					Go( run, Phase.Shoot );
+					return;
+				}
 
 				if ( dist <= ThrowFromMeters )
 				{
@@ -2326,7 +2352,13 @@ sealed class StalkActivity : BotActivity
 				_spinRetries = 0;
 				// A miss that did not spook it: throw again while bolas last and it is still in reach.
 				var again = !snared && !fleeing && _throws < 3 && dist <= ThrowFromMeters + 2f && BotHands.CountUsable( run.Body, "bola_basic" ) > 0;
-				Go( run, again ? Phase.Throw : snared ? Phase.Strike : Phase.Sneak );
+				Go( run, again ? Phase.Throw : snared ? (HasBow( run ) ? Phase.Shoot : Phase.Strike) : Phase.Sneak );
+				return;
+			}
+
+			case Phase.Shoot:
+			{
+				TickShoot( run, at, dist, snared, fleeing );
 				return;
 			}
 
@@ -2357,6 +2389,87 @@ sealed class StalkActivity : BotActivity
 				return;
 			}
 		}
+	}
+
+	/// <summary>
+	/// The bow: draw to full (accuracy phase included), aim by the shot's own preview (<see cref="PlayerCombat.TryGetBowShotPreview"/>
+	/// gives the nock and launch velocity; the bot lifts its aim point until that arc comes down on the chest), loose, and
+	/// draw again while it is in range. Out of arrows or out of range: club it if it is held, else sneak again.
+	/// </summary>
+	void TickShoot( BotRun run, Vector3 at, float dist, bool snared, bool fleeing )
+	{
+		run.Motor.Stop();
+		if ( fleeing || snared )
+			run.Motor.Release( "Duck" );
+		else
+			run.Motor.Hold( "Duck", 0.25f );
+		var combat = run.Body.Pawn.Components.Get<PlayerCombat>();
+		var chest = at + Vector3.Up * M( 0.75f );
+
+		if ( _drawStartedAt < 0 )
+		{
+			if ( !HasBow( run ) || dist > ShootMaxMeters || _shots >= 12 )
+			{
+				if ( fleeing && !snared )
+				{
+					run.Journal.Problem( "prey_bolted", $"{_what} ran out of bow range at {dist:0} m after {_shots} arrow(s)" );
+					Fail( "it ran" );
+					return;
+				}
+
+				Go( run, snared ? Phase.Strike : Phase.Sneak );
+				return;
+			}
+
+			if ( !BotHands.Equip( run.Body, "basic_bow" ) )
+			{
+				run.Journal.Problem( "bow_not_in_hand", BotHands.HoldDiagnosis( run.Body, "basic_bow" ) );
+				Go( run, Phase.Strike );
+				return;
+			}
+
+			var equipped = run.Body.Pawn.Components.Get<PlayerEquippedItem>();
+			if ( equipped is null || !equipped.HasAction( EquippedItemActions.PrimaryRanged ) )
+			{
+				run.Motor.Look( chest );
+				return;
+			}
+
+			if ( _releasedAt >= 0 && run.Now - _releasedAt < 0.4 )
+				return;
+
+			_drawStartedAt = run.Now;
+			_shotCounterBefore = combat?.BowShotCounter ?? 0;
+		}
+
+		// Aim: the look point is the chest lifted by _aimLift; the preview arc says where that shot would be at the deer's
+		// distance, and the lift moves by the miss (about 80 % a tick, so it settles inside the draw).
+		if ( combat is not null && combat.TryGetBowShotPreview( out var origin, out var velocity ) )
+		{
+			var g = Math.Abs( run.Scene?.PhysicsWorld?.Gravity.z ?? -800f );
+			var flat = (chest - origin).WithZ( 0f );
+			var vxy = Math.Max( 1f, velocity.WithZ( 0f ).Length );
+			var t = flat.Length / vxy;
+			var zAt = origin.z + velocity.z * t - 0.5f * g * t * t;
+			_aimLift = Math.Clamp( _aimLift + (chest.z - zAt) * 0.8f, -M( 2f ), M( 8f ) );
+		}
+
+		run.Motor.Look( chest + Vector3.Up * _aimLift );
+		var full = combat?.EffectiveBowFullDrawSeconds ?? 1f;
+		if ( run.Now - _drawStartedAt < full + 0.35f )
+		{
+			run.Motor.Hold( "Attack1", 0.2f );
+			return;
+		}
+
+		run.Motor.Release( "Attack1" );
+		_drawStartedAt = -1;
+		_releasedAt = run.Now;
+		_shots++;
+		var loosed = combat is not null && combat.BowShotCounter > _shotCounterBefore;
+		run.Journal.Note( "hunt", $"{_what}: arrow {_shots} at {dist:0.0} m ({(snared ? "snared" : fleeing ? "running" : _animal.CurrentState.ToString())}, aim lift {TerrainWorldUnits.EngineToMeters( _aimLift ):0.00} m, {(loosed ? "loosed" : "not loosed")}, health {_vitals.CurrentHealth:0}/{_vitals.MaxHealth:0})" );
+		if ( !loosed )
+			run.Journal.Problem( "arrow_not_loosed", $"held {full + 0.35f:0.0} s, arrows {BotHands.CountUsable( run.Body, "arrow_wood" )}" );
 	}
 
 	/// <summary>

@@ -1031,6 +1031,19 @@ header says which rules ran).
   step. Fixed in 0.8.4002: without a weapon the bot flees any threat whatever its health and fights only when cornered;
   dying again before reaching the last bag leaves both bags for 10 min (`death_bag` block) and a blocked bag walk no longer
   loots on the spot; `BotJobRunner.CheckTime` runs every planner tick so a job's limit holds during fights and flees.
+- **Mark's calls on runs 6-8** (2027-01-01, 0.8.4005): bare hands punch again - `PlayerEquippedItem.IsBareHands` (nothing in the
+  main hand and an empty hotbar slot selected) carries `PrimaryMelee`, so the host takes left / right / overhead swings with the
+  fist set (OwnModel weapon 5) for `MeleeWeaponBaseDamage` (8); the test rigs (CombatTest, BlockDemo, BladeTest, AnimTest) now
+  need `HasEquippedItem` before they skip equipping their weapon, BladeTest runs its "" (bare hands) pass, and bare hands keep
+  the no-weapon hold pose. Badgers bite for the same 12 with a 0.45 s windup (0.3) and 2.0 s cooldown (1.0). The drying rack
+  costs 1 hide (was 4); its three hang slots already run their own timers (`CraftingSlotStation._doneHours` per slot). The bot
+  hunts with the bow once it has `basic_bow` and arrows: `StalkActivity` Shoot phase from 16 m (or straight after a snare),
+  full draw plus 0.35 s, aim corrected each tick from `PlayerCombat.TryGetBowShotPreview` (the arc's height at the deer's
+  distance against its chest), keeps shooting a bolting deer out to 28 m, logs every arrow; new jobs bow, arrows, bowhunt after
+  sleep (Rest Easy teaches the bow, which needs 4 leather). Not done: the renderer's "Arithmetic operation resulted in an
+  overflow" in `Borealis.Backend.GrowingTable.Move` (870 in 3 s at world load, run 8) is inside the engine and nothing in our
+  code names it; next run captures the full stack and repeats the load with `far_trees 0` to see whether the far-tree ring's
+  instanced draws set it off.
 - **Full run logging and run history** (0.8.4000; Mark 2027-01-01: "you definitely need to be logging as much information from
   these runs as you possibly can. Just so you can compare now and in 6 months, and report on any gameplay gaps or bugs"). Until
   then damage sources were guessed (the nearest creature within 8 m, else "fall or other") and a death recorded only "died in X

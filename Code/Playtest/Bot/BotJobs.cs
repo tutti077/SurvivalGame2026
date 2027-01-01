@@ -344,7 +344,7 @@ sealed partial class BotProgress
 	public static readonly string[] JobOrder =
 	{
 		"wood", "club", "stone", "fiber", "hammer", "hut", "fire", "bed", "hunt", "rack", "leather", "armor",
-		"grapple", "pin", "sleep", "skiff", "ride", "explore",
+		"grapple", "pin", "sleep", "bow", "arrows", "bowhunt", "skiff", "ride", "explore",
 	};
 
 	public static BotJob Job( string id )
@@ -360,12 +360,16 @@ sealed partial class BotProgress
 			case "fire": return new BotJob { Id = id, Label = "build and fuel the campfire", LimitMinutes = 12, Step = p => p.JobFire() };
 			case "bed": return new BotJob { Id = id, Label = "build and claim a bed in the hut (the Woodchuck quest teaches it)", LimitMinutes = 40, Step = p => p.JobBed() };
 			case "hunt": return new BotJob { Id = id, Label = "find and kill a whitetail deer for its hide", LimitMinutes = 25, Step = p => p.JobHunt() };
-			case "rack": return new BotJob { Id = id, Label = "build the drying rack (20 wood and 4 hides: four deer)", LimitMinutes = 45, Step = p => p.JobRack() };
+			case "rack": return new BotJob { Id = id, Label = "build the drying rack (20 wood and a hide)", LimitMinutes = 30, Step = p => p.JobRack() };
 			case "leather": return Have( id, "dry 2 leather on the rack", "crafted_leather", 2, 30 );
 			case "armor": return new BotJob { Id = id, Label = "craft and wear the leather head, chest and legs", LimitMinutes = 45, Step = p => p.JobArmor() };
 			case "grapple": return new BotJob { Id = id, Label = "craft the hook and grapple a tree", LimitMinutes = 12, Step = p => p.JobFirst( "grappled", p.Grapple( out var w ), w ) };
 			case "pin": return new BotJob { Id = id, Label = "put a pin on the map", LimitMinutes = 3, Step = p => p.JobFirst( "pinned", new MapPinActivity(), null ) };
 			case "sleep": return new BotJob { Id = id, Label = "sleep through a night in the bed", LimitMinutes = 25, Step = p => p.JobSleep() };
+			// Rest Easy (sleep) teaches the bow and its arrows; the bow takes 4 leather, so it comes after the leather and armor.
+			case "bow": return Have( id, "craft the simple bow", "basic_bow", 1, 30 );
+			case "arrows": return Have( id, "craft 20 wooden arrows", "arrow_wood", 20, 6 );
+			case "bowhunt": return new BotJob { Id = id, Label = "kill a whitetail deer with the bow", LimitMinutes = 25, Step = p => p.JobHunt() };
 			case "skiff": return new BotJob { Id = id, Label = "lay the skiff blueprint and build every part", LimitMinutes = 40, Step = p => p.JobSkiff() };
 			case "ride": return new BotJob { Id = id, Label = "board the skiff, drive it somewhere and get off", LimitMinutes = 10, Step = p => p.JobRide() };
 			case "explore": return new BotJob { Id = id, Label = "search the spiral round home for 8 minutes", LimitMinutes = 9, Step = p => p.JobExplore() };

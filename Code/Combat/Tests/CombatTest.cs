@@ -254,7 +254,7 @@ public sealed class CombatTest : Component
 			return false;
 
 		// Pickups only land in a slot bound to that item; the return value is what did not fit.
-		if ( go.Components.Get<PlayerEquippedItem>() is { } already && already.HasAction( EquippedItemActions.PrimaryMelee ) )
+		if ( go.Components.Get<PlayerEquippedItem>() is { } already && already.HasEquippedItem && already.HasAction( EquippedItemActions.PrimaryMelee ) )
 			return true;
 
 		hotbar.SetBinding( 0, WeaponId );
@@ -263,7 +263,7 @@ public sealed class CombatTest : Component
 			return false;
 
 		equipment.EquipFromHotbarSlot( 0 );
-		return go.Components.Get<PlayerEquippedItem>() is { } held && held.HasAction( EquippedItemActions.PrimaryMelee );
+		return go.Components.Get<PlayerEquippedItem>() is { } held && held.HasEquippedItem && held.HasAction( EquippedItemActions.PrimaryMelee );
 	}
 
 	int AttackerWear => _attackerGo.Components.Get<PlayerHotbar>()?.GetSlot( 0 ).Wear ?? -1;

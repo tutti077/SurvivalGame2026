@@ -381,9 +381,11 @@
       "trackRangeMeters": 40,
       "lungeRangeMeters": 40,
       "attackRangeMeters": 1.4,
+      // Mark 2027-01-01: "make badgers attack slower but hit just as hard": the same 12 a bite, a longer tell (0.3 -> 0.45 s)
+      // and twice the rest between bites (1.0 -> 2.0 s), so a bite comes about every 2.45 s instead of 1.3 s.
       "attackDamage": 12,
-      "attackWindupSeconds": 0.3,
-      "attackCooldownSeconds": 1.0,
+      "attackWindupSeconds": 0.45,
+      "attackCooldownSeconds": 2.0,
       "fleeHealthFraction": 0.25,
       "reengageRangeMeters": 0,
       "alertSeconds": 0.5,

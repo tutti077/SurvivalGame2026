@@ -170,8 +170,8 @@ public sealed class BladeTest : Component
 		for ( var i = 0; i < 30; i++ )
 			await Task.Frame();
 
-		// Empty hands have no swing: the host takes a primary attack only from a held melee item (the F shove is the one
-		// punch, and it has no blade path). Nothing to line up.
+		// Bare hands swing too since 0.8.4005 (PlayerEquippedItem.IsBareHands, the fist set); anything else with no melee
+		// action has no swing to line up.
 		if ( _pawn.Components.Get<PlayerEquippedItem>() is not { } item || !item.HasAction( EquippedItemActions.PrimaryMelee ) )
 		{
 			Log.Info( $"{Tag} SKIP {name} — no swing without a melee item in the hand (the host takes none)" );
@@ -201,7 +201,7 @@ public sealed class BladeTest : Component
 		var equipment = go.Components.Get<PlayerEquipment>();
 		if ( hotbar is null || equipment is null )
 			return false;
-		if ( go.Components.Get<PlayerEquippedItem>() is { } already && already.HasAction( EquippedItemActions.PrimaryMelee ) )
+		if ( go.Components.Get<PlayerEquippedItem>() is { } already && already.HasEquippedItem && already.HasAction( EquippedItemActions.PrimaryMelee ) )
 			return true;
 
 		hotbar.SetBinding( 0, id );
@@ -210,7 +210,7 @@ public sealed class BladeTest : Component
 			return false;
 
 		equipment.EquipFromHotbarSlot( 0 );
-		return go.Components.Get<PlayerEquippedItem>() is { } held && held.HasAction( EquippedItemActions.PrimaryMelee );
+		return go.Components.Get<PlayerEquippedItem>() is { } held && held.HasEquippedItem && held.HasAction( EquippedItemActions.PrimaryMelee );
 	}
 
 	async System.Threading.Tasks.Task RunSwing( string weapon, byte dir, bool heavy, float eyePitch, bool again = false )
