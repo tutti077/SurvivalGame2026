@@ -1024,6 +1024,13 @@ header says which rules ran).
   over a log by the feet, so at a log (a Rigidbody or FallenLog, not a bounds-height test, which called tilted logs standing)
   the bot crouches and aims at the bark's top edge; harvest_no_effect on sticks logs the focus, held item and whether the
   hammer's preview held E (it owns E), and the harvest clears a hammer preview first; the timeline keeps 12 lines per problem.
+- **Eighth run** (PC 2027-01-01, 0.8.4001, 90 min): 0 jobs passed, 89 deaths, about one a minute near the spawn (Scav T1 48,
+  badger 23, fox 15, coyote 3), all bare-handed. The loop: respawn, walk back for the dropped bag (92 started, 3 reached), get
+  caught by the same scav, swing bare-handed (2,612 bot taps, 0 hits: with nothing in the hand the combat tick has no melee at
+  all), die. Stone (8 min) got its verdict at 59.7 min because the limit was checked only when the planner asked the job for a
+  step. Fixed in 0.8.4002: without a weapon the bot flees any threat whatever its health and fights only when cornered;
+  dying again before reaching the last bag leaves both bags for 10 min (`death_bag` block) and a blocked bag walk no longer
+  loots on the spot; `BotJobRunner.CheckTime` runs every planner tick so a job's limit holds during fights and flees.
 - **Full run logging and run history** (0.8.4000; Mark 2027-01-01: "you definitely need to be logging as much information from
   these runs as you possibly can. Just so you can compare now and in 6 months, and report on any gameplay gaps or bugs"). Until
   then damage sources were guessed (the nearest creature within 8 m, else "fall or other") and a death recorded only "died in X

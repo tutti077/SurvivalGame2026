@@ -78,6 +78,22 @@ sealed class BotJobRunner
 		? $"jobs {Results.Count}/{Total} done"
 		: $"job {Results.Count + 1}/{Total} {_current.Id} ({(_run.Now - _currentStartedAt) / 60.0:0.0} of {_current.LimitMinutes:0} min)";
 
+	/// <summary>
+	/// Every planner tick: end the current job as stuck once it is past its limit, even while a fight or a flee holds the
+	/// planner and <see cref="Step"/> is never asked (eighth run: the 8 min stone job got its verdict after 59.7 min).
+	/// </summary>
+	public void CheckTime()
+	{
+		if ( _current is null || Finished )
+			return;
+
+		var limit = _current.LimitMinutes * 60.0;
+		if ( _lastWhy is not null && _lastWhy.Contains( "doing the quest", StringComparison.Ordinal ) )
+			limit *= 3;
+		if ( _run.Now - _currentStartedAt > limit )
+			Finish( "stuck", $"not done after {_current.LimitMinutes:0} min: {_lastWhy ?? _lastAct?.Label ?? "no step found"} (the planner was busy with {_run.Planner?.CurrentLabel ?? "something else"})" );
+	}
+
 	/// <summary>The current job's next step; null when the planner should look around (explore) or the list is done.</summary>
 	public BotActivity Step( BotProgress progress )
 	{

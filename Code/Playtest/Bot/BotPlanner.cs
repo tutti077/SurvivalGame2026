@@ -142,7 +142,15 @@ sealed class BotPlanner
 		{
 			_lastDeathCount = vitals.DeathCount;
 			_run.Journal.Deaths++;
-			_run.Memory.DeathSpot = _lastAlivePos;
+			// Died again before the last bag was reached: whatever killed it is still there. Leave both bags for 10 min
+			// (eighth run: 92 walks back for the bag, 3 reached, each one into the same scav).
+			if ( _run.Memory.DeathSpot.HasValue )
+			{
+				Block( "death_bag", 600, "died on the way back for the dropped bag" );
+				_run.Memory.DeathSpot = null;
+			}
+			else
+				_run.Memory.DeathSpot = _lastAlivePos;
 			var cause = _run.Telemetry.LastDeathCause;
 			_run.Journal.Note( "death", $"died in {_run.CurrentBiome} while {CurrentLabel}{(cause is null ? "" : $", killed by {cause}")}" );
 		}
@@ -154,6 +162,7 @@ sealed class BotPlanner
 	BotActivity Decide( double now )
 	{
 		var body = _run.Body;
+		_run.Jobs?.CheckTime();
 
 		if ( body.InPod )
 			return new WaitActivity( "pod", "waiting for the pod to open" );
@@ -262,7 +271,10 @@ sealed class BotPlanner
 		if ( threat is null )
 			return _current is FleeActivity { Finished: false } ? _current : null;
 
-		if ( body.Health01 < 0.45f )
+		// Bare hands do nothing to a scav (eighth run: 2,612 swings, 0 hits, 89 deaths) and little to a badger: without a
+		// weapon the bot runs, whatever its health, and fights only when cornered.
+		var unarmed = BotHands.BestWeapon( body ) is null;
+		if ( body.Health01 < 0.45f || unarmed )
 		{
 			if ( _current is FleeActivity { Finished: false } )
 				return _current;
@@ -346,7 +358,13 @@ sealed partial class BotProgress
 		if ( Memory.DeathSpot is not { } deathSpot )
 			return null;
 
-		if ( TerrainWorldUnits.EngineToMeters( (deathSpot - Body.Position).WithZ( 0f ).Length ) < 6f || _planner.IsBlocked( "death_bag" ) )
+		if ( _planner.IsBlocked( "death_bag" ) )
+		{
+			Memory.DeathSpot = null;
+			return null;
+		}
+
+		if ( TerrainWorldUnits.EngineToMeters( (deathSpot - Body.Position).WithZ( 0f ).Length ) < 6f )
 		{
 			Memory.DeathSpot = null;
 			// Empty the bag there and then: the job run never reached the Baseline loot step.
