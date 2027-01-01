@@ -164,7 +164,10 @@ static class BotHands
 		var index = FindHotbarSlot( body, resourceId );
 		if ( index < 0 )
 		{
-			if ( !MoveFromBag( body, resourceId, new PlayerHotbarGridHost( body.Hotbar ) ) )
+			var hotbar = new PlayerHotbarGridHost( body.Hotbar );
+			// A full hotbar takes nothing from the bag (fifth run: 13 of 27 eats "could not hold it"): put a stack of raw
+			// resources back in the bag first, the way a player drags one off the bar.
+			if ( !MoveFromBag( body, resourceId, hotbar ) && !(MakeHotbarRoom( body, hotbar ) && MoveFromBag( body, resourceId, hotbar )) )
 				return false;
 
 			index = FindHotbarSlot( body, resourceId );
@@ -178,6 +181,31 @@ static class BotHands
 		body.Equipment.SyncEquipFromActiveHotbar();
 
 		return true;
+	}
+
+	/// <summary>Move one hotbar stack of raw materials (resource_, seed_, bait_) into the bag; false when none can go.</summary>
+	static bool MakeHotbarRoom( BotBody body, PlayerHotbarGridHost hotbar )
+	{
+		if ( body.Inventory is null )
+			return false;
+
+		var bag = new PlayerInventoryGridHost( "player", body.Inventory );
+		for ( var i = PlayerHotbar.SlotCount - 1; i >= 0; i-- )
+		{
+			var slot = body.Hotbar.GetSlot( i );
+			if ( slot.IsEmpty || i == body.Hotbar.PrimarySlotIndex )
+				continue;
+
+			var id = slot.ResourceId ?? "";
+			if ( !id.StartsWith( "resource_", StringComparison.OrdinalIgnoreCase ) && !id.StartsWith( "seed_", StringComparison.OrdinalIgnoreCase )
+			     && !id.StartsWith( "bait_", StringComparison.OrdinalIgnoreCase ) )
+				continue;
+
+			if ( QuickMove( body, hotbar, i, bag ) && body.Hotbar.GetSlot( i ).IsEmpty )
+				return true;
+		}
+
+		return false;
 	}
 
 	public static int FindHotbarSlot( BotBody body, string resourceId )

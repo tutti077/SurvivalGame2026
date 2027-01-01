@@ -452,9 +452,14 @@ sealed class ChopActivity : BotActivity
 		}
 
 		BotHands.Equip( run.Body, axe );
+		// A felled log or log half lies on the ground with its pivot at one end: walk to the nearest point of its bounds and
+		// swing at that, not 1 m above the pivot (fifth run: 5 of 7 chop_no_effect were on elm logs and halves).
+		var bounds = _tree.GameObject.GetBounds();
+		var lying = bounds.Size.z < M( 1.6f );
+		var target = lying ? bounds.ClosestPoint( run.Body.Position.WithZ( bounds.Center.z ) ) : _tree.WorldPosition;
 		// Closer after swings that did nothing: a thick trunk can keep the swing's reach short of the bark.
 		var arrive = _swingsSinceProgress >= 6 ? 0.9f : 1.4f;
-		var status = run.Motor.MoveTo( _tree.WorldPosition, arrive );
+		var status = run.Motor.MoveTo( target, arrive );
 		if ( status == BotMoveStatus.Failed )
 		{
 			run.Memory.MarkEmpty( _spot, 900 );
@@ -473,7 +478,9 @@ sealed class ChopActivity : BotActivity
 
 		// Aim height cycles 1.0 / 0.6 / 1.4 m while swings land nothing.
 		var height = (_swingsSinceProgress / 4 % 3) switch { 1 => 0.6f, 2 => 1.4f, _ => 1.0f };
-		var trunk = _tree.WorldPosition + Vector3.Up * M( height );
+		var trunk = lying
+			? target.WithZ( bounds.Center.z + (_swingsSinceProgress / 4 % 3 - 1) * bounds.Size.z * 0.25f )
+			: _tree.WorldPosition + Vector3.Up * M( height );
 		run.Motor.Look( trunk );
 		if ( run.Now >= _nextSwingAt && run.Motor.IsLookingAt( trunk, 10f ) )
 		{
@@ -486,7 +493,7 @@ sealed class ChopActivity : BotActivity
 		if ( _swingsSinceProgress > 16 )
 		{
 			var held = run.Body.Equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? "?";
-			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, _tree.WorldPosition ):0.0} m away, holding {held}" );
+			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, _tree.WorldPosition ):0.0} m away, {(lying ? "lying" : "standing")}, holding {held}" );
 			_tree = null;
 			Fail( "no effect" );
 		}

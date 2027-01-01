@@ -314,7 +314,7 @@ sealed partial class BotProgress
 	/// <summary>Every job, in the order <c>bot_jobs</c> runs them: each one leans on the ones before it only through its own chain.</summary>
 	public static readonly string[] JobOrder =
 	{
-		"wood", "stone", "fiber", "club", "hammer", "hut", "fire", "bed", "hunt", "rack", "leather", "armor",
+		"wood", "club", "stone", "fiber", "hammer", "hut", "fire", "bed", "hunt", "rack", "leather", "armor",
 		"grapple", "pin", "sleep", "skiff", "ride", "explore",
 	};
 

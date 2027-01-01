@@ -174,7 +174,10 @@ public partial class PlayerCombat
 
 		if ( !hasBow )
 		{
-			CancelBowCharge();
+			// Only the bow's own draw: a bola spin lives in TickOwnerBolaInput, which runs right after this. Dropping it
+			// here (0.8.3984 to 0.8.3997) undid every spin one frame after the press, so no bola could ever be thrown
+			// (the playtest bot's fifth run: 9 spins, 0 throws).
+			_bowCharging = false;
 			return;
 		}
 

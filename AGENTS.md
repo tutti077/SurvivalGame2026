@@ -998,6 +998,14 @@ header says which rules ran).
   used, and sneaks back in when the deer is past 10 m instead of throwing from 23 m; started eats and fire fuelling finish (they
   were cut off at the next decision); `bot_fresh` at the main menu archives the test character's files beside its folder and
   wipes its quests and recipes in memory too (moving the files alone left the quests finished).
+- **Fifth run** (PC 2026-12-31, 0.8.3997, 59.5 min after `bot_fresh`): 7 of 8 jobs passed; stone stuck at 0/20, hunt still
+  running at the stop; 15 deaths (11 before the hut, badger 1324 and fox 719 damage); 9 bola spins, 0 throws. Cause of the bola:
+  a game bug, not the bot. `PlayerCombat.TickOwnerRangedInputCore` called `CancelBowCharge` every frame without a bow, and since
+  0.8.3984 that also drops a bola spin, one frame after the press, so no one could throw a bola. Fixed in 0.8.3998: that branch
+  clears only the bow draw. Also: the club job runs second (right after wood), so a fresh character is armed before stone and
+  fiber; `ChopActivity` walks to the nearest point of a lying log's bounds and swings at its middle (5 of 7 chop_no_effect were
+  on elm logs and halves, aimed 1 m over the pivot); `BotHands.Equip` moves a stack of raw materials off a full hotbar before
+  taking the item from the bag (13 of 27 eats "could not hold it").
 
 ### Human-like duel bots (Mark 2026-12-30: "make some bots that mimic how humans play the game so we can put them against each other and find gaps in the combat system. I want to see if the game feels too spammy, if humans general reaction speed is too fast for certain combat aspects")
 
