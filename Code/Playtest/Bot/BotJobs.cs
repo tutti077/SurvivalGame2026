@@ -549,6 +549,12 @@ sealed partial class BotProgress
 		if ( chore is not null )
 			return chore;
 
+		// The job run skipped the walk back for the dropped bag, so a death emptied the hunt's hides (seventh run: the rack
+		// went from 1 of 4 hides to 0 of 4 after the death at 54.3 min).
+		var bag = DeathBagStep();
+		if ( bag is not null )
+			return bag;
+
 		return jobs.Step( this ) ?? (jobs.Finished ? Next() : new ExploreActivity( null, "searching" ));
 	}
 

@@ -210,6 +210,7 @@ sealed class HarvestNodeActivity : BotActivity
 	double _aimSince = -1;
 	double _nextTapAt;
 	int _taps;
+	bool _everFocused;
 
 	public HarvestNodeActivity( MemorySpot spot, string resourceId )
 	{
@@ -258,11 +259,18 @@ sealed class HarvestNodeActivity : BotActivity
 		if ( run.Motor.Status != BotMoveStatus.Arrived )
 			return;
 
+		// The hammer's placement preview owns E (PlayerHandHarvest): put the piece away before picking.
+		var hammer = run.Body.Equipment?.GetActiveTool<ToolBuildHammer>();
+		if ( hammer is not null && hammer.IsPreviewingPlacePiece )
+			hammer.ClearSelectedPiece();
+
 		run.Motor.Look( at );
 		if ( _aimSince < 0 )
 			_aimSince = run.Now;
 
 		var focused = ReferenceEquals( run.Body.Harvest?.FocusedNode, _node );
+		if ( focused )
+			_everFocused = true;
 		// The focus scan runs every 0.2 s; after 3 s of aiming press anyway (the look cone may pick it).
 		if ( (focused || run.Now - _aimSince > 3.0) && run.Now >= _nextTapAt )
 		{
@@ -273,7 +281,9 @@ sealed class HarvestNodeActivity : BotActivity
 
 		if ( _taps > 10 )
 		{
-			run.Journal.Problem( "harvest_no_effect", $"{_node.ResourceId}" );
+			var held = run.Body.Equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? "empty";
+			var focus = run.Body.Harvest?.FocusedNode;
+			run.Journal.Problem( "harvest_no_effect", $"{_node.ResourceId} {Meters( run.Body.Position, _node.WorldPosition ):0.0} m, focused {(_everFocused ? "yes" : "never")}, now on {(focus is null ? "nothing" : focus.ResourceId)}, holding {held}, hammer preview {(hammer is not null && hammer.IsPreviewingPlacePiece ? "on" : "off")}" );
 			run.Memory.MarkEmpty( _spot, 300 );
 			Fail( "no effect" );
 		}
@@ -455,7 +465,11 @@ sealed class ChopActivity : BotActivity
 		// A felled log or log half lies on the ground with its pivot at one end: walk to the nearest point of its bounds and
 		// swing at that, not 1 m above the pivot (fifth run: 5 of 7 chop_no_effect were on elm logs and halves).
 		var bounds = _tree.GameObject.GetBounds();
-		var lying = bounds.Size.z < M( 1.6f );
+		// A log is a physics body (felled log, log half) or a FallenLog: it can rest tilted on its stump, so its bounds are
+		// tall and a height test called every one of them "standing" (seventh run).
+		var lying = _tree.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) is not null
+		            || _tree.Components.Get<FallenLog>( FindMode.EverythingInSelf ) is not null
+		            || bounds.Size.z < M( 1.6f );
 		var target = lying ? bounds.ClosestPoint( run.Body.Position.WithZ( bounds.Center.z ) ) : _tree.WorldPosition;
 		// Closer after swings that did nothing: a thick trunk can keep the swing's reach short of the bark.
 		var arrive = _swingsSinceProgress >= 6 ? 0.9f : 1.4f;
@@ -478,9 +492,14 @@ sealed class ChopActivity : BotActivity
 
 		// Aim height cycles 1.0 / 0.6 / 1.4 m while swings land nothing.
 		var height = (_swingsSinceProgress / 4 % 3) switch { 1 => 0.6f, 2 => 1.4f, _ => 1.0f };
+		// The swing is the weapon's own arc, not the view ray (MeleeAttackSweep): at a log by the feet a standing swing passes
+		// over it even when the view ray touches the bark (seventh run: 3 of 5 no-effect logs were "ray hits the log"). So at a
+		// log the bot crouches, which brings the arc down, and aims at the bark's top edge a little further out.
 		var trunk = lying
-			? target.WithZ( bounds.Center.z + (_swingsSinceProgress / 4 % 3 - 1) * bounds.Size.z * 0.25f )
+			? bounds.ClosestPoint( run.Body.Position.WithZ( bounds.Maxs.z ) ).WithZ( Math.Min( bounds.Maxs.z, target.z + M( 0.25f ) ) - (_swingsSinceProgress / 4 % 3) * M( 0.15f ) )
 			: _tree.WorldPosition + Vector3.Up * M( height );
+		if ( lying )
+			run.Motor.Hold( "Duck", 0.3f );
 		run.Motor.Look( trunk );
 		if ( run.Now >= _nextSwingAt && run.Motor.IsLookingAt( trunk, 10f ) )
 		{
@@ -514,6 +533,7 @@ sealed class ChopActivity : BotActivity
 	public override void End( BotRun run )
 	{
 		_pickup?.End( run );
+		run.Motor.Release( "Duck" );
 		base.End( run );
 	}
 
@@ -783,6 +803,15 @@ sealed class EatActivity : BotActivity
 	public override void Tick( BotRun run, float dt )
 	{
 		run.Motor.Stop();
+		// After the click the last one is gone from the hand: that is the meal working, not a failure (seventh run: every
+		// eat_not_in_hand line had no food carried at all, the one just eaten).
+		if ( _clicked && BotHands.CountUsable( run.Body, _food ) == 0 )
+		{
+			run.Journal.First( $"ate {_food}" );
+			Done( "ate the last one" );
+			return;
+		}
+
 		if ( !BotHands.Equip( run.Body, _food ) )
 		{
 			run.Journal.Problem( "eat_not_in_hand", $"{_food}: {BotHands.HoldDiagnosis( run.Body, _food )}" );

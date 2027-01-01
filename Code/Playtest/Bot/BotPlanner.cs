@@ -230,7 +230,12 @@ sealed class BotPlanner
 				continue;
 
 			var d = TerrainWorldUnits.EngineToMeters( (feral.WorldPosition - pos).WithZ( 0f ).Length );
-			if ( d < 16f && d < threatMeters )
+			// Only a feral that is after the bot, or right on it: the seventh run walked into every scav within 16 m and spent
+			// 44 of 97 minutes fighting (5 deaths, no hunting), so the rack never got its hides.
+			var brain = feral.Components.Get<EntityBrain>( FindMode.EverythingInSelfAndAncestors );
+			var chasingMe = brain is not null && brain.ChaseTarget is { } target && target.IsValid()
+			                && (target == body.Pawn || target.Root == body.Pawn);
+			if ( (chasingMe && d < 16f || d < 5f) && d < threatMeters )
 			{
 				threat = feral;
 				threatMeters = d;
@@ -335,20 +340,32 @@ sealed partial class BotProgress
 
 	// ---- The quest driver -----------------------------------------------------------------------------------------------
 
+	/// <summary>After a death: walk back for the dropped bag (it shows up in memory as loot once it is in sight).</summary>
+	BotActivity DeathBagStep()
+	{
+		if ( Memory.DeathSpot is not { } deathSpot )
+			return null;
+
+		if ( TerrainWorldUnits.EngineToMeters( (deathSpot - Body.Position).WithZ( 0f ).Length ) < 6f || _planner.IsBlocked( "death_bag" ) )
+		{
+			Memory.DeathSpot = null;
+			// Empty the bag there and then: the job run never reached the Baseline loot step.
+			var bag = Memory.Nearest( "loot", deathSpot, 20f );
+			return bag is null ? null : new LootActivity( bag );
+		}
+
+		return new GoToActivity( deathSpot, 5f, "going back for the dropped bag" );
+	}
+
 	public BotActivity Next()
 	{
 		var chore = HomeChores();
 		if ( chore is not null )
 			return chore;
 
-		// After a death: walk back for the dropped bag (it shows up in memory as loot once it is in sight).
-		if ( Memory.DeathSpot is { } deathSpot )
-		{
-			if ( TerrainWorldUnits.EngineToMeters( (deathSpot - Body.Position).WithZ( 0f ).Length ) < 6f || _planner.IsBlocked( "death_bag" ) )
-				Memory.DeathSpot = null;
-			else
-				return new GoToActivity( deathSpot, 5f, "going back for the dropped bag" );
-		}
+		var bag = DeathBagStep();
+		if ( bag is not null )
+			return bag;
 
 		foreach ( var quest in QuestCatalog.All )
 		{

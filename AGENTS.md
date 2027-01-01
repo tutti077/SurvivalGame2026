@@ -1015,6 +1015,15 @@ header says which rules ran).
   (`CombatAuthority.RunAuthorityMeleeTrace` from the view) hits, and the bot never picks that tree or log again;
   `MakeHotbarRoom` also moves food, meat and crafted parts, and an eat that still cannot hold the food logs `eat_not_in_hand`
   with the bar's contents and the bag's count and free slots.
+- **Seventh run** (PC 2027-01-01, 0.8.3999, 97 min): 9 of 10 jobs; rack stuck 45 min at 0 of 4 hides; 15 deaths; one deer killed.
+  Causes and fixes in 0.8.4001: fights took 44 of 97 min because every feral within 16 m was a threat, so now only one chasing
+  the bot (`EntityBrain.ChaseTarget` is the pawn) or within 5 m; the job run skipped the walk back for the dropped bag, so the
+  hunt's hide was lost at the death (`DeathBagStep` now runs in `NextWork` too, and loots the bag on arrival); all 17
+  eat_not_in_hand had no food left because the eat ticked on after eating the last one, so that now ends the eat as done;
+  chop_no_effect on logs where the view ray touched the bark: the swing is the weapon's arc (`MeleeAttackSweep`), which passes
+  over a log by the feet, so at a log (a Rigidbody or FallenLog, not a bounds-height test, which called tilted logs standing)
+  the bot crouches and aims at the bark's top edge; harvest_no_effect on sticks logs the focus, held item and whether the
+  hammer's preview held E (it owns E), and the harvest clears a hammer preview first; the timeline keeps 12 lines per problem.
 - **Full run logging and run history** (0.8.4000; Mark 2027-01-01: "you definitely need to be logging as much information from
   these runs as you possibly can. Just so you can compare now and in 6 months, and report on any gameplay gaps or bugs"). Until
   then damage sources were guessed (the nearest creature within 8 m, else "fall or other") and a death recorded only "died in X

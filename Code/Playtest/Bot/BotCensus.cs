@@ -170,10 +170,10 @@ sealed class BotJournal
 	public void Problem( string kind, string detail )
 	{
 		Problems[kind] = Problems.GetValueOrDefault( kind ) + 1;
-		// Every one goes to the telemetry with where it happened (the timeline below keeps only the first five of a kind).
+		// Every one goes to the telemetry with where it happened (the timeline below keeps only the first twelve of a kind).
 		_run?.Telemetry?.Problem( kind, detail );
 		// The first few of each kind go in the timeline; after that only the count grows.
-		if ( Problems[kind] <= 5 )
+		if ( Problems[kind] <= 12 )
 			Note( "problem", $"{kind}: {detail}" );
 	}
 
