@@ -933,7 +933,8 @@ sealed class BotTelemetry
 				problems = ProblemsTotal,
 				errors = Errors.Values.Sum(),
 				telemetry = FileName,
-				report = PlaytestBot.LastReportPath,
+				// This run's report only: until its first one is written (5 min in) there is none, never the last run's.
+				report = _run.ReportPath,
 				playtestLog = PlaytestLogFile,
 			};
 			FileSystem.Data.WriteAllText( _livePath, JsonSerializer.Serialize( live ) );

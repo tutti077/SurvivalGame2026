@@ -221,11 +221,15 @@ sealed class BotRun
 		return $"running {mins:0.0} min · {jobs}{Planner.CurrentLabel} · biome {CurrentBiome} · seen {Census.DistinctTotal} things · remembers {Memory.SpotCount} spots · walked {DistanceMeters:0} m";
 	}
 
+	/// <summary>This run's own report, once the first one is written (null before: <see cref="PlaytestBot.LastReportPath"/> may still be the last run's).</summary>
+	public string ReportPath { get; private set; }
+
 	public void WriteReport( string reason )
 	{
 		var path = BotReport.Write( this, reason );
 		if ( !string.IsNullOrEmpty( path ) )
 		{
+			ReportPath = path;
 			PlaytestBot.LastReportPath = path;
 			Log.Info( $"{PlaytestBot.LogTag} report ({reason}) → {path}" );
 		}
