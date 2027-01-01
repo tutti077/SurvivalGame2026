@@ -358,6 +358,7 @@ public static class PlaytestLog
 	internal static void HostPlayerDamaged( PlayerVitals vitals, Component source, float removed, float hpAfter, float hpMax )
 	{
 		DuelTap.PlayerDamaged( vitals, source, removed );
+		BotTap.PlayerDamaged( vitals, source, removed, hpAfter, hpMax );
 		if ( !Enabled || vitals is null || !vitals.GameObject.IsValid() )
 			return;
 
@@ -420,6 +421,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="VitalsAuthority.TryApplyDeltas"/>): the pool just hit zero.</summary>
 	internal static void HostPlayerDied( PlayerVitals vitals )
 	{
+		BotTap.PlayerDied( vitals );
 		if ( !Enabled || vitals is null || !vitals.GameObject.IsValid() )
 			return;
 
@@ -446,6 +448,7 @@ public static class PlaytestLog
 	internal static void HostEntityDamaged( EntityVitals victim, Component attacker, float dealt )
 	{
 		DuelTap.EntityDamaged( victim, attacker, dealt );
+		BotTap.EntityDamaged( victim, attacker, dealt );
 		if ( !Enabled || victim is null || !victim.GameObject.IsValid() )
 			return;
 
@@ -488,6 +491,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="EntityVitals.ApplyDamage"/>): the pool emptied for good.</summary>
 	internal static void HostEntityKilled( EntityVitals victim, Component attacker )
 	{
+		BotTap.EntityKilled( victim, attacker );
 		if ( !Enabled || victim is null || !victim.GameObject.IsValid() )
 			return;
 
@@ -521,6 +525,7 @@ public static class PlaytestLog
 	internal static void HostBlocked( PlayerCombat defender, Component attacker, in MeleeBlockOutcome outcome )
 	{
 		DuelTap.Blocked( defender, attacker, in outcome );
+		BotTap.Blocked( defender, attacker, in outcome );
 		if ( !Enabled || defender is null || !defender.GameObject.IsValid() )
 			return;
 
@@ -665,6 +670,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="PlayerCrafting.HostTryCraft"/>): a recipe produced its output.</summary>
 	internal static void HostCrafted( GameObject playerRoot, string recipeId, int amount )
 	{
+		BotTap.Crafted( playerRoot, recipeId, amount );
 		if ( !Enabled )
 			return;
 
@@ -678,6 +684,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="BuildAuthority.TryPlacePiece"/>): a piece stood.</summary>
 	internal static void HostBuilt( GameObject playerRoot, string pieceId )
 	{
+		BotTap.Built( playerRoot, pieceId );
 		if ( !Enabled )
 			return;
 
@@ -691,6 +698,7 @@ public static class PlaytestLog
 	/// <summary>Host (<see cref="PlayerInventory.HostTryAddResource"/>): items entered a player's inventory.</summary>
 	internal static void HostGained( GameObject playerRoot, string resourceId, int amount )
 	{
+		BotTap.Gained( playerRoot, resourceId, amount, _ambientGainSource ?? "pickup" );
 		if ( !Enabled )
 			return;
 
@@ -866,6 +874,9 @@ public static class PlaytestLog
 	/// player's damage is "melee" / "heavy" from the swing in flight.
 	/// </summary>
 	public static KindScope Kind( string kind ) => new( kind );
+
+	/// <summary>The kind a damage source set around its <c>TakeDamage</c> ("arrow", "bite", "status:bleed" ...), or null.</summary>
+	internal static string AmbientKind => _ambientKind;
 
 	/// <summary>Tags inventory gains inside the scope ("craft"); without it a gain is a "pickup".</summary>
 	public static GainScope Gain( string source ) => new( source );

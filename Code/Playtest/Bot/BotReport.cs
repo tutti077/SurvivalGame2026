@@ -64,6 +64,13 @@ static class BotReport
 
 	sealed class ReportDto
 	{
+		/// <summary><see cref="BotTelemetry.SchemaVersion"/>: which fields a script can expect.</summary>
+		public int Schema { get; set; }
+		public string Stamp { get; set; }
+		public string World { get; set; }
+		public string StartedLocal { get; set; }
+		public string EndedLocal { get; set; }
+		public string PlaytestLogFile { get; set; }
 		public string Build { get; set; }
 		public int WorldSeed { get; set; }
 		public string Reason { get; set; }
@@ -95,6 +102,22 @@ static class BotReport
 		public int Exhaustions { get; set; }
 		public Dictionary<string, double> DamageTakenBySource { get; set; }
 		public List<BotTelemetry.ActivityStat> Activities { get; set; }
+		public double DamageTakenTotal { get; set; }
+		public Dictionary<string, double> DamageTakenByKind { get; set; }
+		public Dictionary<string, int> HitsTakenBySource { get; set; }
+		public List<BotTelemetry.DeathRecord> DeathList { get; set; }
+		public int Downs { get; set; }
+		public List<BotTelemetry.CombatStat> Combat { get; set; }
+		public Dictionary<string, int> BlocksBySource { get; set; }
+		public Dictionary<string, int> ItemsGained { get; set; }
+		public Dictionary<string, int> ItemsGainedBySource { get; set; }
+		public Dictionary<string, int> Crafted { get; set; }
+		public Dictionary<string, int> Built { get; set; }
+		public List<BotTelemetry.StuckCell> StuckSpots { get; set; }
+		public int ProblemsTotal { get; set; }
+		public Dictionary<string, int> BotErrors { get; set; }
+		public double HealthAveragePercent { get; set; }
+		public double LowestHealthPercent { get; set; }
 	}
 
 	static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -147,8 +170,15 @@ static class BotReport
 			quests[quest.Id] = state + when;
 		}
 
+		var tel = run.Telemetry;
 		return new ReportDto
 		{
+			Schema = BotTelemetry.SchemaVersion,
+			Stamp = run.Stamp,
+			World = WorldSessionState.ActiveWorldName,
+			StartedLocal = tel.StartedLocal,
+			EndedLocal = tel.EndedLocal,
+			PlaytestLogFile = tel.PlaytestLogFile,
 			Build = GameBuildLabel.Display,
 			WorldSeed = run.World.Seed,
 			Reason = reason,
@@ -180,6 +210,22 @@ static class BotReport
 			Exhaustions = run.Telemetry.Exhaustions,
 			DamageTakenBySource = run.Telemetry.DamageBySource.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => Math.Round( (double)p.Value, 0 ) ),
 			Activities = run.Telemetry.Activities.Values.OrderByDescending( a => a.Seconds ).ToList(),
+			DamageTakenTotal = Math.Round( tel.DamageTotal, 0 ),
+			DamageTakenByKind = tel.DamageByKind.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => Math.Round( (double)p.Value, 0 ) ),
+			HitsTakenBySource = tel.HitsTakenBySource.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => p.Value ),
+			DeathList = tel.Deaths.ToList(),
+			Downs = tel.Downs,
+			Combat = tel.Combat.Values.OrderByDescending( c => c.Swings + c.Hits ).ToList(),
+			BlocksBySource = tel.BlocksBySource.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => p.Value ),
+			ItemsGained = tel.GainedByItem.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => p.Value ),
+			ItemsGainedBySource = tel.GainedBySource.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => p.Value ),
+			Crafted = tel.CraftedByRecipe.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => p.Value ),
+			Built = tel.BuiltByPiece.OrderByDescending( p => p.Value ).ToDictionary( p => p.Key, p => p.Value ),
+			StuckSpots = tel.StuckSpots.Take( 15 ).ToList(),
+			ProblemsTotal = tel.ProblemsTotal,
+			BotErrors = new Dictionary<string, int>( tel.Errors ),
+			HealthAveragePercent = tel.Samples == 0 ? 100 : Math.Round( tel.HealthSum01 / tel.Samples * 100.0, 0 ),
+			LowestHealthPercent = Math.Round( tel.LowestHealth01 * 100.0, 0 ),
 		};
 	}
 
@@ -208,7 +254,8 @@ static class BotReport
 		var c = CultureInfo.InvariantCulture;
 		var sb = new StringBuilder();
 		sb.Append( "# Playtest bot report\n\n" );
-		sb.Append( $"Build {r.Build} · world seed {r.WorldSeed} · {r.Minutes.ToString( "0.0", c )} min played · {r.DistanceMeters:0} m travelled · {r.Deaths} death(s) · written on {r.Reason}\n\n" );
+		sb.Append( $"Build {r.Build} · world {r.World} (seed {r.WorldSeed}) · {r.Minutes.ToString( "0.0", c )} min played · {r.DistanceMeters:0} m travelled · {r.Deaths} death(s) · written on {r.Reason}\n\n" );
+		sb.Append( $"Started {r.StartedLocal ?? "?"}{(r.EndedLocal is null ? " (still running)" : $", ended {r.EndedLocal}")} · report schema {r.Schema}. Compare runs with `python Tools/bot_runs.py import <this folder>` (it files the run under `PlaytestRuns/bot/` in the repo).\n\n" );
 		sb.Append( $"Rules: playtest mode {(r.PlaytestMode ? "on" : "off")}, free build {(r.FreeBuild ? "on (building cost nothing)" : "off (real costs)")}. " );
 		sb.Append( "The bot only counts what came into its sight (within 90 m for creatures, 170 m for camps and structures, 45 m for resources, with a clear line of sight).\n\n" );
 		sb.Append( r.StayIn == "any" ? "Biomes: anywhere. " : $"Biomes: kept to {r.StayIn} (what stands outside it is not counted). " );
@@ -222,8 +269,15 @@ static class BotReport
 		sb.Append( $"- **Stamina:** ran out {r.Exhaustions} time(s).\n" );
 		if ( r.DamageTakenBySource is { Count: > 0 } )
 			sb.Append( $"- **Damage taken:** {string.Join( ", ", r.DamageTakenBySource.Select( p => $"{p.Key} {p.Value:0}" ) )}.\n" );
+		sb.Append( $"- **Health:** {r.HealthAveragePercent:0} % on average, lowest {r.LowestHealthPercent:0} %, {r.DamageTakenTotal:0} damage taken, downed {r.Downs} time(s).\n" );
+		if ( r.DamageTakenByKind is { Count: > 0 } )
+			sb.Append( $"- **Damage by kind:** {string.Join( ", ", r.DamageTakenByKind.Select( p => $"{p.Key} {p.Value:0}" ) )}.\n" );
 		if ( r.TelemetryFile is not null )
-			sb.Append( $"- **Telemetry:** {r.TelemetryFile} (a sample every 5 s and every event, one JSON object a line).\n" );
+			sb.Append( $"- **Telemetry:** {r.TelemetryFile} (a sample every 5 s, the bag every minute and every event, one JSON object a line).\n" );
+		if ( r.PlaytestLogFile is not null )
+			sb.Append( $"- **Playtest log:** {r.PlaytestLogFile} (the host-wide hit, kill and block log, on for the run).\n" );
+		sb.Append( $"- **Problems:** {r.ProblemsTotal} in all" );
+		sb.Append( r.BotErrors is { Count: > 0 } ? $"; bot errors: {string.Join( "; ", r.BotErrors.OrderByDescending( p => p.Value ).Take( 5 ).Select( p => $"{p.Key} x{p.Value}" ) )}.\n" : ", no bot errors.\n" );
 		if ( r.Activities is { Count: > 0 } )
 		{
 			sb.Append( "\n| Activity | Started | Done | Failed | Timed out | Cut off | Minutes | Top failure reasons |\n|---|---:|---:|---:|---:|---:|---:|---|\n" );
@@ -239,11 +293,61 @@ static class BotReport
 		{
 			var passed = r.Jobs.Count( j => j.Status == "passed" );
 			sb.Append( $"## Jobs, one at a time ({passed} of {r.Jobs.Count} passed)\n\n" );
-			sb.Append( "| Job | Result | Minutes | Detail | Save |\n|---|---|---:|---|---|\n" );
+			sb.Append( "| Job | Result | Minutes | From - to (min) | Deaths | Damage taken | Kills | Lowest health | Problems | Detail | Save |\n|---|---|---:|---|---:|---:|---:|---:|---:|---|---|\n" );
 			foreach ( var j in r.Jobs )
-				sb.Append( $"| {j.Id}: {j.Label} | {j.Status} | {j.Minutes.ToString( "0.0", c )} | {j.Detail} | {j.SaveFile ?? ""} |\n" );
+				sb.Append( $"| {j.Id}: {j.Label} | {j.Status} | {j.Minutes.ToString( "0.0", c )} | {j.StartMinutes.ToString( "0.0", c )} - {j.EndMinutes.ToString( "0.0", c )} | {j.Deaths} | {j.DamageTaken:0} | {j.Kills} | {j.LowestHealthPercent:0} % | {j.Problems} | {j.Detail} | {j.SaveFile ?? ""} |\n" );
 			if ( run.Jobs?.Current is { } now )
-				sb.Append( $"| {now.Id}: {now.Label} | running | | | |\n" );
+				sb.Append( $"| {now.Id}: {now.Label} | running | | | | | | | | | |\n" );
+			sb.Append( '\n' );
+		}
+
+		if ( r.DeathList is { Count: > 0 } )
+		{
+			sb.Append( $"## Deaths ({r.DeathList.Count})\n\n" );
+			sb.Append( "| At (min) | Killed by | Kind | Damage in last 15 s | Doing | Job | Biome | Where (m) | Alive (min) | Held | Hits before it |\n|---:|---|---|---:|---|---|---|---|---:|---|---|\n" );
+			foreach ( var d in r.DeathList )
+				sb.Append( $"| {d.Minutes.ToString( "0.0", c )} | {d.Cause}{(d.WasDowned ? " (downed first)" : "")} | {d.DamageKind ?? d.CauseKind} | {d.DamageLast15s:0} | {d.Activity} | {d.Job ?? ""} | {d.Biome} | {d.X:0}, {d.Y:0}, {d.Z:0} | {d.AliveMinutes.ToString( "0.0", c )} | {d.Held} | {string.Join( "; ", d.RecentHits.TakeLast( 4 ) )} |\n" );
+			var byCause = r.DeathList.GroupBy( d => d.Cause ).OrderByDescending( g => g.Count() ).Select( g => $"{g.Key} {g.Count()}" );
+			sb.Append( $"\nBy cause: {string.Join( ", ", byCause )}.\n\n" );
+		}
+
+		if ( r.Combat is { Count: > 0 } )
+		{
+			sb.Append( "## Combat (the bot's own swings)\n\n" );
+			sb.Append( "| Target | Swings | Hits | Hit rate | Damage dealt | Kills | Seconds per kill | Hits per kill | Swings blocked |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|\n" );
+			foreach ( var k in r.Combat )
+			{
+				var rate = k.Swings > 0 ? $"{Math.Min( 100.0, k.Hits * 100.0 / k.Swings ):0} %" : "";
+				var perKill = k.Kills > 0 ? (k.KillSecondsTotal / k.Kills).ToString( "0.0", c ) : "";
+				var hitsPerKill = k.Kills > 0 ? ((double)k.HitsOnKilled / k.Kills).ToString( "0.0", c ) : "";
+				sb.Append( $"| {k.Target} | {k.Swings} | {k.Hits} | {rate} | {k.Damage:0} | {k.Kills} | {perKill} | {hitsPerKill} | {k.SwingsBlocked} |\n" );
+			}
+			if ( r.BlocksBySource is { Count: > 0 } )
+				sb.Append( $"\nBlows its guard stopped: {string.Join( ", ", r.BlocksBySource.Select( p => $"{p.Key} {p.Value}" ) )}.\n" );
+			if ( r.HitsTakenBySource is { Count: > 0 } )
+				sb.Append( $"\nHits taken: {string.Join( ", ", r.HitsTakenBySource.Select( p => $"{p.Key} {p.Value}" ) )}.\n" );
+			sb.Append( '\n' );
+		}
+
+		if ( r.ItemsGained is { Count: > 0 } || r.Crafted is { Count: > 0 } || r.Built is { Count: > 0 } )
+		{
+			sb.Append( "## Items\n\n" );
+			if ( r.ItemsGained is { Count: > 0 } )
+				sb.Append( $"- **Gained:** {string.Join( ", ", r.ItemsGained.Select( p => $"{p.Key} {p.Value}" ) )}.\n" );
+			if ( r.ItemsGainedBySource is { Count: > 0 } )
+				sb.Append( $"- **Gained by way:** {string.Join( ", ", r.ItemsGainedBySource.Select( p => $"{p.Key} {p.Value}" ) )}.\n" );
+			if ( r.Crafted is { Count: > 0 } )
+				sb.Append( $"- **Crafted:** {string.Join( ", ", r.Crafted.Select( p => $"{p.Key} {p.Value}" ) )}.\n" );
+			if ( r.Built is { Count: > 0 } )
+				sb.Append( $"- **Built:** {string.Join( ", ", r.Built.Select( p => $"{p.Key} {p.Value}" ) )}.\n" );
+			sb.Append( '\n' );
+		}
+
+		if ( r.StuckSpots is { Count: > 0 } )
+		{
+			sb.Append( "## Where it got stuck (10 m squares, most first)\n\n" );
+			foreach ( var spot in r.StuckSpots )
+				sb.Append( $"- {spot.X:0}, {spot.Y:0} m: {spot.Count} time(s), last {spot.LastDetail}\n" );
 			sb.Append( '\n' );
 		}
 

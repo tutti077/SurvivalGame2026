@@ -140,6 +140,8 @@ public sealed partial class PlayerVitals
 		if ( auth is not null )
 		{
 			_hostDamageCauseOverride = "a fall";
+			// The playtest logs (and the bot's telemetry) read the kind: the source alone is the pawn itself.
+			using var fallKind = PlaytestLog.Kind( "fall" );
 			try { auth.TryApplyDeltas( GameObject, -damage, 0f, this, damageSource: this ); }
 			finally { _hostDamageCauseOverride = null; }
 			return;

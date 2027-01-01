@@ -718,6 +718,7 @@ sealed class FightActivity : BotActivity
 		{
 			_nextSwingAt = run.Now + 0.95;
 			run.Motor.Tap( "Attack1", 0.08f );
+			run.Telemetry.Swung( Describe( _target, _vitals ) );
 		}
 	}
 

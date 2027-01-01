@@ -112,6 +112,9 @@ sealed class BotRun
 	/// <summary>Samples and events for finding what is broken (the telemetry .jsonl beside the report).</summary>
 	public BotTelemetry Telemetry { get; }
 
+	/// <summary>The bot turned the playtest log on for this run (and turns it off again on stop).</summary>
+	public bool StartedPlaytestLog { get; set; }
+
 	/// <summary>The one biome the bot keeps to (Mark 2026-12-30: "For now make them stay only in the clover hills biome"); null = anywhere.</summary>
 	public TerrainPreviewBiomeId? StayIn
 	{
@@ -230,12 +233,17 @@ sealed class BotRun
 
 	public void Shutdown()
 	{
+		if ( ReferenceEquals( BotTap.Active, this ) )
+			BotTap.Active = null;
 		Motor.StopAll();
 		Journal.Note( "stop", StatusLine() );
 		if ( Jobs is { Resuming: true, Finished: false } )
 			BotStuck.MarkResolved( WorldSessionState.ActiveWorldName, Jobs.Results.Where( r => r.Status == "passed" ).Select( r => r.Id ) );
+		Telemetry.Ended();
 		WriteReport( "stop" );
 		Telemetry.Flush();
+		if ( StartedPlaytestLog && PlaytestLog.Enabled )
+			PlaytestLog.Stop();
 		Journal.Detach();
 		Rules.Restore( Body );
 	}

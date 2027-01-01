@@ -143,7 +143,8 @@ sealed class BotPlanner
 			_lastDeathCount = vitals.DeathCount;
 			_run.Journal.Deaths++;
 			_run.Memory.DeathSpot = _lastAlivePos;
-			_run.Journal.Note( "death", $"died in {_run.CurrentBiome} while {CurrentLabel}" );
+			var cause = _run.Telemetry.LastDeathCause;
+			_run.Journal.Note( "death", $"died in {_run.CurrentBiome} while {CurrentLabel}{(cause is null ? "" : $", killed by {cause}")}" );
 		}
 
 		if ( !_run.Body.Downed && !_run.Body.DeathScreenUp )

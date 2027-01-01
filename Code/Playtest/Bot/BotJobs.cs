@@ -32,6 +32,16 @@ sealed class BotJobResult
 	public double Minutes { get; set; }
 	public string Detail { get; set; }
 	public string SaveFile { get; set; }
+	/// <summary>Minutes into the run the job started and ended (<see cref="BotTelemetry.JobFinished"/> fills these and the rest).</summary>
+	public double StartMinutes { get; set; }
+	public double EndMinutes { get; set; }
+	public int Deaths { get; set; }
+	public double DamageTaken { get; set; }
+	public int Kills { get; set; }
+	public int HitsLanded { get; set; }
+	public int ItemsGained { get; set; }
+	public int Problems { get; set; }
+	public double LowestHealthPercent { get; set; }
 }
 
 /// <summary>Runs a list of <see cref="BotJob"/>s one by one: each passes, or is stuck past its time limit and the world is saved.</summary>
@@ -61,6 +71,7 @@ sealed class BotJobRunner
 		_run = run;
 		_pending = new Queue<BotJob>( jobs );
 		Total = _pending.Count;
+		run.Telemetry.JobList( _pending.Select( j => j.Id ) );
 	}
 
 	public string StatusLine => _current is null
@@ -152,6 +163,7 @@ sealed class BotJobRunner
 		_lastWhy = null;
 		_lastAct = null;
 		_run.Journal.Note( "job", $"start {_current.Id}: {_current.Label}" );
+		_run.Telemetry.JobStarted( _current.Id, _current.LimitMinutes );
 		return true;
 	}
 
@@ -168,6 +180,7 @@ sealed class BotJobRunner
 			Detail = detail,
 		};
 		Results.Add( result );
+		_run.Telemetry.JobFinished( result );
 		_run.Journal.Note( status == "passed" ? "milestone" : "job", $"{job.Id} {status} in {result.Minutes:0.0} min{(detail is null ? "" : $": {detail}")}" );
 		if ( status == "stuck" )
 			result.SaveFile = _run.Stuck.Save( job.Id, detail );

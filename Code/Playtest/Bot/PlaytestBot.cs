@@ -274,6 +274,15 @@ public static class PlaytestBot
 		_run = new BotRun( scene, vitals.GameObject ) { StayIn = StayBiome };
 		_run.Telemetry.Open( _run.Stamp );
 		_run.Rules.Apply( _run.Body );
+		// The host-wide playtest log too (hits, kills, blocks, guard misses with the attacker's pools), unless it is already on.
+		if ( !PlaytestLog.Enabled )
+		{
+			PlaytestLog.Start();
+			_run.StartedPlaytestLog = PlaytestLog.Enabled;
+		}
+		_run.Telemetry.PlaytestLogFile = PlaytestLog.Enabled ? PlaytestLog.CurrentFilePath : null;
+		_run.Telemetry.Header();
+		BotTap.Active = _run;
 		_run.Journal.Note( "start", _run.Rules.Changed.Count == 0
 			? "rules: already as released (playtest mode on, no dev conveniences)"
 			: $"rules set for the run: {string.Join( ", ", _run.Rules.Changed )} (put back on stop)" );
@@ -325,6 +334,7 @@ public static class PlaytestBot
 		catch ( Exception ex )
 		{
 			run.Errors++;
+			run.Telemetry.Error( ex );
 			run.Journal.Problem( "error", ex.Message );
 			if ( run.Errors <= 3 )
 				Log.Warning( $"{LogTag} tick error: {ex.Message}\n{ex.StackTrace}" );

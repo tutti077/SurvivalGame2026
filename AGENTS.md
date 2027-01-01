@@ -1015,6 +1015,34 @@ header says which rules ran).
   (`CombatAuthority.RunAuthorityMeleeTrace` from the view) hits, and the bot never picks that tree or log again;
   `MakeHotbarRoom` also moves food, meat and crafted parts, and an eat that still cannot hold the food logs `eat_not_in_hand`
   with the bar's contents and the bag's count and free slots.
+- **Full run logging and run history** (0.8.4000; Mark 2027-01-01: "you definitely need to be logging as much information from
+  these runs as you possibly can. Just so you can compare now and in 6 months, and report on any gameplay gaps or bugs"). Until
+  then damage sources were guessed (the nearest creature within 8 m, else "fall or other") and a death recorded only "died in X
+  while Y". Now `BotTap` (`Code/Playtest/Bot/BotTap.cs`, the `DuelTap` pattern) is fed by `PlaytestLog`'s host hooks whether or
+  not that log writes - health lost (`VitalsAuthority.TryApplyDeltas`), death (`HostPlayerDied`, not downed), creature hurt and
+  killed (`EntityVitals.ApplyDamage`), a guard taking a swing, craft, build, gain (with the ambient gain source) - and passes
+  what touches the bot's pawn to `BotTelemetry`. Sources are described there (creature, `fall`, `<id> (status)`, falling tree,
+  trap, vehicle; the kind from `PlaytestLog.AmbientKind`, and the fall damage now runs under `PlaytestLog.Kind( "fall" )`).
+  Telemetry schema 2 (`BotTelemetry.SchemaVersion`): a `run` header (build, world, seed, start time, rules, the playtest log
+  file) and `run_end`; samples every 5 s gained status effects, comfort, carry weight, game hour, held item and free bag slots;
+  an `inventory` snapshot every minute (every stack, tool wear); events `damage`, `downed`, `death` (cause, kind, where, doing
+  what, job, alive time, the hits of the last 15 s, held item, creatures in sight), `swing` (counted in `FightActivity`) / `hit` /
+  `kill` (seconds and hits to kill) / `blocked` / `swing_blocked`, `gain` / `craft` / `build`, `problem` (EVERY kind with the
+  position and job, one line per kind per 2 s with the number held back - the journal keeps only the first five of a kind, so
+  stuck spots past the fifth used to be lost), `error` (the tick's exceptions with the first stack line), `job_list` /
+  `job_start` / `job_end`. Each `BotJobResult` also carries start / end minute, deaths, damage taken, kills, hits, items gained,
+  problems and lowest health during the job. The report gained Deaths, Combat (swings, hits, hit rate, seconds and hits per
+  kill), Items, stuck spots on a 10 m grid and per-job columns; the planner's death line names the killer. The bot turns the
+  playtest log on for the run (off again on stop if it started it), and every flush rewrites `bot_live.json` in the report
+  folder - what the run is doing now - so a session following a run reads one fixed file instead of the editor log, which
+  rotates when another editor starts. **Run history**: `python Tools/bot_runs.py import <bot folder> [--logs <editor log or
+  logs folder>]` files every run not yet filed under `PlaytestRuns/bot/<stamp>_v<build>/` (the game's report, the telemetry
+  and playtest log gzipped, `summary.json` in a fixed shape, `analysis.md` with the run against the last one and a ranked list
+  of likely gaps and bugs: jobs not passed or slower than usual, regressions, a cause behind 30 % of deaths, early deaths,
+  activities failing 30 %+, rising problems, stuck hotspots, low hit rates, 10 min+ without progress, stamina outs, hitches,
+  bot errors, editor-log errors in the run window) and rewrites `PlaytestRuns/bot/index.csv` and `TRENDS.md`. The commit comes
+  from "label <build>" in the commit subjects. Schema 1 runs (0.8.3999 and before) are read too: each death's cause is the last
+  `hurt` line's nearest-creature guess, marked guessed. Commit what it writes with a `[bot]` message.
 
 ### Human-like duel bots (Mark 2026-12-30: "make some bots that mimic how humans play the game so we can put them against each other and find gaps in the combat system. I want to see if the game feels too spammy, if humans general reaction speed is too fast for certain combat aspects")
 
