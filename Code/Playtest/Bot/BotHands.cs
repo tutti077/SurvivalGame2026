@@ -1,5 +1,6 @@
 #nullable disable
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Sandbox;
 
@@ -167,7 +168,7 @@ static class BotHands
 			var hotbar = new PlayerHotbarGridHost( body.Hotbar );
 			// A full hotbar takes nothing from the bag (fifth run: 13 of 27 eats "could not hold it"): put a stack of raw
 			// resources back in the bag first, the way a player drags one off the bar.
-			if ( !MoveFromBag( body, resourceId, hotbar ) && !(MakeHotbarRoom( body, hotbar ) && MoveFromBag( body, resourceId, hotbar )) )
+			if ( !MoveFromBag( body, resourceId, hotbar ) && !(MakeHotbarRoom( body, hotbar, resourceId ) && MoveFromBag( body, resourceId, hotbar )) )
 				return false;
 
 			index = FindHotbarSlot( body, resourceId );
@@ -184,28 +185,57 @@ static class BotHands
 	}
 
 	/// <summary>Move one hotbar stack of raw materials (resource_, seed_, bait_) into the bag; false when none can go.</summary>
-	static bool MakeHotbarRoom( BotBody body, PlayerHotbarGridHost hotbar )
+	static bool MakeHotbarRoom( BotBody body, PlayerHotbarGridHost hotbar, string keep )
 	{
 		if ( body.Inventory is null )
 			return false;
 
+		// Raw materials first, then other food, meat and crafted parts: never a tool, weapon or the item wanted.
 		var bag = new PlayerInventoryGridHost( "player", body.Inventory );
-		for ( var i = PlayerHotbar.SlotCount - 1; i >= 0; i-- )
+		string[][] passes = { new[] { "resource_", "seed_", "bait_" }, new[] { "food_", "rawmeat_", "cookedmeat_", "crafted_" } };
+		foreach ( var prefixes in passes )
 		{
-			var slot = body.Hotbar.GetSlot( i );
-			if ( slot.IsEmpty || i == body.Hotbar.PrimarySlotIndex )
-				continue;
+			for ( var i = PlayerHotbar.SlotCount - 1; i >= 0; i-- )
+			{
+				var slot = body.Hotbar.GetSlot( i );
+				if ( slot.IsEmpty || i == body.Hotbar.PrimarySlotIndex || string.Equals( slot.ResourceId, keep, StringComparison.OrdinalIgnoreCase ) )
+					continue;
 
-			var id = slot.ResourceId ?? "";
-			if ( !id.StartsWith( "resource_", StringComparison.OrdinalIgnoreCase ) && !id.StartsWith( "seed_", StringComparison.OrdinalIgnoreCase )
-			     && !id.StartsWith( "bait_", StringComparison.OrdinalIgnoreCase ) )
-				continue;
+				var id = slot.ResourceId ?? "";
+				if ( !prefixes.Any( p => id.StartsWith( p, StringComparison.OrdinalIgnoreCase ) ) )
+					continue;
 
-			if ( QuickMove( body, hotbar, i, bag ) && body.Hotbar.GetSlot( i ).IsEmpty )
-				return true;
+				if ( QuickMove( body, hotbar, i, bag ) && body.Hotbar.GetSlot( i ).IsEmpty )
+					return true;
+			}
 		}
 
 		return false;
+	}
+
+	/// <summary>Where an item is and what fills the bar, for a "could not hold it" problem line.</summary>
+	public static string HoldDiagnosis( BotBody body, string resourceId )
+	{
+		if ( body.Hotbar is null || body.Inventory is null )
+			return "no hotbar or bag";
+
+		var bar = new List<string>();
+		for ( var i = 0; i < PlayerHotbar.SlotCount; i++ )
+		{
+			var slot = body.Hotbar.GetSlot( i );
+			bar.Add( slot.IsEmpty ? "-" : $"{slot.ResourceId}x{slot.Count}" );
+		}
+
+		var inBag = 0;
+		var bagFree = 0;
+		foreach ( var x in body.Inventory.Slots )
+		{
+			if ( x.IsEmpty )
+				bagFree++;
+			else if ( string.Equals( x.ResourceId, resourceId, StringComparison.OrdinalIgnoreCase ) )
+				inBag += x.Count;
+		}
+		return $"bag has {inBag}, bag free slots {bagFree}, bar [{string.Join( ", ", bar )}], selected {body.Hotbar.PrimarySlotIndex}";
 	}
 
 	public static int FindHotbarSlot( BotBody body, string resourceId )

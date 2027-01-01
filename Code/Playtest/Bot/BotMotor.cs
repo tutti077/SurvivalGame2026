@@ -34,6 +34,10 @@ sealed class BotMotor
 	bool _allowWater;
 	bool _sprint;
 
+	/// <summary>Sprint even on a short leg (down to 1.5 m and nearly no stamina): running in on a snared deer before its
+	/// 5 s root ends (sixth run: two of three snared deer got away while the bot crouch-walked 8 m). Set per tick.</summary>
+	public bool Rush { get; set; }
+
 	Vector3 _stuckRef;
 	double _stuckRefAt;
 	int _recoveries;
@@ -214,7 +218,7 @@ sealed class BotMotor
 
 		Hold( "Forward", 0.25f );
 		var stamina01 = Body.Vitals is null || Body.Vitals.CurrentStaminaMax <= 0f ? 1f : Body.Vitals.CurrentStamina / Body.Vitals.CurrentStaminaMax;
-		_sprint = !Quiet && DistanceLeftMeters > SprintAboveMeters && stamina01 > 0.35f;
+		_sprint = !Quiet && (Rush ? DistanceLeftMeters > 1.5f && stamina01 > 0.05f : DistanceLeftMeters > SprintAboveMeters && stamina01 > 0.35f);
 		if ( _sprint )
 			Hold( "Run", 0.25f );
 		else

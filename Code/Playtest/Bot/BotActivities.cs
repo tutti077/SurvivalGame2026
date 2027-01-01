@@ -493,7 +493,19 @@ sealed class ChopActivity : BotActivity
 		if ( _swingsSinceProgress > 16 )
 		{
 			var held = run.Body.Equipment?.GetSlotResourceId( EquipmentSlot.MainHand ) ?? "?";
-			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, _tree.WorldPosition ):0.0} m away, {(lying ? "lying" : "standing")}, holding {held}" );
+			// What the swing's own ray meets (CombatAuthority.RunAuthorityMeleeTrace from the view): the sixth run still had 18
+			// no-effect logs after aiming at their bounds, so the next report says what is in the way.
+			var seen = "no view ray";
+			if ( BuildViewCamera.TryGetViewRay( run.Body.Pawn, out var origin, out var direction ) )
+			{
+				var hit = CombatAuthority.RunAuthorityMeleeTrace( origin, direction.Normal, run.Body.Pawn );
+				seen = hit.Hit && hit.GameObject.IsValid()
+					? $"ray hits {hit.GameObject.Name} at {TerrainWorldUnits.EngineToMeters( hit.Distance ):0.00} m{(CombatAuthority.TryFindDamageable( hit.GameObject, out _ ) ? " (damageable)" : "")}"
+					: $"ray hits nothing in {TerrainWorldUnits.EngineToMeters( AttackCombatConstants.DefaultMeleeRange ):0.00} m";
+			}
+
+			run.Journal.Problem( "chop_no_effect", $"{_tree.GameObject.Name} {_tree.CurrentHealth:0}/{_tree.MaxHealth:0} hp after 16 swings, {Meters( run.Body.Position, _tree.WorldPosition ):0.0} m away, {(lying ? "lying" : "standing")}, holding {held}, {seen}" );
+			GaveUpOn.Add( _tree.GameObject.Id );
 			_tree = null;
 			Fail( "no effect" );
 		}
@@ -505,9 +517,12 @@ sealed class ChopActivity : BotActivity
 		base.End( run );
 	}
 
+	/// <summary>Trees and logs 16 swings did nothing to this run: not picked again.</summary>
+	public static readonly HashSet<Guid> GaveUpOn = new();
+
 	ChopableTree FindTree( BotRun run )
 	{
-		if ( _spot.LastObject is { } go && go.IsValid() && go.Components.Get<ChopableTree>() is { IsStanding: true } remembered )
+		if ( _spot.LastObject is { } go && go.IsValid() && !GaveUpOn.Contains( go.Id ) && go.Components.Get<ChopableTree>() is { IsStanding: true } remembered )
 			return remembered;
 
 		ChopableTree best = null;
@@ -515,7 +530,7 @@ sealed class ChopActivity : BotActivity
 		var reach = M( 25f );
 		foreach ( var tree in run.Scene.GetAllComponents<ChopableTree>() )
 		{
-			if ( tree is null || !tree.IsValid() || !tree.IsStanding )
+			if ( tree is null || !tree.IsValid() || !tree.IsStanding || GaveUpOn.Contains( tree.GameObject.Id ) )
 				continue;
 
 			var sq = (tree.WorldPosition - _spot.Position).LengthSquared;
@@ -630,6 +645,9 @@ sealed class FightActivity : BotActivity
 
 	float _startMeters = -1;
 
+	/// <summary>The target is held (a bola's snare): sprint straight in, no creeping.</summary>
+	public bool Rush { get; set; }
+
 	public override void Begin( BotRun run )
 	{
 		_lastHitAt = run.Now;
@@ -673,9 +691,13 @@ sealed class FightActivity : BotActivity
 		var chest = _target.WorldPosition + Vector3.Up * M( 0.7f );
 		if ( dist > 1.9f )
 		{
+			run.Motor.Rush = Rush;
 			var status = run.Motor.MoveTo( _target.WorldPosition, 1.6f );
-			// Creep up on animals that have not bolted yet.
-			if ( dist < 20f && dist > 6f && _target.Components.Get<AnimalBrain>( FindMode.EverythingInSelfAndAncestors ) is not null )
+			run.Motor.Rush = false;
+			// Creep up on animals that have not bolted yet (never on one a bola holds: its root lasts 5 s).
+			if ( Rush )
+				run.Motor.Release( "Duck" );
+			else if ( dist < 20f && dist > 6f && _target.Components.Get<AnimalBrain>( FindMode.EverythingInSelfAndAncestors ) is not null )
 				run.Motor.Hold( "Duck", 0.2f );
 			if ( status == BotMoveStatus.Failed )
 			{
@@ -762,6 +784,7 @@ sealed class EatActivity : BotActivity
 		run.Motor.Stop();
 		if ( !BotHands.Equip( run.Body, _food ) )
 		{
+			run.Journal.Problem( "eat_not_in_hand", $"{_food}: {BotHands.HoldDiagnosis( run.Body, _food )}" );
 			Fail( "could not hold it" );
 			return;
 		}
@@ -2127,6 +2150,8 @@ sealed class StalkActivity : BotActivity
 		if ( _phase != Phase.Strike && fleeing && !snared )
 		{
 			run.Journal.Problem( "prey_bolted", $"{_what} ran at {dist:0} m while {_phase.ToString().ToLowerInvariant()}" );
+			if ( _phase == Phase.Throw && _throwHeldAt >= 0 )
+				run.Journal.Note( "hunt", $"{_what}: it ran before the bola landed ({dist:0.0} m, {_throwSeconds:0.0} s spin)" );
 			Fail( "it ran" );
 			return;
 		}
@@ -2253,7 +2278,8 @@ sealed class StalkActivity : BotActivity
 				}
 
 				run.Motor.Release( "Attack1" );
-				if ( run.Now - _throwHeldAt < _throwSeconds + 1.2 )
+				// Wait for the bola to land, but not a moment past a snare: the root lasts 5 s.
+				if ( run.Now - _throwHeldAt < _throwSeconds + 1.2 && !snared )
 					return;
 
 				var thrown = combat is not null && combat.BolaThrowCounter > _throwCounterBefore;
@@ -2277,11 +2303,14 @@ sealed class StalkActivity : BotActivity
 			default:
 			{
 				run.Motor.Quiet = false;
+				run.Motor.Release( "Duck" );
 				if ( _fight is null )
 				{
 					_fight = new FightActivity( _animal.GameObject, _vitals ) { StartedAt = run.Now };
 					_fight.Begin( run );
 				}
+
+				_fight.Rush = snared;
 
 				_fight.Tick( run, dt );
 				if ( _fight.Finished )

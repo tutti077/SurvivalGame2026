@@ -1006,6 +1006,15 @@ header says which rules ran).
   fiber; `ChopActivity` walks to the nearest point of a lying log's bounds and swings at its middle (5 of 7 chop_no_effect were
   on elm logs and halves, aimed 1 m over the pivot); `BotHands.Equip` moves a stack of raw materials off a full hotbar before
   taking the item from the bag (13 of 27 eats "could not hold it").
+- **Sixth run** (PC 2027-01-01, 0.8.3998, 65.2 min after `bot_fresh`): 9 of 10 jobs passed (stone and hunt too); 3 deaths; the
+  bola throws (the PC checked by hand: counter 0 to 5, a short miss is auto-picked up within about 0.3 s, so "bolas used" can read
+  0); a deer snared three times, killed once. Rack timed out at 15 min (it needs 4 hides, four deer); 18 chop_no_effect still on
+  lying logs; 10 of 22 eats "could not hold it". Fixed in 0.8.3999: rack limit 45 min; a snared deer gets a sprint straight in
+  (`FightActivity.Rush`, `BotMotor.Rush`; it used to crouch-walk 6-20 m and the 5 s root ran out) and the throw's landing wait
+  ends on the snare; a throw the deer ran from gets its own hunt line; `chop_no_effect` now logs what the melee ray
+  (`CombatAuthority.RunAuthorityMeleeTrace` from the view) hits, and the bot never picks that tree or log again;
+  `MakeHotbarRoom` also moves food, meat and crafted parts, and an eat that still cannot hold the food logs `eat_not_in_hand`
+  with the bar's contents and the bag's count and free slots.
 
 ### Human-like duel bots (Mark 2026-12-30: "make some bots that mimic how humans play the game so we can put them against each other and find gaps in the combat system. I want to see if the game feels too spammy, if humans general reaction speed is too fast for certain combat aspects")
 

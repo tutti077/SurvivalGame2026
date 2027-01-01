@@ -331,7 +331,7 @@ sealed partial class BotProgress
 			case "fire": return new BotJob { Id = id, Label = "build and fuel the campfire", LimitMinutes = 12, Step = p => p.JobFire() };
 			case "bed": return new BotJob { Id = id, Label = "build and claim a bed in the hut (the Woodchuck quest teaches it)", LimitMinutes = 40, Step = p => p.JobBed() };
 			case "hunt": return new BotJob { Id = id, Label = "find and kill a whitetail deer for its hide", LimitMinutes = 25, Step = p => p.JobHunt() };
-			case "rack": return new BotJob { Id = id, Label = "build the drying rack", LimitMinutes = 15, Step = p => p.JobRack() };
+			case "rack": return new BotJob { Id = id, Label = "build the drying rack (20 wood and 4 hides: four deer)", LimitMinutes = 45, Step = p => p.JobRack() };
 			case "leather": return Have( id, "dry 2 leather on the rack", "crafted_leather", 2, 30 );
 			case "armor": return new BotJob { Id = id, Label = "craft and wear the leather head, chest and legs", LimitMinutes = 45, Step = p => p.JobArmor() };
 			case "grapple": return new BotJob { Id = id, Label = "craft the hook and grapple a tree", LimitMinutes = 12, Step = p => p.JobFirst( "grappled", p.Grapple( out var w ), w ) };
